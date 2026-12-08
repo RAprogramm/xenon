@@ -188,7 +188,22 @@ fn parse_number<T: std::str::FromStr>(
     })
 }
 
-fn set_config_field(config: &mut Config, key: &str, value: &str) -> AppResult<()> {
+/// Put one value of the file into the configuration.
+///
+/// # Arguments
+///
+/// * `config` — the configuration to fill.
+/// * `key` — the configuration key.
+/// * `value` — the raw value from the file.
+///
+/// # Returns
+///
+/// `Ok(())` when the key belongs to the configuration.
+///
+/// # Errors
+///
+/// Returns an error when the value does not fit the key.
+pub(crate) fn set_config_field(config: &mut Config, key: &str, value: &str) -> AppResult<()> {
     let path = config
         .source_path
         .as_ref()

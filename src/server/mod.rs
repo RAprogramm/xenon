@@ -194,10 +194,26 @@ fn host_memory_gib() -> Option<u64> {
 }
 
 /// Check if setup is currently running.
+///
+/// The pattern names the binary and the command, so a shell that merely
+/// mentions the setup does not pass for one.
+///
+/// # Returns
+///
+/// `true` when a setup process is running.
 #[must_use]
 pub fn setup_running() -> bool {
+    let program = std::env::current_exe()
+        .ok()
+        .and_then(|path| {
+            path.file_name()
+                .map(|name| name.to_string_lossy().to_string())
+        })
+        .unwrap_or_else(|| "hfs".to_string());
+    let pattern = format!("(^|/){program} setup( |$)");
+
     let output = std::process::Command::new("pgrep")
-        .args(["-f", "hfs setup"])
+        .args(["-f", &pattern])
         .output();
     matches!(output, Ok(out) if out.status.success())
 }

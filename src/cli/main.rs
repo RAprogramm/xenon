@@ -7,7 +7,7 @@ use crate::cli::args::{Cli, Commands, ModelsCmd, NpuCommand};
 use crate::cli::handlers;
 use crate::cli::output::init_colors;
 use crate::config::{Config, config_fallback_path};
-use crate::error::{AppError, AppResult};
+use crate::error::AppResult;
 
 /// Run the CLI.
 ///
@@ -45,7 +45,12 @@ pub async fn run(cli: Cli) -> AppResult<()> {
 /// Load the configuration the command needs.
 ///
 /// Commands that work without a configured machine fall back to the defaults
-/// instead of failing.
+/// instead of failing. The repository commands are among them: CI and the git
+/// hooks run in a checkout that holds no `config.env`.
+///
+/// The machine-level file is the home of the configuration. The file in the
+/// working directory is an override the user may keep in a checkout; the tool
+/// reads it but never writes it on its own.
 ///
 /// # Errors
 ///
@@ -55,11 +60,15 @@ fn load_config_for_cmd(cmd: &Commands) -> AppResult<Config> {
     let local = std::path::PathBuf::from("config.env");
     let fallback = config_fallback_path();
 
+    if matches!(cmd, Commands::Setup { .. }) {
+        return Ok(load_config_for_setup(&local, &fallback));
+    }
+
     let needs_config = !matches!(
         cmd,
         Commands::Init
-            | Commands::Setup { .. }
             | Commands::Hook { .. }
+            | Commands::Dev(_)
             | Commands::Integrations(crate::cli::args::IntegrationsCmd::Status)
             | Commands::Model(ModelsCmd::List { .. })
             | Commands::Npu(NpuCommand::List | NpuCommand::HostCheck | NpuCommand::HostInstall)
@@ -70,24 +79,144 @@ fn load_config_for_cmd(cmd: &Commands) -> AppResult<Config> {
     }
 
     if local.exists() {
-        match Config::load_ignoring_unknown_keys(&local) {
-            Ok(config) => Ok(config),
-            Err(error) => {
-                eprintln!("Warning: config has unknown keys, using defaults: {error}");
-                Ok(Config::default())
-            }
-        }
-    } else if fallback.exists() {
-        match Config::load_ignoring_unknown_keys(&fallback) {
-            Ok(config) => Ok(config),
-            Err(error) => {
-                eprintln!("Warning: config has unknown keys, using defaults: {error}");
-                Ok(Config::default())
-            }
-        }
-    } else {
-        Err(AppError::ConfigNotFound {
-            path: "config.env (run `hfs init` to set up)".to_string(),
-        })
+        return Ok(load_readable_config(&local));
     }
+    if fallback.exists() {
+        return Ok(load_readable_config(&fallback));
+    }
+
+    create_config(&fallback)
+}
+
+/// Load the configuration the setup writes into.
+///
+/// The setup writes into the file in the working directory when the user
+/// keeps one there, and into the machine-level file otherwise.
+///
+/// # Arguments
+///
+/// * `local` — the configuration file in the working directory.
+/// * `fallback` — the machine-level configuration file.
+///
+/// # Returns
+///
+/// The loaded configuration.
+fn load_config_for_setup(local: &std::path::Path, fallback: &std::path::Path) -> Config {
+    let path = if local.exists() { local } else { fallback };
+
+    let mut config = if path.exists() {
+        load_readable_config(path)
+    } else {
+        Config::from_environment()
+    };
+    config.source_path = Some(path.to_path_buf());
+    config
+}
+
+/// Load a configuration file, falling back to the defaults when it holds
+/// keys this build does not know.
+///
+/// # Arguments
+///
+/// * `path` — the configuration file to read.
+///
+/// # Returns
+///
+/// The loaded configuration.
+fn load_readable_config(path: &std::path::Path) -> Config {
+    match Config::load_ignoring_unknown_keys(path) {
+        Ok(config) => config,
+        Err(error) => {
+            eprintln!("Warning: config has unknown keys, using defaults: {error}");
+            Config::default()
+        }
+    }
+}
+
+/// Create the configuration file the machine runs on.
+///
+/// The file holds the keys of the machine: the API key, the port, the weights
+/// directory. It is written with the values the environment carries and the
+/// defaults for the rest, and only its owner can read it. A machine that
+/// cannot write it runs on the environment alone.
+///
+/// # Arguments
+///
+/// * `path` — the machine-level configuration file to write.
+///
+/// # Returns
+///
+/// The configuration the machine runs on.
+fn create_config(path: &std::path::Path) -> AppResult<Config> {
+    let mut config = Config::from_environment();
+
+    if config.bind_host.is_none() {
+        config.bind_host = Some("127.0.0.1".to_string());
+    }
+    if config.port.is_none() {
+        config.port = Some(8731);
+    }
+    if config.models_dir.is_none() {
+        config.models_dir = Some(
+            dirs::home_dir()
+                .unwrap_or_else(|| std::path::PathBuf::from("/"))
+                .join("models/halogen/qwen"),
+        );
+    }
+    if config.halogen_image.is_none() {
+        config.halogen_image = Some(crate::config::images::HALOGEN_RECOMMENDED_IMAGE.to_string());
+    }
+    if config.halogen_api_key.is_none() {
+        config.halogen_api_key = Some(crate::config::loader::generate_api_key()?);
+    }
+    config.source_path = Some(path.to_path_buf());
+
+    if write_machine_config(&config, path).is_ok() {
+        println!(
+            "Wrote {} with the default settings. Change it any time.",
+            path.display()
+        );
+        return Ok(config);
+    }
+
+    Ok(config)
+}
+
+/// Write the machine-level configuration file with private permissions.
+///
+/// # Arguments
+///
+/// * `config` — the configuration to write.
+/// * `path` — the file to write.
+///
+/// # Returns
+///
+/// `Ok(())` when the file was written.
+fn write_machine_config(config: &Config, path: &std::path::Path) -> AppResult<()> {
+    if let Some(parent) = path.parent() {
+        std::fs::create_dir_all(parent)?;
+        set_private_permissions(parent)?;
+    }
+
+    crate::setup::writer::write_config(config)
+}
+
+/// Set the permissions of a folder so only its owner reaches it.
+///
+/// # Arguments
+///
+/// * `path` — the folder to protect.
+///
+/// # Returns
+///
+/// `Ok(())` when the permissions were set.
+fn set_private_permissions(path: &std::path::Path) -> AppResult<()> {
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let mut permissions = std::fs::metadata(path)?.permissions();
+        permissions.set_mode(0o700);
+        std::fs::set_permissions(path, permissions)?;
+    }
+    Ok(())
 }

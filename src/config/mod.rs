@@ -299,6 +299,29 @@ pub struct Config {
 }
 
 impl Config {
+    /// Build the configuration from the environment alone.
+    ///
+    /// A machine may run the engine with environment variables and no file.
+    /// Every key the file can hold has an environment twin, so the values are
+    /// read from the environment and the defaults fill the rest. The
+    /// environment of the session that runs the command is the one that
+    /// counts.
+    ///
+    /// # Returns
+    ///
+    /// The configuration the environment describes.
+    #[must_use]
+    pub fn from_environment() -> Self {
+        let mut config = Self::default();
+        for key in CONFIG_ALLOWED_KEYS {
+            let Ok(value) = std::env::var(key) else {
+                continue;
+            };
+            let _ = loader::set_config_field(&mut config, key, &value);
+        }
+        config
+    }
+
     /// Load config from file with environment variable precedence.
     ///
     /// # Errors

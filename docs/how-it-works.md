@@ -67,7 +67,9 @@ container starts serving instead of downloading.
 10. **Disk check** — the weights are ~110 GiB (~102 GiB with `--lowvram`);
     setup stops under 130 GiB free (120 GiB with `--lowvram`) when a
     download is actually needed.
-11. **Write config.env** — before anything is downloaded.
+11. **Write config.env** — before anything is downloaded. The file is the one
+    in the working directory when the user keeps one there, and the
+    machine-level file otherwise.
 12. **Fetch phase** — offers to `podman pull` the image, then the weights.
     Arrived files are checked by exact byte size against the repo's live
     listing. The download includes only the files the configuration uses.
@@ -97,6 +99,14 @@ commands. The loader (`the config loader`) only accepts the keys listed in
 `CONFIG_ALLOWED_KEYS` and refuses anything else. Full-line `#` comments and
 blank lines are allowed. `hfs setup` creates the file owner-only (mode 0600)
 because it can hold `HF_TOKEN`.
+
+**Where the file lives.** The machine-level file at
+`~/.config/halogen-flash/config.env` is the home of the configuration: the
+first run writes it, with the values the environment carries and the defaults
+for the rest, and only its owner can read it. A `config.env` in the working
+directory is an override for that checkout: the tool reads it first and never
+writes it on its own. Without either file the configuration comes from the
+environment of the session that runs the command.
 
 **Precedence: environment beats the config file.** Any key that is set in
 the environment of the process that starts the server keeps its value instead of what

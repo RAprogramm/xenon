@@ -99,6 +99,8 @@ fn payload_changed() -> bool {
 ///
 /// Returns an error when the operation fails.
 fn commit(paths: &[&str], message: &str) -> AppResult<bool> {
+    ensure_identity()?;
+
     let mut add = vec!["add", "--"];
     add.extend_from_slice(paths);
     git(&add)?;
@@ -123,6 +125,25 @@ fn push() -> AppResult<()> {
             message: "the push failed — the commit stays local".to_string(),
         });
     }
+    Ok(())
+}
+
+/// Make sure the commits carry an author.
+///
+/// A machine that never committed anything has no identity in its git
+/// configuration, and a commit without one fails. The fallback names the
+/// automation, so the commit says who made it.
+fn ensure_identity() -> AppResult<()> {
+    let email = git_output(&["config", "user.email"])?;
+    if email.trim().is_empty() {
+        git(&["config", "user.email", "hfs@localhost"])?;
+    }
+
+    let name = git_output(&["config", "user.name"])?;
+    if name.trim().is_empty() {
+        git(&["config", "user.name", "hfs"])?;
+    }
+
     Ok(())
 }
 

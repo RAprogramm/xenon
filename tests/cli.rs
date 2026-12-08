@@ -23,6 +23,13 @@ struct Sandbox {
 impl Sandbox {
     /// Create a sandbox with the stand-ins on the search path.
     fn new(name: &str) -> Self {
+        let sandbox = Self::without_config(name);
+        sandbox.write_config();
+        sandbox
+    }
+
+    /// Create a sandbox that holds no configuration file.
+    fn without_config(name: &str) -> Self {
         let root = std::env::temp_dir().join(format!("hfs-test-{name}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&root);
         std::fs::create_dir_all(root.join("bin")).expect("sandbox bin");
@@ -34,9 +41,7 @@ impl Sandbox {
 
         std::fs::create_dir_all(root.join("models")).expect("models dir");
 
-        let sandbox = Self { root };
-        sandbox.write_config();
-        sandbox
+        Self { root }
     }
 
     /// Write the test configuration.
@@ -65,7 +70,13 @@ impl Sandbox {
 
     /// Run the binary with the sandbox environment.
     fn run(&self, arguments: &[&str]) -> Output {
-        Command::new(HFS)
+        self.run_with_env(arguments, &[])
+    }
+
+    /// Run the binary with the sandbox environment and the given variables.
+    fn run_with_env(&self, arguments: &[&str], variables: &[(&str, &str)]) -> Output {
+        let mut command = Command::new(HFS);
+        command
             .args(arguments)
             .current_dir(&self.root)
             .env("PATH", self.path_value())
@@ -73,9 +84,13 @@ impl Sandbox {
             .env("FAKE_PODMAN_LOG", self.log_file())
             .env("XDG_CONFIG_HOME", self.root.join("config"))
             .env("XDG_STATE_HOME", self.root.join("state"))
-            .env("XDG_CACHE_HOME", self.root.join("cache"))
-            .output()
-            .expect("hfs runs")
+            .env("XDG_CACHE_HOME", self.root.join("cache"));
+
+        for (name, value) in variables {
+            command.env(name, value);
+        }
+
+        command.output().expect("hfs runs")
     }
 
     /// The search path value for the sandbox.
@@ -273,6 +288,51 @@ fn stop_clears_the_search_service_before_the_model() {
         search < model,
         "the search service must go first: {calls:?}"
     );
+}
+
+#[test]
+fn the_first_run_writes_the_machine_configuration() {
+    let sandbox = Sandbox::without_config("first-run");
+    let machine_config = sandbox.root.join("config/halogen-flash/config.env");
+
+    let output = sandbox.run(&["status"]);
+
+    assert!(holds(&output, "Wrote"), "{}", text(&output));
+    assert!(machine_config.is_file(), "the machine config is missing");
+    assert!(
+        !sandbox.root.join("config.env").exists(),
+        "the working directory must stay clean"
+    );
+
+    let content = std::fs::read_to_string(&machine_config).expect("machine config");
+    assert!(content.contains("HALOGEN_API_KEY="), "{content}");
+    assert!(content.contains("PORT=8731"), "{content}");
+}
+
+#[test]
+fn the_machine_configuration_carries_the_environment() {
+    let sandbox = Sandbox::without_config("first-run-env");
+    let machine_config = sandbox.root.join("config/halogen-flash/config.env");
+
+    sandbox.run_with_env(&["status"], &[("PORT", "9911")]);
+
+    let content = std::fs::read_to_string(&machine_config).expect("machine config");
+    assert!(content.contains("PORT=9911"), "{content}");
+}
+
+#[test]
+fn the_second_run_keeps_the_machine_configuration() {
+    let sandbox = Sandbox::without_config("second-run");
+    let machine_config = sandbox.root.join("config/halogen-flash/config.env");
+
+    sandbox.run(&["status"]);
+    let first = std::fs::read_to_string(&machine_config).expect("machine config");
+
+    let output = sandbox.run(&["status"]);
+
+    assert!(lacks(&output, "Wrote"), "{}", text(&output));
+    let second = std::fs::read_to_string(&machine_config).expect("machine config");
+    assert_eq!(first, second);
 }
 
 #[test]

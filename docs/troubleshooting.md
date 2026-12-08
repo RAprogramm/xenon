@@ -4,9 +4,21 @@ Quick fixes first:
 
 - **Do not use sudo** — `hfs setup`, `hfs refresh`, and `hfs use` must run as your normal user. Rootless podman owns the container; root would write models to `/root/models`.
 - **Container name in use** — a previous run left a stopped Halogen Flash model container (for example `halogen-flash`): `hfs stop` removes stopped leftovers, then start again.
-- **Port in use** — change `PORT` in config.env or stop whatever holds it.
+- **Port in use** — change `PORT` in the configuration file or stop whatever holds it.
 - **Kernel too old** — the engine needs kernel 7.0+. `hfs setup` refuses to continue on an older running kernel; boot a newer one first.
 - **WSL2 is not a supported host.** The engine runs on the amdgpu/KFD stack; the GPU registration is refused there. Boot native Linux on the same hardware.
+
+## The configuration file is not where you expect it
+
+The machine-level file at `~/.config/halogen-flash/config.env` is the home of
+the configuration. The first run writes it there, with the values the
+environment carries and the defaults for the rest. A `config.env` in the
+working directory is an override for that checkout: the tool reads it first
+and never writes it on its own.
+
+Change the machine-level file for the whole machine, or a file in the working
+directory for one checkout. `hfs setup` writes into the working-directory file
+when there is one and into the machine-level file otherwise.
 
 ## The git hooks do not run
 

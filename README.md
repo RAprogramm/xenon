@@ -72,7 +72,7 @@ The upstream [claudejaune/Qwen3.8-Halogen-Flash-Strix-Halo](https://github.com/c
 | **Model registry** | several models (`qwen`, `inkling`, `flint`) from one registry: `hfs model use`, `install`, `remove`, `list` share one source and last-used model state |
 | **Plugin + integrations** | `/hfs` commands for Claude Code and OpenCode run the local binary (no model request needed), with setup-time integration checks/config sync |
 | **Web search** | a local SearXNG service your Claude Code searches go through; settings survive plugin updates (machine-level folder) |
-| **Settings that outlive updates** | `config.env` and search settings are mirrored to a machine-level folder, so a plugin update never loses them |
+| **Settings that outlive updates** | the configuration and the search settings live in a machine-level folder, so a plugin update never loses them; the first run writes the file there |
 | **Diagnostics** | `hfs status` with live metrics (tok/s, KV cache, slots), `hfs log` to follow the model, start logs pruned to the newest ten |
 | **Quant migrations** | guided v2 / ht43 / legacy w4b handling in `hfs setup` and `hfs refresh` |
 | **Repo hygiene** | one `hfs dev check` (formatting, clippy, tests, docs, release build), `pre-commit` + `pre-push` hooks linked to the binary, CI, changelog generated from history |
