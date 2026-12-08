@@ -5,6 +5,7 @@ All notable changes are generated from the commit history by `hfs dev changelog`
 ## Unreleased
 
 ### Added
+- write the machine configuration on the first run
 - prompt for model choice on interactive run
 - unify model listings and refresh docs
 - add opencode config sync and setup integrations
