@@ -1,0 +1,363 @@
+// SPDX-FileCopyrightText: 2026 RAprogramm <andrey.rozanov.vl@gmail.com>
+// SPDX-License-Identifier: MIT
+
+//! Weights management — HF API, download, integrity checks, quant handling.
+//! Matches halogen-flash-server's FLAGS.md and checkpoint handling.
+
+pub mod checker;
+pub mod downloader;
+pub mod hf_api;
+pub mod integrity;
+pub mod quant;
+
+use crate::config::Config;
+use crate::registry::models::ModelKey;
+use std::path::{Path, PathBuf};
+
+pub use crate::hash::verify_file_sha256;
+pub use checker::{CheckMode, WeightsCheck, weights_check, weights_check_auto, weights_fresh};
+pub use downloader::{DownloadResult, download_weights};
+pub use hf_api::{HfApi, RemoteFileInfo};
+pub use integrity::verify_checkpoint;
+pub use quant::{
+    CHECKPOINT_FILE_HT43, CHECKPOINT_FILE_LEGACY, CHECKPOINT_FILE_V2, HT43_MIN_IMAGE,
+    KV8_MIN_IMAGE, LEGACY_OVERLAY_FILE, MTP_FILE, NGRAM_FILE, Quant, QuantFiles,
+    SPEED_OVERLAY_FILE, TOKENIZER_FILES, TOKENIZER_REQUIRED, V2_MIN_IMAGE, VISION_FILE,
+};
+
+/// Weights repository ID on Hugging Face.
+pub const HF_REPO_ID: &str = "peonist-ai/halogen-qwen3.8-flash-next";
+pub const HF_TREE_API: &str =
+    "https://huggingface.co/api/models/peonist-ai/halogen-qwen3.8-flash-next/tree/main";
+pub const HF_RESOLVE_URL: &str =
+    "https://huggingface.co/peonist-ai/halogen-qwen3.8-flash-next/resolve/main";
+
+/// Get the weights directory for the main model.
+#[must_use]
+pub fn weights_dir(config: &Config) -> PathBuf {
+    crate::registry::model_dir(ModelKey::Qwen, config)
+}
+
+/// Checkpoint type detected from file extension/path.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CheckpointType {
+    /// Native .hgn checkpoint (v2, ht43, w4b)
+    HgNative,
+    /// GGUF checkpoint (since 0.7.0)
+    Gguf,
+    /// Qwen3.8-27B checkpoint (since 0.21.0)
+    Qwen27B,
+    /// Qwen4-35B-A3B checkpoint (since 0.22.0)
+    Qwen4_35B,
+}
+
+/// Get the checkpoint base name for the current deployment.
+#[must_use]
+pub fn selected_checkpoint(config: &Config) -> String {
+    if let Some(cp) = &config.halogen_checkpoint {
+        return std::path::Path::new(cp)
+            .file_name()
+            .unwrap_or_default()
+            .to_string_lossy()
+            .to_string();
+    }
+
+    let dir = weights_dir(config);
+    if dir.join(CHECKPOINT_FILE_LEGACY).exists() && !dir.join(CHECKPOINT_FILE_V2).exists() {
+        CHECKPOINT_FILE_LEGACY.to_string()
+    } else {
+        CHECKPOINT_FILE_V2.to_string()
+    }
+}
+
+/// Detect the type of checkpoint from the file name/path.
+#[must_use]
+pub fn detect_checkpoint_type(checkpoint: &str) -> CheckpointType {
+    let lower = checkpoint.to_lowercase();
+    let is_gguf = lower
+        .rsplit_once('.')
+        .is_some_and(|(_, extension)| extension == "gguf");
+    if is_gguf {
+        CheckpointType::Gguf
+    } else if lower.contains("qwen38-27b") || lower.contains("27b") {
+        CheckpointType::Qwen27B
+    } else if lower.contains("qwen4-35b") || lower.contains("35b-a3b") {
+        CheckpointType::Qwen4_35B
+    } else {
+        CheckpointType::HgNative
+    }
+}
+
+/// Check if the deployment runs the legacy quant (w4b).
+#[must_use]
+pub fn is_legacy_quant(config: &Config) -> bool {
+    selected_checkpoint(config) == CHECKPOINT_FILE_LEGACY
+}
+
+/// Check if the deployment runs a GGUF checkpoint.
+#[must_use]
+pub fn is_gguf_checkpoint(config: &Config) -> bool {
+    config
+        .halogen_checkpoint
+        .as_ref()
+        .is_some_and(|cp| detect_checkpoint_type(cp) == CheckpointType::Gguf)
+}
+
+/// Get the list of .hgn files needed for the current quant.
+#[must_use]
+pub fn quant_files(config: &Config) -> Vec<String> {
+    let ck = selected_checkpoint(config);
+    if ck == CHECKPOINT_FILE_LEGACY {
+        vec![
+            CHECKPOINT_FILE_LEGACY.to_string(),
+            "qwen38-flash-next-w4b.overlay.hgn".to_string(),
+        ]
+    } else if ck == CHECKPOINT_FILE_HT43 {
+        vec![CHECKPOINT_FILE_HT43.to_string(), NGRAM_FILE.to_string()]
+    } else {
+        vec![CHECKPOINT_FILE_V2.to_string(), NGRAM_FILE.to_string()]
+    }
+}
+
+/// Get the list of .hgn files for the OTHER quant (excluded from download).
+#[must_use]
+pub fn other_quant_files(config: &Config) -> Vec<String> {
+    let ck = selected_checkpoint(config);
+    if ck == CHECKPOINT_FILE_LEGACY {
+        vec![
+            CHECKPOINT_FILE_V2.to_string(),
+            CHECKPOINT_FILE_HT43.to_string(),
+            NGRAM_FILE.to_string(),
+        ]
+    } else if ck == CHECKPOINT_FILE_HT43 {
+        vec![
+            CHECKPOINT_FILE_LEGACY.to_string(),
+            "qwen38-flash-next-w4b.overlay.hgn".to_string(),
+            CHECKPOINT_FILE_V2.to_string(),
+        ]
+    } else {
+        vec![
+            CHECKPOINT_FILE_HT43.to_string(),
+            CHECKPOINT_FILE_LEGACY.to_string(),
+            "qwen38-flash-next-w4b.overlay.hgn".to_string(),
+        ]
+    }
+}
+
+/// The size in gibibytes of a size in bytes.
+///
+/// # Arguments
+///
+/// * `bytes` — the size in bytes.
+///
+/// # Returns
+///
+/// The size in gibibytes.
+#[must_use]
+pub fn gibibytes(bytes: u64) -> f64 {
+    const BYTES_IN_GIB: f64 = 1_073_741_824.0;
+    const TWO_POW_32: f64 = 4_294_967_296.0;
+
+    let high = f64::from(u32::try_from(bytes >> 32).unwrap_or(u32::MAX)) * TWO_POW_32;
+    let low = f64::from(u32::try_from(bytes & 0xffff_ffff).unwrap_or(u32::MAX));
+
+    (high + low) / BYTES_IN_GIB
+}
+
+/// Size floors for offline validation (in GiB).
+#[must_use]
+pub fn quant_floor_gib(file: &str) -> u64 {
+    match file {
+        CHECKPOINT_FILE_LEGACY => 110,
+        CHECKPOINT_FILE_V2 => 55,
+        CHECKPOINT_FILE_HT43 => 50,
+        NGRAM_FILE => 42,
+        "qwen38-flash-next-w4b.overlay.hgn" => 2,
+        _ => 0,
+    }
+}
+
+/// Expected download size for a fresh volume (in GiB).
+#[must_use]
+pub fn quant_download_gib(checkpoint: &str) -> u64 {
+    match checkpoint {
+        CHECKPOINT_FILE_LEGACY => 118,
+        CHECKPOINT_FILE_HT43 => 102,
+        _ => 110,
+    }
+}
+
+/// Expected file sizes for offline estimation (in GiB).
+#[must_use]
+pub fn quant_expected_gib(file: &str) -> u64 {
+    match file {
+        CHECKPOINT_FILE_LEGACY => 110,
+        CHECKPOINT_FILE_V2 => 62,
+        CHECKPOINT_FILE_HT43 => 54,
+        NGRAM_FILE => 48,
+        "qwen38-flash-next-w4b.overlay.hgn" => 3,
+        VISION_FILE => 1,
+        _ => 0,
+    }
+}
+
+/// Calculate remaining download size in GiB.
+#[must_use]
+pub fn weights_remaining_gib(
+    dir: &Path,
+    vision: bool,
+    checkpoint: &str,
+    remote_table: Option<&Vec<RemoteFileInfo>>,
+) -> u64 {
+    let mut remaining = 0u64;
+    let files = quant_files_for_checkpoint(checkpoint);
+
+    for file in files {
+        remaining += missing_bytes(dir, &file, expected_size(remote_table, &file));
+    }
+
+    if vision {
+        remaining += missing_bytes(dir, VISION_FILE, expected_size(remote_table, VISION_FILE));
+    }
+
+    remaining.div_ceil(1024 * 1024 * 1024)
+}
+
+/// Expected byte size of a weights file, taken from the remote listing when available.
+fn expected_size(remote_table: Option<&Vec<RemoteFileInfo>>, file: &str) -> u64 {
+    let local_estimate = quant_expected_gib(file) * 1024 * 1024 * 1024;
+    remote_table.map_or_else(
+        || local_estimate,
+        |table| {
+            table
+                .iter()
+                .find(|f| f.path == file)
+                .map_or_else(|| local_estimate, |f| f.size)
+        },
+    )
+}
+
+/// Number of bytes still missing for a weights file on disk.
+fn missing_bytes(dir: &Path, file: &str, expected: u64) -> u64 {
+    match dir.join(file).metadata() {
+        Ok(meta) if meta.len() < expected => expected - meta.len(),
+        Ok(_) => 0,
+        Err(_) => expected,
+    }
+}
+
+/// Get quant files for a specific checkpoint.
+fn quant_files_for_checkpoint(checkpoint: &str) -> Vec<String> {
+    if checkpoint == CHECKPOINT_FILE_LEGACY {
+        vec![
+            CHECKPOINT_FILE_LEGACY.to_string(),
+            "qwen38-flash-next-w4b.overlay.hgn".to_string(),
+        ]
+    } else if checkpoint == CHECKPOINT_FILE_HT43 {
+        vec![CHECKPOINT_FILE_HT43.to_string(), NGRAM_FILE.to_string()]
+    } else {
+        vec![CHECKPOINT_FILE_V2.to_string(), NGRAM_FILE.to_string()]
+    }
+}
+
+/// Download exclusion list for hf download command.
+#[must_use]
+pub fn hf_download_excludes(vision: bool, checkpoint: &str) -> Vec<String> {
+    let mut excludes = vec![
+        "qwen38-flash-next-w4b.overlay-speed.hgn".to_string(), // Speed overlay
+        "qwen38-flash-next-mtp.hgn".to_string(),               // MTP head
+    ];
+    excludes.extend(other_quant_files_for_checkpoint(checkpoint));
+    if !vision {
+        excludes.push(VISION_FILE.to_string());
+    }
+    excludes
+}
+
+fn other_quant_files_for_checkpoint(checkpoint: &str) -> Vec<String> {
+    if checkpoint == CHECKPOINT_FILE_LEGACY {
+        vec![
+            CHECKPOINT_FILE_V2.to_string(),
+            CHECKPOINT_FILE_HT43.to_string(),
+            NGRAM_FILE.to_string(),
+        ]
+    } else if checkpoint == CHECKPOINT_FILE_HT43 {
+        vec![
+            CHECKPOINT_FILE_LEGACY.to_string(),
+            "qwen38-flash-next-w4b.overlay.hgn".to_string(),
+            CHECKPOINT_FILE_V2.to_string(),
+        ]
+    } else {
+        vec![
+            CHECKPOINT_FILE_HT43.to_string(),
+            CHECKPOINT_FILE_LEGACY.to_string(),
+            "qwen38-flash-next-w4b.overlay.hgn".to_string(),
+        ]
+    }
+}
+
+/// Check if v2 is properly installed (not truncated).
+#[must_use]
+pub fn v2_installed(dir: &Path) -> bool {
+    let file = dir.join(CHECKPOINT_FILE_V2);
+    if !file.exists() {
+        return false;
+    }
+    let Ok(meta) = std::fs::metadata(&file) else {
+        return false;
+    };
+    meta.len() >= quant_floor_gib(CHECKPOINT_FILE_V2) * 1024 * 1024 * 1024
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::config::Config;
+
+    #[test]
+    fn test_selected_checkpoint_default() {
+        let config = Config::default();
+        assert_eq!(selected_checkpoint(&config), CHECKPOINT_FILE_V2);
+    }
+
+    #[test]
+    fn test_quant_files_v2() {
+        let config = Config {
+            halogen_checkpoint: Some("/models/qwen38-flash-next-v2.hgn".to_string()),
+            ..Config::default()
+        };
+        let files = quant_files(&config);
+        assert!(files.contains(&CHECKPOINT_FILE_V2.to_string()));
+        assert!(files.contains(&NGRAM_FILE.to_string()));
+    }
+
+    #[test]
+    fn test_quant_files_ht43() {
+        let config = Config {
+            halogen_checkpoint: Some("/models/qwen38-flash-next-ht43.hgn".to_string()),
+            ..Config::default()
+        };
+        let files = quant_files(&config);
+        assert!(files.contains(&CHECKPOINT_FILE_HT43.to_string()));
+        assert!(files.contains(&NGRAM_FILE.to_string()));
+    }
+
+    #[test]
+    fn test_quant_files_legacy() {
+        let config = Config {
+            halogen_checkpoint: Some("/models/qwen38-flash-next-w4b.hgn".to_string()),
+            ..Config::default()
+        };
+        let files = quant_files(&config);
+        assert!(files.contains(&CHECKPOINT_FILE_LEGACY.to_string()));
+        assert!(files.contains(&"qwen38-flash-next-w4b.overlay.hgn".to_string()));
+    }
+
+    #[test]
+    fn test_hf_download_excludes() {
+        let excludes = hf_download_excludes(false, CHECKPOINT_FILE_V2);
+        assert!(excludes.contains(&VISION_FILE.to_string()));
+        assert!(excludes.contains(&"qwen38-flash-next-w4b.overlay-speed.hgn".to_string()));
+        assert!(excludes.contains(&"qwen38-flash-next-mtp.hgn".to_string()));
+    }
+}

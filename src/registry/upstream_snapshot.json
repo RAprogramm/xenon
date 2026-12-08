@@ -1,0 +1,10 @@
+{
+  "fetched_at": 0,
+  "image": {
+    "repository": "ghcr.io/peonist-ai/halogen-flash-server",
+    "tags": [],
+    "version": null,
+    "env": {}
+  },
+  "models": {}
+}

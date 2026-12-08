@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 RAprogramm <andrey.rozanov.vl@gmail.com>
+# SPDX-License-Identifier: MIT
+
 name: Checks
 
 on:
@@ -19,75 +22,26 @@ jobs:
           # so the checkout must carry all of it, tags included.
           fetch-depth: 0
 
-      - name: Install tools
-        env:
-          GC_SHA512: 26d1f7c8ea2400f2ccb0b2e7f321635f600b583bf4cd1f7afaa5e8c24068ad1088a2504e0a4d9f4333d4bb20a80329327d9462634343ee3af91e1a7fbdc6f18a
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y shellcheck
-          curl -fsSL -o gc.tar.gz \
-            https://github.com/orhun/git-cliff/releases/download/v2.14.2/git-cliff-2.14.2-x86_64-unknown-linux-gnu.tar.gz
-          echo "$GC_SHA512  gc.tar.gz" | sha512sum -c -
-          tar xzf gc.tar.gz
-          sudo install git-cliff-2.14.2/git-cliff /usr/local/bin/
-          rm -rf gc.tar.gz git-cliff-2.14.2
+      # The binary runs the checks itself, so it must be built first and not
+      # started through `cargo run`, which would hold the build lock.
+      - name: Build the binary
+        run: cargo build --release
 
-      - name: Provide a test config
-        run: |
-          # config.env is machine-local and gitignored; the suite needs one to
-          # exercise the paths that read it. These values are test fixtures:
-          # nothing here downloads or starts anything real.
-          mkdir -p /tmp/hfs-test-models
-          cat > config.env <<'EOF'
-          BIND_HOST=127.0.0.1
-          PORT=9999
-          MODELS_DIR=/tmp/hfs-test-models
-          HALOGEN_IMAGE=ghcr.io/peonist-ai/halogen-flash-server:latest
-          HALOGEN_API_KEY=hl-gn-000000000000000000000000
-          HALOGEN_KV_SLOTS=4
-          HALOGEN_NPU_MODELS=decider-0.8b
-          HALOGEN_EXTRA_ENV=HALOGEN_WEB_SEARCH_URL=http://127.0.0.1:8899
-          EOF
-
-      # The changelog is rebuilt from the commit history, not maintained by
-      # hand: a push to main that adds entries without regenerating the file
-      # gets it regenerated here and committed back, so the file never drifts.
+      # The generated files are rebuilt and committed here: the changelog from
+      # the history, and the plugin version when the payload the marketplace
+      # serves changed. The version comes first and the changelog second, so
+      # the changelog describes the version commit and the file matches the
+      # history when the checks run.
+      #
       # The [skip ci] trailer keeps the follow-up commit from re-triggering
       # this workflow. Pull requests keep the strict gate: their author sees
       # the stale-changelog failure and fixes it before merge.
-      #
-      # The same step bumps the plugin's version whenever what the plugin
-      # ships has changed since the last bump (bin, scripts, lib, .claude,
-      # .claude-plugin): "claude plugin update" pins on the version, so a
-      # changed payload without a new version would never reach the users.
-      - name: Regenerate changelog and bump the plugin if its payload changed
+      - name: Rebuild the generated files
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-        run: |
-          git config user.name "github-actions[bot]"
-          git config user.email "github-actions[bot]@users.noreply.github.com"
-          ./scripts/changelog.sh
-          if ! git diff --quiet CHANGELOG.md; then
-            git add CHANGELOG.md
-            git commit -m "docs: regenerate changelog [skip ci]"
-            git push
-          else
-            echo "CHANGELOG.md is up to date."
-          fi
-          last_bump="$(git log -1 --format=%H -- .claude-plugin/plugin.json)"
-          if [ -n "$last_bump" ] \
-             && git diff --name-only "$last_bump" HEAD -- bin scripts lib .claude .claude-plugin \
-             | grep -q .; then
-            new_version="$(python3 -c 'import json; a, b, c = json.load(open(".claude-plugin/plugin.json"))["version"].split("."); print("%s.%s.%d" % (a, b, int(c) + 1))')"
-            python3 -c 'import json,sys; p=".claude-plugin/plugin.json"; d=json.load(open(p)); d["version"]=sys.argv[1]; json.dump(d, open(p,"w"), indent=2); open(p,"a").write("\n")' "$new_version"
-            git add .claude-plugin/plugin.json
-            git commit -m "ci: bump the halogen plugin to $new_version [skip ci]"
-            git push
-            echo "Plugin bumped to $new_version."
-          else
-            echo "The plugin payload did not change; the version stays."
-          fi
+        run: ./target/release/hfs dev ci
 
-      # One script holds the list of checks: the commit hook runs the same one,
-      # so CI adds nothing to it and can only fail for a reason the hook shows.
+      # One command holds the list of checks: the commit hook runs the same
+      # one, so CI adds nothing to it and can only fail for a reason the hook
+      # shows.
       - name: Run every check
-        run: ./scripts/check.sh --full
+        run: ./target/release/hfs dev check --full

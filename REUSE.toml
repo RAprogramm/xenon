@@ -1,0 +1,22 @@
+# SPDX-FileCopyrightText: 2026 RAprogramm <andrey.rozanov.vl@gmail.com>
+# SPDX-License-Identifier: MIT
+
+version = 1
+SPDX-PackageName = "hfs"
+SPDX-PackageSupplier = "RAprogramm <andrey.rozanov.vl@gmail.com>"
+SPDX-PackageDownloadLocation = "https://github.com/RAprogramm/fork-Qwen3.8-Halogen-Flash-Strix-Halo"
+
+[[annotations]]
+path = [
+    ".claude-plugin/**",
+    ".claude/**",
+    ".opencode/**",
+    "docs/assets/**",
+    "src/registry/upstream_snapshot.json",
+    "**/*.md",
+    ".gitignore",
+    "Cargo.lock",
+]
+precedence = "aggregate"
+SPDX-FileCopyrightText = "2026 RAprogramm <andrey.rozanov.vl@gmail.com>"
+SPDX-License-Identifier = "MIT"

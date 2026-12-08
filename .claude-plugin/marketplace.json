@@ -6,7 +6,7 @@
   },
   "plugins": [
     {
-      "name": "halogen",
+      "name": "hfs",
       "source": ".",
       "description": "Status, start, stop, model switching, and install checks for the Halogen Flash server, answered without a model request"
     }

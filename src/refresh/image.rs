@@ -1,0 +1,75 @@
+// SPDX-FileCopyrightText: 2026 RAprogramm <andrey.rozanov.vl@gmail.com>
+// SPDX-License-Identifier: MIT
+
+//! Image pull and version resolution.
+
+use crate::error::{AppError, AppResult};
+
+/// Pull image if not present.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
+pub async fn pull_image(image: &str) -> AppResult<()> {
+    use crate::cli::output::{info, ok};
+
+    if image_exists(image).await? {
+        ok(&format!("Image already present: {image}"));
+        return Ok(());
+    }
+
+    info(&format!("Pulling image: {image}"));
+    let status = tokio::process::Command::new("podman")
+        .args(["pull", image])
+        .status()
+        .await?;
+
+    if !status.success() {
+        return Err(AppError::PodmanError {
+            command: "podman pull".to_string(),
+            message: "Failed to pull image".to_string(),
+        });
+    }
+
+    ok(&format!("Pulled: {image}"));
+    Ok(())
+}
+
+/// Check if image exists locally.
+async fn image_exists(image: &str) -> AppResult<bool> {
+    let output = tokio::process::Command::new("podman")
+        .args(["image", "exists", image])
+        .output()
+        .await?;
+
+    Ok(output.status.success())
+}
+
+/// Get local image version.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
+pub async fn image_version_local(image: &str) -> AppResult<Option<String>> {
+    let output = tokio::process::Command::new("podman")
+        .args([
+            "image",
+            "inspect",
+            image,
+            "--format",
+            "{{ index .Config.Labels \"org.opencontainers.image.version\" }}",
+        ])
+        .output()
+        .await?;
+
+    if !output.status.success() {
+        return Ok(None);
+    }
+
+    let version = String::from_utf8_lossy(&output.stdout).trim().to_string();
+    if !version.starts_with(|character: char| character.is_ascii_digit()) {
+        return Ok(None);
+    }
+
+    Ok(Some(version))
+}

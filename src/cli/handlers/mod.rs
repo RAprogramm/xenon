@@ -1,0 +1,12 @@
+// SPDX-FileCopyrightText: 2026 RAprogramm <andrey.rozanov.vl@gmail.com>
+// SPDX-License-Identifier: MIT
+
+//! The command handlers, one module per group of commands.
+
+pub mod dev;
+pub mod integrations;
+pub mod log;
+pub mod models;
+pub mod search;
+pub mod server;
+pub mod setup;

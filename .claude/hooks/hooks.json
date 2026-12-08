@@ -5,7 +5,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "\"${CLAUDE_PLUGIN_ROOT}/.claude/hooks/hfs-gate.sh\"",
+            "command": "hfs hook claude",
             "timeout": 600
           }
         ]

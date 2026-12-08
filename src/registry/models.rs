@@ -1,0 +1,308 @@
+// SPDX-FileCopyrightText: 2026 RAprogramm <andrey.rozanov.vl@gmail.com>
+// SPDX-License-Identifier: MIT
+
+//! Model registry definitions — the single source of truth for all models.
+//! Matches halogen-flash-server's supported models exactly per docs.
+
+use crate::error::{AppError, AppResult};
+use serde::{Deserialize, Serialize};
+use std::fmt;
+use std::str::FromStr;
+
+/// Known model keys — matches server's `HALOGEN_CHECKPOINT` detection.
+/// See: <https://github.com/peonist-ai/halogen-flash-server/blob/main/docs/FLAGS.md>
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, clap::ValueEnum)]
+pub enum ModelKey {
+    /// Qwen3.8-Flash-Next (main model) — v2 checkpoint default since 0.15.0
+    #[value(name = "qwen")]
+    Qwen,
+    /// Inkling-2-Mini preview — 1M context, image input
+    #[value(name = "inkling")]
+    Inkling,
+    /// Flint preview — 40B `MoE`, ~2.5B active
+    #[value(name = "flint")]
+    Flint,
+    /// Qwen3.8-27B — separate checkpoint, runs in same image since 0.21.0
+    #[value(name = "qwen27b")]
+    Qwen27B,
+    /// Qwen4-35B-A3B — separate checkpoint, image input since 0.22.2
+    #[value(name = "qwen4-35b")]
+    Qwen4_35B,
+}
+
+impl ModelKey {
+    #[must_use]
+    pub const fn as_str(&self) -> &'static str {
+        match self {
+            Self::Qwen => "qwen",
+            Self::Inkling => "inkling",
+            Self::Flint => "flint",
+            Self::Qwen27B => "qwen27b",
+            Self::Qwen4_35B => "qwen4-35b",
+        }
+    }
+
+    #[must_use]
+    pub const fn label(&self) -> ModelLabel {
+        match self {
+            Self::Qwen => ModelLabel::Qwen38FlashNext,
+            Self::Inkling => ModelLabel::Inkling,
+            Self::Flint => ModelLabel::Flint,
+            Self::Qwen27B => ModelLabel::Qwen38_27B,
+            Self::Qwen4_35B => ModelLabel::Qwen4_35B,
+        }
+    }
+
+    #[must_use]
+    pub const fn container_name(&self) -> &'static str {
+        match self {
+            Self::Qwen | Self::Qwen27B | Self::Qwen4_35B => "halogen-flash",
+            Self::Inkling => "halogen-inkling",
+            Self::Flint => "halogen-flash-flint",
+        }
+    }
+
+    #[must_use]
+    pub const fn default_image(&self) -> Option<&'static str> {
+        match self {
+            Self::Qwen | Self::Qwen27B | Self::Qwen4_35B => None,
+            Self::Inkling => Some("ghcr.io/peonist-ai/halogen-flash-server:0.20.7-inkling-preview"),
+            Self::Flint => Some("ghcr.io/peonist-ai/halogen-flash-server:0.21.0-flint-preview"),
+        }
+    }
+
+    #[must_use]
+    pub const fn default_context(&self) -> Option<u64> {
+        match self {
+            Self::Inkling => Some(1_048_576),
+            Self::Qwen | Self::Flint | Self::Qwen27B | Self::Qwen4_35B => Some(262_144),
+        }
+    }
+
+    #[must_use]
+    pub const fn serve_model(&self) -> Option<&'static str> {
+        match self {
+            Self::Flint => Some("flint"),
+            Self::Qwen | Self::Inkling | Self::Qwen27B | Self::Qwen4_35B => None,
+        }
+    }
+
+    #[must_use]
+    pub const fn mount_readonly(&self) -> bool {
+        match self {
+            Self::Flint => false,
+            Self::Qwen | Self::Inkling | Self::Qwen27B | Self::Qwen4_35B => true,
+        }
+    }
+
+    #[must_use]
+    pub const fn create_dir(&self) -> bool {
+        match self {
+            Self::Flint => true,
+            Self::Qwen | Self::Inkling | Self::Qwen27B | Self::Qwen4_35B => false,
+        }
+    }
+
+    #[must_use]
+    pub const fn env_image_override(&self) -> &'static str {
+        match self {
+            Self::Qwen | Self::Qwen27B | Self::Qwen4_35B => "HALOGEN_IMAGE",
+            Self::Inkling => "HALOGEN_INKLING_IMAGE",
+            Self::Flint => "HALOGEN_FLINT_IMAGE",
+        }
+    }
+
+    /// Default checkpoint file for this model per server docs.
+    #[must_use]
+    pub const fn default_checkpoint(&self) -> &'static str {
+        match self {
+            Self::Qwen => "qwen38-flash-next-v2.hgn",
+            Self::Inkling => "inkling-2-mini.hgn", // converted weights
+            Self::Flint => "flint-int4",           // directory
+            Self::Qwen27B => "qwen38-27b-ht4.hgn",
+            Self::Qwen4_35B => "qwen4-35b-a3b-ht4.hgn",
+        }
+    }
+
+    /// Vision sidecar for this model (since 0.22.2 for Qwen4).
+    #[must_use]
+    pub const fn vision_sidecar(&self) -> Option<&'static str> {
+        match self {
+            Self::Qwen => Some("qwen38-flash-next-vision.hgn"),
+            Self::Qwen4_35B => Some("qwen4-35b-a3b-vision.hgn"),
+            Self::Qwen27B | Self::Inkling | Self::Flint => None,
+        }
+    }
+}
+
+impl fmt::Display for ModelKey {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "{}", self.as_str())
+    }
+}
+
+impl FromStr for ModelKey {
+    type Err = AppError;
+
+    fn from_str(s: &str) -> AppResult<Self> {
+        match s.to_lowercase().as_str() {
+            "qwen" => Ok(Self::Qwen),
+            "inkling" => Ok(Self::Inkling),
+            "flint" => Ok(Self::Flint),
+            "qwen27b" | "qwen-27b" | "27b" => Ok(Self::Qwen27B),
+            "qwen4-35b" | "qwen4" | "35b" => Ok(Self::Qwen4_35B),
+            _ => Err(AppError::ModelNotFound { key: s.to_string() }),
+        }
+    }
+}
+
+/// Human-readable model labels.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum ModelLabel {
+    Qwen38FlashNext,
+    Inkling,
+    Flint,
+    Qwen38_27B,
+    Qwen4_35B,
+}
+
+impl fmt::Display for ModelLabel {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Qwen38FlashNext => write!(f, "Qwen3.8-Flash-Next"),
+            Self::Inkling => write!(f, "Inkling"),
+            Self::Flint => write!(f, "Flint"),
+            Self::Qwen38_27B => write!(f, "Qwen3.8-27B"),
+            Self::Qwen4_35B => write!(f, "Qwen4-35B-A3B"),
+        }
+    }
+}
+
+/// All known model keys in order (main models first).
+pub const MODEL_KEYS: &[ModelKey] = &[
+    ModelKey::Qwen,
+    ModelKey::Inkling,
+    ModelKey::Flint,
+    ModelKey::Qwen27B,
+    ModelKey::Qwen4_35B,
+];
+
+/// Check if a string is a valid model key.
+#[must_use]
+pub fn is_model_key(s: &str) -> bool {
+    matches!(
+        s.to_lowercase().as_str(),
+        "qwen"
+            | "inkling"
+            | "flint"
+            | "qwen27b"
+            | "qwen-27b"
+            | "27b"
+            | "qwen4-35b"
+            | "qwen4"
+            | "35b"
+    )
+}
+
+/// Model registry entry with all metadata.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ModelRegistry {
+    pub key: ModelKey,
+    pub label: ModelLabel,
+    pub container: String,
+    pub image: Option<String>,
+    pub context: Option<u64>,
+    pub serve_model: Option<String>,
+    pub mount_readonly: bool,
+    pub create_dir: bool,
+}
+
+impl ModelRegistry {
+    pub fn from_key(key: ModelKey) -> Self {
+        Self {
+            container: key.container_name().to_string(),
+            image: key.default_image().map(String::from),
+            context: key.default_context(),
+            serve_model: key.serve_model().map(String::from),
+            mount_readonly: key.mount_readonly(),
+            create_dir: key.create_dir(),
+            label: key.label(),
+            key,
+        }
+    }
+
+    #[must_use]
+    pub fn all() -> Vec<Self> {
+        MODEL_KEYS.iter().map(|k| Self::from_key(*k)).collect()
+    }
+
+    #[must_use]
+    pub fn by_key(key: ModelKey) -> Self {
+        Self::from_key(key)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_model_key_from_str() {
+        assert_eq!("qwen".parse::<ModelKey>().unwrap(), ModelKey::Qwen);
+        assert_eq!("inkling".parse::<ModelKey>().unwrap(), ModelKey::Inkling);
+        assert_eq!("flint".parse::<ModelKey>().unwrap(), ModelKey::Flint);
+        assert_eq!("qwen27b".parse::<ModelKey>().unwrap(), ModelKey::Qwen27B);
+        assert_eq!(
+            "qwen4-35b".parse::<ModelKey>().unwrap(),
+            ModelKey::Qwen4_35B
+        );
+        assert!("invalid".parse::<ModelKey>().is_err());
+    }
+
+    #[test]
+    fn test_model_key_display() {
+        assert_eq!(ModelKey::Qwen.to_string(), "qwen");
+        assert_eq!(ModelKey::Inkling.to_string(), "inkling");
+        assert_eq!(ModelKey::Flint.to_string(), "flint");
+        assert_eq!(ModelKey::Qwen27B.to_string(), "qwen27b");
+        assert_eq!(ModelKey::Qwen4_35B.to_string(), "qwen4-35b");
+    }
+
+    #[test]
+    fn test_model_label_display() {
+        assert_eq!(
+            ModelLabel::Qwen38FlashNext.to_string(),
+            "Qwen3.8-Flash-Next"
+        );
+        assert_eq!(ModelLabel::Inkling.to_string(), "Inkling");
+        assert_eq!(ModelLabel::Flint.to_string(), "Flint");
+        assert_eq!(ModelLabel::Qwen38_27B.to_string(), "Qwen3.8-27B");
+        assert_eq!(ModelLabel::Qwen4_35B.to_string(), "Qwen4-35B-A3B");
+    }
+
+    #[test]
+    fn test_default_checkpoints() {
+        assert_eq!(
+            ModelKey::Qwen.default_checkpoint(),
+            "qwen38-flash-next-v2.hgn"
+        );
+        assert_eq!(ModelKey::Qwen27B.default_checkpoint(), "qwen38-27b-ht4.hgn");
+        assert_eq!(
+            ModelKey::Qwen4_35B.default_checkpoint(),
+            "qwen4-35b-a3b-ht4.hgn"
+        );
+    }
+
+    #[test]
+    fn test_vision_sidecars() {
+        assert_eq!(
+            ModelKey::Qwen.vision_sidecar(),
+            Some("qwen38-flash-next-vision.hgn")
+        );
+        assert_eq!(
+            ModelKey::Qwen4_35B.vision_sidecar(),
+            Some("qwen4-35b-a3b-vision.hgn")
+        );
+        assert_eq!(ModelKey::Qwen27B.vision_sidecar(), None);
+    }
+}

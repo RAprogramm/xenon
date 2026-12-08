@@ -2,16 +2,29 @@
 
 Quick fixes first:
 
-- **Do not use sudo** — `./bin/setup.sh`, `./bin/refresh.sh`, and `./bin/run.sh` must run as your normal user. Rootless podman owns the container; root would write models to `/root/models`.
-- **Container name in use** — a previous run left a stopped Halogen Flash model container (for example `halogen-flash`): `./bin/stop.sh` removes stopped leftovers, then start again.
+- **Do not use sudo** — `hfs setup`, `hfs refresh`, and `hfs use` must run as your normal user. Rootless podman owns the container; root would write models to `/root/models`.
+- **Container name in use** — a previous run left a stopped Halogen Flash model container (for example `halogen-flash`): `hfs stop` removes stopped leftovers, then start again.
 - **Port in use** — change `PORT` in config.env or stop whatever holds it.
-- **Kernel too old** — the engine needs kernel 7.0+. `./bin/setup.sh` refuses to continue on an older running kernel; boot a newer one first.
+- **Kernel too old** — the engine needs kernel 7.0+. `hfs setup` refuses to continue on an older running kernel; boot a newer one first.
 - **WSL2 is not a supported host.** The engine runs on the amdgpu/KFD stack; the GPU registration is refused there. Boot native Linux on the same hardware.
+
+## The git hooks do not run
+
+The hooks are links to the `hfs` binary in the hooks folder git reads. Check
+what is linked and link them again:
+
+```bash
+hfs dev hooks status
+hfs dev hooks install
+```
+
+A hook that is not a link to this binary is left alone on purpose. Remove it
+by hand, then run `hfs dev hooks install` again.
 
 ## sudo is missing
 
-A minimal Arch install ships without `sudo`, and the scripts need it to install
-packages. They stop rather than configure privilege for you. As root:
+A minimal Arch install ships without `sudo`, and the setup needs it to install
+packages. It stops rather than configure privilege for you. As root:
 
 ```bash
 pacman -S --needed sudo
@@ -25,7 +38,7 @@ Add this one line to the file that opens:
 %wheel ALL=(ALL:ALL) ALL
 ```
 
-Log out, log back in as `youruser`, then run `./bin/setup.sh`. Group membership is
+Log out, log back in as `youruser`, then run `hfs setup`. Group membership is
 fixed when the session starts, so it does not apply to the terminal you ran
 `usermod` in.
 
@@ -33,7 +46,7 @@ fixed when the session starts, so it does not apply to the terminal you ran
 
 - Check the host: `ls /dev/kfd /dev/dri` (created by the amdgpu driver).
 - Check access, not just groups: your user must be able to open `/dev/kfd`
-  read-write and `/dev/dri/render*`. `setup.sh` checks this and offers the fix;
+  read-write and `/dev/dri/render*`. `hfs setup` checks this and offers the fix;
   by hand it is `sudo usermod -aG render,video $USER`, then **reboot** (or log
   out and back in) — group membership is fixed when the session starts, so it
   does not apply to the current terminal (`newgrp` only patches one shell).
@@ -41,20 +54,20 @@ fixed when the session starts, so it does not apply to the terminal you ran
   is usually only an issue on Ubuntu; podman's `--group-add keep-groups`
   forwards your groups into the container.
 - If startup dies early with a GPU runtime error, the usual cause is a
-  missing `--ipc=host`; `run.sh` always sets it, so this points at a driver
+  missing `--ipc=host`; `hfs use` always sets it, so this points at a driver
   or permissions problem on the host.
 
 ## Vision
 
 - **Images are refused with a 400 naming the flag** — `HALOGEN_VISION_TOWER`
-  is not set. Re-run `./bin/setup.sh` and enable vision, or add
+  is not set. Re-run `hfs setup` and enable vision, or add
   `HALOGEN_VISION_TOWER=1` to config.env by hand.
 - **The container exits at startup** — vision is on but
   `qwen38-flash-next-vision.hgn` is missing beside the checkpoint; the engine
   never downloads it. Fixes, in order:
-  - `./bin/refresh.sh` — offers to download it (0.84 GiB, sha256-verified against
+  - `hfs refresh` — offers to download it (0.84 GiB, sha256-verified against
     the repo's live hash).
-  - Re-run `./bin/setup.sh` — it offers the same fetch.
+  - Re-run `hfs setup` — it offers the same fetch.
   - By hand: `hf download peonist-ai/halogen-qwen3.8-flash-next qwen38-flash-next-vision.hgn --local-dir ~/models/halogen-models`
 - **An `http(s)` image URL is refused by design** — send `data:` URLs or
   bare base64.

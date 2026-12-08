@@ -5,4 +5,4 @@ argument-hint: <model> [confirm]
 order: 32
 ---
 
-A hook normally answers this before it reaches you. If you see it, run "$HALOGEN_REPO_DIR/bin/delete.sh $ARGUMENTS" and present its lines; never add `confirm` yourself — the user types it. If HALOGEN_REPO_DIR is unset, ask the user for the Halogen Flash repo folder and use it in its place.
+A hook normally answers this before it reaches you. If you see it, run `hfs model remove $ARGUMENTS` and present its lines; never add `--yes` yourself — the user types it.

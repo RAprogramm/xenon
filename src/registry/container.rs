@@ -1,0 +1,573 @@
+// SPDX-FileCopyrightText: 2026 RAprogramm <andrey.rozanov.vl@gmail.com>
+// SPDX-License-Identifier: MIT
+
+//! Container specifications and arguments for podman.
+
+use crate::config::Config;
+use crate::error::{AppError, AppResult};
+use crate::registry::models::ModelKey;
+use std::path::PathBuf;
+
+/// GPU device and isolation arguments for engine containers.
+#[derive(Debug, Clone, Default)]
+pub struct GpuArgs {
+    pub devices: Vec<String>,
+    pub group_add: Vec<String>,
+    pub security_opt: Vec<String>,
+    pub ipc: String,
+    pub ulimit_memlock: String,
+}
+
+impl GpuArgs {
+    /// The GPU devices and the isolation the engine needs.
+    #[must_use]
+    pub fn engine_defaults() -> Self {
+        Self {
+            devices: vec!["/dev/kfd".to_string(), "/dev/dri".to_string()],
+            group_add: vec!["keep-groups".to_string()],
+            security_opt: vec!["seccomp=unconfined".to_string()],
+            ipc: "host".to_string(),
+            ulimit_memlock: "-1:-1".to_string(),
+        }
+    }
+
+    #[must_use]
+    pub fn to_podman_args(&self) -> Vec<String> {
+        let mut args = Vec::new();
+        for dev in &self.devices {
+            args.push("--device".to_string());
+            args.push(dev.clone());
+        }
+        for g in &self.group_add {
+            args.push("--group-add".to_string());
+            args.push(g.clone());
+        }
+        for opt in &self.security_opt {
+            args.push("--security-opt".to_string());
+            args.push(opt.clone());
+        }
+        args.push("--ipc".to_string());
+        args.push(self.ipc.clone());
+        args.push("--ulimit".to_string());
+        args.push(format!("memlock={}", self.ulimit_memlock));
+        args
+    }
+}
+
+/// Port publishing arguments.
+#[derive(Debug, Clone)]
+pub struct PublishArgs {
+    pub bind_host: String,
+    pub host_port: u16,
+    pub container_port: u16, // Always 8731 for Halogen Flash
+}
+
+impl PublishArgs {
+    /// Build the publishing arguments from the configuration.
+    ///
+    /// # Arguments
+    ///
+    /// * `config` — the loaded configuration.
+    ///
+    /// # Returns
+    ///
+    /// The arguments the container publishes its port with.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the address the configuration names is not on this
+    /// machine.
+    pub fn from_config(config: &Config) -> AppResult<Self> {
+        let bind_host = config.get_string("BIND_HOST", "BIND_HOST", "127.0.0.1");
+        let host_port = config.get::<u16>("PORT", "PORT", 8731);
+
+        if bind_host != "0.0.0.0" && bind_host != "127.0.0.1" && !is_local_ipv4(&bind_host)? {
+            return Err(AppError::InvalidArgument {
+                details: format!("BIND_HOST '{bind_host}' is not an address on this machine"),
+            });
+        }
+
+        Ok(Self {
+            bind_host,
+            host_port,
+            container_port: 8731,
+        })
+    }
+
+    #[must_use]
+    pub fn to_podman_args(&self) -> Vec<String> {
+        if self.bind_host == "0.0.0.0" {
+            vec![
+                "-p".to_string(),
+                format!("{}:{}", self.host_port, self.container_port),
+            ]
+        } else {
+            vec![
+                "-p".to_string(),
+                format!(
+                    "{}:{}:{}",
+                    self.bind_host, self.host_port, self.container_port
+                ),
+            ]
+        }
+    }
+}
+
+/// Check if an IPv4 address belongs to this machine.
+fn is_local_ipv4(ip: &str) -> AppResult<bool> {
+    let output = std::process::Command::new("hostname")
+        .args(["-I"])
+        .output()?;
+    let addresses = String::from_utf8_lossy(&output.stdout);
+    Ok(addresses.split_whitespace().any(|a| a == ip))
+}
+
+/// Container specification for a model.
+#[derive(Debug, Clone)]
+pub struct ContainerSpec {
+    pub name: String,
+    pub image: String,
+    pub gpu_args: GpuArgs,
+    pub publish_args: PublishArgs,
+    pub env: Vec<(String, String)>,
+    pub volumes: Vec<VolumeSpec>,
+    pub devices: Vec<String>,
+    pub extra_args: Vec<String>,
+    pub rm: bool,
+    pub detach: bool,
+    pub log_driver: Option<String>,
+    pub log_path: Option<PathBuf>,
+}
+
+#[derive(Debug, Clone)]
+pub struct VolumeSpec {
+    pub source: PathBuf,
+    pub target: String,
+    pub readonly: bool,
+}
+
+impl ContainerSpec {
+    /// The environment the main model runs with.
+    fn main_model_env(config: &Config, kv8: bool) -> Vec<(String, String)> {
+        let mut env = vec![
+            (
+                "HALOGEN_DOWNLOAD".to_string(),
+                "peonist-ai/halogen-qwen3.8-flash-next".to_string(),
+            ),
+            (
+                "HALOGEN_KV_SLOTS".to_string(),
+                config
+                    .get::<u32>("HALOGEN_KV_SLOTS", "HALOGEN_KV_SLOTS", 4)
+                    .to_string(),
+            ),
+        ];
+
+        if kv8 {
+            env.push(("HALOGEN_KV8".to_string(), "1".to_string()));
+        }
+
+        if let Some(value) = config.halogen_kv_pool_positions {
+            env.push(("HALOGEN_KV_POOL_POSITIONS".to_string(), value.to_string()));
+        }
+        if let Some(value) = config.halogen_ctx {
+            env.push(("HALOGEN_CTX".to_string(), value.to_string()));
+        }
+        if let Some(value) = &config.halogen_model_id {
+            env.push(("HALOGEN_MODEL_ID".to_string(), value.clone()));
+        }
+        if let Some(value) = &config.halogen_checkpoint {
+            env.push(("HALOGEN_CHECKPOINT".to_string(), value.clone()));
+        }
+        if let Some(value) = &config.halogen_api_key
+            && !value.is_empty()
+        {
+            env.push(("HALOGEN_API_KEY".to_string(), value.clone()));
+        }
+        if config.get_bool("HALOGEN_VISION_TOWER", "HALOGEN_VISION_TOWER", false) {
+            env.push(("HALOGEN_VISION_TOWER".to_string(), "1".to_string()));
+        }
+        if let Some(value) = &config.halogen_reasoning_effort {
+            env.push(("HALOGEN_REASONING_EFFORT".to_string(), value.clone()));
+        }
+        if let Some(value) = &config.hf_token {
+            env.push(("HF_TOKEN".to_string(), value.clone()));
+        }
+
+        if let Some(extra) = &config.halogen_extra_env {
+            for pair in extra.split_whitespace() {
+                if let Some((key, value)) = pair.split_once('=') {
+                    env.push((key.to_string(), value.to_string()));
+                }
+            }
+        }
+
+        env
+    }
+
+    /// Build the specification of the main model.
+    ///
+    /// # Arguments
+    ///
+    /// * `config` — the loaded configuration.
+    /// * `kv8` — whether the 8-bit KV cache runs.
+    /// * `npu_models` — the NPU models the configuration names.
+    /// * `npu_device` — the NPU device the container uses.
+    ///
+    /// # Returns
+    ///
+    /// The specification of the container.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the configuration lacks a value the container
+    /// needs.
+    pub fn for_main_model(
+        config: &Config,
+        kv8: bool,
+        npu_models: Option<String>,
+        npu_device: Option<String>,
+    ) -> AppResult<Self> {
+        let publish = PublishArgs::from_config(config)?;
+        let gpu = GpuArgs::engine_defaults();
+        let models_dir = config
+            .models_dir
+            .as_ref()
+            .ok_or_else(|| AppError::ConfigInvalid {
+                path: config
+                    .source_path
+                    .as_ref()
+                    .map_or_default(|p| p.display().to_string()),
+                reason: "MODELS_DIR not set".to_string(),
+            })?;
+
+        let mut env = Self::main_model_env(config, kv8);
+
+        let mut devices = Vec::new();
+        if let Some(ref models) = npu_models
+            && let Some(ref device) = npu_device
+        {
+            env.push(("HALOGEN_NPU_MODELS".to_string(), models.clone()));
+            env.push(("HSA_OVERRIDE_GFX_VERSION".to_string(), "11.5.1".to_string()));
+            devices.push(device.clone());
+            if let Some(floor) = config.halogen_npu_host_floor_gib {
+                env.push(("HALOGEN_NPU_HOST_FLOOR_GIB".to_string(), floor.to_string()));
+            }
+        }
+
+        let mut volumes = vec![VolumeSpec {
+            source: models_dir.clone(),
+            target: "/models".to_string(),
+            readonly: false,
+        }];
+
+        if let Some(_models) = npu_models
+            && let Some(_device) = npu_device
+        {
+            let npu_dir = crate::registry::npu::npu_dir();
+            if npu_dir.exists() && npu_dir != models_dir.join("npu") {
+                volumes.push(VolumeSpec {
+                    source: npu_dir,
+                    target: "/models/npu".to_string(),
+                    readonly: true,
+                });
+            }
+        }
+
+        if kv8
+            && env
+                .iter()
+                .any(|(k, v)| k == "HALOGEN_COMPOSABLE_CONTEXT" && v == "1")
+        {
+            return Err(AppError::InvalidArgument {
+                details: "8-bit KV cache and HALOGEN_COMPOSABLE_CONTEXT=1 cannot be combined"
+                    .to_string(),
+            });
+        }
+
+        Ok(Self {
+            name: "halogen-flash".to_string(),
+            image: config
+                .halogen_image
+                .as_ref()
+                .ok_or_else(|| AppError::ConfigInvalid {
+                    path: config
+                        .source_path
+                        .as_ref()
+                        .map_or_default(|p| p.display().to_string()),
+                    reason: "HALOGEN_IMAGE not set".to_string(),
+                })?
+                .clone(),
+            gpu_args: gpu,
+            publish_args: publish,
+            env,
+            volumes,
+            devices,
+            extra_args: Vec::new(),
+            rm: true,
+            detach: false,
+            log_driver: None,
+            log_path: None,
+        })
+    }
+
+    /// Build the specification of a registry model.
+    ///
+    /// # Arguments
+    ///
+    /// * `key` — the model the container runs.
+    /// * `config` — the loaded configuration.
+    ///
+    /// # Returns
+    ///
+    /// The specification of the container.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the folder of the weights is missing.
+    pub fn for_registry_model(key: ModelKey, config: &Config) -> AppResult<Self> {
+        let registry = crate::registry::models::ModelRegistry::from_key(key);
+        let publish = PublishArgs::from_config(config)?;
+        let gpu = GpuArgs::engine_defaults();
+        let model_dir = crate::registry::model_dir(key, config);
+
+        if !model_dir.exists() && !registry.create_dir {
+            return Err(AppError::WeightsDirMissing {
+                path: model_dir.display().to_string(),
+            });
+        }
+
+        let image = std::env::var(registry.key.env_image_override())
+            .ok()
+            .or(registry.image)
+            .unwrap_or_else(|| config.halogen_image.clone().unwrap_or_default());
+
+        let mut env = Vec::new();
+
+        if let Some(ctx) = registry.context {
+            env.push(("HALOGEN_CTX".to_string(), ctx.to_string()));
+        }
+        if let Some(serve) = registry.serve_model {
+            env.push(("HALOGEN_SERVE_MODEL".to_string(), serve));
+        }
+        if let Some(key) = &config.halogen_api_key
+            && !key.is_empty()
+        {
+            env.push(("HALOGEN_API_KEY".to_string(), key.clone()));
+        }
+        if let Some(extra) = &config.halogen_extra_env {
+            for pair in extra.split_whitespace() {
+                if let Some((k, v)) = pair.split_once('=') {
+                    env.push((k.to_string(), v.to_string()));
+                }
+            }
+        }
+
+        let volumes = vec![VolumeSpec {
+            source: model_dir,
+            target: "/models".to_string(),
+            readonly: registry.mount_readonly,
+        }];
+
+        Ok(Self {
+            name: registry.container.clone(),
+            image,
+            gpu_args: gpu,
+            publish_args: publish,
+            env,
+            volumes,
+            devices: Vec::new(),
+            extra_args: Vec::new(),
+            rm: true,
+            detach: false,
+            log_driver: None,
+            log_path: None,
+        })
+    }
+
+    /// Build the specification of the NPU-only server.
+    ///
+    /// # Arguments
+    ///
+    /// * `config` — the loaded configuration.
+    /// * `npu_models` — the NPU models the server serves.
+    /// * `npu_device` — the NPU device the container uses.
+    /// * `npu_dir` — the folder that holds the NPU weights.
+    /// * `log_path` — the file the server logs into.
+    ///
+    /// # Returns
+    ///
+    /// The specification of the container.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the configuration lacks a value the container
+    /// needs.
+    pub fn for_npu_serve(
+        config: &Config,
+        npu_models: &str,
+        npu_device: &str,
+        npu_dir: PathBuf,
+        log_path: PathBuf,
+    ) -> AppResult<Self> {
+        let publish = PublishArgs::from_config(config)?;
+        let gpu = GpuArgs::engine_defaults();
+        let models_dir = crate::registry::model_dir(ModelKey::Qwen, config);
+
+        let mut env = vec![
+            ("_hg_npu_alone".to_string(), "1".to_string()),
+            ("HALOGEN_NPU_MODELS".to_string(), npu_models.to_string()),
+        ];
+
+        if let Some(key) = &config.halogen_api_key
+            && !key.is_empty()
+        {
+            env.push(("HALOGEN_API_KEY".to_string(), key.clone()));
+        }
+        if let Some(floor) = config.halogen_npu_host_floor_gib {
+            env.push(("HALOGEN_NPU_HOST_FLOOR_GIB".to_string(), floor.to_string()));
+        }
+        if let Some(extra) = &config.halogen_extra_env {
+            for pair in extra.split_whitespace() {
+                if let Some((k, v)) = pair.split_once('=') {
+                    env.push((k.to_string(), v.to_string()));
+                }
+            }
+        }
+
+        let models_dir_clone = models_dir.clone();
+        let mut volumes = vec![VolumeSpec {
+            source: models_dir,
+            target: "/models".to_string(),
+            readonly: true,
+        }];
+
+        if npu_dir.exists() && npu_dir != models_dir_clone.join("npu") {
+            volumes.push(VolumeSpec {
+                source: npu_dir,
+                target: "/models/npu".to_string(),
+                readonly: true,
+            });
+        }
+
+        Ok(Self {
+            name: "halogen-flash".to_string(),
+            image: config
+                .halogen_image
+                .as_ref()
+                .ok_or_else(|| AppError::ConfigInvalid {
+                    path: config
+                        .source_path
+                        .as_ref()
+                        .map_or_default(|p| p.display().to_string()),
+                    reason: "HALOGEN_IMAGE not set".to_string(),
+                })?
+                .clone(),
+            gpu_args: gpu,
+            publish_args: publish,
+            env,
+            volumes,
+            devices: vec![npu_device.to_string()],
+            extra_args: Vec::new(),
+            rm: true,
+            detach: true,
+            log_driver: Some("k8s-file".to_string()),
+            log_path: Some(log_path),
+        })
+    }
+
+    /// Build the full podman command line.
+    #[must_use]
+    pub fn to_command(&self) -> Vec<String> {
+        let mut cmd = vec!["podman".to_string(), "run".to_string()];
+
+        if self.rm {
+            cmd.push("--rm".to_string());
+        }
+        if self.detach {
+            cmd.push("-d".to_string());
+        }
+
+        cmd.push("--name".to_string());
+        cmd.push(self.name.clone());
+
+        cmd.extend(self.gpu_args.to_podman_args());
+
+        cmd.extend(self.publish_args.to_podman_args());
+
+        for dev in &self.devices {
+            cmd.push("--device".to_string());
+            cmd.push(dev.clone());
+        }
+
+        for (k, v) in &self.env {
+            cmd.push("-e".to_string());
+            cmd.push(format!("{k}={v}"));
+        }
+
+        for vol in &self.volumes {
+            let mut spec = format!("{}:{}", vol.source.display(), vol.target);
+            if vol.readonly {
+                spec.push_str(":ro");
+            }
+            cmd.push("-v".to_string());
+            cmd.push(spec);
+        }
+
+        if let Some(driver) = &self.log_driver {
+            cmd.push("--log-driver".to_string());
+            cmd.push(driver.clone());
+            if let Some(path) = &self.log_path {
+                cmd.push("--log-opt".to_string());
+                cmd.push(format!("path={}", path.display()));
+            }
+        }
+
+        cmd.extend(self.extra_args.clone());
+
+        cmd.push(self.image.clone());
+
+        cmd
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::config::Config;
+
+    #[test]
+    fn test_publish_args_localhost() {
+        let config = Config {
+            bind_host: Some("127.0.0.1".to_string()),
+            port: Some(8731),
+            ..Config::default()
+        };
+
+        let pub_args = PublishArgs::from_config(&config).unwrap();
+        assert_eq!(pub_args.bind_host, "127.0.0.1");
+        assert_eq!(pub_args.to_podman_args(), vec!["-p", "127.0.0.1:8731:8731"]);
+    }
+
+    #[test]
+    fn test_publish_args_all_interfaces() {
+        let config = Config {
+            bind_host: Some("0.0.0.0".to_string()),
+            port: Some(8731),
+            ..Config::default()
+        };
+
+        let pub_args = PublishArgs::from_config(&config).unwrap();
+        assert_eq!(pub_args.to_podman_args(), vec!["-p", "8731:8731"]);
+    }
+
+    #[test]
+    fn test_gpu_args() {
+        let gpu = GpuArgs::engine_defaults();
+        let args = gpu.to_podman_args();
+        assert!(args.contains(&"--device".to_string()));
+        assert!(args.contains(&"/dev/kfd".to_string()));
+        assert!(args.contains(&"/dev/dri".to_string()));
+        assert!(args.contains(&"--ipc".to_string()));
+        assert!(args.contains(&"host".to_string()));
+    }
+}

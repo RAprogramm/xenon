@@ -1,0 +1,87 @@
+// SPDX-FileCopyrightText: 2026 RAprogramm <andrey.rozanov.vl@gmail.com>
+// SPDX-License-Identifier: MIT
+
+//! The repository checks, run from one place.
+//!
+//! The pre-commit hook, a terminal, and CI all call this command, so a check
+//! that passes here has passed everywhere, and a check added here is a check
+//! the hook and CI run the same day. Nothing here starts or stops the server.
+
+use crate::dev::run_command;
+use crate::error::AppResult;
+
+/// The options the check run takes.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct CheckOptions {
+    /// Also run the checks that need the network.
+    pub online: bool,
+    /// Also run the gates that compare generated files with the history.
+    pub full: bool,
+}
+
+/// The checks that always run.
+const ALWAYS: &[(&str, &[&str])] = &[
+    ("formatting", &["+nightly", "fmt", "--check"]),
+    (
+        "clippy",
+        &[
+            "clippy",
+            "--all-targets",
+            "--all-features",
+            "--",
+            "-D",
+            "warnings",
+            "-W",
+            "clippy::pedantic",
+            "-W",
+            "clippy::nursery",
+        ],
+    ),
+    ("tests", &["test", "--all-features"]),
+    ("documentation", &["doc", "--no-deps", "--all-features"]),
+    ("release build", &["build", "--release", "--all-features"]),
+];
+
+/// Run every check this repository has.
+///
+/// # Arguments
+///
+/// * `options` — which optional checks to run.
+///
+/// # Returns
+///
+/// `Ok(true)` when every check passed.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
+pub fn run(options: CheckOptions) -> AppResult<bool> {
+    let mut failed = false;
+
+    for (name, arguments) in ALWAYS {
+        if !run_command("cargo", arguments)? {
+            eprintln!("FAIL {name}");
+            failed = true;
+        }
+    }
+
+    if options.full {
+        if !crate::dev::changelog::matches_history()? {
+            eprintln!("FAIL CHANGELOG.md is stale — run `hfs dev changelog` and commit it");
+            failed = true;
+        }
+
+        if let Err(error) = crate::dev::readme::run(true) {
+            eprintln!("FAIL {error}");
+            failed = true;
+        }
+    }
+
+    if failed {
+        eprintln!("Checks failed — nothing should be committed on top of this.");
+        return Ok(false);
+    }
+
+    println!("All checks passed.");
+    Ok(true)
+}

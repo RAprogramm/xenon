@@ -1,0 +1,309 @@
+// SPDX-FileCopyrightText: 2026 RAprogramm <andrey.rozanov.vl@gmail.com>
+// SPDX-License-Identifier: MIT
+
+//! Integration tests for the `hfs` command line.
+//!
+//! The tests run the real binary against the stand-ins in `hfs::testing`, so
+//! nothing here starts a container, downloads a model, or touches the network.
+//! Every test works in its own sandbox directory.
+
+use std::io::Write;
+use std::path::{Path, PathBuf};
+use std::process::{Command, Output};
+
+/// The binary under test.
+const HFS: &str = env!("CARGO_BIN_EXE_hfs");
+
+/// A sandbox that holds the stand-ins, the configuration, and the state files.
+struct Sandbox {
+    /// The sandbox root.
+    root: PathBuf,
+}
+
+impl Sandbox {
+    /// Create a sandbox with the stand-ins on the search path.
+    fn new(name: &str) -> Self {
+        let root = std::env::temp_dir().join(format!("hfs-test-{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(root.join("bin")).expect("sandbox bin");
+
+        for program in ["podman", "curl"] {
+            let link = root.join("bin").join(program);
+            std::os::unix::fs::symlink(HFS, &link).expect("stand-in link");
+        }
+
+        std::fs::create_dir_all(root.join("models")).expect("models dir");
+
+        let sandbox = Self { root };
+        sandbox.write_config();
+        sandbox
+    }
+
+    /// Write the test configuration.
+    fn write_config(&self) {
+        let config = format!(
+            "BIND_HOST=127.0.0.1\n\
+             PORT=9999\n\
+             MODELS_DIR={}\n\
+             HALOGEN_IMAGE=ghcr.io/peonist-ai/halogen-flash-server:latest\n\
+             HALOGEN_API_KEY=hl-gn-000000000000000000000000\n\
+             HALOGEN_KV_SLOTS=4\n",
+            self.root.join("models").display()
+        );
+        std::fs::write(self.root.join("config.env"), config).expect("config");
+    }
+
+    /// The path of the container state file.
+    fn state_file(&self) -> PathBuf {
+        self.root.join("podman-state")
+    }
+
+    /// The path of the call log.
+    fn log_file(&self) -> PathBuf {
+        self.root.join("podman.log")
+    }
+
+    /// Run the binary with the sandbox environment.
+    fn run(&self, arguments: &[&str]) -> Output {
+        Command::new(HFS)
+            .args(arguments)
+            .current_dir(&self.root)
+            .env("PATH", self.path_value())
+            .env("FAKE_PODMAN_STATE", self.state_file())
+            .env("FAKE_PODMAN_LOG", self.log_file())
+            .env("XDG_CONFIG_HOME", self.root.join("config"))
+            .env("XDG_STATE_HOME", self.root.join("state"))
+            .env("XDG_CACHE_HOME", self.root.join("cache"))
+            .output()
+            .expect("hfs runs")
+    }
+
+    /// The search path value for the sandbox.
+    fn path_value(&self) -> String {
+        let bin = self.root.join("bin");
+        let current = std::env::var("PATH").unwrap_or_default();
+        format!("{}:{current}", bin.display())
+    }
+
+    /// The calls the stand-in recorded.
+    fn calls(&self) -> Vec<String> {
+        std::fs::read_to_string(self.log_file())
+            .unwrap_or_default()
+            .lines()
+            .map(str::to_string)
+            .collect()
+    }
+}
+
+impl Drop for Sandbox {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.root);
+    }
+}
+
+/// The text of an output stream.
+fn text(output: &Output) -> String {
+    format!(
+        "{}{}",
+        String::from_utf8_lossy(&output.stdout),
+        String::from_utf8_lossy(&output.stderr)
+    )
+}
+
+/// The test passes when the output holds the expected text.
+fn holds(output: &Output, expected: &str) -> bool {
+    text(output).contains(expected)
+}
+
+/// The test passes when the output does not hold the given text.
+fn lacks(output: &Output, unexpected: &str) -> bool {
+    !holds(output, unexpected)
+}
+
+/// The repository root of the checkout under test.
+fn repo_root() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).to_path_buf()
+}
+
+#[test]
+fn status_reports_a_stopped_server() {
+    let sandbox = Sandbox::new("status");
+    let output = sandbox.run(&["status"]);
+
+    assert!(holds(&output, "not running"), "{}", text(&output));
+    assert!(lacks(&output, "Podman"), "{}", text(&output));
+}
+
+#[test]
+fn init_lists_the_machine_requirements() {
+    let sandbox = Sandbox::new("init");
+    let output = sandbox.run(&["init"]);
+
+    assert!(
+        holds(&output, "Halogen Flash setup check"),
+        "{}",
+        text(&output)
+    );
+    assert!(holds(&output, "podman"), "{}", text(&output));
+}
+
+#[test]
+fn model_list_shows_the_main_models() {
+    let sandbox = Sandbox::new("models");
+    let output = sandbox.run(&["model", "list"]);
+
+    assert!(holds(&output, "qwen"), "{}", text(&output));
+    assert!(holds(&output, "MODEL"), "{}", text(&output));
+}
+
+#[test]
+fn model_list_names_only_prints_the_keys() {
+    let sandbox = Sandbox::new("model-names");
+    let output = sandbox.run(&["model", "list", "--names-only"]);
+
+    assert!(holds(&output, "qwen"), "{}", text(&output));
+    assert!(lacks(&output, "MODEL"), "{}", text(&output));
+}
+
+#[test]
+fn integrations_status_lists_the_tools() {
+    let sandbox = Sandbox::new("integrations");
+    let output = sandbox.run(&["integrations", "status"]);
+
+    assert!(holds(&output, "Integrations:"), "{}", text(&output));
+    assert!(holds(&output, "Claude Code"), "{}", text(&output));
+}
+
+#[test]
+fn the_hook_answers_a_command_prompt() {
+    let sandbox = Sandbox::new("hook");
+    let mut child = Command::new(HFS)
+        .args(["hook", "claude"])
+        .current_dir(&sandbox.root)
+        .env("PATH", sandbox.path_value())
+        .env("XDG_CONFIG_HOME", sandbox.root.join("config"))
+        .stdin(std::process::Stdio::piped())
+        .stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::piped())
+        .spawn()
+        .expect("hook starts");
+
+    child
+        .stdin
+        .as_mut()
+        .expect("stdin")
+        .write_all(br#"{"prompt":"/hfs status"}"#)
+        .expect("prompt");
+
+    let output = child.wait_with_output().expect("hook ends");
+    let answer = String::from_utf8_lossy(&output.stdout);
+
+    assert!(answer.contains("\"decision\":\"block\""), "{answer}");
+    assert!(answer.contains("not running"), "{answer}");
+}
+
+#[test]
+fn the_hook_leaves_an_ordinary_prompt_alone() {
+    let sandbox = Sandbox::new("hook-plain");
+    let mut child = Command::new(HFS)
+        .args(["hook", "claude"])
+        .current_dir(&sandbox.root)
+        .env("PATH", sandbox.path_value())
+        .env("XDG_CONFIG_HOME", sandbox.root.join("config"))
+        .stdin(std::process::Stdio::piped())
+        .stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::piped())
+        .spawn()
+        .expect("hook starts");
+
+    child
+        .stdin
+        .as_mut()
+        .expect("stdin")
+        .write_all(br#"{"prompt":"hello"}"#)
+        .expect("prompt");
+
+    let output = child.wait_with_output().expect("hook ends");
+    assert!(output.stdout.is_empty(), "{}", text(&output));
+}
+
+#[test]
+fn stop_reports_the_stopped_server() {
+    let sandbox = Sandbox::new("stop");
+    std::fs::write(sandbox.state_file(), "halogen-flash running -\n").expect("state");
+
+    let output = sandbox.run(&["stop"]);
+
+    assert!(holds(&output, "Stopped"), "{}", text(&output));
+    assert!(
+        sandbox.calls().iter().any(|call| call.contains("stop")),
+        "{:?}",
+        sandbox.calls()
+    );
+}
+
+#[test]
+fn stop_clears_the_search_service_before_the_model() {
+    let sandbox = Sandbox::new("stop-search");
+    std::fs::write(
+        sandbox.state_file(),
+        "halogen-flash running -\nhalogen-search running -\n",
+    )
+    .expect("state");
+
+    let output = sandbox.run(&["stop"]);
+
+    assert!(
+        holds(&output, "Stopping the search service"),
+        "{}",
+        text(&output)
+    );
+
+    let calls = sandbox.calls();
+    let search = calls
+        .iter()
+        .position(|call| call.contains("halogen-search"))
+        .unwrap_or_else(|| panic!("the search service was not touched: {calls:?}"));
+    let model = calls
+        .iter()
+        .position(|call| call.contains("halogen-flash"))
+        .unwrap_or_else(|| panic!("the model was not touched: {calls:?}"));
+
+    assert!(
+        search < model,
+        "the search service must go first: {calls:?}"
+    );
+}
+
+#[test]
+fn the_readme_table_matches_the_command_files() {
+    let output = Command::new(HFS)
+        .args(["dev", "readme", "--check"])
+        .current_dir(repo_root())
+        .output()
+        .expect("hfs runs");
+
+    assert!(holds(&output, "ok"), "{}", text(&output));
+}
+
+#[test]
+fn the_version_bump_is_computed_from_the_current_version() {
+    let current = "1.2.3";
+    let patch = hfs::dev::release::next_version(current, &hfs::dev::release::Bump::Patch)
+        .expect("patch bump");
+    let minor = hfs::dev::release::next_version(current, &hfs::dev::release::Bump::Minor)
+        .expect("minor bump");
+    let major = hfs::dev::release::next_version(current, &hfs::dev::release::Bump::Major)
+        .expect("major bump");
+
+    assert_eq!(patch, "1.2.4");
+    assert_eq!(minor, "1.3.0");
+    assert_eq!(major, "2.0.0");
+}
+
+#[test]
+fn an_unknown_version_bump_is_rejected() {
+    let result = hfs::dev::release::Bump::parse("nonsense");
+
+    assert!(result.is_err());
+}

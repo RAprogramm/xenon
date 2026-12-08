@@ -8,3 +8,5 @@ backups/
 TODO.md
 .opencode/index/
 .opencode/**/background-worker.*
+.ruff_cache/
+target/

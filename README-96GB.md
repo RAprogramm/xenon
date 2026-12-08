@@ -12,7 +12,7 @@ These instructions use the experimental `strix-halo-96gb` branch. Setup detects 
 
 - AMD Strix Halo with 96 GB RAM
 - 120 GiB free disk minimum
-- `podman`, `python3`, Kernel 7.0 or newer (the setup script offers it on Ubuntu; elsewhere it names the fix)
+- `podman`, Kernel 7.0 or newer (hfs setup offers it on Ubuntu; elsewhere it names the fix)
 - Arch Linux specific: `sudo` installed and configured (missing in minimal install)
 
 ### Switch to the 96 GB branch
@@ -26,18 +26,18 @@ git switch strix-halo-96gb
 ### Set up and run
 
 ```bash
-./bin/setup.sh
+hfs setup
 ```
 
 Setup prints `Machine: 96 GB Strix Halo` and `Model: 96 GB model (ht43)`. It asks you questions, configures your system accordingly, and downloads the weights (~102 GiB; resumes if interrupted). Once configured, just run the server:
 
 ```bash
-./bin/run.sh
+hfs use
 ```
 
-To stop the server, press Ctrl-C from the same terminal, or run `./bin/stop.sh`.
+To stop the server, press Ctrl-C from the same terminal, or run `hfs stop`.
 
-### What setup.sh asks you
+### What hfs setup asks you
 
 - Network binding: `localhost` (default) or all interfaces (0.0.0.0). `config.env` also takes a single address, such as a Tailscale IP, to publish on that interface only.
 - The port to run it on
@@ -52,7 +52,7 @@ From inside the repo, run:
 
 ```bash
 git pull
-./bin/refresh.sh
+hfs refresh
 ```
 
 Offers to stop the server and guides you through the rest of the process.
@@ -63,14 +63,14 @@ To update to a specific Halogen Flash version (e.g., to try versions newer than 
 
 ```bash
 git pull
-./bin/refresh.sh --image 0.18.17
+hfs refresh --image 0.18.17
 ```
 
 You can also pull the latest Halogen Flash version offered by upstream:
 
 ```bash
 git pull
-./bin/refresh.sh --image latest
+hfs refresh --image latest
 ```
 
 ### To return to the main branch
@@ -97,7 +97,7 @@ Point your harness to the IP address, port (`http://127.0.0.1:8731/v1` by defaul
 
 - AMD Strix Halo（96 GB RAM）
 - 空きディスク 120 GiB 以上
-- `podman`、`python3`、Kernel 7.0 以降（不足している場合はスクリプトが対処します）
+- `podman`、Kernel 7.0 以降（不足している場合はスクリプトが対処します）
 - Arch Linux の場合: `sudo` がインストールされ、設定済みであること（最小構成では未インストール）
 
 ### 96 GB ブランチに切り替える
@@ -111,18 +111,18 @@ git switch strix-halo-96gb
 ### セットアップと実行
 
 ```bash
-./bin/setup.sh
+hfs setup
 ```
 
 セットアップは `Machine: 96 GB Strix Halo` と `Model: 96 GB model (ht43)` を表示します。いくつかの質問をし、システムを設定し、モデル（約 102 GiB。中断しても再開できます）をダウンロードします。設定が完了したら、サーバーを起動します。
 
 ```bash
-./bin/run.sh
+hfs use
 ```
 
-サーバーを停止するには、同じターミナルで Ctrl-C を押すか、`./bin/stop.sh` を実行します。
+サーバーを停止するには、同じターミナルで Ctrl-C を押すか、`hfs stop` を実行します。
 
-### setup.sh が尋ねる内容
+### hfs setup が尋ねる内容
 
 - ネットワークバインディング: `localhost`（既定）またはすべてのインターフェース（0.0.0.0）。`config.env` では Tailscale の IP など単一のアドレスを指定すると、そのインターフェースのみに公開できます。
 - 使用するポート
@@ -137,7 +137,7 @@ git switch strix-halo-96gb
 
 ```bash
 git pull
-./bin/refresh.sh
+hfs refresh
 ```
 
 サーバーを停止するかどうかを確認し、残りの手順を案内します。
@@ -148,14 +148,14 @@ git pull
 
 ```bash
 git pull
-./bin/refresh.sh --image 0.18.17
+hfs refresh --image 0.18.17
 ```
 
 上流が提供する最新の Halogen Flash バージョンを取得することもできます。
 
 ```bash
 git pull
-./bin/refresh.sh --image latest
+hfs refresh --image latest
 ```
 
 ### メインブランチに戻る

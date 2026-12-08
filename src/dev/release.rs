@@ -1,0 +1,185 @@
+// SPDX-FileCopyrightText: 2026 RAprogramm <andrey.rozanov.vl@gmail.com>
+// SPDX-License-Identifier: MIT
+
+//! The release flow — bump the plugin version, regenerate the generated files,
+//! and run the checks.
+
+use crate::dev::repo_root;
+use crate::error::{AppError, AppResult};
+use serde_json::Value;
+use std::path::PathBuf;
+
+/// The version bump the caller asked for.
+#[derive(Debug, Clone)]
+pub enum Bump {
+    /// Raise the patch number.
+    Patch,
+    /// Raise the minor number and reset the patch number.
+    Minor,
+    /// Raise the major number and reset the minor and patch numbers.
+    Major,
+    /// An exact version.
+    Exact(String),
+}
+
+impl Bump {
+    /// Read the bump from the command line.
+    ///
+    /// # Arguments
+    ///
+    /// * `value` — the text the caller passed.
+    ///
+    /// # Returns
+    ///
+    /// The requested bump, or an error for an unknown value.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the operation fails.
+    pub fn parse(value: &str) -> AppResult<Self> {
+        match value {
+            "patch" => Ok(Self::Patch),
+            "minor" => Ok(Self::Minor),
+            "major" => Ok(Self::Major),
+            exact if exact.matches('.').count() == 2 => Ok(Self::Exact(exact.to_string())),
+            _ => Err(AppError::Generic {
+                message: format!("Unknown bump: {value}. Use patch, minor, major, or x.y.z."),
+            }),
+        }
+    }
+}
+
+/// The plugin manifest path.
+fn manifest_path() -> PathBuf {
+    repo_root().join(".claude-plugin/plugin.json")
+}
+
+/// Read the current plugin version.
+///
+/// # Errors
+///
+/// Returns an error when the manifest cannot be read.
+pub fn current_version() -> AppResult<String> {
+    let path = manifest_path();
+    let content = std::fs::read_to_string(&path)?;
+    let manifest: Value = serde_json::from_str(&content).map_err(|error| AppError::Generic {
+        message: format!("{} is not valid JSON: {error}", path.display()),
+    })?;
+
+    manifest
+        .get("version")
+        .and_then(|value| value.as_str())
+        .map(String::from)
+        .ok_or_else(|| AppError::Generic {
+            message: format!("{} has no version field.", path.display()),
+        })
+}
+
+/// Compute the next version.
+///
+/// # Arguments
+///
+/// * `current` — the version the manifest holds now.
+/// * `bump` — the requested change.
+///
+/// # Returns
+///
+/// The new version.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
+pub fn next_version(current: &str, bump: &Bump) -> AppResult<String> {
+    if let Bump::Exact(exact) = bump {
+        return Ok(exact.clone());
+    }
+
+    let mut parts = current
+        .split('.')
+        .map(|part| {
+            part.parse::<u64>().map_err(|_| AppError::Generic {
+                message: format!("cannot read the version: {current}"),
+            })
+        })
+        .collect::<AppResult<Vec<u64>>>()?;
+
+    while parts.len() < 3 {
+        parts.push(0);
+    }
+
+    match bump {
+        Bump::Patch => parts[2] += 1,
+        Bump::Minor => {
+            parts[1] += 1;
+            parts[2] = 0;
+        }
+        Bump::Major => {
+            parts[0] += 1;
+            parts[1] = 0;
+            parts[2] = 0;
+        }
+        Bump::Exact(_) => {}
+    }
+
+    Ok(format!("{}.{}.{}", parts[0], parts[1], parts[2]))
+}
+
+/// Write the new version into the plugin manifest.
+fn write_version(version: &str) -> AppResult<()> {
+    let path = manifest_path();
+    let content = std::fs::read_to_string(&path)?;
+    let mut manifest: Value =
+        serde_json::from_str(&content).map_err(|error| AppError::Generic {
+            message: format!("{} is not valid JSON: {error}", path.display()),
+        })?;
+
+    if let Some(object) = manifest.as_object_mut() {
+        object.insert("version".to_string(), Value::String(version.to_string()));
+    }
+
+    let serialized =
+        serde_json::to_string_pretty(&manifest).map_err(|error| AppError::Generic {
+            message: format!("cannot serialize {}: {error}", path.display()),
+        })?;
+    std::fs::write(&path, format!("{serialized}\n"))?;
+    Ok(())
+}
+
+/// Bump the plugin version and regenerate the generated files.
+///
+/// # Arguments
+///
+/// * `bump` — the requested version change.
+/// * `skip_checks` — skip the check run at the end.
+///
+/// # Returns
+///
+/// `Ok(true)` when the release step finished.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
+pub fn run(bump: &Bump, skip_checks: bool) -> AppResult<bool> {
+    let current = current_version()?;
+    let next = next_version(&current, bump)?;
+    write_version(&next)?;
+
+    crate::dev::readme::run(false)?;
+    crate::dev::changelog::run()?;
+
+    if !skip_checks {
+        let passed = crate::dev::check::run(crate::dev::check::CheckOptions {
+            online: false,
+            full: false,
+        })?;
+        if !passed {
+            return Err(AppError::Generic {
+                message: "the checks failed — the version was written, fix the failures first"
+                    .to_string(),
+            });
+        }
+    }
+
+    println!("Version: {current} -> {next}");
+    Ok(true)
+}

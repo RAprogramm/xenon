@@ -1,0 +1,120 @@
+// SPDX-FileCopyrightText: 2026 RAprogramm <andrey.rozanov.vl@gmail.com>
+// SPDX-License-Identifier: MIT
+
+//! The arguments of the commands that work with the models.
+
+use crate::registry::models::ModelKey;
+use clap::{Subcommand, ValueEnum};
+
+/// The model commands.
+#[derive(Subcommand, Debug, Clone)]
+pub enum ModelsCmd {
+    /// List the models in a grouped table.
+    #[command(alias = "ls")]
+    List {
+        /// Which models to show.
+        #[arg(value_enum, default_value = "all")]
+        filter: ModelFilter,
+
+        /// How to group the rows.
+        #[arg(value_enum, long, default_value = "type")]
+        group: GroupBy,
+
+        /// How to sort the rows.
+        #[arg(value_enum, long, default_value = "name")]
+        sort: SortBy,
+
+        /// Reverse the sort order.
+        #[arg(long)]
+        reverse: bool,
+
+        /// Print only the model names, one per line.
+        #[arg(long)]
+        names_only: bool,
+    },
+
+    /// Install a model: download the weights and pull the image.
+    #[command(alias = "add")]
+    Install {
+        /// The model key or the number from the list.
+        model: ModelKey,
+
+        /// Skip the confirmation.
+        #[arg(long)]
+        yes: bool,
+    },
+
+    /// Remove a model: delete the weights and clean up.
+    #[command(alias = "delete", alias = "rm")]
+    Remove {
+        /// The model key or the number from the list.
+        model: ModelKey,
+
+        /// Confirm the removal.
+        #[arg(long)]
+        yes: bool,
+    },
+
+    /// Switch to a model: stop the current one and wait for the new one.
+    #[command(alias = "switch", alias = "change")]
+    Use {
+        /// The model key or the number from the list.
+        model: ModelKey,
+
+        /// Restart the model even when it already runs.
+        #[arg(long)]
+        force: bool,
+    },
+
+    /// Show what is known about a model.
+    #[command(alias = "info", alias = "show")]
+    Detail {
+        /// The model key or the number from the list.
+        model: ModelKey,
+    },
+}
+
+/// Which models the list shows.
+#[derive(Debug, Clone, PartialEq, Eq, ValueEnum)]
+pub enum ModelFilter {
+    /// Every model.
+    All,
+    /// The models on disk.
+    Installed,
+    /// The models that are not on disk.
+    Available,
+    /// The model that runs.
+    Running,
+    /// The models that run on the GPU.
+    Gpu,
+    /// The models that run on the NPU.
+    Npu,
+    /// The catalog published on Hugging Face.
+    Remote,
+}
+
+/// How the list groups the rows.
+#[derive(Debug, Clone, ValueEnum)]
+pub enum GroupBy {
+    /// GPU models and NPU models.
+    Type,
+    /// By download size.
+    Size,
+    /// Alphabetically.
+    Name,
+    /// Running first, then installed, then available.
+    Status,
+}
+
+/// How the list sorts the rows.
+#[derive(Debug, Clone, Copy, ValueEnum)]
+pub enum SortBy {
+    /// By name.
+    Name,
+    /// By size.
+    Size,
+    /// By status.
+    Status,
+    /// By the last use.
+    LastUsed,
+}

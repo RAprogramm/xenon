@@ -1,0 +1,115 @@
+// SPDX-FileCopyrightText: 2026 RAprogramm <andrey.rozanov.vl@gmail.com>
+// SPDX-License-Identifier: MIT
+
+//! CLI argument definitions — ergonomic, unified structure.
+
+pub mod models;
+pub mod server;
+pub mod tools;
+
+use clap::{Parser, Subcommand, ValueEnum};
+
+pub use models::{GroupBy, ModelFilter, ModelsCmd, SortBy};
+pub use server::{AutostartAction, EngineArgs, NpuCommand, StatusArgs, UseArgs};
+pub use tools::{DevCmd, HooksAction, IntegrationsCmd, OpencodeAction, SearchCommand};
+
+#[derive(Parser, Debug)]
+#[command(
+    name = "hfs",
+    version,
+    about = "Halogen Flash — manage Qwen3.8-Flash-Next server and models on AMD Strix Halo",
+    long_about = "Complete management for Halogen Flash Server and its models.\n\nValidated on AMD Ryzen AI Max+ 395 (128 GB) with Radeon 8060S GPU + Ryzen AI NPU.\n\nDefault command (no args) shows server status."
+)]
+pub struct Cli {
+    /// The command to run. Without it, the status is shown.
+    #[command(subcommand)]
+    pub command: Option<Commands>,
+}
+
+/// Every command the binary understands.
+#[derive(Subcommand, Debug, Clone)]
+pub enum Commands {
+    /// Show the server status.
+    Status(StatusArgs),
+
+    /// Start the server and wait until it answers.
+    #[command(alias = "run", alias = "start")]
+    Use(UseArgs),
+
+    /// Stop the server.
+    Stop,
+
+    /// Restart the running or last used model.
+    #[command(alias = "reload")]
+    Restart,
+
+    /// Manage the models: list, install, remove, switch.
+    #[command(subcommand, name = "model", alias = "models")]
+    Model(ModelsCmd),
+
+    /// Manage the NPU sidecar models.
+    #[command(subcommand)]
+    Npu(NpuCommand),
+
+    /// Manage the web search service.
+    #[command(subcommand)]
+    Search(SearchCommand),
+
+    /// Check this machine and set up Halogen Flash when it is missing.
+    Init,
+
+    /// Run the interactive first-time setup.
+    Setup {
+        /// Use the smaller ht43 checkpoint instead of v2.
+        #[arg(long)]
+        lowvram: bool,
+    },
+
+    /// Refresh after a repository update.
+    #[command(alias = "update")]
+    Refresh {
+        /// Pull a specific image tag instead of the configured one.
+        #[arg(long, value_name = "TAG")]
+        image: Option<String>,
+
+        /// Re-verify the downloaded weights.
+        #[arg(long)]
+        verify: bool,
+    },
+
+    /// Show the latest log output.
+    Log,
+
+    /// Manage the integrations with the surrounding tools.
+    #[command(subcommand)]
+    Integrations(IntegrationsCmd),
+
+    /// Run the Claude Code prompt hook.
+    #[command(hide = true)]
+    Hook {
+        /// The hook that runs.
+        #[arg(value_enum, default_value = "claude")]
+        kind: HookKind,
+    },
+
+    /// Repository development tools.
+    #[command(subcommand)]
+    Dev(DevCmd),
+}
+
+/// The supported hook kinds.
+#[derive(Debug, Clone, ValueEnum)]
+pub enum HookKind {
+    /// The Claude Code `UserPromptSubmit` hook.
+    Claude,
+}
+
+impl Cli {
+    /// The command to run, with the status as the default.
+    #[must_use]
+    pub fn effective_command(&self) -> Commands {
+        self.command
+            .clone()
+            .unwrap_or_else(|| Commands::Status(StatusArgs::default()))
+    }
+}

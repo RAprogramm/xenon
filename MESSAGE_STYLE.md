@@ -1,7 +1,7 @@
 # Message style
 
 This guide is for anyone writing text the user sees in the terminal: setup,
-run, refresh, stop, and the shared helpers. That includes messages, prompts,
+start, refresh, stop, and the shared helpers. That includes messages, prompts,
 and error text.
 
 The reader is new to local inference. They know a terminal, what `sudo` is, and
@@ -12,20 +12,20 @@ about a word or a rule, ask the user. Do not guess.
 
 ## The rules
 
-### 1. Say what the script does
+### 1. Say what the command does
 
-Lead with the action or the result. Leave out what the script did not do, unless
-the user will ask about it after a failure.
+Lead with the action or the result. Leave out what the command did not do,
+unless the user will ask about it after a failure.
 
 - Bad: `config.env was NOT written — nothing has changed.`
-- Good: `Setup interrupted (Ctrl-C). Nothing was saved. Run ./setup.sh to finish.`
+- Good: `Setup interrupted (Ctrl-C). Nothing was saved. Run hfs setup to finish.`
 
 ### 2. Use active voice
 
 Put the actor first.
 
 - Bad: `The weights download did not finish.`
-- Good: `Download didn't finish. Run ./refresh.sh again to resume.`
+- Good: `Download didn't finish. Run hfs refresh again to resume.`
 
 ### 3. Use one line when one line works
 
@@ -43,12 +43,12 @@ Two sentences at most. Cut run-ons and parenthetical explanations.
 
 ### 5. Name the command
 
-Any message that tells the user to act names the exact command: `./setup.sh`,
-`./run.sh`, `./refresh.sh`, or `./stop.sh`. Do not write "Setup", "the script",
+Any message that tells the user to act names the exact command: `hfs setup`,
+`hfs use`, `hfs refresh`, or `hfs stop`. Do not write "Setup", "the script",
 or "re-run" on their own.
 
 - Bad: `Re-run setup after installing it.`
-- Good: `Run ./setup.sh again.`
+- Good: `Run hfs setup again.`
 
 ### 6. Show the commands the user will run
 
@@ -96,7 +96,7 @@ things:
 Finish with a command or a clear state. The user should always know the next step.
 
 - Good: `Setup complete. The model is not downloaded.` followed by
-  `Run ./run.sh to download the model (~110 GiB).`
+  `Run hfs use to download the model (~110 GiB).`
 
 ### 10. Reassure only when it answers a worry
 
@@ -114,11 +114,11 @@ model download.
 Say what is wrong and what to do, in one line.
 
 - Bad: `Error: $var must be a number, got '$val' in config.env.`
-- Good: `Invalid setting: PORT. Run ./setup.sh to fix it.`
+- Good: `Invalid setting: PORT. Run hfs setup to fix it.`
 
 ## Before you commit a message
 
-- Does it say what the script does?
+- Does it say what the command does?
 - Is it active, short, and free of run-ons?
 - Does every step that tells the user to act name the command?
 - Does it avoid the terms in rule 7?

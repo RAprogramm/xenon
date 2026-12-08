@@ -1,0 +1,11 @@
+// SPDX-FileCopyrightText: 2026 RAprogramm <andrey.rozanov.vl@gmail.com>
+// SPDX-License-Identifier: MIT
+
+//! CLI module — argument parsing, dispatch, and output.
+
+pub mod args;
+pub mod handlers;
+pub mod main;
+pub mod output;
+
+pub use args::Cli;

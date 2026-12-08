@@ -1,0 +1,67 @@
+# SPDX-FileCopyrightText: 2026 RAprogramm <andrey.rozanov.vl@gmail.com>
+# SPDX-License-Identifier: MIT
+
+[package]
+name = "hfs"
+description = "Halogen Flash — manage Qwen3.8-Flash-Next server and models"
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+repository = "https://github.com/RAprogramm/fork-Qwen3.8-Halogen-Flash-Strix-Halo"
+
+[lib]
+name = "hfs"
+path = "src/lib.rs"
+
+[[bin]]
+name = "hfs"
+path = "src/main.rs"
+
+[dependencies]
+clap = { version = "4", features = ["derive", "env", "wrap_help"] }
+comfy-table = "8"
+
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+dirs = "7"
+
+tokio = { version = "1", features = [
+    "full",
+    "signal",
+    "rt-multi-thread",
+    "tokio-macros",
+    "process",
+    "fs",
+    "io-util",
+    "time",
+] }
+
+reqwest = { version = "0.13", features = ["json", "rustls", "blocking"] }
+
+masterror = "0.32"
+
+chrono = { version = "0.4", features = ["serde"] }
+uuid = { version = "1", features = ["serde", "v4"] }
+which = "8"
+sha2 = "0.11"
+hex = "0.4"
+getrandom = "0.4"
+atty = "0.2"
+tempfile = "3"
+url = "2"
+toml = "1"
+flate2 = "1.1.11"
+tar = "0.4.46"
+
+[profile.release]
+lto = true
+codegen-units = 1
+opt-level = 3
+strip = true
+panic = "abort"
+
+[lints.clippy]
+pedantic = "warn"
+nursery = "warn"
+unwrap_used = "warn"
+expect_used = "warn"

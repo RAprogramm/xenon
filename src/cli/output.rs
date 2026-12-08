@@ -1,0 +1,279 @@
+// SPDX-FileCopyrightText: 2026 RAprogramm <andrey.rozanov.vl@gmail.com>
+// SPDX-License-Identifier: MIT
+
+//! CLI output — colors, message levels, and prompts.
+
+use crate::error::AppResult;
+use std::io::{self, Write};
+
+/// Initialize colors based on terminal and `NO_COLOR`.
+#[must_use]
+pub fn init_colors() -> ColorScheme {
+    if atty::is(atty::Stream::Stdout) && std::env::var("NO_COLOR").is_err() {
+        ColorScheme::colored()
+    } else {
+        ColorScheme::plain()
+    }
+}
+
+/// Color scheme for output.
+#[derive(Debug, Clone)]
+pub struct ColorScheme {
+    pub bold: String,
+    pub dim: String,
+    pub green: String,
+    pub yellow: String,
+    pub red: String,
+    pub cyan: String,
+    pub magenta: String,
+    pub off: String,
+}
+
+impl ColorScheme {
+    /// A scheme that always emits ANSI escape sequences.
+    ///
+    /// The escape codes match the ones the shell scripts use, so both
+    /// implementations render the same reports.
+    ///
+    /// # Returns
+    ///
+    /// The colored scheme.
+    #[must_use]
+    pub fn colored() -> Self {
+        Self {
+            bold: "\x1b[1m".to_string(),
+            dim: "\x1b[2m".to_string(),
+            green: "\x1b[32m".to_string(),
+            yellow: "\x1b[33m".to_string(),
+            red: "\x1b[31m".to_string(),
+            cyan: "\x1b[36m".to_string(),
+            magenta: "\x1b[35m".to_string(),
+            off: "\x1b[0m".to_string(),
+        }
+    }
+
+    /// A scheme that never emits escape sequences.
+    ///
+    /// # Returns
+    ///
+    /// The plain scheme.
+    #[must_use]
+    pub const fn plain() -> Self {
+        Self {
+            bold: String::new(),
+            dim: String::new(),
+            green: String::new(),
+            yellow: String::new(),
+            red: String::new(),
+            cyan: String::new(),
+            magenta: String::new(),
+            off: String::new(),
+        }
+    }
+
+    /// Wrap text in the escape sequence of one color.
+    ///
+    /// # Arguments
+    ///
+    /// * `color` — name of the color: bold, dim, green, yellow, red, cyan,
+    ///   magenta.
+    /// * `text` — text to color.
+    ///
+    /// # Returns
+    ///
+    /// The colored text.
+    #[must_use]
+    pub fn colorize(&self, color: &str, text: &str) -> String {
+        match color {
+            "bold" => format!("{}{}{}", self.bold, text, self.off),
+            "dim" => format!("{}{}{}", self.dim, text, self.off),
+            "green" => format!("{}{}{}", self.green, text, self.off),
+            "yellow" => format!("{}{}{}", self.yellow, text, self.off),
+            "red" => format!("{}{}{}", self.red, text, self.off),
+            "cyan" => format!("{}{}{}", self.cyan, text, self.off),
+            "magenta" => format!("{}{}{}", self.magenta, text, self.off),
+            _ => text.to_string(),
+        }
+    }
+}
+
+/// Message levels.
+pub fn info(msg: &str) {
+    eprintln!("[INFO]  {msg}");
+}
+
+pub fn ok(msg: &str) {
+    eprintln!("[ OK ]  {msg}");
+}
+
+pub fn warn(msg: &str) {
+    eprintln!("[WARN]  {msg}");
+}
+
+pub fn err(msg: &str) -> ! {
+    eprintln!("[ERR ]  {msg}");
+    std::process::exit(1);
+}
+
+/// Check if a command exists.
+#[must_use]
+pub fn have(cmd: &str) -> bool {
+    which::which(cmd).is_ok()
+}
+
+/// Require podman.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
+pub fn require_podman() -> AppResult<()> {
+    if !have("podman") {
+        err("podman is needed. Run setup to install it.");
+    }
+    Ok(())
+}
+
+/// Require not running as root.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
+pub fn require_not_root() -> AppResult<()> {
+    let output = std::process::Command::new("id").arg("-u").output()?;
+    let uid_str = String::from_utf8_lossy(&output.stdout);
+    let uid_str = uid_str.trim();
+    if uid_str == "0" {
+        err("Don't run this as root (sudo). Run as your normal user.");
+    }
+    Ok(())
+}
+
+/// Prompt for a string with default.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
+pub fn ask(prompt: &str, default: &str) -> AppResult<String> {
+    print!("{prompt} [{default}]: ");
+    io::stdout().flush()?;
+    let mut input = String::new();
+    io::stdin().read_line(&mut input)?;
+    let input = input.trim();
+    Ok(if input.is_empty() {
+        default.to_string()
+    } else {
+        input.to_string()
+    })
+}
+
+/// Prompt for a number with default.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
+pub fn ask_number(prompt: &str, default: u64) -> AppResult<u64> {
+    loop {
+        let input = ask(prompt, &default.to_string())?;
+        if let Ok(n) = input.parse() {
+            return Ok(n);
+        }
+        eprintln!("  Please enter a number.");
+    }
+}
+
+/// Prompt for yes/no with default.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
+pub fn ask_yes_no(prompt: &str, default_yes: bool) -> AppResult<bool> {
+    let hint = if default_yes { "[Y/n]" } else { "[y/N]" };
+    loop {
+        print!("{prompt} {hint}: ");
+        io::stdout().flush()?;
+        let mut input = String::new();
+        io::stdin().read_line(&mut input)?;
+        let input = input.trim().to_lowercase();
+
+        if input.is_empty() {
+            return Ok(default_yes);
+        }
+
+        match input.as_str() {
+            "y" | "yes" => return Ok(true),
+            "n" | "no" => return Ok(false),
+            _ => eprintln!("  Please enter y/n"),
+        }
+    }
+}
+
+/// Strict yes/no prompt (rejects anything but y/n).
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
+pub fn ask_yes_no_strict(prompt: &str, default_yes: bool) -> AppResult<bool> {
+    let hint = if default_yes { "[Y/n]" } else { "[y/N]" };
+    loop {
+        print!("{prompt} {hint}: ");
+        io::stdout().flush()?;
+        let mut input = String::new();
+        match io::stdin().read_line(&mut input) {
+            Ok(0) | Err(_) => return Ok(default_yes),
+            Ok(_) => {}
+        }
+        let input = input.trim().replace(' ', "").to_lowercase();
+
+        if input.is_empty() {
+            return Ok(default_yes);
+        }
+
+        match input.as_str() {
+            "y" | "yes" => return Ok(true),
+            "n" | "no" => return Ok(false),
+            _ => eprintln!("  Please enter y/n"),
+        }
+    }
+}
+
+/// Print a table row with aligned columns.
+pub fn print_table_row(cols: &[&str], widths: &[usize]) {
+    for (i, (col, width)) in cols.iter().zip(widths).enumerate() {
+        let padding = if i == cols.len() - 1 { 0 } else { 2 };
+        print!("{:<width$}{}", col, " ".repeat(padding), width = width);
+    }
+    println!();
+}
+
+/// Mask a secret for display, keeping only the edges.
+///
+/// Keys shorter than 8 characters are fully masked.
+#[must_use]
+pub fn mask_secret(value: &str) -> String {
+    let chars: Vec<char> = value.chars().collect();
+    if chars.len() <= 8 {
+        return "*".repeat(chars.len());
+    }
+    let head: String = chars.iter().take(4).collect();
+    let tail: String = chars.iter().rev().take(4).rev().collect();
+    format!("{head}...{tail}")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_color_scheme() {
+        let colored = ColorScheme::colored();
+        let plain = ColorScheme::plain();
+        assert_ne!(colored.green, "");
+        assert_eq!(plain.green, "");
+    }
+
+    #[test]
+    fn test_have() {
+        assert!(have("sh"));
+        assert!(!have("this_command_definitely_does_not_exist_12345"));
+    }
+}

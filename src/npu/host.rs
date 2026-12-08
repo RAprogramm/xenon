@@ -1,0 +1,497 @@
+// SPDX-FileCopyrightText: 2026 RAprogramm <andrey.rozanov.vl@gmail.com>
+// SPDX-License-Identifier: MIT
+
+//! NPU host gates — IOMMU and fabric clock check/install.
+
+use crate::config::Config;
+use crate::error::{AppError, AppResult};
+use crate::npu::load_manifest;
+use crate::registry::npu::{npu_device_for_container, npu_dir, npu_models};
+use std::os::unix::fs::PermissionsExt;
+use std::process::Command;
+
+/// The upstream folder that holds the fabric clock files.
+const UPSTREAM: &str =
+    "https://raw.githubusercontent.com/peonist-ai/halogen-flash-server/main/deploy/host";
+
+/// The command line the IOMMU needs.
+const IOMMU_ARGUMENT: &str = "iommu.passthrough=1";
+
+/// Check host gates for NPU.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
+pub async fn host_check() -> AppResult<()> {
+    println!("Host gates for the NPU");
+    println!();
+
+    println!("  {:<16}{}", "IOMMU", iommu_status()?);
+
+    match npu_device_for_container(&Config::default()) {
+        Some(device) => println!("  {:<16}\x1b[32m{device}\x1b[0m", "Device"),
+        None => println!(
+            "  {:<16}\x1b[31m/dev/accel/accel0 is missing\x1b[0m",
+            "Device"
+        ),
+    }
+
+    print_firmware();
+    print_fabric_clock();
+
+    println!();
+
+    let ids = npu_models(&Config::default()).unwrap_or_default();
+    if ids.is_empty() {
+        println!("config.env names no sidecar model yet.");
+    } else {
+        let manifest = load_manifest(&Config::default()).await.ok();
+        let total_gib = manifest.as_ref().map_or(0, |manifest| {
+            let model_ids: Vec<String> = ids.split(',').map(|s| s.trim().to_string()).collect();
+            manifest.total_pinned_gib(&model_ids, &npu_dir())
+        });
+        println!(
+            "config.env names: {ids} ({total_gib} GiB of host memory, on top of the big model)"
+        );
+    }
+
+    println!();
+    println!(
+        "Both gates clear with: sudo hfs npu host-install   (or: pkexec hfs npu host-install)"
+    );
+
+    Ok(())
+}
+
+/// The state the IOMMU is in.
+///
+/// # Errors
+///
+/// Returns an error when the kernel command line cannot be read.
+fn iommu_status() -> AppResult<String> {
+    let cmdline = std::fs::read_to_string("/proc/cmdline")?;
+
+    if cmdline.contains("amd_iommu=off") {
+        Ok("\x1b[31moff\x1b[0m (amd_iommu=off on the kernel command line): the driver cannot bind the NPU at all".to_string())
+    } else if cmdline.contains("iommu=pt")
+        || cmdline.contains("iommu=passthrough")
+        || cmdline.contains(IOMMU_ARGUMENT)
+    {
+        Ok(
+            "\x1b[32mpassthrough\x1b[0m — the NPU runs and the GPU pays no address translation"
+                .to_string(),
+        )
+    } else if std::path::Path::new("/sys/kernel/iommu_groups").exists()
+        && std::fs::read_dir("/sys/kernel/iommu_groups")?
+            .next()
+            .is_some()
+    {
+        Ok("\x1b[32mon\x1b[0m (translated): the NPU runs, the GPU pays for it".to_string())
+    } else {
+        Ok("\x1b[31moff\x1b[0m and no groups: the NPU cannot run".to_string())
+    }
+}
+
+/// Report the firmware the NPU needs.
+fn print_firmware() {
+    let firmware_dir = "/lib/firmware/amdnpu";
+    if std::path::Path::new(firmware_dir).exists() {
+        let files: Vec<_> = std::fs::read_dir(firmware_dir).map_or_else(
+            |_| Vec::new(),
+            |entries| {
+                entries
+                    .filter_map(std::result::Result::ok)
+                    .filter(|entry| entry.file_type().is_ok_and(|kind| kind.is_file()))
+                    .map(|entry| entry.file_name().to_string_lossy().to_string())
+                    .collect()
+            },
+        );
+        println!(
+            "  {:<16}\x1b[32mpresent\x1b[0m ({})",
+            "Firmware",
+            files.join(" ")
+        );
+    } else {
+        println!(
+            "  {:<16}\x1b[31mmissing\x1b[0m — install linux-firmware",
+            "Firmware"
+        );
+    }
+}
+
+/// Report the fabric clock the NPU needs.
+fn print_fabric_clock() {
+    let fclk = std::fs::read_dir("/sys/class/drm")
+        .ok()
+        .and_then(|entries| {
+            entries
+                .filter_map(std::result::Result::ok)
+                .find(|entry| entry.file_name().to_string_lossy().starts_with("card"))
+        })
+        .and_then(|entry| std::fs::read_to_string(entry.path().join("device/pp_dpm_fclk")).ok())
+        .and_then(|text| text.lines().last().map(String::from));
+
+    let perf = std::fs::read_dir("/sys/class/drm")
+        .ok()
+        .and_then(|entries| {
+            entries
+                .filter_map(std::result::Result::ok)
+                .find(|entry| entry.file_name().to_string_lossy().starts_with("card"))
+        })
+        .and_then(|entry| {
+            std::fs::read_to_string(
+                entry
+                    .path()
+                    .join("device/power_dpm_force_performance_level"),
+            )
+            .ok()
+        })
+        .map(|text| text.trim().to_string());
+
+    let fabric_status = fclk.map_or_else(
+        || "\x1b[31mno control under /sys/class/drm\x1b[0m".to_string(),
+        |fclk| {
+            if fclk.starts_with('*') {
+                format!("\x1b[32mheld at {fclk}\x1b[0m")
+            } else {
+                format!(
+                    "\x1b[33m{}, top level {}\x1b[0m — GPU and NPU together need it held, or the server refuses to load the sidecar",
+                    perf.unwrap_or_default(),
+                    fclk
+                )
+            }
+        },
+    );
+    println!("  {:<16}{}", "Fabric clock", fabric_status);
+}
+
+/// Install host fixes for NPU (requires root).
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
+pub async fn host_install() -> AppResult<()> {
+    ensure_root()?;
+
+    println!(
+        "[{}] Kernel command line",
+        chrono::Local::now().format("%H:%M:%S")
+    );
+
+    if !install_iommu_fix()? {
+        println!(
+            "  no systemd-boot, grubby or grub config found — set {IOMMU_ARGUMENT} by hand before rebooting"
+        );
+    }
+
+    println!(
+        "[{}] Fabric clock unit",
+        chrono::Local::now().format("%H:%M:%S")
+    );
+    install_fabric_clock_unit()?;
+
+    println!();
+    println!(
+        "[{}] Done. Reboot, then run `hfs npu host-check` and `hfs npu probe`.",
+        chrono::Local::now().format("%H:%M:%S")
+    );
+
+    Ok(())
+}
+
+/// Report that the command needs the root rights.
+///
+/// # Errors
+///
+/// Returns an error when the command does not run as root.
+fn ensure_root() -> AppResult<()> {
+    let output = std::process::Command::new("id").arg("-u").output()?;
+    let uid = String::from_utf8_lossy(&output.stdout);
+    if uid.trim() != "0" {
+        return Err(AppError::PermissionDenied {
+            details: "Run it as root: sudo hfs npu host-install (or pkexec hfs npu host-install)."
+                .to_string(),
+        });
+    }
+    Ok(())
+}
+
+/// Turn the IOMMU on, wherever the boot loader keeps the kernel arguments.
+///
+/// # Returns
+///
+/// `Ok(true)` when the boot loader was changed.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
+fn install_iommu_fix() -> AppResult<bool> {
+    if patch_grubby()? {
+        return Ok(true);
+    }
+
+    if patch_systemd_boot()? {
+        return Ok(true);
+    }
+
+    patch_grub()
+}
+
+/// Add the IOMMU argument to every kernel entry grubby knows.
+///
+/// # Returns
+///
+/// `Ok(true)` when an entry was changed.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
+fn patch_grubby() -> AppResult<bool> {
+    if which::which("grubby").is_err() {
+        return Ok(false);
+    }
+
+    let output = Command::new("grubby").args(["--info=ALL"]).output()?;
+    if !output.status.success() {
+        return Ok(false);
+    }
+
+    let info = String::from_utf8_lossy(&output.stdout);
+    let mut fixed = false;
+
+    for line in info.lines() {
+        if !line.contains("amd_iommu=off") {
+            continue;
+        }
+        let Some(kernel) = line.split(':').nth(1) else {
+            continue;
+        };
+
+        let output = Command::new("grubby")
+            .args(["--update-kernel", kernel.trim(), "--args", IOMMU_ARGUMENT])
+            .output()?;
+        if output.status.success() {
+            println!(
+                "  grubby: added {IOMMU_ARGUMENT} to entry {}",
+                kernel.trim()
+            );
+            fixed = true;
+        }
+    }
+
+    Ok(fixed)
+}
+
+/// Add the IOMMU argument to the systemd-boot entries.
+///
+/// # Returns
+///
+/// `Ok(true)` when an entry was changed.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
+fn patch_systemd_boot() -> AppResult<bool> {
+    if !std::path::Path::new("/etc/kernel/cmdline").exists() {
+        return Ok(false);
+    }
+
+    patch_cmdline_file("/etc/kernel/cmdline")?;
+    println!("  amd_iommu=off replaced with {IOMMU_ARGUMENT} in /etc/kernel/cmdline");
+
+    let entries_dir = "/boot/loader/entries";
+    if !std::path::Path::new(entries_dir).exists() {
+        return Ok(true);
+    }
+
+    for entry in std::fs::read_dir(entries_dir)? {
+        let entry = entry?;
+        let path = entry.path();
+        if path.extension() != Some(std::ffi::OsStr::new("conf")) {
+            continue;
+        }
+
+        let content = std::fs::read_to_string(&path)?;
+        if !content.contains("amd_iommu=off") {
+            continue;
+        }
+
+        let new_content = content.replace("amd_iommu=off", IOMMU_ARGUMENT);
+        std::fs::write(&path, new_content)?;
+        let name = path
+            .file_name()
+            .map_or_else(String::new, |name| name.to_string_lossy().to_string());
+        println!("  patched {name}");
+    }
+
+    Ok(true)
+}
+
+/// Add the IOMMU argument to the GRUB configuration.
+///
+/// # Returns
+///
+/// `Ok(true)` when the configuration was changed.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
+fn patch_grub() -> AppResult<bool> {
+    if !std::path::Path::new("/etc/default/grub").exists() {
+        return Ok(false);
+    }
+
+    let mut content = std::fs::read_to_string("/etc/default/grub")?;
+    if !content.contains("amd_iommu=off") {
+        return Ok(false);
+    }
+
+    std::fs::copy(
+        "/etc/default/grub",
+        format!(
+            "/etc/default/grub.bak.{}",
+            chrono::Local::now().format("%Y%m%d-%H%M%S")
+        ),
+    )?;
+    content = content.replace("amd_iommu=off", "");
+
+    if let Some(pos) = content.find("GRUB_CMDLINE_LINUX_DEFAULT=\"") {
+        let insert_pos = pos + "GRUB_CMDLINE_LINUX_DEFAULT=\"".len();
+        content.insert_str(insert_pos, &format!("{IOMMU_ARGUMENT} "));
+        std::fs::write("/etc/default/grub", content)?;
+        println!("  {IOMMU_ARGUMENT} added to /etc/default/grub");
+    }
+
+    let grub_rebuild = grub_rebuild_cmd();
+    let output = Command::new("sh").args(["-c", &grub_rebuild]).output()?;
+    if output.status.success() {
+        println!("  grub.cfg rebuilt");
+    } else {
+        eprintln!("  \x1b[33mgrub rebuild failed — run '{grub_rebuild}' by hand\x1b[0m");
+    }
+
+    Ok(true)
+}
+
+/// Install the fabric clock unit and enable it.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
+fn install_fabric_clock_unit() -> AppResult<()> {
+    let tmp_dir = tempfile::tempdir()?;
+
+    for file in ["halogen-fabric-clock", "halogen-fabric-clock.service"] {
+        let url = format!("{UPSTREAM}/{file}");
+        let dest = tmp_dir.path().join(file);
+        let status = Command::new("curl")
+            .args(["-fsSL", &url, "-o"])
+            .arg(&dest)
+            .status()?;
+        if !status.success() {
+            return Err(AppError::Generic {
+                message: format!("Could not fetch {file} from upstream"),
+            });
+        }
+    }
+
+    let script_content = std::fs::read_to_string(tmp_dir.path().join("halogen-fabric-clock"))?;
+    if !script_content.starts_with("#!") {
+        return Err(AppError::Generic {
+            message: "The fetched clock script is not a script.".to_string(),
+        });
+    }
+
+    std::fs::copy(
+        tmp_dir.path().join("halogen-fabric-clock"),
+        "/usr/local/sbin/halogen-fabric-clock",
+    )?;
+    std::fs::copy(
+        tmp_dir.path().join("halogen-fabric-clock.service"),
+        "/etc/systemd/system/halogen-fabric-clock.service",
+    )?;
+
+    let mut perms = std::fs::metadata("/usr/local/sbin/halogen-fabric-clock")?.permissions();
+    perms.set_mode(0o755);
+    std::fs::set_permissions("/usr/local/sbin/halogen-fabric-clock", perms)?;
+
+    Command::new("systemctl").args(["daemon-reload"]).status()?;
+    Command::new("systemctl")
+        .args(["enable", "--now", "halogen-fabric-clock.service"])
+        .status()?;
+
+    let output = Command::new("/usr/local/sbin/halogen-fabric-clock")
+        .args(["status"])
+        .output()?;
+    for line in String::from_utf8_lossy(&output.stdout).lines() {
+        println!("  {line}");
+    }
+
+    Ok(())
+}
+
+/// Replace the IOMMU argument in a kernel command line file.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
+fn patch_cmdline_file(path: &str) -> AppResult<()> {
+    let mut content = std::fs::read_to_string(path)?;
+    let backup = format!(
+        "{}.bak.{}",
+        path,
+        chrono::Local::now().format("%Y%m%d-%H%M%S")
+    );
+    std::fs::copy(path, &backup)?;
+
+    content = content.replace(" amd_iommu=off ", &format!(" {IOMMU_ARGUMENT} "));
+    content = content.replace("amd_iommu=off", IOMMU_ARGUMENT);
+
+    if !content.contains(IOMMU_ARGUMENT) {
+        let argument = format!(" {IOMMU_ARGUMENT}");
+        content.push_str(&argument);
+    }
+
+    std::fs::write(path, content)?;
+    Ok(())
+}
+
+/// The command that rebuilds the boot configuration.
+///
+/// # Returns
+///
+/// The command line that rebuilds the boot configuration.
+fn grub_rebuild_cmd() -> String {
+    let id = std::fs::read_to_string("/etc/os-release")
+        .ok()
+        .and_then(|content| {
+            content.lines().find_map(|line| {
+                line.strip_prefix("ID=")
+                    .map(|value| value.trim_matches('"').to_string())
+            })
+        })
+        .unwrap_or_default();
+
+    match id.as_str() {
+        "ubuntu" | "debian" => {
+            if which::which("update-grub").is_ok() {
+                "update-grub".to_string()
+            } else {
+                "grub-mkconfig -o /boot/grub/grub.cfg".to_string()
+            }
+        }
+        "fedora" | "rhel" | "centos" | "rocky" | "almalinux" => {
+            "grub2-mkconfig -o /boot/grub2/grub.cfg".to_string()
+        }
+        "arch" => "grub-mkconfig -o /boot/grub/grub.cfg".to_string(),
+        _ => {
+            if which::which("update-grub").is_ok() {
+                "update-grub".to_string()
+            } else if which::which("grub2-mkconfig").is_ok() {
+                "grub2-mkconfig -o /boot/grub2/grub.cfg".to_string()
+            } else {
+                "grub-mkconfig -o /boot/grub/grub.cfg".to_string()
+            }
+        }
+    }
+}

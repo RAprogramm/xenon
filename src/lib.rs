@@ -1,0 +1,24 @@
+// SPDX-FileCopyrightText: 2026 RAprogramm <andrey.rozanov.vl@gmail.com>
+// SPDX-License-Identifier: MIT
+
+//! Halogen Flash — unified management for the Halogen Flash server and models.
+//!
+//! The library exposes the implementation used by the `hfs` binary so that
+//! the CLI and plugin integrations share a single code path. The binary entry
+//! point lives in `src/main.rs`.
+
+pub mod cli;
+pub mod config;
+pub mod dev;
+pub mod error;
+pub mod hash;
+pub mod integrations;
+pub mod models;
+pub mod notify;
+pub mod npu;
+pub mod refresh;
+pub mod registry;
+pub mod server;
+pub mod setup;
+pub mod testing;
+pub mod weights;
