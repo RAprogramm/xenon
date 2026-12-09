@@ -308,10 +308,14 @@ pub async fn cmd_status(_config: &crate::config::Config) -> AppResult<()> {
     let ver = get_server_version().await;
 
     if !is_search_supported(ver.as_deref()) {
-        let shown = ver.unwrap_or_else(|| "unknown".to_string());
-        println!(
-            "Halogen Flash v{shown} doesn't know about search yet. Update: `hfs refresh --image latest`"
-        );
+        match &ver {
+            Some(version) => println!(
+                "Halogen Flash v{version} doesn't know about search yet. Update: `hfs refresh --image latest`"
+            ),
+            None => println!(
+                "Halogen Flash is not running, so the search service version is unknown. Start it: `hfs use`"
+            ),
+        }
         return Ok(());
     }
 

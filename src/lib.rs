@@ -20,5 +20,6 @@ pub mod refresh;
 pub mod registry;
 pub mod server;
 pub mod setup;
+pub mod system;
 pub mod testing;
 pub mod weights;

@@ -28,6 +28,7 @@ pub async fn run(cli: Cli) -> AppResult<()> {
         Commands::Model(models_cmd) => handlers::models::run(&config, models_cmd, &colors).await,
         Commands::Npu(npu_cmd) => crate::npu::execute_npu(&config, npu_cmd).await,
         Commands::Search(search_cmd) => handlers::search::run(&config, search_cmd).await,
+        Commands::System => handlers::system::system(&config),
         Commands::Init => handlers::setup::init(&config),
         Commands::Setup { lowvram } => handlers::setup::setup(&mut config, lowvram).await,
         Commands::Refresh { image, verify } => {
@@ -69,6 +70,7 @@ fn load_config_for_cmd(cmd: &Commands) -> AppResult<Config> {
         Commands::Init
             | Commands::Hook { .. }
             | Commands::Dev(_)
+            | Commands::System
             | Commands::Integrations(crate::cli::args::IntegrationsCmd::Status)
             | Commands::Model(ModelsCmd::List { .. })
             | Commands::Npu(NpuCommand::List | NpuCommand::HostCheck | NpuCommand::HostInstall)

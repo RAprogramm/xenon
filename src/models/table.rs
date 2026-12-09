@@ -320,8 +320,23 @@ fn format_location_cell(model: &ModelDisplay) -> Cell {
             },
         )
     } else {
-        Cell::new(model.remote_url.clone()).fg(Color::Blue)
+        Cell::new(short_repo(&model.remote_url)).fg(Color::Blue)
     }
+}
+
+/// The repository of a model without the address of the site.
+///
+/// # Arguments
+///
+/// * `url` — the address of the repository.
+///
+/// # Returns
+///
+/// The owner and the name of the repository.
+fn short_repo(url: &str) -> String {
+    url.strip_prefix("https://huggingface.co/")
+        .unwrap_or(url)
+        .to_string()
 }
 
 fn format_details_cell(model: &ModelDisplay) -> Cell {
@@ -331,7 +346,7 @@ fn format_details_cell(model: &ModelDisplay) -> Cell {
         parts.push(format!("ctx={}", format_context(ctx)));
     }
     if let Some(img) = &model.image {
-        parts.push(format!("img={}", img.split(':').next_back().unwrap_or(img)));
+        parts.push(format!("version={}", image_tag(img)));
     }
     if let Some(npu) = &model.npu_info {
         parts.push(format!("task={}", npu.task));
@@ -360,10 +375,24 @@ fn format_context(ctx: u64) -> String {
     }
 }
 
+/// The version of an image, without the name that follows it.
+///
+/// # Arguments
+///
+/// * `image` — the image reference.
+///
+/// # Returns
+///
+/// The version of the image.
+fn image_tag(image: &str) -> String {
+    let tag = image.split(':').next_back().unwrap_or(image);
+    tag.split('-').next().unwrap_or(tag).to_string()
+}
+
 /// The models that run on the GPU and hold the weights.
 fn main_model_displays(
     config: &Config,
-    running: ModelKey,
+    running: Option<ModelKey>,
     last_used: ModelKey,
 ) -> Vec<ModelDisplay> {
     let main_models = [
@@ -384,19 +413,14 @@ fn main_model_displays(
                 estimate_download_size_from_checkpoint(default_checkpoint)
             };
 
-            let mut desc_parts = Vec::new();
-            if let Some(ctx) = registry.context {
-                desc_parts.push(format!("{} ctx", format_context(ctx)));
-            }
-            desc_parts.push(get_quant_info_for_checkpoint(default_checkpoint));
-            let description = desc_parts.join(" · ");
+            let description = get_quant_info_for_checkpoint(default_checkpoint);
 
             ModelDisplay {
                 key,
                 label: registry.label,
                 group: ModelGroup::GpuMain,
                 installed,
-                running: running == key,
+                running: running == Some(key),
                 last_used: last_used == key,
                 size,
                 local_path: installed.then(|| dir.to_string_lossy().to_string()),
@@ -413,7 +437,7 @@ fn main_model_displays(
 /// The models that run on the GPU and serve a task of their own.
 fn preview_model_displays(
     config: &Config,
-    running: ModelKey,
+    running: Option<ModelKey>,
     last_used: ModelKey,
 ) -> Vec<ModelDisplay> {
     [ModelKey::Inkling, ModelKey::Flint]
@@ -428,21 +452,14 @@ fn preview_model_displays(
                 estimate_download_size(key)
             };
 
-            let mut desc_parts = Vec::new();
-            if let Some(ctx) = registry.context {
-                desc_parts.push(format!("{} ctx", format_context(ctx)));
-            }
-            if let Some(serve_model) = &registry.serve_model {
-                desc_parts.push(format!("serves: {serve_model}"));
-            }
-            let description = desc_parts.join(" · ");
+            let description = String::new();
 
             ModelDisplay {
                 key,
                 label: registry.label,
                 group: ModelGroup::GpuPreview,
                 installed,
-                running: running == key,
+                running: running == Some(key),
                 last_used: last_used == key,
                 size,
                 local_path: installed.then(|| dir.to_string_lossy().to_string()),
@@ -489,7 +506,7 @@ fn npu_model_displays(config: &Config) -> Vec<ModelDisplay> {
                 remote_url: format!("https://huggingface.co/{}", npu_model.repo),
                 image: None,
                 context: None,
-                description: npu_model.task.clone(),
+                description: String::new(),
                 npu_info: Some(NpuModelInfo {
                     task: npu_model.task.clone(),
                     devices: npu_model.devices.clone(),
@@ -503,7 +520,7 @@ fn npu_model_displays(config: &Config) -> Vec<ModelDisplay> {
 
 /// Collect all model display info dynamically from manifests
 fn collect_model_displays(config: &Config) -> AppResult<Vec<ModelDisplay>> {
-    let running = running_model_key()?.unwrap_or(ModelKey::Qwen);
+    let running = running_model_key()?;
     let last_used = last_used_model().unwrap_or(ModelKey::Qwen);
 
     let mut displays = main_model_displays(config, running, last_used);

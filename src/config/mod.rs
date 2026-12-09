@@ -189,6 +189,7 @@ pub struct Config {
     pub halogen_extra_env: Option<String>,
     pub halogen_inkling_image: Option<String>,
     pub halogen_flint_image: Option<String>,
+    pub halogen_qwen_hf_url: Option<String>,
 
     /// Hugging Face token
     pub hf_token: Option<String>,
@@ -489,6 +490,7 @@ impl Config {
             "HALOGEN_GGUF_THREADS" => self.halogen_gguf_threads.map(|v| v.to_string()),
             "HALOGEN_CK_OVERLAY" => self.halogen_ck_overlay.clone(),
             "HALOGEN_TOKENIZER" => self.halogen_tokenizer.clone(),
+            "HALOGEN_QWEN_HF_URL" => self.halogen_qwen_hf_url.clone(),
             "HALOGEN_EOS_GUARD" => self.halogen_eos_guard.map(|v| v.to_string()),
             "HALOGEN_ANSWER_GUARD" => self.halogen_answer_guard.map(|v| v.to_string()),
             "HALOGEN_TEMPLATE_UNCHECKED" => self.halogen_template_unchecked.map(|v| v.to_string()),

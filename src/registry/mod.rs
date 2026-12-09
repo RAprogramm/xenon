@@ -60,16 +60,35 @@ pub fn model_size_human(key: &ModelKey, config: &Config) -> String {
         return "-".to_string();
     }
     let output = std::process::Command::new("du")
-        .args(["-sh", &dir.to_string_lossy()])
+        .args(["-sb", &dir.to_string_lossy()])
         .output();
     match output {
-        Ok(out) if out.status.success() => String::from_utf8_lossy(&out.stdout)
-            .split_whitespace()
-            .next()
-            .unwrap_or("-")
-            .to_string(),
+        Ok(out) if out.status.success() => {
+            let bytes = String::from_utf8_lossy(&out.stdout)
+                .split_whitespace()
+                .next()
+                .and_then(|value| value.parse::<u64>().ok());
+            bytes.map_or_else(
+                || "-".to_string(),
+                |bytes| format!("{} GiB", gibibytes(bytes)),
+            )
+        }
         _ => "-".to_string(),
     }
+}
+
+/// The whole gibibytes of a number of bytes.
+///
+/// # Arguments
+///
+/// * `bytes` — the size in bytes.
+///
+/// # Returns
+///
+/// The size in whole gibibytes.
+const fn gibibytes(bytes: u64) -> u64 {
+    const BYTES_IN_GIB: u64 = 1024 * 1024 * 1024;
+    bytes / BYTES_IN_GIB
 }
 
 /// Get the last used model that is installed.

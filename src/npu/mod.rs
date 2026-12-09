@@ -107,9 +107,20 @@ async fn npu_status(config: &Config) -> AppResult<()> {
 /// List all NPU models from manifest.
 async fn list_npu_models(config: &Config) -> AppResult<()> {
     let manifest = load_manifest(config).await?;
-    println!("Sidecar models the running image can serve:");
-    for (id, task, size_gib, devices) in manifest.list() {
-        println!("  {id:<26} {task:<11} {size_gib:>8.1} GiB{devices}");
+    let rows = manifest.list();
+
+    let name_width = rows
+        .iter()
+        .map(|(id, _, _, _)| id.len())
+        .max()
+        .unwrap_or(0)
+        .max(4);
+
+    println!("Sidecar models — what the running image can serve");
+    println!();
+    println!("  {:<name_width$}  {:<12}{:>9}", "MODEL", "TASK", "SIZE");
+    for (id, task, size_gib, devices) in &rows {
+        println!("  {id:<name_width$}  {task:<12}{size_gib:>7.1} GiB{devices}");
     }
     Ok(())
 }

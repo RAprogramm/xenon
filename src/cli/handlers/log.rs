@@ -20,7 +20,8 @@ fn log_dir() -> std::path::PathBuf {
 pub fn show() -> AppResult<()> {
     let directory = log_dir();
     if !directory.exists() {
-        println!("No logs directory: {}", directory.display());
+        println!("Log — no logs yet");
+        println!("Logs live in: {}", directory.display());
         return Ok(());
     }
 
@@ -29,11 +30,13 @@ pub fn show() -> AppResult<()> {
     files.sort_by_key(|entry| entry.metadata().and_then(|meta| meta.modified()).ok());
 
     let Some(last) = files.last() else {
-        println!("No log files in {}", directory.display());
+        println!("Log — no logs yet");
+        println!("Logs live in: {}", directory.display());
         return Ok(());
     };
 
-    println!("Latest log: {}", last.path().display());
+    println!("Log — {}", last.path().display());
+    println!();
     let content = std::fs::read_to_string(last.path())?;
     let lines: Vec<&str> = content.lines().collect();
     let start = lines.len().saturating_sub(40);

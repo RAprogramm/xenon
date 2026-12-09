@@ -55,6 +55,9 @@ pub enum Commands {
     #[command(subcommand)]
     Search(SearchCommand),
 
+    /// Show what this machine is and whether it can run the engine.
+    System,
+
     /// Check this machine and set up Halogen Flash when it is missing.
     Init,
 

@@ -155,11 +155,12 @@ fn init_lists_the_machine_requirements() {
     let output = sandbox.run(&["init"]);
 
     assert!(
-        holds(&output, "Halogen Flash setup check"),
+        holds(&output, "Halogen Flash — setup check"),
         "{}",
         text(&output)
     );
     assert!(holds(&output, "podman"), "{}", text(&output));
+    assert!(holds(&output, "Requirements —"), "{}", text(&output));
 }
 
 #[test]
@@ -333,6 +334,26 @@ fn the_second_run_keeps_the_machine_configuration() {
     assert!(lacks(&output, "Wrote"), "{}", text(&output));
     let second = std::fs::read_to_string(&machine_config).expect("machine config");
     assert_eq!(first, second);
+}
+
+#[test]
+fn the_system_command_reports_the_machine_and_the_requirements() {
+    let sandbox = Sandbox::new("system");
+    let output = sandbox.run(&["system"]);
+
+    assert!(holds(&output, "Machine —"), "{}", text(&output));
+    assert!(holds(&output, "Processor"), "{}", text(&output));
+    assert!(holds(&output, "Memory"), "{}", text(&output));
+    assert!(holds(&output, "Requirements —"), "{}", text(&output));
+}
+
+#[test]
+fn the_model_list_does_not_claim_a_running_model() {
+    let sandbox = Sandbox::new("model-running");
+    let output = sandbox.run(&["model", "list"]);
+
+    assert!(holds(&output, "qwen"), "{}", text(&output));
+    assert!(lacks(&output, "RUNNING"), "{}", text(&output));
 }
 
 #[test]

@@ -18,8 +18,16 @@ pub fn init(config: &Config) -> AppResult<()> {
     let red = |text: &str| colors.colorize("red", text);
     let dim = |text: &str| colors.colorize("dim", text);
 
-    println!("Halogen Flash setup check:");
+    let info = crate::system::machine::detect(config.models_dir.as_deref());
+    let check = crate::system::check::check(&info);
+
+    println!("Halogen Flash — setup check");
     println!();
+    crate::system::report::print_machine(&info, &colors);
+    println!();
+    crate::system::report::print_requirements(&check, &colors);
+    println!();
+    println!("Setup");
 
     for tool in ["podman", "curl"] {
         if crate::cli::output::have(tool) {

@@ -351,6 +351,10 @@ fn set_core_field(config: &mut Config, key: &str, value: &str, path: &str) -> Ap
             config.halogen_flint_image = Some(value.to_string());
             Ok(true)
         }
+        "HALOGEN_QWEN_HF_URL" => {
+            config.halogen_qwen_hf_url = Some(value.to_string());
+            Ok(true)
+        }
         "HF_TOKEN" => {
             config.hf_token = Some(value.to_string());
             Ok(true)
@@ -482,6 +486,10 @@ fn set_model_field(config: &mut Config, key: &str, value: &str, path: &str) -> A
         }
         "HALOGEN_TOKENIZER" => {
             config.halogen_tokenizer = Some(value.to_string());
+            Ok(true)
+        }
+        "HALOGEN_DOWNLOAD" => {
+            config.halogen_download = Some(value.to_string());
             Ok(true)
         }
         "HALOGEN_EOS_GUARD" => {
@@ -956,6 +964,11 @@ fn set_npu_field(config: &mut Config, key: &str, value: &str, path: &str) -> App
         "HALOGEN_GUARD_FLAG" => {
             config.halogen_guard_flag =
                 Some(parse_number(path, value, "HALOGEN_GUARD_FLAG", "number")?);
+            Ok(true)
+        }
+        "HALOGEN_GUARD_FINAL_S" => {
+            config.halogen_guard_final_s =
+                Some(parse_number(path, value, "HALOGEN_GUARD_FINAL_S", "u64")?);
             Ok(true)
         }
         _ => Ok(false),

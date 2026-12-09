@@ -173,6 +173,25 @@ fn prepare_container(
     Ok((spec, log_file))
 }
 
+/// Check that the machine can run the engine before anything starts.
+///
+/// The engine is written for Strix Halo, so the machine is read and checked
+/// while nothing runs yet. The weights folder is the one the configuration
+/// names, so the report names the disk that holds the models.
+///
+/// # Arguments
+///
+/// * `config` — the configuration of the machine.
+///
+/// # Errors
+///
+/// Returns an error when the machine misses a requirement the engine needs.
+fn check_machine(config: &Config) -> AppResult<()> {
+    let weights = config.models_dir.clone();
+    let info = crate::system::machine::detect(weights.as_deref());
+    crate::system::check::enforce(&info)
+}
+
 /// Run a model (main entry point).
 ///
 /// # Errors
@@ -180,6 +199,7 @@ fn prepare_container(
 /// Returns an error when the operation fails.
 pub async fn run_model(config: &Config, options: RunOptions) -> AppResult<()> {
     config.validate_for_start()?;
+    check_machine(config)?;
 
     if options.model != ModelKey::Qwen {
         return run_registry_model(config, &options);

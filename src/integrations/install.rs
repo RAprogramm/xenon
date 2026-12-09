@@ -127,14 +127,16 @@ pub fn status() -> AppResult<()> {
 
     println!("Integrations:");
     println!(
-        "  Claude Code: {}",
+        "  {:<24}{}",
+        "Claude Code",
         claude.as_ref().map_or_else(
             || "not found".to_string(),
             |path| format!("found ({})", path.display())
         )
     );
     println!(
-        "  OpenCode:    {}",
+        "  {:<24}{}",
+        "OpenCode",
         opencode.as_ref().map_or_else(
             || "not found".to_string(),
             |path| format!("found ({})", path.display())
@@ -146,21 +148,29 @@ pub fn status() -> AppResult<()> {
         .join("opencode")
         .join("commands")
         .join("hfs.md");
-    if command.exists() {
-        println!("  OpenCode /hfs command: installed (global)");
-    } else {
-        println!("  OpenCode /hfs command: not installed globally");
-    }
+    println!(
+        "  {:<24}{}",
+        "OpenCode /hfs command",
+        if command.exists() {
+            "installed (global)"
+        } else {
+            "not installed globally"
+        }
+    );
 
     let settings = dirs::home_dir()
         .unwrap_or_else(|| PathBuf::from("."))
         .join(".claude")
         .join("settings.json");
-    if settings.exists() {
-        println!("  Claude settings: present");
-    } else {
-        println!("  Claude settings: not present");
-    }
+    println!(
+        "  {:<24}{}",
+        "Claude settings",
+        if settings.exists() {
+            "present"
+        } else {
+            "not present"
+        }
+    );
 
     Ok(())
 }

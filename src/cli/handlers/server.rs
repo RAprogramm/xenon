@@ -11,12 +11,25 @@ use crate::server::{RunOptions, run_model, server_status};
 
 /// Show the server status.
 ///
+/// The machine comes first: what the engine runs on decides what the numbers
+/// mean, and the requirements say whether the engine can run here at all.
+///
 /// # Errors
 ///
 /// Returns an error when the server status cannot be read.
 pub async fn status(config: &Config, _args: StatusArgs) -> AppResult<()> {
+    let colors = crate::cli::output::init_colors();
+    let info = crate::system::machine::detect(config.models_dir.as_deref());
+    crate::system::report::print_machine(&info, &colors);
+    println!();
+
+    let result = crate::system::check::check(&info);
+    if crate::system::report::print_unmet(&result, &colors) {
+        println!();
+    }
+
     let status = server_status(config).await?;
-    status.print(&crate::cli::output::init_colors());
+    status.print(&colors);
     Ok(())
 }
 

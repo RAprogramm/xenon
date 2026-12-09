@@ -8,6 +8,22 @@ Quick fixes first:
 - **Kernel too old** — the engine needs kernel 7.0+. `hfs setup` refuses to continue on an older running kernel; boot a newer one first.
 - **WSL2 is not a supported host.** The engine runs on the amdgpu/KFD stack; the GPU registration is refused there. Boot native Linux on the same hardware.
 
+## The server will not start
+
+Run `hfs system`. It reads the machine at the moment of the call and lists
+every requirement the machine does not meet, each with the way to fix it.
+
+The usual ones:
+
+- **No accelerator** — the machine has no XDNA device. `amd_iommu=off` in the
+  kernel command line hides it from its driver: remove it and reboot.
+- **No unified memory** — the card maps less than 96 GiB. Add
+  `amdgpu.gttsize=122880` and `ttm.pages_limit=31457280` to the kernel
+  command line and reboot.
+- **No device access** — `/dev/kfd` or the render node is missing. Add your
+  user to the `render` and `video` groups, then log out and back in.
+- **Kernel too old** — the engine needs kernel 7.0+.
+
 ## The configuration file is not where you expect it
 
 The machine-level file at `~/.config/halogen-flash/config.env` is the home of

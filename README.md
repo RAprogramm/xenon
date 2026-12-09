@@ -38,6 +38,8 @@ This repo is a single Rust binary, `hfs`, for running **Qwen3.8-Flash-Next** —
 | `podman`, a Rust toolchain | `hfs setup` checks both and says what is missing |
 | Kernel 7.0+ | `hfs setup` refuses to continue on an older running kernel |
 
+`hfs system` reads the machine at the moment of the call: the processor, the memory, the graphics, the accelerator, the disk, the kernel and the runtime — then says whether the machine meets what Halogen Flash needs, and how to fix it when it does not. The same report opens `hfs status` and `hfs init`, and the start checks the machine before the server comes up.
+
 ### Set up and run
 
 ```bash
@@ -74,6 +76,7 @@ The upstream [claudejaune/Qwen3.8-Halogen-Flash-Strix-Halo](https://github.com/c
 | **Web search** | a local SearXNG service your Claude Code searches go through; settings survive plugin updates (machine-level folder) |
 | **Settings that outlive updates** | the configuration and the search settings live in a machine-level folder, so a plugin update never loses them; the first run writes the file there |
 | **Diagnostics** | `hfs status` with live metrics (tok/s, KV cache, slots), `hfs log` to follow the model, start logs pruned to the newest ten |
+| **Machine report** | `hfs system` reads the hardware and the kernel at the moment of the call and checks them against what Halogen Flash needs; the same report opens `hfs status` and `hfs init`, and the start checks it before the server comes up |
 | **Quant migrations** | guided v2 / ht43 / legacy w4b handling in `hfs setup` and `hfs refresh` |
 | **Repo hygiene** | one `hfs dev check` (formatting, clippy, tests, docs, release build), `pre-commit` + `pre-push` hooks linked to the binary, CI, changelog generated from history |
 
@@ -90,6 +93,7 @@ The upstream [claudejaune/Qwen3.8-Halogen-Flash-Strix-Halo](https://github.com/c
 │   ├── registry/     models, containers, upstream catalog
 │   ├── server/       start, stop, status, switch
 │   ├── setup/        onboarding, preflight, config writer
+│   ├── system/       the machine report and the requirement check
 │   ├── weights/      Hugging Face weights: checks, sizes, downloads
 │   ├── integrations/ Claude Code, OpenCode, the prompt hook
 │   └── dev/          repository checks, changelog, releases

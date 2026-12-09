@@ -3,6 +3,29 @@
 Details for people who want to know what's actually going on. For the short
 version, see the [main README](../README.md).
 
+## The machine
+
+This wrapper is written for one machine class: Strix Halo, the AMD Ryzen AI
+Max with the Radeon graphics and the XDNA accelerator. Before anything else
+runs, the machine is read and checked.
+
+`hfs system` prints two blocks. The first says what the machine is made of:
+the processor and its threads, the memory and what is free, the graphics card
+with the unified memory it gives away, the accelerator, the disk the model
+files live on, the kernel and the runtime. The numbers come from the machine
+at the moment of the call — `/proc/cpuinfo`, `/proc/meminfo`, the DRM
+device, `/dev/accel`, `/proc/cmdline` and the disk itself — so they are the
+numbers of the machine that runs the command.
+
+The second block says whether the machine meets what Halogen Flash needs:
+the processor, the memory, the graphics and the unified memory, the
+accelerator, the kernel, the kernel parameters, the access to the devices and
+the runtime. Every requirement that is not met names the way to fix it.
+
+The same report opens `hfs status` and `hfs init`, and `hfs use` checks it
+before the server comes up: a machine that misses what the engine cannot do
+without does not get a half-started server.
+
 ## The engine
 
 [halogen-flash-server](https://github.com/peonist-ai/halogen-flash-server)
