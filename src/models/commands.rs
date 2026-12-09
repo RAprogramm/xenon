@@ -160,12 +160,19 @@ pub async fn remove_model(config: &Config, model: ModelKey, yes: bool) -> AppRes
 ///
 /// Returns an error when the current model cannot stop, the new model cannot
 /// start, or the model is unknown.
-pub async fn switch_model(config: &Config, model: ModelKey, force: bool) -> AppResult<()> {
+pub async fn switch_model(
+    config: &Config,
+    model: Option<ModelKey>,
+    force: bool,
+    engine: crate::server::EngineOptions,
+) -> AppResult<()> {
     use_model(
         config,
         UseOptions {
-            model: Some(model),
+            model,
             force,
+            detach: false,
+            engine,
         },
     )
     .await

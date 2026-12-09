@@ -44,7 +44,7 @@ Two sentences at most. Cut run-ons and parenthetical explanations.
 ### 5. Name the command
 
 Any message that tells the user to act names the exact command: `hfs setup`,
-`hfs use`, `hfs refresh`, or `hfs stop`. Do not write "Setup", "the script",
+`hfs model use`, `hfs refresh`, or `hfs stop`. Do not write "Setup", "the script",
 or "re-run" on their own.
 
 - Bad: `Re-run setup after installing it.`
@@ -96,7 +96,7 @@ things:
 Finish with a command or a clear state. The user should always know the next step.
 
 - Good: `Setup complete. The model is not downloaded.` followed by
-  `Run hfs use to download the model (~110 GiB).`
+  `Run hfs model install qwen to download the model (~110 GiB).`
 
 ### 10. Reassure only when it answers a worry
 

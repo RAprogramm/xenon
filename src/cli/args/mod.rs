@@ -10,7 +10,7 @@ pub mod tools;
 use clap::{Parser, Subcommand, ValueEnum};
 
 pub use models::{GroupBy, ModelFilter, ModelsCmd, SortBy};
-pub use server::{AutostartAction, EngineArgs, NpuCommand, StatusArgs, UseArgs};
+pub use server::{AutostartAction, EngineArgs, NpuCommand, StatusArgs};
 pub use tools::{DevCmd, HooksAction, IntegrationsCmd, OpencodeAction, SearchCommand};
 
 #[derive(Parser, Debug)]
@@ -32,9 +32,8 @@ pub enum Commands {
     /// Show the server status.
     Status(StatusArgs),
 
-    /// Start the server and wait until it answers.
-    #[command(alias = "run", alias = "start")]
-    Use(UseArgs),
+    /// Start the server alone, without a model.
+    Start,
 
     /// Stop the server.
     Stop,

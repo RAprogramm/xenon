@@ -8,8 +8,8 @@ use crate::error::{AppError, AppResult};
 use crate::registry::ContainerSpec;
 use crate::registry::models::ModelKey;
 use crate::server::{
-    check_start_preflight, container_exists, container_running, running_model_key,
-    server_without_checkpoint, stop_model,
+    check_start_preflight, container_exists, container_running, server_without_checkpoint,
+    stop_model,
 };
 use crate::weights::{
     CHECKPOINT_FILE_HT43, quant_download_gib, selected_checkpoint, weights_check_auto,
@@ -36,31 +36,6 @@ impl Default for RunOptions {
             explicit_model: false,
         }
     }
-}
-
-/// Handle a start without an explicit model: show the status or free the port.
-async fn handle_bare_start(config: &Config, options: &RunOptions) -> AppResult<bool> {
-    if options.explicit_model || options.log || options.lowvram {
-        return Ok(false);
-    }
-
-    let Some(running) = running_model_key()? else {
-        return Ok(false);
-    };
-
-    if running != ModelKey::Qwen {
-        stop_model(running.container_name())?;
-        return Ok(false);
-    }
-
-    let container = running.container_name();
-    if server_without_checkpoint(container) {
-        stop_model(container)?;
-        return Ok(false);
-    }
-
-    let _ = crate::server::status::server_status(config).await;
-    Ok(true)
 }
 
 /// Offer the download of the weights the disk misses.
@@ -187,7 +162,7 @@ fn prepare_container(
 /// # Errors
 ///
 /// Returns an error when the machine misses a requirement the engine needs.
-fn check_machine(config: &Config) -> AppResult<()> {
+pub fn check_machine(config: &Config) -> AppResult<()> {
     let weights = config.models_dir.clone();
     let info = crate::system::machine::detect(weights.as_deref());
     crate::system::check::enforce(&info)
@@ -204,10 +179,6 @@ pub async fn run_model(config: &Config, options: RunOptions) -> AppResult<()> {
 
     if options.model != ModelKey::Qwen {
         return run_registry_model(config, &options);
-    }
-
-    if handle_bare_start(config, &options).await? {
-        return Ok(());
     }
 
     check_start_preflight(options.model)?;

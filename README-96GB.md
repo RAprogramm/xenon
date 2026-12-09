@@ -32,10 +32,10 @@ hfs setup
 Setup prints `Machine: 96 GB Strix Halo` and `Model: 96 GB model (ht43)`. It asks you questions, configures your system accordingly, and downloads the weights (~102 GiB; resumes if interrupted). Once configured, just run the server:
 
 ```bash
-hfs use
+hfs model use
 ```
 
-To stop the server, press Ctrl-C from the same terminal, or run `hfs stop`.
+To stop the server, run `hfs stop`.
 
 ### What hfs setup asks you
 
@@ -117,10 +117,10 @@ hfs setup
 セットアップは `Machine: 96 GB Strix Halo` と `Model: 96 GB model (ht43)` を表示します。いくつかの質問をし、システムを設定し、モデル（約 102 GiB。中断しても再開できます）をダウンロードします。設定が完了したら、サーバーを起動します。
 
 ```bash
-hfs use
+hfs model use
 ```
 
-サーバーを停止するには、同じターミナルで Ctrl-C を押すか、`hfs stop` を実行します。
+サーバーを停止するには、`hfs stop` を実行します。
 
 ### hfs setup が尋ねる内容
 

@@ -402,9 +402,11 @@ pub async fn cmd_install(config: &crate::config::Config) -> AppResult<()> {
 
     if get_server_version().await.is_some() {
         start_service(config).await?;
-        crate::cli::output::info("Restart Halogen Flash to apply: `hfs stop`, then `hfs use`.");
+        crate::cli::output::info(
+            "Restart Halogen Flash to apply: `hfs stop`, then `hfs model use`.",
+        );
     } else {
-        crate::cli::output::info("Start the server: `hfs use`, then `hfs search start`.");
+        crate::cli::output::info("Start the server: `hfs model use`, then `hfs search start`.");
     }
 
     Ok(())
@@ -418,7 +420,7 @@ pub async fn cmd_install(config: &crate::config::Config) -> AppResult<()> {
 pub async fn start_service(config: &crate::config::Config) -> AppResult<()> {
     let Some(container) = get_running_model_container().await? else {
         crate::cli::output::info(
-            "Halogen Flash is not running. Run `hfs use`, then `hfs search start`.",
+            "Halogen Flash is not running. Run `hfs model use`, then `hfs search start`.",
         );
         return Ok(());
     };
@@ -530,7 +532,7 @@ pub async fn cmd_test(config: &crate::config::Config) -> AppResult<()> {
                 if let Some(err) = c.get("error_code") {
                     if err.as_str() == Some("unavailable") {
                         crate::cli::output::warn(
-                            "The server looked for the search service when it started and did not find it. Start the service while the model is still loading (`hfs search start`), then restart the server: `hfs stop`, `hfs use`.",
+                            "The server looked for the search service when it started and did not find it. Start the service while the model is still loading (`hfs search start`), then restart the server: `hfs stop`, `hfs model use`.",
                         );
                         return Ok(());
                     }

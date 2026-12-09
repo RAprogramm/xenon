@@ -6,9 +6,10 @@
 use crate::cli::output::{ColorScheme, LABEL_WIDTH};
 use crate::config::Config;
 use crate::error::{AppError, AppResult};
+use crate::podman::container_env;
 use crate::registry::models::ModelKey;
 use crate::server::{
-    HFS_SEARCH_CONTAINER, container_env, container_running, last_used_model, running_model_key,
+    HFS_SEARCH_CONTAINER, container_running, last_used_model, running_model_key,
     server_without_checkpoint,
 };
 use crate::weights::weights_fresh;
@@ -490,7 +491,7 @@ impl StatusOutput {
             field("NPU models", &self.npu_sidecars.join(", "));
         }
         println!();
-        println!("Start the big model: `hfs use`");
+        println!("Start the big model: `hfs model use`");
     }
 
     /// Print the report of a server that runs the full model.
@@ -665,7 +666,7 @@ impl StatusOutput {
         println!();
         if let Some(last) = self.last_used {
             println!("The last-used model is {last}.");
-            println!("Start it: `hfs use`   (or `hfs use {last}`)");
+            println!("Start it: `hfs model use`   (or `hfs model use {last}`)");
         } else if crate::server::setup_running() {
             println!("The setup runs right now. Watch it: `hfs status`");
         } else if !config_exists() {
@@ -676,7 +677,7 @@ impl StatusOutput {
         } else {
             println!("No model was chosen yet.");
             println!("Choose one: `hfs model list`");
-            println!("Start it: `hfs use <model>`");
+            println!("Start it: `hfs model use <model>`");
         }
     }
 }

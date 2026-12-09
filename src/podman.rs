@@ -1,0 +1,217 @@
+// SPDX-FileCopyrightText: 2026 RAprogramm <andrey.rozanov.vl@gmail.com>
+// SPDX-License-Identifier: MIT
+
+//! Shared podman command helpers.
+
+use crate::error::{AppError, AppResult};
+use std::process::Command;
+
+/// Run a podman command and return the output.
+///
+/// # Errors
+///
+/// Returns an error when the command fails to execute.
+pub fn podman_output(args: &[&str]) -> AppResult<std::process::Output> {
+    Command::new("podman")
+        .args(args)
+        .output()
+        .map_err(|e| AppError::PodmanError {
+            command: format!("podman {}", args.join(" ")),
+            message: e.to_string(),
+        })
+}
+
+/// Run a podman command and return the stdout as a string.
+///
+/// # Errors
+///
+/// Returns an error when the command fails to execute or the output is not valid UTF-8.
+pub fn podman_stdout(args: &[&str]) -> AppResult<String> {
+    let output = podman_output(args)?;
+    String::from_utf8(output.stdout).map_err(|e| AppError::PodmanError {
+        command: format!("podman {}", args.join(" ")),
+        message: format!("invalid UTF-8: {e}"),
+    })
+}
+
+/// Check if a container is running.
+#[must_use]
+pub fn container_running(name: &str) -> bool {
+    podman_stdout(&["ps", "--format", "{{.Names}}"])
+        .is_ok_and(|names| names.split_whitespace().any(|n| n == name))
+}
+
+/// Check if a container exists (any state).
+#[must_use]
+pub fn container_exists(name: &str) -> bool {
+    podman_stdout(&["ps", "-a", "--format", "{{.Names}}"])
+        .is_ok_and(|names| names.split_whitespace().any(|n| n == name))
+}
+
+/// Get container environment variables.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
+pub fn container_env(name: &str) -> AppResult<Vec<String>> {
+    let output = podman_output(&[
+        "inspect",
+        name,
+        "--format",
+        "{{range .Config.Env}}{{println .}}{{end}}",
+    ])?;
+
+    if !output.status.success() {
+        return Ok(Vec::new());
+    }
+
+    let env = String::from_utf8_lossy(&output.stdout);
+    Ok(env.lines().map(std::string::ToString::to_string).collect())
+}
+
+/// Stop a container with a timeout.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
+pub fn container_stop(name: &str, timeout: u32) -> AppResult<()> {
+    let output = podman_output(&["stop", "-t", &timeout.to_string(), name])?;
+
+    if !output.status.success() {
+        return Err(AppError::PodmanError {
+            command: format!("podman stop -t {timeout} {name}"),
+            message: String::from_utf8_lossy(&output.stderr).to_string(),
+        });
+    }
+
+    Ok(())
+}
+
+/// Remove a container forcefully.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
+pub fn container_rm(name: &str) -> AppResult<()> {
+    let output = podman_output(&["rm", "-f", name])?;
+
+    if !output.status.success() {
+        return Err(AppError::PodmanError {
+            command: format!("podman rm -f {name}"),
+            message: String::from_utf8_lossy(&output.stderr).to_string(),
+        });
+    }
+
+    Ok(())
+}
+
+/// Pull an image.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
+pub fn image_pull(image: &str) -> AppResult<()> {
+    let status = Command::new("podman")
+        .args(["pull", image])
+        .status()
+        .map_err(|e| AppError::PodmanError {
+            command: format!("podman pull {image}"),
+            message: e.to_string(),
+        })?;
+
+    if !status.success() {
+        return Err(AppError::PodmanError {
+            command: format!("podman pull {image}"),
+            message: "pull failed".to_string(),
+        });
+    }
+
+    Ok(())
+}
+
+/// Get the image digest for a local image.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
+pub fn image_digest(image: &str) -> AppResult<Option<String>> {
+    let output = podman_output(&["images", "--format", "{{.Digest}}", image])?;
+    let digest = String::from_utf8_lossy(&output.stdout).trim().to_string();
+    if digest.is_empty() || digest == "<none>" {
+        Ok(None)
+    } else {
+        Ok(Some(digest))
+    }
+}
+
+/// Get the image ID for a local image.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
+pub fn image_id(image: &str) -> AppResult<Option<String>> {
+    let output = podman_output(&["images", "--format", "{{.ID}}", image])?;
+    let id = String::from_utf8_lossy(&output.stdout).trim().to_string();
+    if id.is_empty() {
+        Ok(None)
+    } else {
+        Ok(Some(id))
+    }
+}
+
+/// Stop and remove a container (cleanup).
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
+pub fn container_stop_and_rm(name: &str, timeout: u32) -> AppResult<()> {
+    let _ = container_stop(name, timeout);
+    container_rm(name)
+}
+
+/// Stop the search service.
+pub fn stop_search_service() {
+    let container = "halogen-search";
+    let _ = container_stop(container, 5);
+    let _ = container_rm(container);
+}
+
+/// Get the server version from a container's `HALOGEN_IMAGE_VERSION` env.
+#[must_use]
+pub fn server_version(container_name: &str) -> Option<String> {
+    container_env(container_name).ok().and_then(|env| {
+        for line in env {
+            if let Some(version) = line.strip_prefix("HALOGEN_IMAGE_VERSION=") {
+                return Some(version.to_string());
+            }
+        }
+        None
+    })
+}
+
+/// Check if a server runs without a checkpoint (NPU-only mode).
+#[must_use]
+pub fn server_without_checkpoint(container_name: &str) -> bool {
+    container_env(container_name).is_ok_and(|env| env.iter().any(|line| line == "_hg_npu_alone=1"))
+}
+
+/// Get the model stop name (different for NPU-only vs full model).
+#[must_use]
+pub fn model_stop_name(container_name: &str, label: &str) -> String {
+    if server_without_checkpoint(container_name) {
+        "the server that runs without a checkpoint".to_string()
+    } else {
+        label.to_string()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_podman_stdout_help() {
+        // Just verify podman is available
+        let _ = podman_stdout(&["--help"]);
+    }
+}

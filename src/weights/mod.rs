@@ -106,42 +106,13 @@ pub fn is_gguf_checkpoint(config: &Config) -> bool {
 /// Get the list of .hgn files needed for the current quant.
 #[must_use]
 pub fn quant_files(config: &Config) -> Vec<String> {
-    let ck = selected_checkpoint(config);
-    if ck == CHECKPOINT_FILE_LEGACY {
-        vec![
-            CHECKPOINT_FILE_LEGACY.to_string(),
-            "qwen38-flash-next-w4b.overlay.hgn".to_string(),
-        ]
-    } else if ck == CHECKPOINT_FILE_HT43 {
-        vec![CHECKPOINT_FILE_HT43.to_string(), NGRAM_FILE.to_string()]
-    } else {
-        vec![CHECKPOINT_FILE_V2.to_string(), NGRAM_FILE.to_string()]
-    }
+    quant_files_for_checkpoint(&selected_checkpoint(config))
 }
 
 /// Get the list of .hgn files for the OTHER quant (excluded from download).
 #[must_use]
 pub fn other_quant_files(config: &Config) -> Vec<String> {
-    let ck = selected_checkpoint(config);
-    if ck == CHECKPOINT_FILE_LEGACY {
-        vec![
-            CHECKPOINT_FILE_V2.to_string(),
-            CHECKPOINT_FILE_HT43.to_string(),
-            NGRAM_FILE.to_string(),
-        ]
-    } else if ck == CHECKPOINT_FILE_HT43 {
-        vec![
-            CHECKPOINT_FILE_LEGACY.to_string(),
-            "qwen38-flash-next-w4b.overlay.hgn".to_string(),
-            CHECKPOINT_FILE_V2.to_string(),
-        ]
-    } else {
-        vec![
-            CHECKPOINT_FILE_HT43.to_string(),
-            CHECKPOINT_FILE_LEGACY.to_string(),
-            "qwen38-flash-next-w4b.overlay.hgn".to_string(),
-        ]
-    }
+    other_quant_files_for_checkpoint(&selected_checkpoint(config))
 }
 
 /// The size in gibibytes of a size in bytes.

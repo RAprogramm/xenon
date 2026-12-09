@@ -57,7 +57,7 @@ pub fn init(config: &Config) -> AppResult<()> {
     } else {
         info("Halogen Flash does not run");
         println!();
-        info("Run `hfs use` to start the last-used model.");
+        info("Run `hfs model use` to start the last-used model.");
         info("Run `hfs model list` to choose a model.");
     }
 

@@ -14,11 +14,22 @@ use crate::server::{
 };
 use std::path::{Path, PathBuf};
 
+/// The engine options a model start carries.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct EngineOptions {
+    /// Save the engine output to a log file.
+    pub log: bool,
+    /// Force the 8-bit KV cache for this start.
+    pub lowvram: bool,
+}
+
 /// Options for use command.
 #[derive(Debug, Clone, Default)]
 pub struct UseOptions {
     pub model: Option<ModelKey>,
     pub force: bool,
+    pub detach: bool,
+    pub engine: EngineOptions,
 }
 
 /// Use/switch to a model.
@@ -31,6 +42,19 @@ pub async fn use_model(config: &Config, options: UseOptions) -> AppResult<()> {
         show_current_and_models(config).await?;
         return Ok(());
     };
+
+    if options.detach {
+        return crate::server::run_model(
+            config,
+            crate::server::RunOptions {
+                model: target,
+                log: options.engine.log,
+                lowvram: options.engine.lowvram,
+                explicit_model: true,
+            },
+        )
+        .await;
+    }
 
     let registry = crate::registry::models::ModelRegistry::from_key(target);
     ensure_installed(&registry, target, config)?;
@@ -54,7 +78,7 @@ pub async fn use_model(config: &Config, options: UseOptions) -> AppResult<()> {
     ));
 
     let log_file = start_log_file(target)?;
-    let pid = spawn_start(target, &log_file)?;
+    let pid = spawn_start(target, options.engine, &log_file)?;
     wait_for_answer(target, &registry, port, &api_key, pid, &log_file).await
 }
 
@@ -127,7 +151,7 @@ async fn prepare_switch(
                 "{} is already running (no changes).",
                 registry.label
             ));
-            info(&format!("Restart it: hfs use {target} --force"));
+            info(&format!("Restart it: hfs model use {target} --force"));
             return Ok(());
         }
     } else if force && container_running(&container) {
@@ -166,15 +190,33 @@ fn start_log_file(target: ModelKey) -> AppResult<PathBuf> {
 
 /// Start the model in the background.
 ///
+/// # Arguments
+///
+/// * `target` — the model the child runs.
+/// * `engine` — the engine options the child carries.
+/// * `log_file` — the file the child output lands in.
+///
 /// # Errors
 ///
 /// Returns an error when the process cannot be started.
-fn spawn_start(target: ModelKey, log_file: &Path) -> AppResult<u32> {
+fn spawn_start(target: ModelKey, engine: EngineOptions, log_file: &Path) -> AppResult<u32> {
     let log_file_out = std::fs::File::create(log_file)?;
     let log_file_err = log_file_out.try_clone()?;
     let binary = std::env::current_exe()?;
+    let mut arguments = vec![
+        "model".to_string(),
+        "use".to_string(),
+        target.to_string(),
+        "--detach".to_string(),
+    ];
+    if engine.log {
+        arguments.push("--log".to_string());
+    }
+    if engine.lowvram {
+        arguments.push("--lowvram".to_string());
+    }
     let child = std::process::Command::new(binary)
-        .args(["use", &target.to_string()])
+        .args(&arguments)
         .stdout(std::process::Stdio::from(log_file_out))
         .stderr(std::process::Stdio::from(log_file_err))
         .spawn()?;
@@ -262,7 +304,7 @@ async fn show_current_and_models(config: &Config) -> AppResult<()> {
     print_models_table(config, "all")?;
     print_npu_models_table(config, "all").await?;
     println!();
-    crate::cli::output::info("Start a model: `hfs use <model>`");
+    crate::cli::output::info("Start a model: `hfs model use <model>`");
     crate::cli::output::info("The NPU models: `hfs npu list`, `hfs npu status`, `hfs npu fetch`");
     crate::cli::output::info("The catalog: `hfs model list` — `hfs model --help` has the rest");
 

@@ -3,11 +3,10 @@
 
 //! The commands that work with the running server.
 
-use crate::cli::args::{StatusArgs, UseArgs};
+use crate::cli::args::StatusArgs;
 use crate::config::Config;
 use crate::error::AppResult;
-use crate::registry::models::ModelKey;
-use crate::server::{RunOptions, run_model, server_status};
+use crate::server::server_status;
 
 /// Show the server status.
 ///
@@ -33,26 +32,6 @@ pub async fn status(config: &Config, _args: StatusArgs) -> AppResult<()> {
     Ok(())
 }
 
-/// Start the server with the chosen model.
-///
-/// # Errors
-///
-/// Returns an error when the server cannot be started.
-pub async fn use_model(config: &Config, args: UseArgs) -> AppResult<()> {
-    let model = args
-        .model
-        .unwrap_or_else(|| crate::server::preferred_start_model(config).unwrap_or(ModelKey::Qwen));
-
-    let options = RunOptions {
-        model,
-        log: args.engine.log,
-        lowvram: args.engine.lowvram,
-        explicit_model: args.model.is_some(),
-    };
-
-    run_model(config, options).await
-}
-
 /// Stop the running server.
 ///
 /// # Errors
@@ -64,6 +43,9 @@ pub async fn stop(_config: &Config) -> AppResult<()> {
 
 /// Restart the running or last used model.
 ///
+/// The model comes back detached: the command stops it, starts it again in
+/// the background, and waits until it answers.
+///
 /// # Errors
 ///
 /// Returns an error when the server cannot be stopped or started again.
@@ -71,18 +53,18 @@ pub async fn restart(config: &Config) -> AppResult<()> {
     let running = crate::server::running_model_key()?;
     let last = crate::server::last_used_model();
 
-    let model = running
-        .or(last)
-        .unwrap_or(crate::registry::models::ModelKey::Qwen);
+    let model = running.or(last);
 
     crate::server::stop_server().await?;
 
-    let options = RunOptions {
-        model,
-        log: false,
-        lowvram: false,
-        explicit_model: true,
-    };
-
-    run_model(config, options).await
+    crate::server::use_model(
+        config,
+        crate::server::UseOptions {
+            model,
+            force: false,
+            detach: false,
+            engine: crate::server::EngineOptions::default(),
+        },
+    )
+    .await
 }

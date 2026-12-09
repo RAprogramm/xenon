@@ -1,8 +1,8 @@
 ---
 category: Server
-description: Start the last used model and wait until it answers
+description: Start the server alone, without a model
 aliases: run
 order: 20
 ---
 
-A hook normally answers this before it reaches you. If you see it, run `hfs model list` to see choices when no model was selected before, then run `hfs use` with the last used installed model with a 600000 ms timeout and report the "Live: ..." line it prints.
+A hook normally answers this before it reaches you. If you see it, run `hfs start` with a 600000 ms timeout and report its output. This starts the server alone: no checkpoint and no NPU models. A model moves in later with `hfs model use <model>`.

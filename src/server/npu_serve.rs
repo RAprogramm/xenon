@@ -1,13 +1,14 @@
 // SPDX-FileCopyrightText: 2026 RAprogramm <andrey.rozanov.vl@gmail.com>
 // SPDX-License-Identifier: MIT
 
-//! Serve NPU models only — no big checkpoint.
+//! Start the server without a big checkpoint — alone or with the NPU sidecars.
 
 use crate::cli::output::info;
 use crate::config::Config;
 use crate::config::search::{is_search_configured as search_configured, start_service};
 use crate::error::{AppError, AppResult};
 use crate::registry::ContainerSpec;
+use crate::registry::container::NpuMount;
 use crate::registry::npu::{
     NpuManifest, host_memory_gib, npu_device_for_container, npu_dir, npu_models,
 };
@@ -18,17 +19,17 @@ use std::time::Duration;
 /// The container the full model runs in.
 const MAIN_CONTAINER: &str = "halogen-flash";
 
-/// Report the model that holds the port the NPU models need.
+/// Report what holds the port a checkpointless server needs.
 ///
 /// # Errors
 ///
-/// Returns an error when a model holds the port.
+/// Returns an error when a full model holds the port.
 fn ensure_port_free(config: &Config) -> AppResult<()> {
     let port = config.get::<u16>("PORT", "PORT", 8731);
 
     if container_running(MAIN_CONTAINER) {
         if server_without_checkpoint(MAIN_CONTAINER) {
-            info("The NPU models are served already. Run `hfs status` to see them.");
+            info("The server runs without a checkpoint already. Run `hfs status` to see it.");
             return Ok(());
         }
         return Err(AppError::Generic {
@@ -51,42 +52,19 @@ fn ensure_port_free(config: &Config) -> AppResult<()> {
     Ok(())
 }
 
-/// Serve NPU models only (no big checkpoint).
+/// Check the NPU side the start needs: device, manifest, host memory.
 ///
 /// # Errors
 ///
-/// Returns an error when the operation fails.
-pub async fn serve_npu(config: &Config) -> AppResult<()> {
-    let ids = npu_models(config).ok_or_else(|| AppError::Generic {
-        message: "config.env names no NPU models. Name them in HALOGEN_NPU_MODELS first."
-            .to_string(),
-    })?;
-
+/// Returns an error when the device is missing, the manifest cannot be read,
+/// or the host memory does not fit the pinned models.
+fn prepare_npu(config: &Config, ids: &str) -> AppResult<NpuMount> {
     let device = npu_device_for_container(config).ok_or_else(|| AppError::NpuDeviceMissing {
         device: "/dev/accel/accel0".to_string(),
     })?;
 
-    ensure_port_free(config)?;
-
-    let image = config
-        .halogen_image
-        .as_ref()
-        .ok_or_else(|| AppError::ConfigInvalid {
-            path: config
-                .source_path
-                .as_ref()
-                .map_or_default(|p| p.display().to_string()),
-            reason: "HALOGEN_IMAGE not set".to_string(),
-        })?;
-
-    let models_dir = crate::registry::model_dir(crate::registry::models::ModelKey::Qwen, config);
-    if !models_dir.exists() {
-        return Err(AppError::WeightsDirMissing {
-            path: models_dir.display().to_string(),
-        });
-    }
-
-    let manifest = load_npu_manifest(image)?;
+    let image = configured_image(config)?;
+    let manifest = load_npu_manifest(&image)?;
     let model_ids: Vec<String> = ids.split(',').map(|s| s.trim().to_string()).collect();
     let pinned_gib = manifest.total_pinned_gib(&model_ids, &npu_dir());
     let free_gib = host_memory_gib().unwrap_or(0);
@@ -99,6 +77,48 @@ pub async fn serve_npu(config: &Config) -> AppResult<()> {
         });
     }
 
+    Ok(NpuMount {
+        ids: ids.to_string(),
+        device,
+        dir: npu_dir(),
+    })
+}
+
+/// The image the configuration names.
+///
+/// # Errors
+///
+/// Returns an error when the configuration holds no image.
+fn configured_image(config: &Config) -> AppResult<String> {
+    config
+        .halogen_image
+        .clone()
+        .ok_or_else(|| AppError::ConfigInvalid {
+            path: config
+                .source_path
+                .as_ref()
+                .map_or_default(|p| p.display().to_string()),
+            reason: "HALOGEN_IMAGE not set".to_string(),
+        })
+}
+
+/// Start the server without a big checkpoint.
+///
+/// With NPU model ids the small sidecars come up on the NPU; without them the
+/// server answers alone, and a model moves in later with `hfs model use`.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
+pub async fn serve(config: &Config, npu_ids: Option<String>) -> AppResult<()> {
+    let npu = match npu_ids.as_deref() {
+        Some(ids) => Some(prepare_npu(config, ids)?),
+        None => None,
+    };
+
+    ensure_port_free(config)?;
+    let image = configured_image(config)?;
+
     search_down()?;
     if container_exists(MAIN_CONTAINER) {
         let _ = std::process::Command::new("podman")
@@ -106,16 +126,20 @@ pub async fn serve_npu(config: &Config) -> AppResult<()> {
             .output();
     }
 
-    let log_file = new_start_log("serve");
-    info("Starting the server with the NPU models only — the big checkpoint stays on disk.");
+    let log_file = new_start_log(if npu.is_some() { "serve" } else { "start" });
+    if npu.is_some() {
+        info("Starting the server with the NPU models only — the big checkpoint stays on disk.");
+    } else {
+        info("Starting the server without a model. Load one later: `hfs model use <model>`.");
+    }
     info(&format!(
         "Everything the engine prints: {}",
         log_file.display()
     ));
 
-    let spec = ContainerSpec::for_npu_serve(config, &ids, &device, npu_dir(), log_file.clone())?;
+    let spec = ContainerSpec::for_checkpointless(config, npu.as_ref(), log_file.clone())?;
 
-    pull_image_if_missing(image)?;
+    pull_image_if_missing(&image)?;
 
     let cmd = spec.to_command();
     let _child = std::process::Command::new(cmd[0].as_str())
@@ -135,14 +159,18 @@ pub async fn serve_npu(config: &Config) -> AppResult<()> {
 
     loop {
         if server_answers(port, &api_key).await? {
-            info(&format!("Served: {ids}"));
+            if let Some(mount) = &npu {
+                info(&format!("Served: {}", mount.ids));
+            } else {
+                info("Served: the server without a model. Load one: `hfs model use <model>`.");
+            }
             return Ok(());
         }
 
         if deadline.elapsed() >= Duration::from_secs(300) {
             return Err(AppError::Generic {
                 message: format!(
-                    "The NPU models did not answer within 5 minutes.\nLook: {}",
+                    "The server did not answer within 5 minutes.\nLook: {}",
                     log_file.display()
                 ),
             });
@@ -150,6 +178,31 @@ pub async fn serve_npu(config: &Config) -> AppResult<()> {
 
         tokio::time::sleep(Duration::from_secs(2)).await;
     }
+}
+
+/// Serve the NPU models the configuration names — no big checkpoint.
+///
+/// # Errors
+///
+/// Returns an error when the configuration names no NPU models.
+pub async fn serve_npu(config: &Config) -> AppResult<()> {
+    let ids = npu_models(config).ok_or_else(|| AppError::Generic {
+        message: "config.env names no NPU models. Name them in HALOGEN_NPU_MODELS first."
+            .to_string(),
+    })?;
+
+    serve(config, Some(ids)).await
+}
+
+/// Start the server alone — no checkpoint, no NPU models.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
+pub async fn start_server_only(config: &Config) -> AppResult<()> {
+    config.validate_for_start()?;
+    crate::server::run::check_machine(config)?;
+    serve(config, None).await
 }
 
 fn load_npu_manifest(image: &str) -> AppResult<NpuManifest> {

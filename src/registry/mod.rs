@@ -12,7 +12,7 @@ use crate::config::Config;
 use crate::error::AppResult;
 use std::path::PathBuf;
 
-pub use container::{ContainerSpec, GpuArgs, PublishArgs};
+pub use container::{ContainerSpec, GpuArgs, NpuMount, PublishArgs};
 pub use models::{MODEL_KEYS, ModelKey, ModelLabel, ModelRegistry};
 pub use npu::{NpuDevice, NpuManifest, NpuModel};
 
@@ -89,18 +89,6 @@ pub fn model_size_human(key: &ModelKey, config: &Config) -> String {
 const fn gibibytes(bytes: u64) -> u64 {
     const BYTES_IN_GIB: u64 = 1024 * 1024 * 1024;
     bytes / BYTES_IN_GIB
-}
-
-/// Get the last used model that is installed.
-#[must_use]
-pub fn preferred_start_model(config: &Config) -> Option<ModelKey> {
-    if let Some(last) = crate::config::state::last_used_model()
-        && let Ok(key) = last.parse()
-        && model_installed(key, config)
-    {
-        return Some(key);
-    }
-    running_model_key().ok().flatten()
 }
 
 /// Read the `HALOGEN_CHECKPOINT` of a running container, if any.

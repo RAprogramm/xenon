@@ -1,8 +1,8 @@
 ---
 category: Server
-description: Restart the running (or last used) model so it picks up new settings
+description: Restart the running or last used model, detached, and wait until it answers
 order: 22
 aliases: reload
 ---
 
-A hook normally answers this before it reaches you. If you see it, run `hfs restart` and report its output. It stops the model, starts it again, and the model answers again in a few minutes; `hfs status` shows when it is back.
+A hook normally answers this before it reaches you. If you see it, run `hfs restart` and report its output. It restarts the running or last used model detached and waits until the model answers before returning.

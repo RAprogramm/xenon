@@ -1,6 +1,6 @@
 ---
 category: Server
-description: Show which model runs right now, with port and version
+description: Show server status
 order: 10
 ---
 

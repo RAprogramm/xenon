@@ -26,7 +26,22 @@ pub async fn run(config: &Config, cmd: ModelsCmd, colors: &ColorScheme) -> AppRe
         } => print_models_table(config, filter, group, sort, reverse, names_only, colors).await,
         ModelsCmd::Install { model, yes } => install_model(config, model, yes).await,
         ModelsCmd::Remove { model, yes } => remove_model(config, model, yes).await,
-        ModelsCmd::Use { model, force } => switch_model(config, model, force).await,
+        ModelsCmd::Use {
+            model,
+            force,
+            engine,
+        } => {
+            switch_model(
+                config,
+                model,
+                force,
+                crate::server::EngineOptions {
+                    log: engine.log,
+                    lowvram: engine.lowvram,
+                },
+            )
+            .await
+        }
         ModelsCmd::Detail { model } => detail_model(config, model).await,
     }
 }

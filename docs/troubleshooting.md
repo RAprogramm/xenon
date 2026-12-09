@@ -2,7 +2,7 @@
 
 Quick fixes first:
 
-- **Do not use sudo** — `hfs setup`, `hfs refresh`, and `hfs use` must run as your normal user. Rootless podman owns the container; root would write models to `/root/models`.
+- **Do not use sudo** — `hfs setup`, `hfs refresh`, and `hfs model use` must run as your normal user. Rootless podman owns the container; root would write models to `/root/models`.
 - **Container name in use** — a previous run left a stopped Halogen Flash model container (for example `halogen-flash`): `hfs stop` removes stopped leftovers, then start again.
 - **Port in use** — change `PORT` in the configuration file or stop whatever holds it.
 - **Kernel too old** — the engine needs kernel 7.0+. `hfs setup` refuses to continue on an older running kernel; boot a newer one first.
@@ -82,7 +82,7 @@ fixed when the session starts, so it does not apply to the terminal you ran
   is usually only an issue on Ubuntu; podman's `--group-add keep-groups`
   forwards your groups into the container.
 - If startup dies early with a GPU runtime error, the usual cause is a
-  missing `--ipc=host`; `hfs use` always sets it, so this points at a driver
+  missing `--ipc=host`; `hfs model use` always sets it, so this points at a driver
   or permissions problem on the host.
 
 ## Vision

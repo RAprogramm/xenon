@@ -5,4 +5,4 @@ argument-hint: <model>
 order: 22
 ---
 
-A hook normally answers this before it reaches you. If you see it, run `hfs model install $ARGUMENTS` and present its output. Do not start a heavy model from this command.
+A hook normally answers this before it reaches you. If you see it, run `hfs model install $ARGUMENTS` and present its output. It downloads the weights and pulls the image; it does not start the model.

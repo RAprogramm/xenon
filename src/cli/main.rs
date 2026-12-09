@@ -22,7 +22,7 @@ pub async fn run(cli: Cli) -> AppResult<()> {
 
     match cmd {
         Commands::Status(args) => handlers::server::status(&config, args).await,
-        Commands::Use(args) => handlers::server::use_model(&config, args).await,
+        Commands::Start => crate::server::start_server_only(&config).await,
         Commands::Stop => handlers::server::stop(&config).await,
         Commands::Restart => handlers::server::restart(&config).await,
         Commands::Model(models_cmd) => handlers::models::run(&config, models_cmd, &colors).await,

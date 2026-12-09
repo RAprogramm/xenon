@@ -22,7 +22,7 @@ the processor, the memory, the graphics and the unified memory, the
 accelerator, the kernel, the kernel parameters, the access to the devices and
 the runtime. Every requirement that is not met names the way to fix it.
 
-The same report opens `hfs status` and `hfs init`, and `hfs use` checks it
+The same report opens `hfs status` and `hfs init`, and `hfs model use` checks it
 before the server comes up: a machine that misses what the engine cannot do
 without does not get a half-started server.
 
@@ -50,7 +50,7 @@ Weights come from Hugging Face on the container's first start
 variable set and the volume writable, later starts re-fetch nothing except a
 stale sidecar; unset, the container opens no outbound connections.
 
-`hfs setup` and `hfs use` also offer the fetch on the host side, running the
+`hfs setup` and `hfs model use` also offer the fetch on the host side, running the
 image's bundled `hf`. A completed setup leaves the weights in place, so the
 container starts serving instead of downloading.
 
@@ -105,18 +105,18 @@ container starts serving instead of downloading.
     OpenCode provider/model sync).
 
 **`--lowvram`:** `hfs setup --lowvram` sets up the low VRAM model (ht43)
-with the 8-bit KV cache. `hfs use --lowvram` forces the 8-bit KV cache for
+with the 8-bit KV cache. `hfs model use --lowvram` forces the 8-bit KV cache for
 one start without changing the model.
 
 **Ctrl-C is safe**: hfs setup traps it and says where things stand. Before the
 config is written, the only change is any bootloader edit you approved — run
 `hfs setup` again to complete setup. After it is written, the message says the
 config was saved. An interrupted weights download resumes when you re-run
-`hfs setup` or `hfs use`.
+`hfs setup` or `hfs model use`.
 
 ## config.env reference
 
-`config.env` is a plain `KEY=value` data file that `hfs use` reads. Values are
+`config.env` is a plain `KEY=value` data file that `hfs model use` reads. Values are
 **data, not code** — they are never evaluated, so a config file can't inject
 commands. The loader (`the config loader`) only accepts the keys listed in
 `CONFIG_ALLOWED_KEYS` and refuses anything else. Full-line `#` comments and
@@ -136,7 +136,7 @@ the environment of the process that starts the server keeps its value instead of
 the config file says — so a one-off start needs no edit:
 
 ```bash
-HALOGEN_REASONING_EFFORT=medium hfs use
+HALOGEN_REASONING_EFFORT=medium hfs model use
 ```
 
 ```bash
@@ -161,20 +161,20 @@ HALOGEN_VISION_TOWER=1
 | `MODELS_DIR` | `~/models/halogen-models` | Where the weights (~110 GiB) live and download into; mounted at `/models` in the container. hfs setup preserves it across re-runs. |
 | `CHECKPOINT_SHA256` | *(written by setup)* | The sha256 the HF repo currently lists for the checkpoint, queried live at every setup run. hfs refresh re-queries and compares — a difference means upstream shipped a new version (or your file is damaged). Offline setups leave it commented. |
 | `VISION_SHA256` | *(written by setup, vision only)* | Same idea for the vision sidecar. |
-| `HALOGEN_IMAGE` | set by setup | The image (and tag) hfs use starts. A pinned tag; `hfs refresh` resolves a moving tag to its number and updates it. |
+| `HALOGEN_IMAGE` | set by setup | The image (and tag) hfs model use starts. A pinned tag; `hfs refresh` resolves a moving tag to its number and updates it. |
 | `HALOGEN_CHECKPOINT` | `/models/qwen38-flash-next-v2.hgn` | The checkpoint the engine loads, as a path inside the container's `/models` volume. hfs setup writes the v2 path, or the ht43 path with `--lowvram`. The binary reads the base name to decide which files to check and which to leave out of a download, so a v2 volume never pulls w4b. Unset, the engine picks its own default. |
-| `HALOGEN_API_KEY` | *(setup offers one; unset = no key)* | Require an API key on the API port. Clients send it as `Authorization: Bearer <key>` (OpenAI-shaped clients) or `x-api-key: <key>` (Anthropic-shaped ones). `/health` stays open; every other route answers 401 without the key. Several keys may be comma-separated. **Set but empty refuses to start**, so `hfs use` drops an empty value rather than forwarding it. hfs setup generates `hl-gn-` plus 24 hex characters and asks before replacing an existing key on a re-run. `HALOGEN_API_KEY_FILE` is the alternative that reads the key from a mounted file so it stays out of the container's environment; set that one *or* `HALOGEN_API_KEY`, not both. |
+| `HALOGEN_API_KEY` | *(setup offers one; unset = no key)* | Require an API key on the API port. Clients send it as `Authorization: Bearer <key>` (OpenAI-shaped clients) or `x-api-key: <key>` (Anthropic-shaped ones). `/health` stays open; every other route answers 401 without the key. Several keys may be comma-separated. **Set but empty refuses to start**, so `hfs model use` drops an empty value rather than forwarding it. hfs setup generates `hl-gn-` plus 24 hex characters and asks before replacing an existing key on a re-run. `HALOGEN_API_KEY_FILE` is the alternative that reads the key from a mounted file so it stays out of the container's environment; set that one *or* `HALOGEN_API_KEY`, not both. |
 | `HALOGEN_KV_SLOTS` | `4` | Conversations generating at once. Each stream runs at its own speed; past 8 total throughput stops growing. |
-| `HALOGEN_KV8` | *(unset = off)* | The 8-bit KV cache: the attention cache's keys and values are kept in 8 bits instead of 16, which nearly halves its memory for a decode cost of about 1–2%. `hfs setup --lowvram` writes `1`; `hfs use --lowvram` forces it on for one start whatever the config says. Needs Halogen Flash 0.18.9 or newer. |
+| `HALOGEN_KV8` | *(unset = off)* | The 8-bit KV cache: the attention cache's keys and values are kept in 8 bits instead of 16, which nearly halves its memory for a decode cost of about 1–2%. `hfs setup --lowvram` writes `1`; `hfs model use --lowvram` forces it on for one start whatever the config says. Needs Halogen Flash 0.18.9 or newer. |
 | `HALOGEN_KV_POOL_POSITIONS` | *(unset = the image's default)* | Advanced: the KV pool's size in positions — one pool shared by all slots. Unset uses the image's own sizing. |
 | `HALOGEN_VISION_TOWER` | *(unset = off)* | `1` loads the vision sidecar beside the checkpoint and enables image input on `/v1/chat/completions` and `/v1/responses`. |
-| `HALOGEN_REASONING_EFFORT` | *(unset = the model's own `xhigh`, recommended by the model card)* | Reasoning effort for a request that names none: `minimal`, `low`, `medium`, `high` or `xhigh`. hfs setup leaves it commented in config.env; uncomment it (e.g. `medium` to think less) or override per start (`HALOGEN_REASONING_EFFORT=medium hfs use`). A request that sends `reasoning_effort` wins; `/health` reports the effective default. |
+| `HALOGEN_REASONING_EFFORT` | *(unset = the model's own `xhigh`, recommended by the model card)* | Reasoning effort for a request that names none: `minimal`, `low`, `medium`, `high` or `xhigh`. hfs setup leaves it commented in config.env; uncomment it (e.g. `medium` to think less) or override per start (`HALOGEN_REASONING_EFFORT=medium hfs model use`). A request that sends `reasoning_effort` wins; `/health` reports the effective default. |
 | `HALOGEN_CTX` | *(unset = 262144)* | Advanced: the most context ONE request may use. The native context is the default; there is normally no reason to set this. |
 | `HALOGEN_MODEL_ID` | *(unset)* | Advanced: the model id at `/v1/models`. A label; useful to run two stacks on one host. |
 | `HALOGEN_EXTRA_ENV` | *(unset)* | Advanced: space-separated `KEY=value` pairs passed as extra `-e` arguments, for any `HALOGEN_*` variable this repo does not name (e.g. `HALOGEN_TEMPERATURE=1.0 HALOGEN_TOP_P=0.95 HALOGEN_TOP_K=20` for the model card's sampling settings). |
 | `HF_TOKEN` | *(unset)* | Optional Hugging Face access token for the weights download, which raises rate limits. Set it in the environment or in config.env. |
 
-## What hfs use starts
+## What a model start runs
 
 The assembled command, with defaults filled in:
 
@@ -215,7 +215,7 @@ podman run --rm --name halogen-flash \
 - `--name halogen-flash` makes the container findable by `hfs stop` and
   refuses a second run while the first one exists.
 
-Before any of that, `hfs use` checks the weights and offers to download or
+Before any of that, `hfs model use` checks the weights and offers to download or
 repair anything missing or the wrong size, using the same `hf download` setup
 uses. A local size pass runs first; anything it flags is checked against the
 repo's live byte sizes.
@@ -266,7 +266,7 @@ this deployment does not use, and it skips the files of the quant generation
 this deployment does not run — so switching to v2 never pulls w4b's 118 GiB
 along with it.
 
-`hfs setup` offers the download after it writes the config; `hfs use` offers it
+`hfs setup` offers the download after it writes the config; `hfs model use` offers it
 when its pre-flight finds a file missing or the wrong size. Both resume from
 `<MODELS_DIR>/.cache/huggingface/`. Set `HF_TOKEN` for higher rate limits.
 
@@ -291,9 +291,9 @@ every layer of this repo checks it:
    - **remote ≠ local file** → the file is damaged; delete and re-download.
    - **everything matches** → optionally verify the local file against the
      live hash.
-2. **Size check** (setup and `hfs use`): the tree API lists each file's byte
+2. **Size check** (setup and `hfs model use`): the tree API lists each file's byte
    size, so a truncated or partial file is caught without any hashing.
-   `hfs setup` compares against the live listing on every run; `hfs use`
+   `hfs setup` compares against the live listing on every run; `hfs model use`
    consults it when its local size pass flags a problem. Both offer to
    re-download what fails. With the repo unreachable, the checkpoint is judged
    against its 55 GiB floor.
@@ -354,7 +354,7 @@ After `git pull`, `hfs refresh`:
 5. Re-checks the checkpoint and the vision sidecar against the repo
    (Weights integrity above)
 
-An update is `git pull`, `hfs refresh`, `hfs use`: `hfs use` pulls the image
+An update is `git pull`, `hfs refresh`, `hfs model use`: `hfs model use` pulls the image
 when it is missing. Weights are never re-fetched for a new tag.
 
 ## How the repository works

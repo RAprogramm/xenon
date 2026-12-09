@@ -111,9 +111,10 @@ pub fn write_claude_config(config: &Config, repo_root: Option<&Path>) -> AppResu
     }
 
     let model = server_model(config).ok_or_else(|| AppError::Generic {
-        message: "Can't tell which model the server answers with. Start it (`hfs use`) and run \
+        message:
+            "Can't tell which model the server answers with. Start it (`hfs model use`) and run \
                   `hfs integrations claude` again."
-            .to_string(),
+                .to_string(),
     })?;
 
     let base_url = format!("http://127.0.0.1:{port}");

@@ -82,7 +82,7 @@ fn print_setup_complete(config: &Config, lowvram: bool) {
         &format!("http://{bind_host}:{port}/v1/chat/completions"),
     );
 
-    info("Run `hfs use` to start the model.");
+    info("Run `hfs model use` to start the model.");
 }
 
 #[cfg(test)]

@@ -125,6 +125,17 @@ fn is_local_ipv4(ip: &str) -> AppResult<bool> {
     Ok(addresses.split_whitespace().any(|a| a == ip))
 }
 
+/// The NPU parts a checkpointless start may carry.
+#[derive(Debug, Clone)]
+pub struct NpuMount {
+    /// The NPU model ids the server serves.
+    pub ids: String,
+    /// The NPU device the container uses.
+    pub device: String,
+    /// The folder that holds the NPU weights.
+    pub dir: PathBuf,
+}
+
 /// Container specification for a model.
 #[derive(Debug, Clone)]
 pub struct ContainerSpec {
@@ -387,14 +398,12 @@ impl ContainerSpec {
         })
     }
 
-    /// Build the specification of the NPU-only server.
+    /// Build the specification of the server without a big checkpoint.
     ///
     /// # Arguments
     ///
     /// * `config` — the loaded configuration.
-    /// * `npu_models` — the NPU models the server serves.
-    /// * `npu_device` — the NPU device the container uses.
-    /// * `npu_dir` — the folder that holds the NPU weights.
+    /// * `npu` — the NPU models the server serves, when any.
     /// * `log_path` — the file the server logs into.
     ///
     /// # Returns
@@ -405,29 +414,20 @@ impl ContainerSpec {
     ///
     /// Returns an error when the configuration lacks a value the container
     /// needs.
-    pub fn for_npu_serve(
+    pub fn for_checkpointless(
         config: &Config,
-        npu_models: &str,
-        npu_device: &str,
-        npu_dir: PathBuf,
+        npu: Option<&NpuMount>,
         log_path: PathBuf,
     ) -> AppResult<Self> {
         let publish = PublishArgs::from_config(config)?;
         let gpu = GpuArgs::engine_defaults();
-        let models_dir = crate::registry::model_dir(ModelKey::Qwen, config);
 
-        let mut env = vec![
-            ("_hg_npu_alone".to_string(), "1".to_string()),
-            ("HALOGEN_NPU_MODELS".to_string(), npu_models.to_string()),
-        ];
+        let mut env = vec![("_hg_npu_alone".to_string(), "1".to_string())];
 
         if let Some(key) = &config.halogen_api_key
             && !key.is_empty()
         {
             env.push(("HALOGEN_API_KEY".to_string(), key.clone()));
-        }
-        if let Some(floor) = config.halogen_npu_host_floor_gib {
-            env.push(("HALOGEN_NPU_HOST_FLOOR_GIB".to_string(), floor.to_string()));
         }
         if let Some(extra) = &config.halogen_extra_env {
             for pair in extra.split_whitespace() {
@@ -437,19 +437,32 @@ impl ContainerSpec {
             }
         }
 
-        let models_dir_clone = models_dir.clone();
-        let mut volumes = vec![VolumeSpec {
-            source: models_dir,
-            target: "/models".to_string(),
-            readonly: true,
-        }];
+        let mut devices = Vec::new();
+        let mut volumes = Vec::new();
 
-        if npu_dir.exists() && npu_dir != models_dir_clone.join("npu") {
+        let models_dir = crate::registry::model_dir(ModelKey::Qwen, config);
+        if models_dir.exists() {
             volumes.push(VolumeSpec {
-                source: npu_dir,
-                target: "/models/npu".to_string(),
+                source: models_dir.clone(),
+                target: "/models".to_string(),
                 readonly: true,
             });
+        }
+
+        if let Some(mount) = npu {
+            env.push(("HALOGEN_NPU_MODELS".to_string(), mount.ids.clone()));
+            env.push(("HSA_OVERRIDE_GFX_VERSION".to_string(), "11.5.1".to_string()));
+            devices.push(mount.device.clone());
+            if let Some(floor) = config.halogen_npu_host_floor_gib {
+                env.push(("HALOGEN_NPU_HOST_FLOOR_GIB".to_string(), floor.to_string()));
+            }
+            if mount.dir.exists() && mount.dir != models_dir.join("npu") {
+                volumes.push(VolumeSpec {
+                    source: mount.dir.clone(),
+                    target: "/models/npu".to_string(),
+                    readonly: true,
+                });
+            }
         }
 
         Ok(Self {
@@ -469,7 +482,7 @@ impl ContainerSpec {
             publish_args: publish,
             env,
             volumes,
-            devices: vec![npu_device.to_string()],
+            devices,
             extra_args: Vec::new(),
             rm: true,
             detach: true,

@@ -20,7 +20,7 @@ pub async fn probe_npu_models(config: &Config) -> AppResult<()> {
     if !crate::server::server_answers(port, &api_key).await? {
         return Err(AppError::Generic {
             message: format!(
-                "The server answers nothing on port {port}. Start it first: `hfs use`"
+                "The server answers nothing on port {port}. Start it first: `hfs model use`"
             ),
         });
     }

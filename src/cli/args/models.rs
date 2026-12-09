@@ -3,6 +3,7 @@
 
 //! The arguments of the commands that work with the models.
 
+use crate::cli::args::server::EngineArgs;
 use crate::registry::models::ModelKey;
 use clap::{Subcommand, ValueEnum};
 
@@ -56,14 +57,21 @@ pub enum ModelsCmd {
     },
 
     /// Switch to a model: stop the current one and wait for the new one.
+    ///
+    /// Without a model the last used one starts; when nothing was used yet,
+    /// the model table shows up so one can be picked.
     #[command(alias = "switch", alias = "change")]
     Use {
         /// The model key or the number from the list.
-        model: ModelKey,
+        model: Option<ModelKey>,
 
         /// Restart the model even when it already runs.
         #[arg(long)]
         force: bool,
+
+        /// The engine options of this start.
+        #[command(flatten)]
+        engine: EngineArgs,
     },
 
     /// Show what is known about a model.

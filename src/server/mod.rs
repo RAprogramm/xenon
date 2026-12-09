@@ -9,49 +9,22 @@ pub mod status;
 pub mod stop;
 pub mod use_cmd;
 
-use crate::config::Config;
 use crate::error::{AppError, AppResult};
+use crate::podman::{model_stop_name, stop_search_service};
 use crate::registry::models::ModelKey;
 
-pub use npu_serve::serve_npu;
+pub use crate::podman::{container_exists, container_running};
+pub use crate::registry::{running_model_key, server_running};
+pub use npu_serve::{serve_npu, start_server_only};
 pub use run::{RunOptions, run_model};
 pub use status::{StatusOutput, server_status};
 pub use stop::stop_server;
-pub use use_cmd::{UseOptions, use_model};
+pub use use_cmd::{EngineOptions, UseOptions, use_model};
+
+pub use crate::podman::server_without_checkpoint;
 
 /// Grace period for model stop (seconds).
 pub const HFS_GRACE: u32 = 60;
-
-/// Check if server is running without a checkpoint (NPU-only mode).
-#[must_use]
-pub fn server_without_checkpoint(container_name: &str) -> bool {
-    let output = std::process::Command::new("podman")
-        .args([
-            "inspect",
-            container_name,
-            "--format",
-            "{{range .Config.Env}}{{println .}}{{end}}",
-        ])
-        .output();
-
-    match output {
-        Ok(out) if out.status.success() => {
-            let env = String::from_utf8_lossy(&out.stdout);
-            env.lines().any(|l| l == "_hg_npu_alone=1")
-        }
-        _ => false,
-    }
-}
-
-/// Get the model stop name (different for NPU-only vs full model).
-#[must_use]
-pub fn model_stop_name(container_name: &str, label: &str) -> String {
-    if server_without_checkpoint(container_name) {
-        "the server that runs without a checkpoint".to_string()
-    } else {
-        label.to_string()
-    }
-}
 
 /// Stop a model container with grace period.
 ///
@@ -59,93 +32,14 @@ pub fn model_stop_name(container_name: &str, label: &str) -> String {
 ///
 /// Returns an error when the operation fails.
 pub fn stop_model(container_name: &str) -> AppResult<()> {
-    stop_search_service();
-
-    let output = std::process::Command::new("podman")
-        .args(["stop", "-t", &HFS_GRACE.to_string(), container_name])
-        .output()?;
-
-    if !output.status.success() {
-        return Err(AppError::PodmanError {
-            command: "podman stop".to_string(),
-            message: String::from_utf8_lossy(&output.stderr).to_string(),
-        });
-    }
-
-    Ok(())
-}
-
-/// Stop the search service.
-fn stop_search_service() {
-    let container = "halogen-search";
-    let _ = std::process::Command::new("podman")
-        .args(["stop", "-t", "5", container])
-        .output();
-    let _ = std::process::Command::new("podman")
-        .args(["rm", "-f", container])
-        .output();
-}
-
-/// Check if a container exists (any state).
-#[must_use]
-pub fn container_exists(name: &str) -> bool {
-    let output = std::process::Command::new("podman")
-        .args(["ps", "-a", "--format", "{{.Names}}"])
-        .output();
-    match output {
-        Ok(out) => {
-            let names = String::from_utf8_lossy(&out.stdout);
-            names.split_whitespace().any(|n| n == name)
-        }
-        _ => false,
-    }
-}
-
-/// Check if a container is running.
-#[must_use]
-pub fn container_running(name: &str) -> bool {
-    let output = std::process::Command::new("podman")
-        .args(["ps", "--format", "{{.Names}}"])
-        .output();
-    match output {
-        Ok(out) => {
-            let names = String::from_utf8_lossy(&out.stdout);
-            names.split_whitespace().any(|n| n == name)
-        }
-        _ => false,
-    }
-}
-
-/// Get container environment variables.
-///
-/// # Errors
-///
-/// Returns an error when the operation fails.
-pub fn container_env(name: &str) -> AppResult<Vec<String>> {
-    let output = std::process::Command::new("podman")
-        .args([
-            "inspect",
-            name,
-            "--format",
-            "{{range .Config.Env}}{{println .}}{{end}}",
-        ])
-        .output()?;
-
-    if !output.status.success() {
-        return Ok(Vec::new());
-    }
-
-    let env = String::from_utf8_lossy(&output.stdout);
-    Ok(env.lines().map(std::string::ToString::to_string).collect())
+    crate::podman::stop_search_service();
+    crate::podman::container_stop(container_name, HFS_GRACE)
 }
 
 /// Get server version from container.
 #[must_use]
 pub fn server_version(container_name: &str) -> Option<String> {
-    let env = container_env(container_name).ok()?;
-    env.iter()
-        .find_map(|line| line.strip_prefix("HALOGEN_IMAGE_VERSION="))
-        .map(std::string::ToString::to_string)
+    crate::podman::server_version(container_name)
 }
 
 /// Pre-flight check before starting a model.
@@ -233,17 +127,6 @@ pub fn set_last_used_model(model: ModelKey) -> AppResult<()> {
     crate::config::state::set_last_used_model(&model.to_string())
 }
 
-/// Get the preferred model to start (last used or running).
-#[must_use]
-pub fn preferred_start_model(config: &Config) -> Option<ModelKey> {
-    if let Some(last) = last_used_model()
-        && crate::registry::model_installed(last, config)
-    {
-        return Some(last);
-    }
-    running_model_key().ok().flatten()
-}
-
 /// Check if a process is alive (not zombie).
 #[must_use]
 pub fn detached_alive(pid: u32) -> bool {
@@ -277,35 +160,7 @@ pub const HFS_SEARCH_CONTAINER: &str = "halogen-search";
 ///
 /// Returns an error when the operation fails.
 pub fn search_down() -> AppResult<()> {
-    let container = HFS_SEARCH_CONTAINER;
-    let _ = std::process::Command::new("podman")
-        .args(["stop", "-t", "5", container])
-        .output();
-    let _ = std::process::Command::new("podman")
-        .args(["rm", "-f", container])
-        .output();
-    Ok(())
-}
-
-/// Check if any model server is running.
-#[must_use]
-pub fn server_running() -> bool {
-    running_model_key().unwrap_or(None).is_some()
-}
-
-/// Get the running model key.
-///
-/// # Errors
-///
-/// Returns an error when the operation fails.
-pub fn running_model_key() -> AppResult<Option<crate::registry::models::ModelKey>> {
-    for key in crate::registry::MODEL_KEYS {
-        let container = key.container_name();
-        if container_running(container) {
-            return Ok(Some(*key));
-        }
-    }
-    Ok(None)
+    crate::podman::container_stop_and_rm(HFS_SEARCH_CONTAINER, 5)
 }
 
 /// Check if server answers on the given port.
@@ -315,16 +170,8 @@ pub fn running_model_key() -> AppResult<Option<crate::registry::models::ModelKey
 /// Returns an error when the operation fails.
 pub async fn server_answers(port: u16, api_key: &str) -> AppResult<bool> {
     let url = format!("http://127.0.0.1:{port}/v1/models");
-    let client = reqwest::Client::builder()
-        .timeout(std::time::Duration::from_secs(3))
-        .build()?;
-
-    let mut req = client.get(&url);
-    if !api_key.is_empty() {
-        req = req.header("Authorization", format!("Bearer {api_key}"));
-    }
-
-    Ok(req.send().await.is_ok_and(|r| r.status().is_success()))
+    let client = crate::http::client_with_timeout(std::time::Duration::from_secs(3))?;
+    crate::http::get_ok(&client, &url, api_key).await
 }
 
 #[cfg(test)]

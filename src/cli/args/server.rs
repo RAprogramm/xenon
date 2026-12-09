@@ -29,26 +29,6 @@ pub struct EngineArgs {
     pub lowvram: bool,
 }
 
-/// The arguments of the use command.
-#[derive(Args, Debug, Clone, Default)]
-pub struct UseArgs {
-    /// The model to start. Without it, the last used model starts.
-    #[arg(value_enum)]
-    pub model: Option<crate::registry::models::ModelKey>,
-
-    /// Restart the model even when it already runs.
-    #[arg(long)]
-    pub force: bool,
-
-    /// Do not wait until the server answers.
-    #[arg(long)]
-    pub detach: bool,
-
-    /// The engine options of this start.
-    #[command(flatten)]
-    pub engine: EngineArgs,
-}
-
 /// The NPU commands.
 #[derive(Subcommand, Debug, Clone)]
 pub enum NpuCommand {

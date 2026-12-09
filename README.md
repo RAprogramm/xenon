@@ -47,10 +47,10 @@ git clone https://github.com/RAprogramm/fork-Qwen3.8-Halogen-Flash-Strix-Halo
 cd fork-Qwen3.8-Halogen-Flash-Strix-Halo
 cargo build --release
 hfs setup        # asks a few questions, downloads the weights
-hfs use          # starts the server in the foreground
+hfs model use    # starts the server with the model
 ```
 
-Stop with <kbd>Ctrl</kbd>+<kbd>C</kbd> or `hfs stop`. After the first start, `hfs use` runs the server detached and waits until it answers.
+Stop with `hfs stop`. `hfs model use` runs the server detached and waits until it answers.
 
 ### Updating
 
@@ -70,7 +70,7 @@ The upstream [claudejaune/Qwen3.8-Halogen-Flash-Strix-Halo](https://github.com/c
 | Area | What was added |
 |---|---|
 | **NPU sidecar** | `hfs npu`: serve the small NPU models **alone** (server answers with no big checkpoint, the coder model moves in later), `host-check`/`host-install` for the IOMMU + fabric-clock gates, `autostart` at login, `probe` for live timings, `list`/`check`/`fetch`/`update` against the image's own manifest, and NPU manifest checks during `hfs refresh` |
-| **One server, one port, one name** | the checkpoint is a *slot* in one container: `hfs npu serve` fills it with the small models, `hfs use` takes the port back for the big model — no more port wars |
+| **One server, one port, one name** | the checkpoint is a *slot* in one container: `hfs npu serve` fills it with the small models, `hfs model use` takes the port back for the big model — no more port wars |
 | **Model registry** | several models (`qwen`, `inkling`, `flint`) from one registry: `hfs model use`, `install`, `remove`, `list` share one source and last-used model state |
 | **Plugin + integrations** | `/hfs` commands for Claude Code and OpenCode run the local binary (no model request needed), with setup-time integration checks/config sync |
 | **Web search** | a local SearXNG service your Claude Code searches go through; settings survive plugin updates (machine-level folder) |
@@ -118,7 +118,7 @@ and the changelog from the history.
 The server needs **no terminal of its own**:
 
 1. **At login the NPU models come up by themselves** — `hfs npu autostart on` writes a user unit that serves the small models alone, so the machine answers the moment it boots.
-2. **For coding, start the last-used model** with `/hfs:start` in Claude Code/OpenCode (or `hfs use` / `hfs use <model>` in CLI). If no model was selected before, the command shows the model table so you can pick one.
+2. **For coding, start the last-used model** with `/hfs:use` in Claude Code/OpenCode (or `hfs model use` in CLI). If no model was selected before, the command shows the model table so you can pick one. `/hfs:start` boots the server alone, without a model; load one later with `/hfs:use`.
 3. **Switch and manage everything from the same chat/CLI**: `/hfs:models`, `/hfs:use <model>`, `/hfs:install <model>`, `/hfs:stop`, `/hfs:restart`, `/hfs:serve` (NPU-only sidecars), `/hfs:npu status`, and `/hfs:status`.
 
 ## Command reference
@@ -128,15 +128,15 @@ The `/hfs` surface, generated from the plugin's command files (`hfs dev readme` 
 <!-- commands:start -->
 | Category | Command | Description |
 |---|---|---|
-| Server | `/hfs:status` | Show which model runs right now, with port and version |
-| Server | `/hfs:start (run)` | Start the last used model and wait until it answers |
-| Server | `/hfs:stop` | Stop the running model |
-| Server | `/hfs:restart (reload)` | Restart the running (or last used) model so it picks up new settings |
+| Server | `/hfs:status` | Show server status |
+| Server | `/hfs:start (run)` | Start the server alone, without a model |
+| Server | `/hfs:stop` | Stop the server |
+| Server | `/hfs:restart (reload)` | Restart the running or last used model, detached, and wait until it answers |
 | Server | `/hfs:serve` | Serve only the NPU's small models — the big checkpoint stays on disk |
-| Server | `/hfs:npu [status\|list\|check\|fetch\|update\|probe\|host-check\|serve\|autostart ...]` | Manage NPU sidecar models (status/list/check/fetch/update/probe/serve/autostart) |
+| Server | `/hfs:npu [status\|list\|check\|update\|probe\|host-check\|host-install\|serve\|autostart ...]` | Manage NPU sidecar models (status/list/check/update/probe/serve/autostart) |
 | Models | `/hfs:install <model>` | Prepare an installed/ready model entry (does not start the model) |
-| Models | `/hfs:use [model] [--force]` | Show model table, or start/switch to a selected installed model |
-| Models | `/hfs:models [list\|installed\|available\|running\|remote]` | List main and NPU models with installed/running/last-used status |
+| Models | `/hfs:use [model] [--force] [--log] [--lowvram]` | Show model table, or start/switch to a selected installed model |
+| Models | `/hfs:models [filter] [--group] [--sort] [--reverse] [--names-only]` | List main and NPU models with installed/running/last-used status |
 | Models | `/hfs:installed` | List installed main and NPU models |
 | Models | `/hfs:delete <model> [confirm]` | Delete a downloaded model (asks to confirm first) |
 | Setup | `/hfs:init` | Check this machine and set up Halogen Flash if missing |
@@ -144,7 +144,7 @@ The `/hfs` surface, generated from the plugin's command files (`hfs dev readme` 
 
 <!-- commands:end -->
 
-Direct CLI beyond the commands above: `hfs setup` (onboarding), `hfs refresh` (update after `git pull`), `hfs use --lowvram`, `hfs dev check` (all repo checks).
+Direct CLI beyond the commands above: `hfs setup` (onboarding), `hfs refresh` (update after `git pull`), `hfs start` (the server alone, without a model), `hfs model use --lowvram`, `hfs dev check` (all repo checks).
 
 ---
 
@@ -181,11 +181,11 @@ To use the commands from any folder, install the integration as a plugin from yo
 
 Then the commands are `/hfs:status`, `/hfs:start`, `/hfs:stop`, `/hfs:use <model>`, `/hfs:serve`, `/hfs:npu status`, `/hfs:models`, `/hfs:installed`, `/hfs:install <model>`, `/hfs:delete <model>`, `/hfs:restart`, `/hfs:init`, and `/hfs:help`.
 
-No clone needed: on a machine without Halogen Flash, `/hfs` says so, `/hfs init` starts setup in the background, `/hfs status` shows progress, and `/hfs start` starts the last used model once it is ready. Use `/hfs models` to see installed/running models and pick one.
+No clone needed: on a machine without Halogen Flash, `/hfs` says so, `/hfs init` starts setup in the background, `/hfs status` shows progress, and `/hfs start` boots the server alone once it is ready; the model loads with `/hfs use`. Use `/hfs models` to see installed/running models and pick one.
 
 ### Web search for Claude Code
 
-Claude Code's built-in web search answers through a search service of your own: run `hfs search install` once (needs Halogen Flash v0.21.0 or newer). Queries then go to your machine's search service and nowhere else. `hfs search status` shows the state and `hfs search test` runs one live search. After a server restart, run `hfs search start` while the model is still loading — the server checks for the service once at startup; `hfs use` does it for you.
+Claude Code's built-in web search answers through a search service of your own: run `hfs search install` once (needs Halogen Flash v0.21.0 or newer). Queries then go to your machine's search service and nowhere else. `hfs search status` shows the state and `hfs search test` runs one live search. After a server restart, run `hfs search start` while the model is still loading — the server checks for the service once at startup; `hfs model use` does it for you.
 
 ---
 
@@ -204,7 +204,7 @@ flowchart LR
     B --> L["registry + config + weights"]
 ```
 
-One container answers on one port. The big checkpoint and the NPU's small models are slots in the same server: `serve` starts with the small models alone so the machine is useful at boot, and `hfs use` moves the coder model in later.
+One container answers on one port. The big checkpoint and the NPU's small models are slots in the same server: `serve` starts with the small models alone so the machine is useful at boot, and `hfs model use` moves the coder model in later.
 
 ---
 
@@ -217,10 +217,10 @@ Strix Halo has plenty of VRAM, but you can save some in case you want to run oth
 You can save ~6-7 GB of VRAM by using the 8-bit KV cache instead of the default 16-bit. Expect a (very slight) intelligence/quality loss.
 
 ```bash
-hfs use --lowvram
+hfs model use --lowvram
 ```
 
-Same quant, nothing to download. Run `hfs use` without the flag to switch back.
+Same quant, nothing to download. Run `hfs model use` without the flag to switch back.
 
 ### Use the smaller quant
 
@@ -228,7 +228,7 @@ Halogen Flash also offers a smaller quant called `ht43`. It's ~8.4 GB smaller th
 
 ```bash
 hfs setup --lowvram   # selects ht43 + 8-bit KV cache, offers the download
-hfs use
+hfs model use
 ```
 
 ---
