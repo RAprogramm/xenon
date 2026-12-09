@@ -1,0 +1,5 @@
+# aws-lc-sys auto-detects a system AWS-LC install and links it dynamically.
+# The system library may lack the versioned symbols the bundled build has,
+# which crashes every HTTPS call at runtime. Always build the bundled copy.
+[env]
+AWS_LC_SYS_USE_SYSTEM = "0"

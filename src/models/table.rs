@@ -17,6 +17,9 @@ use std::collections::HashMap;
 #[derive(Debug, Clone)]
 pub struct ModelDisplay {
     pub key: ModelKey,
+    /// The name the MODEL column prints: the key for the registry models,
+    /// the manifest id for the NPU sidecars.
+    pub name: String,
     pub label: ModelLabel,
     pub group: ModelGroup,
     pub installed: bool,
@@ -268,7 +271,7 @@ fn print_single_table(models: &[&ModelDisplay], title: &str) {
         let details = format_details_cell(m);
 
         table.add_row(vec![
-            Cell::new(m.key.to_string()),
+            Cell::new(m.name.clone()),
             status,
             size,
             location,
@@ -305,6 +308,8 @@ fn format_status_cell(model: &ModelDisplay) -> Cell {
 fn format_size_cell(model: &ModelDisplay) -> Cell {
     if model.installed {
         Cell::new(model.size.clone()).fg(Color::Green)
+    } else if model.size == "—" {
+        Cell::new(model.size.clone()).fg(Color::DarkGrey)
     } else {
         let size = format!("~{}", model.size.trim_start_matches('~'));
         Cell::new(size).fg(Color::DarkGrey)
@@ -420,6 +425,7 @@ fn main_model_displays(
 
             ModelDisplay {
                 key,
+                name: key.to_string(),
                 label: registry.label,
                 group: ModelGroup::GpuMain,
                 installed,
@@ -459,6 +465,7 @@ fn preview_model_displays(
 
             ModelDisplay {
                 key,
+                name: key.to_string(),
                 label: registry.label,
                 group: ModelGroup::GpuPreview,
                 installed,
@@ -492,13 +499,29 @@ fn npu_model_displays(config: &Config) -> Vec<ModelDisplay> {
                     .read_dir()
                     .is_ok_and(|mut entries| entries.next().is_some());
             let size = if installed {
-                crate::registry::model_size_human(&ModelKey::Qwen, config)
+                let measured = crate::registry::dir_size_human(&npu_model_dir);
+                if measured == "-" || measured.starts_with("0 ") {
+                    let gib = npu_model.total_size_gib();
+                    if gib > 0.0 {
+                        format!("~{gib:.1} GiB")
+                    } else {
+                        measured
+                    }
+                } else {
+                    measured
+                }
             } else {
-                format!("{:.1} GiB", npu_model.total_size_gib())
+                let gib = npu_model.total_size_gib();
+                if gib > 0.0 {
+                    format!("{gib:.1} GiB")
+                } else {
+                    "—".to_string()
+                }
             };
 
             ModelDisplay {
                 key: ModelKey::Qwen,
+                name: id.clone(),
                 label: ModelLabel::Inkling,
                 group: ModelGroup::NpuSidecar,
                 installed,

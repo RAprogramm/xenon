@@ -378,7 +378,7 @@ fn print_models_table(config: &Config, filter: &str) -> AppResult<()> {
 async fn print_npu_models_table(config: &Config, filter: &str) -> AppResult<()> {
     let npu_dir = crate::registry::npu::npu_dir();
     let configured = crate::registry::npu::npu_models(config).unwrap_or_default();
-    let loaded = served_sidecars_list(config).await?;
+    let loaded = crate::server::served_sidecars(config).await?;
 
     let mut names = Vec::new();
     for name in configured.split(',') {
@@ -447,56 +447,6 @@ async fn print_npu_models_table(config: &Config, filter: &str) -> AppResult<()> 
     }
 
     Ok(())
-}
-
-async fn served_sidecars_list(config: &Config) -> AppResult<Vec<String>> {
-    let port = config.get::<u16>("PORT", "PORT", 8731);
-    let api_key = config.halogen_api_key.clone().unwrap_or_default();
-    let url = format!("http://127.0.0.1:{port}/v1/models");
-
-    let client = reqwest::Client::builder()
-        .timeout(std::time::Duration::from_secs(5))
-        .build()?;
-
-    let mut req = client.get(&url);
-    if !api_key.is_empty() {
-        req = req.header("Authorization", format!("Bearer {api_key}"));
-    }
-
-    let response = req.send().await?;
-    if !response.status().is_success() {
-        return Ok(Vec::new());
-    }
-
-    let json: serde_json::Value = response.json().await?;
-    let health_url = format!("http://127.0.0.1:{port}/health");
-    let mut health_req = client.get(&health_url);
-    if !api_key.is_empty() {
-        health_req = health_req.header("Authorization", format!("Bearer {api_key}"));
-    }
-    let health_json = match health_req.send().await {
-        Ok(response) => response.json::<serde_json::Value>().await.ok(),
-        Err(_) => None,
-    };
-    let main_model = health_json
-        .as_ref()
-        .and_then(|j| j.get("model"))
-        .and_then(|v| v.as_str())
-        .map(String::from);
-
-    let mut sidecars = Vec::new();
-    if let Some(data) = json.get("data").and_then(|v| v.as_array()) {
-        for model in data {
-            if let Some(id) = model.get("id").and_then(|v| v.as_str())
-                && (main_model.as_deref() != Some(id)
-                    || crate::registry::npu::npu_models(config).is_some_and(|s| s.contains(id)))
-            {
-                sidecars.push(id.to_string());
-            }
-        }
-    }
-
-    Ok(sidecars)
 }
 
 async fn server_answers(port: u16, api_key: &str) -> AppResult<bool> {

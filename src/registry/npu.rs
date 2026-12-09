@@ -450,65 +450,6 @@ pub fn npu_dir() -> PathBuf {
 
     primary
 }
-
-/// Get served sidecars from running server.
-///
-/// # Errors
-///
-/// Returns an error when the operation fails.
-pub async fn served_sidecars_list(config: &crate::config::Config) -> AppResult<Vec<String>> {
-    let port = config.get::<u16>("PORT", "PORT", 8731);
-    let api_key = config.halogen_api_key.clone().unwrap_or_default();
-
-    if !crate::server::server_answers(port, &api_key).await? {
-        return Ok(Vec::new());
-    }
-
-    let url = format!("http://127.0.0.1:{port}/v1/models");
-    let client = reqwest::Client::builder()
-        .timeout(std::time::Duration::from_secs(5))
-        .build()?;
-
-    let mut req = client.get(&url);
-    if !api_key.is_empty() {
-        req = req.header("Authorization", format!("Bearer {api_key}"));
-    }
-
-    let response = req.send().await?;
-    if !response.status().is_success() {
-        return Ok(Vec::new());
-    }
-
-    let json: serde_json::Value = response.json().await?;
-    let health_url = format!("http://127.0.0.1:{port}/health");
-    let mut health_req = client.get(&health_url);
-    if !api_key.is_empty() {
-        health_req = health_req.header("Authorization", format!("Bearer {api_key}"));
-    }
-    let health_response = health_req.send().await.ok();
-    let main_model = match health_response {
-        Some(r) => r.json::<serde_json::Value>().await.ok().and_then(|j| {
-            j.get("model")
-                .and_then(|v| v.as_str().map(std::string::ToString::to_string))
-        }),
-        None => None,
-    };
-
-    let mut sidecars = Vec::new();
-    if let Some(data) = json.get("data").and_then(|v| v.as_array()) {
-        for model in data {
-            if let Some(id) = model.get("id").and_then(|v| v.as_str()) {
-                let npu_configured = npu_models(config).is_some_and(|s| s.contains(id));
-                if main_model.as_deref() != Some(id) || npu_configured {
-                    sidecars.push(id.to_string());
-                }
-            }
-        }
-    }
-
-    Ok(sidecars)
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;

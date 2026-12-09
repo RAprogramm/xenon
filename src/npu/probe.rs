@@ -6,7 +6,7 @@
 use crate::config::Config;
 use crate::error::{AppError, AppResult};
 use crate::npu::manifest::load_manifest;
-use crate::registry::npu::served_sidecars_list;
+use crate::server::served_sidecars;
 
 /// Probe NPU models with live API calls.
 ///
@@ -25,7 +25,7 @@ pub async fn probe_npu_models(config: &Config) -> AppResult<()> {
         });
     }
 
-    let sides = served_sidecars_list(config).await?;
+    let sides = served_sidecars(config).await?;
     if sides.is_empty() {
         println!("The server holds no NPU model, so the accelerator is not loaded.");
         println!("`hfs npu host-check` says what holds it back.");

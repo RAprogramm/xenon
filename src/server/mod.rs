@@ -9,6 +9,7 @@ pub mod status;
 pub mod stop;
 pub mod use_cmd;
 
+use crate::config::Config;
 use crate::error::{AppError, AppResult};
 use crate::podman::{model_stop_name, stop_search_service};
 use crate::registry::models::ModelKey;
@@ -172,6 +173,60 @@ pub async fn server_answers(port: u16, api_key: &str) -> AppResult<bool> {
     let url = format!("http://127.0.0.1:{port}/v1/models");
     let client = crate::http::client_with_timeout(std::time::Duration::from_secs(3))?;
     crate::http::get_ok(&client, &url, api_key).await
+}
+
+/// The sidecar models the running server serves.
+///
+/// The list stays empty when the server is down, answers with an error, or
+/// serves no sidecar model.
+///
+/// # Arguments
+///
+/// * `config` — the configuration the port and the API key come from.
+///
+/// # Returns
+///
+/// The model ids the server serves besides its main model.
+///
+/// # Errors
+///
+/// Returns an error when the model list cannot be read.
+pub async fn served_sidecars(config: &Config) -> AppResult<Vec<String>> {
+    let port = config.get::<u16>("PORT", "PORT", 8731);
+    let api_key = config.halogen_api_key.clone().unwrap_or_default();
+
+    if !server_answers(port, &api_key).await? {
+        return Ok(Vec::new());
+    }
+
+    let client = crate::http::client_with_timeout(std::time::Duration::from_secs(5))?;
+    let url = format!("http://127.0.0.1:{port}/v1/models");
+    let json: serde_json::Value = crate::http::get_json(&client, &url, &api_key).await?;
+
+    let health_url = format!("http://127.0.0.1:{port}/health");
+    let main_model = crate::http::get_json::<serde_json::Value>(&client, &health_url, &api_key)
+        .await
+        .ok()
+        .and_then(|json| {
+            json.get("model")
+                .and_then(serde_json::Value::as_str)
+                .map(String::from)
+        });
+
+    let mut sidecars = Vec::new();
+    if let Some(data) = json.get("data").and_then(serde_json::Value::as_array) {
+        for model in data {
+            if let Some(id) = model.get("id").and_then(serde_json::Value::as_str) {
+                let configured = crate::registry::npu::npu_models(config)
+                    .is_some_and(|named| named.contains(id));
+                if main_model.as_deref() != Some(id) || configured {
+                    sidecars.push(id.to_string());
+                }
+            }
+        }
+    }
+
+    Ok(sidecars)
 }
 
 #[cfg(test)]

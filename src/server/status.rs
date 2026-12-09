@@ -117,7 +117,7 @@ async fn running_status(
     let npu_device = crate::registry::npu::npu_device_for_container(config);
     let npu_wanted_but_no_device = npu_wanted && npu_device.is_none();
 
-    let sidecars = served_sidecars(port, api_key).await?;
+    let sidecars = crate::server::served_sidecars(config).await?;
     let models_dir = config.models_dir.clone().unwrap_or_default();
 
     Ok(StatusOutput {
@@ -178,6 +178,34 @@ fn stopped_status(port: u16) -> StatusOutput {
     }
 }
 
+/// The status of a server that answers without any model loaded.
+fn bare_server_status(port: u16, status: &str) -> StatusOutput {
+    StatusOutput {
+        model: None,
+        container_status: format!("running without a model ({status})"),
+        version: None,
+        port,
+        last_used: last_used_model(),
+        context: None,
+        vision: None,
+        slots: None,
+        in_flight: None,
+        queued: None,
+        decode_tok_s: None,
+        prompt_tok_s: None,
+        prompt_tokens_total: None,
+        generated_tokens_total: None,
+        kv_cache_type: None,
+        kv_pool_positions: None,
+        kv_used_positions: None,
+        npu_sidecars: Vec::new(),
+        npu_wanted_but_no_device: false,
+        weights_freshness: None,
+        update_hint: None,
+        search_status: search_status(),
+    }
+}
+
 /// Get server status.
 ///
 /// # Errors
@@ -195,7 +223,10 @@ pub async fn server_status(config: &Config) -> AppResult<StatusOutput> {
     let status = container_status(container)?;
 
     if server_without_checkpoint(container) {
-        let sidecars = served_sidecars(port, &api_key).await?;
+        let sidecars = crate::server::served_sidecars(config).await?;
+        if sidecars.is_empty() {
+            return Ok(bare_server_status(port, &status));
+        }
         return Ok(npu_only_status(key, &status, port, sidecars));
     }
 
@@ -354,55 +385,6 @@ async fn query_metrics(port: u16, api_key: &str) -> AppResult<MetricsResponse> {
     })
 }
 
-async fn served_sidecars(port: u16, api_key: &str) -> AppResult<Vec<String>> {
-    let url = format!("http://127.0.0.1:{port}/v1/models");
-    let client = reqwest::Client::builder()
-        .timeout(std::time::Duration::from_secs(5))
-        .build()?;
-
-    let mut req = client.get(&url);
-    if !api_key.is_empty() {
-        req = req.header("Authorization", format!("Bearer {api_key}"));
-    }
-
-    let response = req.send().await?;
-    if !response.status().is_success() {
-        return Ok(Vec::new());
-    }
-
-    let json: serde_json::Value = response.json().await?;
-
-    let health_url = format!("http://127.0.0.1:{port}/health");
-    let mut health_req = client.get(&health_url);
-    if !api_key.is_empty() {
-        health_req = health_req.header("Authorization", format!("Bearer {api_key}"));
-    }
-    let health_json = match health_req.send().await {
-        Ok(response) => response.json::<serde_json::Value>().await.ok(),
-        Err(_) => None,
-    };
-    let main_model = health_json
-        .as_ref()
-        .and_then(|j| j.get("model"))
-        .and_then(|v| v.as_str())
-        .map(String::from);
-
-    let mut sidecars = Vec::new();
-    if let Some(data) = json.get("data").and_then(|v| v.as_array()) {
-        for model in data {
-            if let Some(id) = model.get("id").and_then(|v| v.as_str())
-                && (main_model.as_deref() != Some(id)
-                    || crate::registry::npu::npu_models(&Config::default())
-                        .is_some_and(|s| s.contains(id)))
-            {
-                sidecars.push(id.to_string());
-            }
-        }
-    }
-
-    Ok(sidecars)
-}
-
 fn search_status() -> SearchStatus {
     if container_running(HFS_SEARCH_CONTAINER) {
         SearchStatus::Running
@@ -469,8 +451,23 @@ impl StatusOutput {
                 self.print_npu_only(&palette);
             }
             Some(model) => self.print_running(&palette, model),
+            None if self.container_status.starts_with("running") => self.print_bare(&palette),
             None => self.print_stopped(&palette),
         }
+    }
+
+    /// Print the report of a server that answers without a model.
+    fn print_bare(&self, colors: &StatusColors<'_>) {
+        println!(
+            "{} — {}",
+            colors.bold("Halogen Flash"),
+            colors.yellow("the server alone · no model loaded")
+        );
+        field("Version", &format!("port {}", self.port));
+        self.print_search(colors);
+        println!();
+        println!("Load a model: `hfs model use <model>`");
+        println!("Serve the NPU models alone: `hfs npu serve`");
     }
 
     /// Print the report of a server that runs the NPU models alone.
