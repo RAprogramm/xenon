@@ -82,10 +82,18 @@ pub enum Commands {
     Log,
 
     /// Print the shell completion registration script.
+    ///
+    /// With `--install` the script lands in the file the shell reads, when
+    /// that file is a plain one; the shells that need a profile change print
+    /// the exact lines instead.
     Completions {
         /// The shell the script is for.
         #[arg(value_enum, default_value = "bash")]
-        shell: ShellKind
+        shell: ShellKind,
+
+        /// Write the completion where the shell reads it, when possible.
+        #[arg(long)]
+        install: bool
     },
 
     /// Manage the integrations with the surrounding tools.
@@ -121,6 +129,9 @@ pub enum ShellKind {
     Elvish,
     /// The friendly interactive shell.
     Fish,
+    /// The Nushell.
+    #[value(name = "nu")]
+    Nushell,
     /// PowerShell.
     Powershell,
     /// The Z shell.
@@ -135,6 +146,7 @@ impl ShellKind {
             Self::Bash => "bash",
             Self::Elvish => "elvish",
             Self::Fish => "fish",
+            Self::Nushell => "nu",
             Self::Powershell => "powershell",
             Self::Zsh => "zsh"
         }

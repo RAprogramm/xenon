@@ -150,13 +150,17 @@ Direct CLI beyond the commands above: `hfs setup` (onboarding), `hfs refresh` (u
 
 The model arguments complete themselves: `model use` offers the installed
 models, `model install` the ones that are missing, and `model remove` the
-installed ones again. Print the registration script and source it in the
-shell profile:
+installed ones again. The shells are bash, zsh, fish, nushell, elvish and
+powershell. Bash, fish and nushell completions land in the file the shell
+reads; the rest print the exact profile lines:
 
 ```bash
-hfs completions bash   # or zsh, fish, elvish, powershell
-echo 'source <(hfs completions bash)' >> ~/.bashrc   # bash example
+hfs completions bash            # print the script, source it from the profile
+hfs completions --install nu    # write ~/.config/nushell/hfs-completions.nu
 ```
+
+Nushell: add `source ~/.config/nushell/hfs-completions.nu` to `config.nu`
+after the install.
 
 ---
 

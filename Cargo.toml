@@ -54,6 +54,7 @@ flate2 = "1.1.11"
 tar = "0.4.46"
 ureq = "3.6.0"
 clap_complete = { version = "4.6", features = ["unstable-dynamic"] }
+clap_complete_nushell = "4.6"
 
 [profile.release]
 lto = true
