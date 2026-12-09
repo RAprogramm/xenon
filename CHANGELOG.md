@@ -5,6 +5,7 @@ All notable changes are generated from the commit history by `hfs dev changelog`
 ## Unreleased
 
 ### Added
+- give the terminal output a modern look
 - report the machine and check the Strix Halo requirements
 - write the machine configuration on the first run
 - prompt for model choice on interactive run
@@ -76,6 +77,7 @@ All notable changes are generated from the commit history by `hfs dev changelog`
 
 
 ### Fixed
+- keep the network calls out of the async runtime
 - run.sh port guard, npu.sh grub if-else, init.sh anthro check
 - make opencode halogen command resolve repo root
 - synced doc paths, tightened the machine config folder
