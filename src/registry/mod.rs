@@ -1,20 +1,21 @@
 // SPDX-FileCopyrightText: 2026 RAprogramm <andrey.rozanov.vl@gmail.com>
 // SPDX-License-Identifier: MIT
 
-//! Model Registry — single source of truth for models, containers, and NPU sidecars.
+//! Model Registry — single source of truth for models, containers, and NPU
+//! sidecars.
 
 pub mod container;
 pub mod models;
 pub mod npu;
 pub mod upstream;
 
-use crate::config::Config;
-use crate::error::AppResult;
 use std::path::PathBuf;
 
 pub use container::{ContainerSpec, GpuArgs, NpuMount, PublishArgs};
 pub use models::{MODEL_KEYS, ModelKey, ModelLabel, ModelRegistry};
 pub use npu::{NpuDevice, NpuManifest, NpuModel};
+
+use crate::{config::Config, error::AppResult};
 
 /// Get the model directory for a given model key.
 #[must_use]
@@ -41,7 +42,7 @@ pub fn model_dir(key: ModelKey, config: &Config) -> PathBuf {
             .join("models/halogen/qwen27b"),
         ModelKey::Qwen4_35B => dirs::home_dir()
             .unwrap_or_else(|| PathBuf::from("/"))
-            .join("models/halogen/qwen4-35b"),
+            .join("models/halogen/qwen4-35b")
     }
 }
 
@@ -84,10 +85,10 @@ pub fn dir_size_human(dir: &std::path::Path) -> String {
                 .and_then(|value| value.parse::<u64>().ok());
             bytes.map_or_else(
                 || "-".to_string(),
-                |bytes| format!("{} GiB", gibibytes(bytes)),
+                |bytes| format!("{} GiB", gibibytes(bytes))
             )
         }
-        _ => "-".to_string(),
+        _ => "-".to_string()
     }
 }
 
@@ -112,7 +113,7 @@ fn container_checkpoint(name: &str) -> Option<String> {
             "inspect",
             "--format",
             "{{range .Config.Env}}{{println .}}{{end}}",
-            name,
+            name
         ])
         .output()
         .ok()?;
@@ -128,8 +129,8 @@ fn container_checkpoint(name: &str) -> Option<String> {
 
 /// Resolve which of the models that share a container is actually running.
 ///
-/// Qwen, `Qwen27B` and `Qwen4_35B` all use the `halogen-flash` container, so the
-/// container name alone cannot tell them apart. The container's
+/// Qwen, `Qwen27B` and `Qwen4_35B` all use the `halogen-flash` container, so
+/// the container name alone cannot tell them apart. The container's
 /// `HALOGEN_CHECKPOINT` is authoritative; the persisted last-used model is the
 /// fallback when the checkpoint cannot be inspected.
 fn resolve_shared_container_model() -> ModelKey {
@@ -146,7 +147,7 @@ fn resolve_shared_container_model() -> ModelKey {
     match crate::config::state::last_used_model().as_deref() {
         Some("qwen27b") => ModelKey::Qwen27B,
         Some("qwen4-35b") => ModelKey::Qwen4_35B,
-        _ => ModelKey::Qwen,
+        _ => ModelKey::Qwen
     }
 }
 

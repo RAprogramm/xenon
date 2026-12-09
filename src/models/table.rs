@@ -3,44 +3,50 @@
 
 //! Professional models table using comfy-table — dynamic from manifests.
 
-use crate::cli::output::{ColorScheme, scheme};
-use crate::config::Config;
-use crate::error::{AppError, AppResult};
-use crate::registry::models::{ModelKey, ModelLabel, ModelRegistry};
-use crate::registry::npu::{NpuManifest, npu_dir};
-use crate::registry::{model_dir, model_installed, model_size_human};
-use crate::server::{last_used_model, running_model_key};
-use comfy_table::{Attribute, Cell, Color, ContentArrangement, Table, presets};
 use std::collections::HashMap;
+
+use comfy_table::{Attribute, Cell, Color, ContentArrangement, Table, presets};
+
+use crate::{
+    cli::output::{ColorScheme, scheme},
+    config::Config,
+    error::{AppError, AppResult},
+    registry::{
+        model_dir, model_installed, model_size_human,
+        models::{ModelKey, ModelLabel, ModelRegistry},
+        npu::{NpuManifest, npu_dir}
+    },
+    server::{last_used_model, running_model_key}
+};
 
 /// Model display info — populated from manifests
 #[derive(Debug, Clone)]
 pub struct ModelDisplay {
-    pub key: ModelKey,
+    pub key:         ModelKey,
     /// The name the MODEL column prints: the key for the registry models,
     /// the manifest id for the NPU sidecars.
-    pub name: String,
-    pub label: ModelLabel,
-    pub group: ModelGroup,
-    pub installed: bool,
-    pub running: bool,
-    pub last_used: bool,
-    pub size: String,
-    pub local_path: Option<String>,
-    pub remote_url: String,
-    pub image: Option<String>,
-    pub context: Option<u64>,
+    pub name:        String,
+    pub label:       ModelLabel,
+    pub group:       ModelGroup,
+    pub installed:   bool,
+    pub running:     bool,
+    pub last_used:   bool,
+    pub size:        String,
+    pub local_path:  Option<String>,
+    pub remote_url:  String,
+    pub image:       Option<String>,
+    pub context:     Option<u64>,
     pub description: String,
-    pub npu_info: Option<NpuModelInfo>,
+    pub npu_info:    Option<NpuModelInfo>
 }
 
 /// NPU model info from manifest
 #[derive(Debug, Clone)]
 pub struct NpuModelInfo {
-    pub task: String,
-    pub devices: String,
-    pub repo: String,
-    pub revision: String,
+    pub task:     String,
+    pub devices:  String,
+    pub repo:     String,
+    pub revision: String
 }
 
 /// Model group for grouping
@@ -48,7 +54,7 @@ pub struct NpuModelInfo {
 pub enum ModelGroup {
     GpuMain,
     GpuPreview,
-    NpuSidecar,
+    NpuSidecar
 }
 
 /// Print professional models table.
@@ -64,7 +70,7 @@ pub async fn print_models_table(
     sort_by: crate::cli::args::SortBy,
     reverse: bool,
     names_only: bool,
-    _colors: &ColorScheme,
+    _colors: &ColorScheme
 ) -> AppResult<()> {
     let displays = collect_model_displays(config)?;
 
@@ -101,7 +107,7 @@ pub async fn print_models_table(
         crate::cli::args::GroupBy::Name => {
             print_single_table(&sorted_refs, "All Models (by Name)");
         }
-        crate::cli::args::GroupBy::Status => print_grouped_by_status(&sorted),
+        crate::cli::args::GroupBy::Status => print_grouped_by_status(&sorted)
     }
 
     Ok(())
@@ -116,7 +122,7 @@ const fn matches_filter(model: &ModelDisplay, filter: &crate::cli::args::ModelFi
         crate::cli::args::ModelFilter::Gpu => {
             matches!(model.group, ModelGroup::GpuMain | ModelGroup::GpuPreview)
         }
-        crate::cli::args::ModelFilter::Npu => matches!(model.group, ModelGroup::NpuSidecar),
+        crate::cli::args::ModelFilter::Npu => matches!(model.group, ModelGroup::NpuSidecar)
     }
 }
 
@@ -128,7 +134,7 @@ async fn print_remote_catalog() -> AppResult<()> {
             message: format!(
                 "Couldn't reach Hugging Face. Check your internet connection and run `hfs model \
                  list remote` again: {error}"
-            ),
+            )
         })?;
 
     println!("Models — the catalog of peonist-ai on Hugging Face");
@@ -144,7 +150,7 @@ fn size_number_and_unit(text: &str) -> (&str, u64) {
     for (suffix, unit) in [
         ("GiB", 1024_u64.pow(3)),
         ("MiB", 1024_u64.pow(2)),
-        ("KiB", 1024),
+        ("KiB", 1024)
     ] {
         if let Some(number) = text.strip_suffix(suffix) {
             return (number, unit);
@@ -166,7 +172,7 @@ fn size_in_bytes(text: &str) -> u64 {
     let number = number.trim();
     let (whole, fraction) = match number.split_once('.') {
         Some((whole, fraction)) => (whole, fraction),
-        None => (number, ""),
+        None => (number, "")
     };
 
     let whole = whole.parse::<u64>().unwrap_or(0);
@@ -213,7 +219,7 @@ fn print_grouped_by_type(models: &[ModelDisplay]) {
     let group_order = [
         (ModelGroup::GpuMain, "Models on the graphics processor"),
         (ModelGroup::GpuPreview, "Preview models"),
-        (ModelGroup::NpuSidecar, "Models on the accelerator"),
+        (ModelGroup::NpuSidecar, "Models on the accelerator")
     ];
 
     for (group, title) in group_order {
@@ -325,7 +331,7 @@ fn format_location_cell(model: &ModelDisplay) -> Cell {
                 let home_str = home.to_string_lossy();
                 let short = path.replace(&*home_str, "~");
                 Cell::new(short).fg(Color::Cyan)
-            },
+            }
         )
     } else {
         Cell::new(short_repo(&model.remote_url)).fg(Color::Blue)
@@ -401,12 +407,12 @@ fn image_tag(image: &str) -> String {
 fn main_model_displays(
     config: &Config,
     running: Option<ModelKey>,
-    last_used: ModelKey,
+    last_used: ModelKey
 ) -> Vec<ModelDisplay> {
     let main_models = [
         (ModelKey::Qwen, "qwen38-flash-next-v2.hgn"),
         (ModelKey::Qwen27B, "qwen38-27b-ht4.hgn"),
-        (ModelKey::Qwen4_35B, "qwen4-35b-a3b-ht4.hgn"),
+        (ModelKey::Qwen4_35B, "qwen4-35b-a3b-ht4.hgn")
     ];
 
     main_models
@@ -437,7 +443,7 @@ fn main_model_displays(
                 image: registry.image,
                 context: registry.context,
                 description,
-                npu_info: None,
+                npu_info: None
             }
         })
         .collect()
@@ -447,7 +453,7 @@ fn main_model_displays(
 fn preview_model_displays(
     config: &Config,
     running: Option<ModelKey>,
-    last_used: ModelKey,
+    last_used: ModelKey
 ) -> Vec<ModelDisplay> {
     [ModelKey::Inkling, ModelKey::Flint]
         .into_iter()
@@ -477,7 +483,7 @@ fn preview_model_displays(
                 image: registry.image,
                 context: registry.context,
                 description,
-                npu_info: None,
+                npu_info: None
             }
         })
         .collect()
@@ -534,11 +540,11 @@ fn npu_model_displays(config: &Config) -> Vec<ModelDisplay> {
                 context: None,
                 description: String::new(),
                 npu_info: Some(NpuModelInfo {
-                    task: npu_model.task.clone(),
-                    devices: npu_model.devices.clone(),
-                    repo: npu_model.repo.clone(),
-                    revision: npu_model.revision.clone(),
-                }),
+                    task:     npu_model.task.clone(),
+                    devices:  npu_model.devices.clone(),
+                    repo:     npu_model.repo.clone(),
+                    revision: npu_model.revision.clone()
+                })
             }
         })
         .collect()
@@ -592,7 +598,7 @@ fn estimate_download_size(key: ModelKey) -> String {
         ModelKey::Qwen27B => "13 GiB".to_string(),
         ModelKey::Qwen4_35B => "18 GiB".to_string(),
         ModelKey::Inkling => "19 GiB".to_string(),
-        ModelKey::Flint => "25 GiB".to_string(),
+        ModelKey::Flint => "25 GiB".to_string()
     }
 }
 
@@ -601,11 +607,11 @@ fn load_npu_manifest(config: &Config) -> AppResult<NpuManifest> {
         .halogen_image
         .as_ref()
         .ok_or_else(|| AppError::ConfigInvalid {
-            path: config
+            path:   config
                 .source_path
                 .as_ref()
                 .map_or_default(|p| p.display().to_string()),
-            reason: "HALOGEN_IMAGE not set".to_string(),
+            reason: "HALOGEN_IMAGE not set".to_string()
         })?;
 
     let cache_dir = dirs::cache_dir()
@@ -636,13 +642,13 @@ fn load_npu_manifest(config: &Config) -> AppResult<NpuManifest> {
             "--entrypoint",
             "/bin/cat",
             image,
-            "/opt/halogen/npu/models.txt",
+            "/opt/halogen/npu/models.txt"
         ])
         .output()?;
 
     if !output.status.success() {
         return Err(AppError::Generic {
-            message: "Failed to read NPU manifest".to_string(),
+            message: "Failed to read NPU manifest".to_string()
         });
     }
 

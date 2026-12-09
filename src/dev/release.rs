@@ -4,10 +4,14 @@
 //! The release flow — bump the plugin version, regenerate the generated files,
 //! and run the checks.
 
-use crate::dev::repo_root;
-use crate::error::{AppError, AppResult};
-use serde_json::Value;
 use std::path::PathBuf;
+
+use serde_json::Value;
+
+use crate::{
+    dev::repo_root,
+    error::{AppError, AppResult}
+};
 
 /// The version bump the caller asked for.
 #[derive(Debug, Clone)]
@@ -19,7 +23,7 @@ pub enum Bump {
     /// Raise the major number and reset the minor and patch numbers.
     Major,
     /// An exact version.
-    Exact(String),
+    Exact(String)
 }
 
 impl Bump {
@@ -43,8 +47,8 @@ impl Bump {
             "major" => Ok(Self::Major),
             exact if exact.matches('.').count() == 2 => Ok(Self::Exact(exact.to_string())),
             _ => Err(AppError::Generic {
-                message: format!("Unknown bump: {value}. Use patch, minor, major, or x.y.z."),
-            }),
+                message: format!("Unknown bump: {value}. Use patch, minor, major, or x.y.z.")
+            })
         }
     }
 }
@@ -63,7 +67,7 @@ pub fn current_version() -> AppResult<String> {
     let path = manifest_path();
     let content = std::fs::read_to_string(&path)?;
     let manifest: Value = serde_json::from_str(&content).map_err(|error| AppError::Generic {
-        message: format!("{} is not valid JSON: {error}", path.display()),
+        message: format!("{} is not valid JSON: {error}", path.display())
     })?;
 
     manifest
@@ -71,7 +75,7 @@ pub fn current_version() -> AppResult<String> {
         .and_then(|value| value.as_str())
         .map(String::from)
         .ok_or_else(|| AppError::Generic {
-            message: format!("{} has no version field.", path.display()),
+            message: format!("{} has no version field.", path.display())
         })
 }
 
@@ -98,7 +102,7 @@ pub fn next_version(current: &str, bump: &Bump) -> AppResult<String> {
         .split('.')
         .map(|part| {
             part.parse::<u64>().map_err(|_| AppError::Generic {
-                message: format!("cannot read the version: {current}"),
+                message: format!("cannot read the version: {current}")
             })
         })
         .collect::<AppResult<Vec<u64>>>()?;
@@ -130,7 +134,7 @@ fn write_version(version: &str) -> AppResult<()> {
     let content = std::fs::read_to_string(&path)?;
     let mut manifest: Value =
         serde_json::from_str(&content).map_err(|error| AppError::Generic {
-            message: format!("{} is not valid JSON: {error}", path.display()),
+            message: format!("{} is not valid JSON: {error}", path.display())
         })?;
 
     if let Some(object) = manifest.as_object_mut() {
@@ -139,7 +143,7 @@ fn write_version(version: &str) -> AppResult<()> {
 
     let serialized =
         serde_json::to_string_pretty(&manifest).map_err(|error| AppError::Generic {
-            message: format!("cannot serialize {}: {error}", path.display()),
+            message: format!("cannot serialize {}: {error}", path.display())
         })?;
     std::fs::write(&path, format!("{serialized}\n"))?;
     Ok(())
@@ -170,12 +174,12 @@ pub fn run(bump: &Bump, skip_checks: bool) -> AppResult<bool> {
     if !skip_checks {
         let passed = crate::dev::check::run(crate::dev::check::CheckOptions {
             online: false,
-            full: false,
+            full:   false
         })?;
         if !passed {
             return Err(AppError::Generic {
                 message: "the checks failed — the version was written, fix the failures first"
-                    .to_string(),
+                    .to_string()
             });
         }
     }

@@ -7,9 +7,13 @@
 //! meets what the engine needs. Both are read at the moment of the check, so
 //! the numbers are the ones of the machine that runs the command.
 
-use crate::cli::output::{ColorScheme, field};
-use crate::system::check::{MachineCheck, Requirement, State};
-use crate::system::machine::MachineInfo;
+use crate::{
+    cli::output::{ColorScheme, field},
+    system::{
+        check::{MachineCheck, Requirement, State},
+        machine::MachineInfo
+    }
+};
 
 /// The gigabytes of a number of bytes.
 const fn gibibytes(bytes: u64) -> u64 {
@@ -36,7 +40,7 @@ pub fn print_machine(info: &MachineInfo, colors: &ColorScheme) {
             "{} total · {} free",
             gibibytes_text(info.memory.total),
             gibibytes_text(info.memory.available)
-        ),
+        )
     );
 
     match &info.gpu {
@@ -47,14 +51,14 @@ pub fn print_machine(info: &MachineInfo, colors: &ColorScheme) {
                 gpu.name,
                 gibibytes_text(gpu.gtt_total),
                 gpu.driver
-            ),
+            )
         ),
-        None => field("Graphics", &colors.colorize("yellow", "no card found")),
+        None => field("Graphics", &colors.colorize("yellow", "no card found"))
     }
 
     match &info.npu {
         Some(npu) => field("Accelerator", &format!("{} · {}", npu.device, npu.driver)),
-        None => field("Accelerator", &colors.colorize("yellow", "no XDNA device")),
+        None => field("Accelerator", &colors.colorize("yellow", "no XDNA device"))
     }
 
     match &info.disk {
@@ -65,16 +69,16 @@ pub fn print_machine(info: &MachineInfo, colors: &ColorScheme) {
                 gibibytes_text(disk.free),
                 gibibytes_text(disk.total),
                 disk.path
-            ),
+            )
         ),
-        None => field("Disk", &colors.colorize("yellow", "not readable")),
+        None => field("Disk", &colors.colorize("yellow", "not readable"))
     }
 
     field("Kernel", &info.kernel.release);
 
     match &info.runtime {
         Some(runtime) => field("Runtime", &runtime.name),
-        None => field("Runtime", &colors.colorize("yellow", "podman not found")),
+        None => field("Runtime", &colors.colorize("yellow", "podman not found"))
     }
 }
 
@@ -88,7 +92,7 @@ fn print_requirement(requirement: &Requirement, colors: &ColorScheme) {
     let mark = match requirement.state {
         State::Met => colors.colorize("green", "✓"),
         State::Warning => colors.colorize("yellow", "!"),
-        State::Missing => colors.colorize("red", "✗"),
+        State::Missing => colors.colorize("red", "✗")
     };
     println!("  {mark} {:<18}{}", requirement.name, requirement.found);
     if let Some(fix) = &requirement.fix {
@@ -112,12 +116,12 @@ pub fn print_requirements(result: &MachineCheck, colors: &ColorScheme) {
     let heading = if result.ready() {
         colors.colorize(
             "green",
-            &format!("Requirements — {met} of {} met", result.requirements.len()),
+            &format!("Requirements — {met} of {} met", result.requirements.len())
         )
     } else {
         colors.colorize(
             "yellow",
-            &format!("Requirements — {met} of {} met", result.requirements.len()),
+            &format!("Requirements — {met} of {} met", result.requirements.len())
         )
     };
     println!("{heading}");
@@ -158,7 +162,7 @@ pub fn print_unmet(result: &MachineCheck, colors: &ColorScheme) -> bool {
             "Needs attention — {} of {} requirements unmet",
             unmet.len(),
             result.requirements.len()
-        ),
+        )
     );
     println!("{heading}");
 

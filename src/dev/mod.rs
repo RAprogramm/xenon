@@ -16,8 +16,9 @@ pub mod prepush;
 pub mod readme;
 pub mod release;
 
-use crate::error::{AppError, AppResult};
 use std::path::PathBuf;
+
+use crate::error::{AppError, AppResult};
 
 /// The repository root.
 ///
@@ -71,7 +72,7 @@ pub fn run_command(program: &str, arguments: &[&str]) -> AppResult<bool> {
         .current_dir(repo_root())
         .status()
         .map_err(|error| AppError::Generic {
-            message: format!("cannot run {program}: {error}"),
+            message: format!("cannot run {program}: {error}")
         })?;
 
     Ok(status.success())

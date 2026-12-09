@@ -3,8 +3,9 @@
 
 //! CLI output — colors, message levels, and prompts.
 
-use crate::error::AppResult;
 use std::io::{self, Write};
+
+use crate::error::AppResult;
 
 /// The width of the labels in a report.
 ///
@@ -25,14 +26,14 @@ pub fn init_colors() -> ColorScheme {
 /// Color scheme for output.
 #[derive(Debug, Clone)]
 pub struct ColorScheme {
-    pub bold: String,
-    pub dim: String,
-    pub green: String,
-    pub yellow: String,
-    pub red: String,
-    pub cyan: String,
+    pub bold:    String,
+    pub dim:     String,
+    pub green:   String,
+    pub yellow:  String,
+    pub red:     String,
+    pub cyan:    String,
     pub magenta: String,
-    pub off: String,
+    pub off:     String
 }
 
 impl ColorScheme {
@@ -44,14 +45,14 @@ impl ColorScheme {
     #[must_use]
     pub fn colored() -> Self {
         Self {
-            bold: "\x1b[1m".to_string(),
-            dim: "\x1b[2m".to_string(),
-            green: "\x1b[32m".to_string(),
-            yellow: "\x1b[33m".to_string(),
-            red: "\x1b[31m".to_string(),
-            cyan: "\x1b[36m".to_string(),
+            bold:    "\x1b[1m".to_string(),
+            dim:     "\x1b[2m".to_string(),
+            green:   "\x1b[32m".to_string(),
+            yellow:  "\x1b[33m".to_string(),
+            red:     "\x1b[31m".to_string(),
+            cyan:    "\x1b[36m".to_string(),
             magenta: "\x1b[35m".to_string(),
-            off: "\x1b[0m".to_string(),
+            off:     "\x1b[0m".to_string()
         }
     }
 
@@ -63,14 +64,14 @@ impl ColorScheme {
     #[must_use]
     pub const fn plain() -> Self {
         Self {
-            bold: String::new(),
-            dim: String::new(),
-            green: String::new(),
-            yellow: String::new(),
-            red: String::new(),
-            cyan: String::new(),
+            bold:    String::new(),
+            dim:     String::new(),
+            green:   String::new(),
+            yellow:  String::new(),
+            red:     String::new(),
+            cyan:    String::new(),
             magenta: String::new(),
-            off: String::new(),
+            off:     String::new()
         }
     }
 
@@ -95,7 +96,7 @@ impl ColorScheme {
             "red" => format!("{}{}{}", self.red, text, self.off),
             "cyan" => format!("{}{}{}", self.cyan, text, self.off),
             "magenta" => format!("{}{}{}", self.magenta, text, self.off),
-            _ => text.to_string(),
+            _ => text.to_string()
         }
     }
 }
@@ -314,7 +315,7 @@ pub fn ask_yes_no(prompt: &str, default_yes: bool) -> AppResult<bool> {
         match input.as_str() {
             "y" | "yes" => return Ok(true),
             "n" | "no" => return Ok(false),
-            _ => eprintln!("  Please enter y/n"),
+            _ => eprintln!("  Please enter y/n")
         }
     }
 }
@@ -352,7 +353,7 @@ pub fn ask_yes_no_strict(prompt: &str, default_yes: bool) -> AppResult<bool> {
         match input.as_str() {
             "y" | "yes" => return Ok(true),
             "n" | "no" => return Ok(false),
-            _ => eprintln!("  Please enter y/n"),
+            _ => eprintln!("  Please enter y/n")
         }
     }
 }

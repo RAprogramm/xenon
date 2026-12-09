@@ -3,18 +3,22 @@
 
 //! Server status — health, metrics, live tok/s, KV cache, NPU sidecars.
 
-use crate::cli::output::{ColorScheme, LABEL_WIDTH};
-use crate::config::Config;
-use crate::error::{AppError, AppResult};
-use crate::podman::container_env;
-use crate::registry::models::ModelKey;
-use crate::server::{
-    HFS_SEARCH_CONTAINER, container_running, last_used_model, running_model_key,
-    server_without_checkpoint,
+use std::{collections::HashMap, process::Command};
+
+use comfy_table::{Cell, Color, ContentArrangement, Table, presets};
+
+use crate::{
+    cli::output::ColorScheme,
+    config::Config,
+    error::{AppError, AppResult},
+    podman::container_env,
+    registry::models::ModelKey,
+    server::{
+        HFS_SEARCH_CONTAINER, container_running, last_used_model, running_model_key,
+        server_without_checkpoint
+    },
+    weights::weights_fresh
 };
-use crate::weights::weights_fresh;
-use std::collections::HashMap;
-use std::process::Command;
 
 fn fmt_num(n: u64) -> String {
     let s = n.to_string();
@@ -32,35 +36,35 @@ fn fmt_num(n: u64) -> String {
 /// Status output structure.
 #[derive(Debug, Clone)]
 pub struct StatusOutput {
-    pub model: Option<ModelKey>,
-    pub container_status: String,
-    pub version: Option<String>,
-    pub port: u16,
-    pub last_used: Option<ModelKey>,
-    pub context: Option<u64>,
-    pub vision: Option<bool>,
-    pub slots: Option<u32>,
-    pub in_flight: Option<u32>,
-    pub queued: Option<u32>,
-    pub decode_tok_s: Option<f64>,
-    pub prompt_tok_s: Option<f64>,
-    pub prompt_tokens_total: Option<u64>,
-    pub generated_tokens_total: Option<u64>,
-    pub kv_cache_type: Option<String>,
-    pub kv_pool_positions: Option<u64>,
-    pub kv_used_positions: Option<u64>,
-    pub npu_sidecars: Vec<String>,
+    pub model:                    Option<ModelKey>,
+    pub container_status:         String,
+    pub version:                  Option<String>,
+    pub port:                     u16,
+    pub last_used:                Option<ModelKey>,
+    pub context:                  Option<u64>,
+    pub vision:                   Option<bool>,
+    pub slots:                    Option<u32>,
+    pub in_flight:                Option<u32>,
+    pub queued:                   Option<u32>,
+    pub decode_tok_s:             Option<f64>,
+    pub prompt_tok_s:             Option<f64>,
+    pub prompt_tokens_total:      Option<u64>,
+    pub generated_tokens_total:   Option<u64>,
+    pub kv_cache_type:            Option<String>,
+    pub kv_pool_positions:        Option<u64>,
+    pub kv_used_positions:        Option<u64>,
+    pub npu_sidecars:             Vec<String>,
     pub npu_wanted_but_no_device: bool,
-    pub weights_freshness: Option<String>,
-    pub update_hint: Option<String>,
-    pub search_status: SearchStatus,
+    pub weights_freshness:        Option<String>,
+    pub update_hint:              Option<String>,
+    pub search_status:            SearchStatus
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum SearchStatus {
     Running,
     Stopped,
-    NotSetup,
+    NotSetup
 }
 
 /// The status of a server that runs the NPU models alone.
@@ -87,7 +91,7 @@ fn npu_only_status(key: ModelKey, status: &str, port: u16, sidecars: Vec<String>
         npu_wanted_but_no_device: false,
         weights_freshness: None,
         update_hint: None,
-        search_status: search_status(),
+        search_status: search_status()
     }
 }
 
@@ -97,7 +101,7 @@ async fn running_status(
     key: ModelKey,
     status: String,
     port: u16,
-    api_key: &str,
+    api_key: &str
 ) -> AppResult<StatusOutput> {
     let health = query_health(port, api_key).await?;
     let metrics = query_metrics(port, api_key).await?;
@@ -143,10 +147,10 @@ async fn running_status(
         weights_freshness: weights_fresh(
             &models_dir,
             config.get_bool("HALOGEN_VISION_TOWER", "HALOGEN_VISION_TOWER", false),
-            &crate::weights::selected_checkpoint(config),
+            &crate::weights::selected_checkpoint(config)
         )?,
         update_hint: None,
-        search_status: search_status(),
+        search_status: search_status()
     })
 }
 
@@ -174,7 +178,7 @@ fn stopped_status(port: u16) -> StatusOutput {
         npu_wanted_but_no_device: false,
         weights_freshness: None,
         update_hint: None,
-        search_status: search_status(),
+        search_status: search_status()
     }
 }
 
@@ -202,7 +206,7 @@ fn bare_server_status(port: u16, status: &str) -> StatusOutput {
         npu_wanted_but_no_device: false,
         weights_freshness: None,
         update_hint: None,
-        search_status: search_status(),
+        search_status: search_status()
     }
 }
 
@@ -216,7 +220,9 @@ pub async fn server_status(config: &Config) -> AppResult<StatusOutput> {
     let api_key = config.halogen_api_key.clone().unwrap_or_default();
 
     let Some(key) = running_model_key()? else {
-        return Ok(stopped_status(port));
+        let mut output = stopped_status(port);
+        output.update_hint = image_update_hint(config);
+        return Ok(output);
     };
 
     let container = key.container_name();
@@ -224,13 +230,37 @@ pub async fn server_status(config: &Config) -> AppResult<StatusOutput> {
 
     if server_without_checkpoint(container) {
         let sidecars = crate::server::served_sidecars(config).await?;
-        if sidecars.is_empty() {
-            return Ok(bare_server_status(port, &status));
-        }
-        return Ok(npu_only_status(key, &status, port, sidecars));
+        let mut output = if sidecars.is_empty() {
+            bare_server_status(port, &status)
+        } else {
+            npu_only_status(key, &status, port, sidecars)
+        };
+        output.update_hint = image_update_hint(config);
+        return Ok(output);
     }
 
-    running_status(config, key, status, port, &api_key).await
+    let mut output = running_status(config, key, status, port, &api_key).await?;
+    output.update_hint = image_update_hint(config);
+    Ok(output)
+}
+
+/// The image update the upstream registry has over the configured image.
+///
+/// The check reads the local registry cache only: a status never waits on the
+/// network. `hfs refresh` refreshes the cache and the image.
+fn image_update_hint(config: &Config) -> Option<String> {
+    if !crate::registry::upstream::cache_is_fresh() {
+        return Some("unknown — run `hfs refresh` to check".to_string());
+    }
+
+    let image = config.halogen_image.as_deref()?;
+    let current = crate::config::images::image_version_local(image)
+        .ok()
+        .or_else(|| crate::config::images::image_version(image).ok())?;
+    let latest = crate::registry::upstream::current().latest_stable_version()?;
+
+    (crate::config::images::version_compare(&latest, &current) > 0)
+        .then(|| format!("{latest} available — run `hfs refresh` to update"))
 }
 
 fn container_status(name: &str) -> AppResult<String> {
@@ -240,7 +270,7 @@ fn container_status(name: &str) -> AppResult<String> {
             "--format",
             "{{.Status}}",
             "--filter",
-            &format!("name=^{name}$"),
+            &format!("name=^{name}$")
         ])
         .output()?;
     Ok(String::from_utf8_lossy(&output.stdout).trim().to_string())
@@ -248,13 +278,13 @@ fn container_status(name: &str) -> AppResult<String> {
 
 #[derive(Debug)]
 struct HealthResponse {
-    context: Option<u64>,
-    vision: Option<bool>,
-    slots: Option<u32>,
-    in_flight: Option<u32>,
-    queued: Option<u32>,
-    kv_cache_type: Option<String>,
-    kv_pool_positions: Option<u64>,
+    context:           Option<u64>,
+    vision:            Option<bool>,
+    slots:             Option<u32>,
+    in_flight:         Option<u32>,
+    queued:            Option<u32>,
+    kv_cache_type:     Option<String>,
+    kv_pool_positions: Option<u64>
 }
 
 async fn query_health(port: u16, api_key: &str) -> AppResult<HealthResponse> {
@@ -271,47 +301,47 @@ async fn query_health(port: u16, api_key: &str) -> AppResult<HealthResponse> {
     let response = req.send().await?;
     if !response.status().is_success() {
         return Err(AppError::NetworkError {
-            message: format!("Health check failed: {}", response.status()),
+            message: format!("Health check failed: {}", response.status())
         });
     }
 
     let json: serde_json::Value = response.json().await?;
 
     Ok(HealthResponse {
-        context: json.get("context").and_then(serde_json::Value::as_u64),
-        vision: json
+        context:           json.get("context").and_then(serde_json::Value::as_u64),
+        vision:            json
             .get("vision")
             .and_then(|v| v.get("enabled"))
             .and_then(serde_json::Value::as_bool),
-        slots: json
+        slots:             json
             .get("slots")
             .and_then(serde_json::Value::as_u64)
             .and_then(|value| u32::try_from(value).ok()),
-        in_flight: json
+        in_flight:         json
             .get("in_flight")
             .and_then(serde_json::Value::as_u64)
             .and_then(|value| u32::try_from(value).ok()),
-        queued: json
+        queued:            json
             .get("queued")
             .and_then(serde_json::Value::as_u64)
             .and_then(|value| u32::try_from(value).ok()),
-        kv_cache_type: json
+        kv_cache_type:     json
             .get("kv_cache")
             .and_then(|v| v.as_str())
             .map(String::from),
         kv_pool_positions: json
             .get("kv_pool_positions")
-            .and_then(serde_json::Value::as_u64),
+            .and_then(serde_json::Value::as_u64)
     })
 }
 
 #[derive(Debug)]
 struct MetricsResponse {
-    decode_tok_s: Option<f64>,
-    prompt_tok_s: Option<f64>,
-    prompt_tokens_total: Option<u64>,
+    decode_tok_s:           Option<f64>,
+    prompt_tok_s:           Option<f64>,
+    prompt_tokens_total:    Option<u64>,
     generated_tokens_total: Option<u64>,
-    kv_used_positions: Option<u64>,
+    kv_used_positions:      Option<u64>
 }
 
 async fn query_metrics(port: u16, api_key: &str) -> AppResult<MetricsResponse> {
@@ -328,11 +358,11 @@ async fn query_metrics(port: u16, api_key: &str) -> AppResult<MetricsResponse> {
     let response = req.send().await?;
     if !response.status().is_success() {
         return Ok(MetricsResponse {
-            decode_tok_s: None,
-            prompt_tok_s: None,
-            prompt_tokens_total: None,
+            decode_tok_s:           None,
+            prompt_tok_s:           None,
+            prompt_tokens_total:    None,
             generated_tokens_total: None,
-            kv_used_positions: None,
+            kv_used_positions:      None
         });
     }
 
@@ -371,17 +401,17 @@ async fn query_metrics(port: u16, api_key: &str) -> AppResult<MetricsResponse> {
         .and_then(|s| s.parse().ok());
 
     Ok(MetricsResponse {
-        decode_tok_s: gt_rate
+        decode_tok_s:           gt_rate
             .zip(gs)
             .filter(|&(_, seconds)| seconds > 0.0)
             .map(|(tokens, seconds)| tokens / seconds),
-        prompt_tok_s: pt_rate
+        prompt_tok_s:           pt_rate
             .zip(ps)
             .filter(|&(_, seconds)| seconds > 0.0)
             .map(|(tokens, seconds)| tokens / seconds),
-        prompt_tokens_total: pt,
+        prompt_tokens_total:    pt,
         generated_tokens_total: gt,
-        kv_used_positions: kv_used,
+        kv_used_positions:      kv_used
     })
 }
 
@@ -395,286 +425,257 @@ fn search_status() -> SearchStatus {
     }
 }
 
-/// The colours the status report uses.
-struct StatusColors<'a> {
-    scheme: &'a ColorScheme,
-}
-
-impl StatusColors<'_> {
-    fn bold(&self, text: &str) -> String {
-        self.scheme.colorize("bold", text)
-    }
-
-    fn green(&self, text: &str) -> String {
-        self.scheme.colorize("green", text)
-    }
-
-    fn yellow(&self, text: &str) -> String {
-        self.scheme.colorize("yellow", text)
-    }
-
-    fn red(&self, text: &str) -> String {
-        self.scheme.colorize("red", text)
-    }
-
-    fn cyan(&self, text: &str) -> String {
-        self.scheme.colorize("cyan", text)
-    }
-
-    fn magenta(&self, text: &str) -> String {
-        self.scheme.colorize("magenta", text)
-    }
-}
-
-/// Print one labeled value with the labels aligned.
-///
-/// # Arguments
-///
-/// * `label` — the name of the value.
-/// * `value` — the value itself.
-fn field(label: &str, value: &str) {
-    println!("  {label:<LABEL_WIDTH$}  {value}");
-}
-
 /// Print status in human-readable format.
 impl StatusOutput {
     /// Print the report.
     ///
     /// # Arguments
     ///
-    /// * `colors` — the colour scheme the report uses.
-    pub fn print(&self, colors: &ColorScheme) {
-        let palette = StatusColors { scheme: colors };
+    /// * `colors` — the colour scheme the terminal uses.
+    pub fn print(&self, _colors: &ColorScheme) {
+        self.print_table();
+    }
 
-        match self.model {
-            Some(_) if self.container_status.contains("NPU-only") => {
-                self.print_npu_only(&palette);
+    /// Whether the server container runs at all.
+    fn is_running(&self) -> bool {
+        !self.container_status.starts_with("not running")
+    }
+
+    /// Print the server report as one table.
+    fn print_table(&self) {
+        let mut table = Table::new();
+        table
+            .load_style(presets::UTF8_FULL_CONDENSED)
+            .set_content_arrangement(ContentArrangement::Dynamic);
+
+        let running = self.is_running();
+        table.add_row(vec![
+            Cell::new("Server"),
+            if running {
+                Cell::new(&self.container_status).fg(Color::Green)
+            } else {
+                Cell::new("not running").fg(Color::Yellow)
+            },
+        ]);
+        table.add_row(vec![Cell::new("Model"), self.model_cell()]);
+        table.add_row(vec![Cell::new("Version"), self.version_cell()]);
+
+        if running && self.model.is_some() && !self.container_status.contains("NPU-only") {
+            self.push_context_row(&mut table);
+            self.push_chats_row(&mut table);
+            self.push_rates_rows(&mut table);
+            self.push_kv_cache_row(&mut table);
+        }
+
+        table.add_row(vec![Cell::new("NPU models"), self.npu_cell()]);
+        table.add_row(vec![Cell::new("Model files"), self.weights_cell()]);
+        table.add_row(vec![Cell::new("Update"), self.update_cell()]);
+        table.add_row(vec![Cell::new("Web search"), self.search_cell()]);
+
+        println!("{table}");
+        self.print_next_step();
+    }
+
+    /// The state of the model the server serves.
+    fn model_cell(&self) -> Cell {
+        if let Some(model) = self.model {
+            if self.container_status.contains("NPU-only") {
+                return Cell::new("the NPU sidecars alone").fg(Color::Yellow);
             }
-            Some(model) => self.print_running(&palette, model),
-            None if self.container_status.starts_with("running") => self.print_bare(&palette),
-            None => self.print_stopped(&palette),
+            return Cell::new(format!("{model} — {}", model.label())).fg(Color::Green);
         }
-    }
-
-    /// Print the report of a server that answers without a model.
-    fn print_bare(&self, colors: &StatusColors<'_>) {
-        println!(
-            "{} — {}",
-            colors.bold("Halogen Flash"),
-            colors.yellow("the server alone · no model loaded")
-        );
-        field("Version", &format!("port {}", self.port));
-        self.print_search(colors);
-        println!();
-        println!("Load a model: `hfs model use <model>`");
-        println!("Serve the NPU models alone: `hfs npu serve`");
-    }
-
-    /// Print the report of a server that runs the NPU models alone.
-    fn print_npu_only(&self, colors: &StatusColors<'_>) {
-        println!(
-            "{} — {}",
-            colors.bold("Halogen Flash"),
-            colors.yellow("the NPU models alone")
-        );
-        let port = format!("port {} · the big model is not loaded", self.port);
-        field("Version", &port);
-        if self.npu_sidecars.is_empty() {
-            field(
-                "NPU models",
-                &colors.yellow("HALOGEN_NPU_MODELS names some, the server answers with none"),
-            );
-        } else {
-            field("NPU models", &self.npu_sidecars.join(", "));
+        if self.is_running() {
+            return Cell::new("none loaded").fg(Color::Yellow);
         }
-        println!();
-        println!("Start the big model: `hfs model use`");
+        let text = match self.last_used {
+            Some(last) => format!("none — last used: {last}"),
+            None => "none — nothing chosen yet".to_string()
+        };
+        Cell::new(text).fg(Color::DarkGrey)
     }
 
-    /// Print the report of a server that runs the full model.
-    fn print_running(&self, colors: &StatusColors<'_>, model: ModelKey) {
-        println!(
-            "{} — {} ({})",
-            colors.bold("Halogen Flash"),
-            model.label(),
-            self.container_status
-        );
-
-        let version_str = self
+    /// The engine version and the port it answers on.
+    fn version_cell(&self) -> Cell {
+        if !self.is_running() {
+            return Cell::new(format!("port {}", self.port)).fg(Color::DarkGrey);
+        }
+        let version = self
             .version
             .as_deref()
             .map_or_else(String::new, |version| format!("v{version} · "));
-        let port = format!("port {}", self.port);
-        field("Version", &format!("{}{port}", colors.bold(&version_str)));
-
-        if let Some(last) = self.last_used {
-            field("Last used", &last.to_string());
-        }
-
-        self.print_context(colors);
-        self.print_chats(colors);
-        self.print_rates(colors);
-        self.print_kv_cache(colors);
-        self.print_npu_side(colors);
-        self.print_weights(colors);
-        self.print_search(colors);
+        Cell::new(format!("{}port {}", version, self.port)).fg(Color::Green)
     }
 
-    /// Print the context line.
-    fn print_context(&self, colors: &StatusColors<'_>) {
+    /// The context the engine was started with.
+    fn push_context_row(&self, table: &mut Table) {
         let Some(ctx) = self.context else {
             return;
         };
-
         let vision = self.vision.map_or_else(String::new, |on| {
             format!(" · vision {}", if on { "on" } else { "off" })
         });
-        let line = format!("{ctx} tokens{vision}");
-        field("Context", &colors.bold(&line));
+        table.add_row(vec![
+            Cell::new("Context"),
+            Cell::new(format!("{ctx} tokens{vision}")),
+        ]);
     }
 
-    /// Print the chat line.
-    fn print_chats(&self, colors: &StatusColors<'_>) {
+    /// The chats the engine serves right now.
+    fn push_chats_row(&self, table: &mut Table) {
         let Some(slots) = self.slots else {
             return;
         };
-
         let in_flight = self.in_flight.unwrap_or(0);
         let queued = self.queued.unwrap_or(0);
-        let chats = format!("{in_flight} of {slots} in use");
         let waiting = if queued > 0 {
             format!(" · {queued} waiting")
         } else {
             String::new()
         };
-
-        let line = if in_flight > 0 || queued > 0 {
-            colors.yellow(&format!("{chats}{waiting}"))
+        let text = format!("{in_flight} of {slots} in use{waiting}");
+        let cell = if in_flight > 0 || queued > 0 {
+            Cell::new(text).fg(Color::Yellow)
         } else {
-            colors.green(&format!("{chats}{waiting}"))
+            Cell::new(text).fg(Color::Green)
         };
-        field("Chats", &line);
+        table.add_row(vec![Cell::new("Chats"), cell]);
     }
 
-    /// Print the speed lines.
-    fn print_rates(&self, colors: &StatusColors<'_>) {
+    /// The speeds the engine reports since its start.
+    fn push_rates_rows(&self, table: &mut Table) {
         if let Some(tok_s) = self.decode_tok_s {
-            let rate = format!(
-                "{} tok/s average since start",
-                colors.green(&format!("{tok_s:.1}"))
-            );
-            field("Decode", &rate);
+            table.add_row(vec![
+                Cell::new("Decode"),
+                Cell::new(format!("{tok_s:.1} tok/s average")).fg(Color::Green),
+            ]);
         }
-
-        if let Some(prompt_tok_s) = self.prompt_tok_s
-            && let Some(prompt_total) = self.prompt_tokens_total
-            && let Some(gen_total) = self.generated_tokens_total
-        {
-            let line = format!(
-                "{} prompt at {} tok/s · {} generated",
-                colors.cyan(&fmt_num(prompt_total)),
-                colors.green(&format!("{prompt_tok_s:.0}")),
-                colors.magenta(&fmt_num(gen_total))
-            );
-            field("Served", &line);
+        if let (Some(prompt_tok_s), Some(prompt_total), Some(gen_total)) = (
+            self.prompt_tok_s,
+            self.prompt_tokens_total,
+            self.generated_tokens_total
+        ) {
+            table.add_row(vec![
+                Cell::new("Served"),
+                Cell::new(format!(
+                    "{} prompt at {} tok/s · {} generated",
+                    fmt_num(prompt_total),
+                    format!("{prompt_tok_s:.0}"),
+                    fmt_num(gen_total)
+                )),
+            ]);
         }
     }
 
-    /// Print the KV cache line.
-    fn print_kv_cache(&self, colors: &StatusColors<'_>) {
+    /// The KV cache fill level.
+    fn push_kv_cache_row(&self, table: &mut Table) {
         let (Some(kv_type), Some(pool)) = (&self.kv_cache_type, self.kv_pool_positions) else {
             return;
         };
-
-        let Some(used) = self.kv_used_positions else {
-            let line = colors.green(&format!("{kv_type} · pool {} positions", fmt_num(pool)));
-            field("KV cache", &line);
-            return;
+        let cell = match self.kv_used_positions {
+            None => {
+                Cell::new(format!("{kv_type} · pool {} positions", fmt_num(pool))).fg(Color::Green)
+            }
+            Some(used) => {
+                let percent = used.saturating_mul(100).checked_div(pool).unwrap_or(0);
+                let text = format!(
+                    "{} · {} of {} positions ({percent}%)",
+                    kv_type,
+                    fmt_num(used),
+                    fmt_num(pool)
+                );
+                if percent < 70 {
+                    Cell::new(text).fg(Color::Green)
+                } else if percent < 90 {
+                    Cell::new(text).fg(Color::Yellow)
+                } else {
+                    Cell::new(text).fg(Color::Red)
+                }
+            }
         };
-
-        let percent = used.saturating_mul(100).checked_div(pool).unwrap_or(0);
-        let text = format!(
-            "{} · {} of {} positions ({percent}%)",
-            kv_type,
-            fmt_num(used),
-            fmt_num(pool)
-        );
-        let line = if percent < 70 {
-            colors.green(&text)
-        } else if percent < 90 {
-            colors.yellow(&text)
-        } else {
-            colors.red(&text)
-        };
-        field("KV cache", &line);
+        table.add_row(vec![Cell::new("KV cache"), cell]);
     }
 
-    /// Print the NPU side lines.
-    fn print_npu_side(&self, colors: &StatusColors<'_>) {
-        if !self.npu_sidecars.is_empty() {
-            let line = colors.green(&format!(
-                "{} loaded · {}",
-                self.npu_sidecars.len(),
-                self.npu_sidecars.join(", ")
-            ));
-            field("NPU models", &line);
-        }
-
+    /// The state of the NPU sidecar models.
+    fn npu_cell(&self) -> Cell {
         if self.npu_wanted_but_no_device {
-            field(
-                "NPU models",
-                &colors.yellow("HALOGEN_NPU_MODELS names some, the machine has no device yet"),
-            );
+            return Cell::new("named in the configuration, the machine has no device yet")
+                .fg(Color::Yellow);
+        }
+        if self.npu_sidecars.is_empty() {
+            return Cell::new("none").fg(Color::DarkGrey);
+        }
+        Cell::new(self.npu_sidecars.join(", ")).fg(Color::Green)
+    }
+
+    /// The state of the downloaded model files.
+    fn weights_cell(&self) -> Cell {
+        match self.weights_freshness.as_deref() {
+            Some("current") => {
+                Cell::new("current — the same as the listing on Hugging Face").fg(Color::Green)
+            }
+            Some("changed") => {
+                Cell::new("the listing on Hugging Face changed — run `hfs setup` to repair")
+                    .fg(Color::Yellow)
+            }
+            _ => Cell::new("—").fg(Color::DarkGrey)
         }
     }
 
-    /// Print the weights line.
-    fn print_weights(&self, colors: &StatusColors<'_>) {
-        let Some(freshness) = &self.weights_freshness else {
-            return;
-        };
-
-        match freshness.as_str() {
-            "current" => field(
-                "Model files",
-                &colors.green("current — the same as the listing on Hugging Face"),
-            ),
-            "changed" => field(
-                "Model files",
-                &colors.yellow("the listing on Hugging Face changed — run `hfs setup` to repair"),
-            ),
-            _ => {}
+    /// The state of the engine image against the upstream registry.
+    fn update_cell(&self) -> Cell {
+        match &self.update_hint {
+            Some(hint) => Cell::new(hint.clone()).fg(Color::Yellow),
+            None => Cell::new("up to date").fg(Color::Green)
         }
     }
 
-    /// Print the web search line.
-    fn print_search(&self, colors: &StatusColors<'_>) {
-        let line = match self.search_status {
-            SearchStatus::Running => colors.green("on — the local service answers"),
-            SearchStatus::Stopped => colors.yellow("off — stopped. Start it: hfs search start"),
-            SearchStatus::NotSetup => colors.yellow("off — not set up: hfs search install"),
-        };
-        field("Web search", &line);
+    /// The state of the local web search service.
+    fn search_cell(&self) -> Cell {
+        match self.search_status {
+            SearchStatus::Running => Cell::new("on — the local service answers").fg(Color::Green),
+            SearchStatus::Stopped => {
+                Cell::new("off — stopped. Start it: hfs search start").fg(Color::Yellow)
+            }
+            SearchStatus::NotSetup => {
+                Cell::new("off — not set up: hfs search install").fg(Color::Yellow)
+            }
+        }
     }
 
-    /// Print the report of a machine where no model runs.
-    fn print_stopped(&self, colors: &StatusColors<'_>) {
-        println!("Halogen Flash — {}", colors.yellow("not running"));
+    /// The line that tells the user what to do next.
+    fn print_next_step(&self) {
         println!();
-        if let Some(last) = self.last_used {
-            println!("The last-used model is {last}.");
-            println!("Start it: `hfs model use`   (or `hfs model use {last}`)");
-        } else if crate::server::setup_running() {
-            println!("The setup runs right now. Watch it: `hfs status`");
-        } else if !config_exists() {
-            println!(
-                "This machine is not set up yet. Run `hfs init` to fetch the server and {}.",
-                ModelKey::Qwen.label()
-            );
-        } else {
-            println!("No model was chosen yet.");
-            println!("Choose one: `hfs model list`");
-            println!("Start it: `hfs model use <model>`");
+        if !self.is_running() {
+            if crate::server::setup_running() {
+                println!("The setup runs right now. Watch it: `hfs status`");
+                return;
+            }
+            if !config_exists() {
+                println!(
+                    "This machine is not set up yet. Run `hfs init` to fetch the server and {}.",
+                    ModelKey::Qwen.label()
+                );
+                return;
+            }
+            match self.last_used {
+                Some(last) => println!(
+                    "Start the last-used model: `hfs model use` (or `hfs model use {last}`)"
+                ),
+                None => {
+                    println!(
+                        "Choose a model: `hfs model list`, start one: `hfs model use <model>`"
+                    )
+                }
+            }
+            return;
+        }
+        if self.container_status.contains("NPU-only") {
+            println!("Start the big model: `hfs model use`");
+            return;
+        }
+        if self.model.is_none() {
+            println!("Load a model: `hfs model use <model>`");
+            println!("Serve the NPU models alone: `hfs npu serve`");
         }
     }
 }

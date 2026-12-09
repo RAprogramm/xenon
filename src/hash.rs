@@ -3,9 +3,9 @@
 
 //! Shared SHA256 hashing utilities.
 
+use std::{io::Read, path::Path};
+
 use sha2::Digest;
-use std::io::Read;
-use std::path::Path;
 
 const BUFFER_SIZE: usize = 1 << 20;
 

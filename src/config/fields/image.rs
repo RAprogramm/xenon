@@ -3,9 +3,13 @@
 
 //! Image config fields — vision max pixels.
 
-use crate::config::Config;
-use crate::config::fields::{get_number, set_number};
-use crate::error::AppResult;
+use crate::{
+    config::{
+        Config,
+        fields::{get_number, set_number}
+    },
+    error::AppResult
+};
 
 pub struct ImageFields;
 
@@ -29,9 +33,9 @@ impl ImageFields {
                 path,
                 value,
                 "HALOGEN_VISION_MAX_PIXELS",
-                "u64",
+                "u64"
             ),
-            _ => Ok(false),
+            _ => Ok(false)
         }
     }
 
@@ -40,7 +44,7 @@ impl ImageFields {
     pub fn get(config: &Config, key: &str) -> Option<String> {
         match key {
             "HALOGEN_VISION_MAX_PIXELS" => get_number(&config.halogen_vision_max_pixels),
-            _ => None,
+            _ => None
         }
     }
 }

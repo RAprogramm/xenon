@@ -3,10 +3,13 @@
 
 //! Interactive configuration — prompts for all settings.
 
-use crate::cli::output::{ask, ask_number, ask_yes_no, ask_yes_no_strict, have, info, ok, warn};
-use crate::config::Config;
-use crate::error::{AppError, AppResult};
 use std::path::PathBuf;
+
+use crate::{
+    cli::output::{ask, ask_number, ask_yes_no, ask_yes_no_strict, have, info, ok, warn},
+    config::Config,
+    error::{AppError, AppResult}
+};
 
 /// The NPU models the server can serve.
 const NPU_MODEL_CHOICES: &[(&str, &str)] = &[
@@ -27,7 +30,7 @@ const NPU_MODEL_CHOICES: &[(&str, &str)] = &[
     ("qwen3-asr-0.6b", "speech to text"),
     ("qwen3-asr-1.7b", "better speech to text"),
     ("qwen3-tts-0.6b-customvoice", "text to speech"),
-    ("qwen3-tts-1.7b-customvoice", "better text to speech"),
+    ("qwen3-tts-1.7b-customvoice", "better text to speech")
 ];
 
 /// Run interactive configuration prompts.
@@ -75,7 +78,7 @@ fn prompt_network(config: &mut Config) -> AppResult<()> {
     explain(&[
         "1) 127.0.0.1 — local only (default, recommended)",
         "2) 0.0.0.0  — all interfaces (requires an API key)",
-        "3) custom IPv4 address",
+        "3) custom IPv4 address"
     ]);
 
     let choice = ask("Where the server listens", "1")?;
@@ -86,14 +89,14 @@ fn prompt_network(config: &mut Config) -> AppResult<()> {
             let custom = ask("IPv4 address", "")?;
             if !is_valid_ipv4(&custom) {
                 return Err(AppError::InvalidArgument {
-                    details: "Invalid IPv4 address".to_string(),
+                    details: "Invalid IPv4 address".to_string()
                 });
             }
             custom
         }
         _ => {
             return Err(AppError::InvalidArgument {
-                details: "Invalid choice".to_string(),
+                details: "Invalid choice".to_string()
             });
         }
     };
@@ -106,11 +109,11 @@ fn prompt_network(config: &mut Config) -> AppResult<()> {
 fn prompt_port(config: &mut Config) -> AppResult<()> {
     let port = ask_number("Port", 8731)?;
     let port = u16::try_from(port).map_err(|_| AppError::InvalidArgument {
-        details: "Port must be 1024-65535".to_string(),
+        details: "Port must be 1024-65535".to_string()
     })?;
     if !(1024..=65535).contains(&port) {
         return Err(AppError::InvalidArgument {
-            details: "Port must be 1024-65535".to_string(),
+            details: "Port must be 1024-65535".to_string()
         });
     }
     config.port = Some(port);
@@ -127,7 +130,7 @@ fn prompt_api_key(config: &mut Config) -> AppResult<()> {
     explain(&[
         "The server can ask for an API key on the API port.",
         "Clients send it as 'Authorization: Bearer <key>' or 'x-api-key: <key>'.",
-        "/health stays open; every other route answers 401 without a key.",
+        "/health stays open; every other route answers 401 without a key."
     ]);
 
     if ask_yes_no("Generate an API key?", true)? {
@@ -154,7 +157,7 @@ fn prompt_weights_dir(config: &mut Config) -> AppResult<()> {
 
     if !path.is_absolute() {
         return Err(AppError::InvalidArgument {
-            details: "The model files directory must be an absolute path".to_string(),
+            details: "The model files directory must be an absolute path".to_string()
         });
     }
 
@@ -171,7 +174,7 @@ fn prompt_tuned_profile(_config: &mut Config) -> AppResult<()> {
 
     explain(&[
         "The 'accelerator-performance' profile maximizes throughput.",
-        "It sets the CPU governor to performance and turns off C-states.",
+        "It sets the CPU governor to performance and turns off C-states."
     ]);
 
     if ask_yes_no("Apply the accelerator-performance profile?", true)? {
@@ -191,7 +194,7 @@ fn prompt_tuned_profile(_config: &mut Config) -> AppResult<()> {
 fn prompt_vision(config: &mut Config) -> AppResult<()> {
     explain(&[
         "The vision file takes images on /v1/chat/completions and /v1/responses.",
-        "It takes about 0.84 GiB beside the model files.",
+        "It takes about 0.84 GiB beside the model files."
     ]);
 
     let vision = ask_yes_no("Take images?", false)?;
@@ -204,13 +207,13 @@ fn prompt_slots(config: &mut Config) -> AppResult<()> {
     explain(&[
         "Each chat at once holds one conversation.",
         "The default is 4; the total throughput peaks around 8.",
-        "Past 8 each chat gets slower and the total stops growing.",
+        "Past 8 each chat gets slower and the total stops growing."
     ]);
 
     let slots = ask_number("Chats at once", 4)?;
     if !(1..=64).contains(&slots) {
         return Err(AppError::InvalidArgument {
-            details: "Chats at once must be 1-64".to_string(),
+            details: "Chats at once must be 1-64".to_string()
         });
     }
     if slots > 8 {
@@ -223,7 +226,7 @@ fn prompt_slots(config: &mut Config) -> AppResult<()> {
     }
     config.halogen_kv_slots =
         Some(u32::try_from(slots).map_err(|_| AppError::InvalidArgument {
-            details: "Chats at once must be 1-64".to_string(),
+            details: "Chats at once must be 1-64".to_string()
         })?);
     ok(&format!("Chats at once: {slots}"));
     Ok(())
@@ -252,7 +255,7 @@ fn prompt_npu_models(config: &mut Config) -> AppResult<()> {
     if ask_yes_no("Name the NPU models to serve?", false)? {
         let models = ask(
             "Model names, separated by commas",
-            "decider-0.8b,qwen3-embedding-0.6b,qwen3-reranker-0.6b",
+            "decider-0.8b,qwen3-embedding-0.6b,qwen3-reranker-0.6b"
         )?;
         config.halogen_npu_models = Some(models.trim().to_string());
         ok(&format!("The NPU serves: {}", models.trim()));
@@ -291,7 +294,7 @@ pub fn should_download_weights() -> AppResult<bool> {
     use crate::cli::output::ask_yes_no;
     explain(&[
         "The Qwen3.8-Flash-Next model files take about 110 GiB (v2) or 102 GiB (ht43).",
-        "They come from Hugging Face, and the download resumes when it stops.",
+        "They come from Hugging Face, and the download resumes when it stops."
     ]);
     ask_yes_no("Download the model files now?", true)
 }

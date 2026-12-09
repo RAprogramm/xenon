@@ -12,10 +12,12 @@
 //! the remote is work this branch did not build on, so the push stops and says
 //! to pull by hand. Uncommitted changes are never rebased over.
 
-use crate::dev::repo_root;
-use crate::error::AppResult;
-use std::io::Read;
-use std::process::{Command, Stdio};
+use std::{
+    io::Read,
+    process::{Command, Stdio}
+};
+
+use crate::{dev::repo_root, error::AppResult};
 
 /// What the gate decided.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -23,7 +25,7 @@ pub enum Decision {
     /// The push may go on.
     Allow,
     /// The push stops with a message.
-    Stop,
+    Stop
 }
 
 /// Run a git command in the repository root and return its output.

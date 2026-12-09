@@ -3,30 +3,19 @@
 
 //! The commands that work with the running server.
 
-use crate::cli::args::StatusArgs;
-use crate::config::Config;
-use crate::error::AppResult;
-use crate::server::server_status;
+use crate::{cli::args::StatusArgs, config::Config, error::AppResult, server::server_status};
 
 /// Show the server status.
 ///
-/// The machine comes first: what the engine runs on decides what the numbers
-/// mean, and the requirements say whether the engine can run here at all.
+/// The report is about the server alone: what runs, which model, how fast,
+/// what is stale. The machine and its requirements have their own command,
+/// `hfs system`.
 ///
 /// # Errors
 ///
 /// Returns an error when the server status cannot be read.
 pub async fn status(config: &Config, _args: StatusArgs) -> AppResult<()> {
     let colors = crate::cli::output::init_colors();
-    let info = crate::system::machine::detect(config.models_dir.as_deref());
-    crate::system::report::print_machine(&info, &colors);
-    println!();
-
-    let result = crate::system::check::check(&info);
-    if crate::system::report::print_unmet(&result, &colors) {
-        println!();
-    }
-
     let status = server_status(config).await?;
     status.print(&colors);
     Ok(())
@@ -63,8 +52,8 @@ pub async fn restart(config: &Config) -> AppResult<()> {
             model,
             force: false,
             detach: false,
-            engine: crate::server::EngineOptions::default(),
-        },
+            engine: crate::server::EngineOptions::default()
+        }
     )
     .await
 }

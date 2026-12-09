@@ -1,11 +1,16 @@
 // SPDX-FileCopyrightText: 2026 RAprogramm <andrey.rozanov.vl@gmail.com>
 // SPDX-License-Identifier: MIT
 
-//! Policy config fields — max tokens, keepalive, retry, queue, temperature, top-p/k, penalties.
+//! Policy config fields — max tokens, keepalive, retry, queue, temperature,
+//! top-p/k, penalties.
 
-use crate::config::Config;
-use crate::config::fields::{get_number, set_number};
-use crate::error::AppResult;
+use crate::{
+    config::{
+        Config,
+        fields::{get_number, set_number}
+    },
+    error::AppResult
+};
 
 pub struct PolicyFields;
 
@@ -27,7 +32,7 @@ impl PolicyFields {
             "HALOGEN_MIN_P",
             "HALOGEN_PRESENCE_PENALTY",
             "HALOGEN_FREQUENCY_PENALTY",
-            "HALOGEN_REPETITION_PENALTY",
+            "HALOGEN_REPETITION_PENALTY"
         ]
     }
 
@@ -43,93 +48,93 @@ impl PolicyFields {
                 path,
                 value,
                 "HALOGEN_MAX_TOKENS_CAP",
-                "u32",
+                "u32"
             ),
             "HALOGEN_KEEPALIVE_TIMEOUT" => set_number(
                 &mut config.halogen_keepalive_timeout,
                 path,
                 value,
                 "HALOGEN_KEEPALIVE_TIMEOUT",
-                "u64",
+                "u64"
             ),
             "HALOGEN_SSE_KEEPALIVE_S" => set_number(
                 &mut config.halogen_sse_keepalive_s,
                 path,
                 value,
                 "HALOGEN_SSE_KEEPALIVE_S",
-                "u64",
+                "u64"
             ),
             "HALOGEN_RETRY_GRACE_S" => set_number(
                 &mut config.halogen_retry_grace_s,
                 path,
                 value,
                 "HALOGEN_RETRY_GRACE_S",
-                "u64",
+                "u64"
             ),
             "HALOGEN_QUEUE_TIMEOUT" => set_number(
                 &mut config.halogen_queue_timeout,
                 path,
                 value,
                 "HALOGEN_QUEUE_TIMEOUT",
-                "u64",
+                "u64"
             ),
             "HALOGEN_MAX_TOKENS_DEFAULT" => set_number(
                 &mut config.halogen_max_tokens_default,
                 path,
                 value,
                 "HALOGEN_MAX_TOKENS_DEFAULT",
-                "u32",
+                "u32"
             ),
             "HALOGEN_TEMPERATURE" => set_number(
                 &mut config.halogen_temperature,
                 path,
                 value,
                 "HALOGEN_TEMPERATURE",
-                "number",
+                "number"
             ),
             "HALOGEN_TOP_P" => set_number(
                 &mut config.halogen_top_p,
                 path,
                 value,
                 "HALOGEN_TOP_P",
-                "number",
+                "number"
             ),
             "HALOGEN_TOP_K" => set_number(
                 &mut config.halogen_top_k,
                 path,
                 value,
                 "HALOGEN_TOP_K",
-                "u32",
+                "u32"
             ),
             "HALOGEN_MIN_P" => set_number(
                 &mut config.halogen_min_p,
                 path,
                 value,
                 "HALOGEN_MIN_P",
-                "number",
+                "number"
             ),
             "HALOGEN_PRESENCE_PENALTY" => set_number(
                 &mut config.halogen_presence_penalty,
                 path,
                 value,
                 "HALOGEN_PRESENCE_PENALTY",
-                "number",
+                "number"
             ),
             "HALOGEN_FREQUENCY_PENALTY" => set_number(
                 &mut config.halogen_frequency_penalty,
                 path,
                 value,
                 "HALOGEN_FREQUENCY_PENALTY",
-                "number",
+                "number"
             ),
             "HALOGEN_REPETITION_PENALTY" => set_number(
                 &mut config.halogen_repetition_penalty,
                 path,
                 value,
                 "HALOGEN_REPETITION_PENALTY",
-                "number",
+                "number"
             ),
-            _ => Ok(false),
+            _ => Ok(false)
         }
     }
 
@@ -150,7 +155,7 @@ impl PolicyFields {
             "HALOGEN_PRESENCE_PENALTY" => get_number(&config.halogen_presence_penalty),
             "HALOGEN_FREQUENCY_PENALTY" => get_number(&config.halogen_frequency_penalty),
             "HALOGEN_REPETITION_PENALTY" => get_number(&config.halogen_repetition_penalty),
-            _ => None,
+            _ => None
         }
     }
 }

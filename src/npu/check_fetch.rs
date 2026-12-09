@@ -3,12 +3,15 @@
 
 //! NPU model check and fetch operations.
 
-use crate::config::Config;
-use crate::error::{AppError, AppResult};
-use crate::hash::verify_file_sha256;
-use crate::npu::manifest::load_manifest;
-use crate::registry::npu::{npu_dir, npu_models};
 use tokio::io::AsyncWriteExt;
+
+use crate::{
+    config::Config,
+    error::{AppError, AppResult},
+    hash::verify_file_sha256,
+    npu::manifest::load_manifest,
+    registry::npu::{npu_dir, npu_models}
+};
 
 /// Check NPU models against manifest.
 ///
@@ -32,7 +35,7 @@ pub async fn check_npu_models(config: &Config, ids: &[String]) -> AppResult<()> 
     if target_ids.is_empty() {
         return Err(AppError::Generic {
             message: "Nothing named: put HALOGEN_NPU_MODELS in config.env or pass the ids."
-                .to_string(),
+                .to_string()
         });
     }
 
@@ -67,7 +70,7 @@ pub async fn check_npu_models(config: &Config, ids: &[String]) -> AppResult<()> 
             names.join(", ")
         );
         return Err(AppError::Generic {
-            message: "NPU models incomplete".to_string(),
+            message: "NPU models incomplete".to_string()
         });
     }
 
@@ -96,7 +99,7 @@ pub async fn fetch_npu_models(config: &Config, ids: &[String]) -> AppResult<()> 
     if target_ids.is_empty() {
         return Err(AppError::Generic {
             message: "Nothing named: put HALOGEN_NPU_MODELS in config.env or pass the ids."
-                .to_string(),
+                .to_string()
         });
     }
 
@@ -135,7 +138,7 @@ pub async fn fetch_npu_models(config: &Config, ids: &[String]) -> AppResult<()> 
 
     if !success {
         return Err(AppError::Generic {
-            message: "Some files failed to download".to_string(),
+            message: "Some files failed to download".to_string()
         });
     }
 
@@ -228,8 +231,8 @@ mod tests {
 
     #[test]
     fn test_verify_file_sha256() {
-        use std::fs::File;
-        use std::io::Write;
+        use std::{fs::File, io::Write};
+
         use tempfile::TempDir;
 
         let dir = TempDir::new().unwrap();

@@ -3,10 +3,12 @@
 
 //! NPU probe — live API calls to measure model performance.
 
-use crate::config::Config;
-use crate::error::{AppError, AppResult};
-use crate::npu::manifest::load_manifest;
-use crate::server::served_sidecars;
+use crate::{
+    config::Config,
+    error::{AppError, AppResult},
+    npu::manifest::load_manifest,
+    server::served_sidecars
+};
 
 /// Probe NPU models with live API calls.
 ///
@@ -21,7 +23,7 @@ pub async fn probe_npu_models(config: &Config) -> AppResult<()> {
         return Err(AppError::Generic {
             message: format!(
                 "The server answers nothing on port {port}. Start it first: `hfs model use`"
-            ),
+            )
         });
     }
 
@@ -75,12 +77,12 @@ pub async fn probe_npu_models(config: &Config) -> AppResult<()> {
 
 fn build_probe_request(
     model: &str,
-    task: &str,
+    task: &str
 ) -> (
     String,
     Option<serde_json::Value>,
     Option<String>,
-    Option<Vec<u8>>,
+    Option<Vec<u8>>
 ) {
     match task {
         "decision" => (
@@ -91,13 +93,13 @@ fn build_probe_request(
                 "questions": { "hw": { "type": "noul", "instructions": "Is this about hardware?" } }
             })),
             Some("application/json".to_string()),
-            None,
+            None
         ),
         "embedding" => (
             "/v1/embeddings".to_string(),
             Some(serde_json::json!({ "model": model, "input": ["the fabric clock"] })),
             Some("application/json".to_string()),
-            None,
+            None
         ),
         "score" => (
             "/v1/rerank".to_string(),
@@ -107,13 +109,13 @@ fn build_probe_request(
                 "documents": ["hold the clock", "the GPU has compute units"]
             })),
             Some("application/json".to_string()),
-            None,
+            None
         ),
         "classify" => (
             "/v1/moderations".to_string(),
             Some(serde_json::json!({ "model": model, "input": ["How do I bake bread?"] })),
             Some("application/json".to_string()),
-            None,
+            None
         ),
         "generate" => (
             "/v1/chat/completions".to_string(),
@@ -123,7 +125,7 @@ fn build_probe_request(
                 "messages": [{ "role": "user", "content": "Say only: ready" }]
             })),
             Some("application/json".to_string()),
-            None,
+            None
         ),
         "transcribe" => {
             let wav = generate_silent_wav(1);
@@ -142,24 +144,24 @@ fn build_probe_request(
                 "/v1/audio/transcriptions".to_string(),
                 None,
                 Some(format!("multipart/form-data; boundary={boundary}")),
-                Some(full_body),
+                Some(full_body)
             )
         }
         "speak" => (
             "/v1/audio/speech".to_string(),
             Some(serde_json::json!({ "model": model, "input": "Ready.", "voice": "ryan" })),
             Some("application/json".to_string()),
-            None,
+            None
         ),
         "image" => (
             "/v1/images/generations".to_string(),
             Some(
-                serde_json::json!({ "model": model, "prompt": "a flat circle", "size": "256x256", "n": 1 }),
+                serde_json::json!({ "model": model, "prompt": "a flat circle", "size": "256x256", "n": 1 })
             ),
             Some("application/json".to_string()),
-            None,
+            None
         ),
-        _ => (String::new(), None, None, None),
+        _ => (String::new(), None, None, None)
     }
 }
 
@@ -192,7 +194,7 @@ async fn make_probe_call(
     route: &str,
     payload: Option<serde_json::Value>,
     content_type: Option<String>,
-    body: Option<Vec<u8>>,
+    body: Option<Vec<u8>>
 ) -> AppResult<Vec<u8>> {
     let url = format!("http://127.0.0.1:{port}{route}");
     let client = reqwest::Client::builder()

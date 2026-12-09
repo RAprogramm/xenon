@@ -7,8 +7,9 @@
 //! argument hint of every command. The README table is built from them, so
 //! the table cannot drift from the commands that exist.
 
-use crate::error::{AppError, AppResult};
 use std::path::{Path, PathBuf};
+
+use crate::error::{AppError, AppResult};
 
 /// The marker that opens the generated section.
 const MARK_OPEN: &str = "<!-- commands:start -->";
@@ -19,17 +20,17 @@ const MARK_CLOSE: &str = "<!-- commands:end -->";
 #[derive(Debug, Clone)]
 pub struct PluginCommand {
     /// The command name, taken from the file name.
-    pub name: String,
+    pub name:          String,
     /// The category the command belongs to.
-    pub category: String,
+    pub category:      String,
     /// The one-line description.
-    pub description: String,
+    pub description:   String,
     /// The argument hint, when the command takes arguments.
     pub argument_hint: Option<String>,
     /// The alternative names of the command.
-    pub aliases: Option<String>,
+    pub aliases:       Option<String>,
     /// The sort order inside the category.
-    pub order: i64,
+    pub order:         i64
 }
 
 /// The categories read in one stable order, so the table never mixes them.
@@ -88,7 +89,7 @@ fn read_command(path: &Path) -> AppResult<PluginCommand> {
         aliases: value("aliases"),
         order: value("order")
             .and_then(|order| order.parse().ok())
-            .unwrap_or(50),
+            .unwrap_or(50)
     })
 }
 
@@ -100,7 +101,7 @@ fn read_command(path: &Path) -> AppResult<PluginCommand> {
 pub fn read_plugin_commands(root: &Path) -> AppResult<Vec<PluginCommand>> {
     let directory = root.join(".claude-plugin/commands");
     let entries = std::fs::read_dir(&directory).map_err(|error| AppError::Generic {
-        message: format!("cannot read {}: {error}", directory.display()),
+        message: format!("cannot read {}: {error}", directory.display())
     })?;
 
     let mut commands = Vec::new();
@@ -167,13 +168,13 @@ pub fn update_readme(root: &Path, table: &str) -> AppResult<bool> {
         return Err(AppError::Generic {
             message: format!(
                 "README.md has no command table markers ({MARK_OPEN} / {MARK_CLOSE})."
-            ),
+            )
         });
     };
 
     if end < start {
         return Err(AppError::Generic {
-            message: "README.md has the command table markers in the wrong order.".to_string(),
+            message: "README.md has the command table markers in the wrong order.".to_string()
         });
     }
 
@@ -235,7 +236,7 @@ pub fn run(check: bool) -> AppResult<bool> {
         if !matches {
             return Err(AppError::Generic {
                 message: "the command table is stale — run `hfs dev readme` and commit it"
-                    .to_string(),
+                    .to_string()
             });
         }
         crate::cli::output::ok("The command table in README.md is in place.");

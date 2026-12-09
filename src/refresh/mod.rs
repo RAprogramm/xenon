@@ -1,7 +1,8 @@
 // SPDX-FileCopyrightText: 2026 RAprogramm <andrey.rozanov.vl@gmail.com>
 // SPDX-License-Identifier: MIT
 
-//! Refresh/Update flow — post-git pull: image pull, quant switch, weights recheck, prune.
+//! Refresh/Update flow — post-git pull: image pull, quant switch, weights
+//! recheck, prune.
 
 pub mod api_key;
 pub mod image;
@@ -9,14 +10,16 @@ pub mod prune;
 pub mod quant_switch;
 pub mod weights_recheck;
 
-use crate::config::Config;
-use crate::error::{AppError, AppResult};
+use crate::{
+    config::Config,
+    error::{AppError, AppResult}
+};
 
 /// Refresh options.
 #[derive(Debug, Clone, Default)]
 pub struct RefreshOptions {
     pub image_override: Option<String>,
-    pub verify: bool,
+    pub verify:         bool
 }
 
 /// Run the full refresh flow.
@@ -36,17 +39,17 @@ pub async fn run_refresh(config: &mut Config, options: RefreshOptions) -> AppRes
         .halogen_image
         .as_ref()
         .ok_or_else(|| AppError::ConfigInvalid {
-            path: config
+            path:   config
                 .source_path
                 .as_ref()
                 .map_or_default(|source| source.display().to_string()),
-            reason: "HALOGEN_IMAGE not set".to_string(),
+            reason: "HALOGEN_IMAGE not set".to_string()
         })?;
 
     let image_override = options.image_override.clone();
     let new_image = image_override.clone().map_or_else(
         || current_image.clone(),
-        |override_image| crate::config::images::normalize_image(&override_image),
+        |override_image| crate::config::images::normalize_image(&override_image)
     );
 
     let version_changed = check_version_change(current_image, &new_image);
@@ -59,12 +62,12 @@ pub async fn run_refresh(config: &mut Config, options: RefreshOptions) -> AppRes
                 .source_path
                 .as_ref()
                 .ok_or_else(|| AppError::ConfigInvalid {
-                    path: "unknown".to_string(),
-                    reason: "the configuration has no source path".to_string(),
+                    path:   "unknown".to_string(),
+                    reason: "the configuration has no source path".to_string()
                 })?,
             "HALOGEN_IMAGE",
             &new_image,
-            None,
+            None
         )?;
     }
 
@@ -86,8 +89,10 @@ pub async fn run_refresh(config: &mut Config, options: RefreshOptions) -> AppRes
 ///
 /// Returns an error when the operation fails.
 fn stop_server_if_running() -> AppResult<()> {
-    use crate::cli::output::ask_yes_no;
-    use crate::server::{server_running, stop_model};
+    use crate::{
+        cli::output::ask_yes_no,
+        server::{server_running, stop_model}
+    };
 
     if !server_running() {
         return Ok(());
@@ -95,7 +100,7 @@ fn stop_server_if_running() -> AppResult<()> {
 
     if !ask_yes_no("Halogen Flash is running. Stop it to update?", true)? {
         return Err(AppError::Generic {
-            message: "Refresh needs the server stopped. Run `hfs stop` first.".to_string(),
+            message: "Refresh needs the server stopped. Run `hfs stop` first.".to_string()
         });
     }
 

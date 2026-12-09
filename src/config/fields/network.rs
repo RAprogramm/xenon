@@ -1,11 +1,16 @@
 // SPDX-FileCopyrightText: 2026 RAprogramm <andrey.rozanov.vl@gmail.com>
 // SPDX-License-Identifier: MIT
 
-//! Network config fields — server address, web search, API key file, engine, access log.
+//! Network config fields — server address, web search, API key file, engine,
+//! access log.
 
-use crate::config::Config;
-use crate::config::fields::{get_number, get_string, set_number, set_string};
-use crate::error::AppResult;
+use crate::{
+    config::{
+        Config,
+        fields::{get_number, get_string, set_number, set_string}
+    },
+    error::AppResult
+};
 
 pub struct NetworkFields;
 
@@ -21,7 +26,7 @@ impl NetworkFields {
             "HALOGEN_PORT",
             "HALOGEN_BIND",
             "HALOGEN_ENGINE",
-            "HALOGEN_ACCESS_LOG",
+            "HALOGEN_ACCESS_LOG"
         ]
     }
 
@@ -37,7 +42,7 @@ impl NetworkFields {
                 path,
                 value,
                 "HALOGEN_API_PORT",
-                "u16",
+                "u16"
             ),
             "HALOGEN_WEB_SEARCH_URL" => Ok(set_string(&mut config.halogen_web_search_url, value)),
             "HALOGEN_API_KEY_FILE" => Ok(set_string(&mut config.halogen_api_key_file, value)),
@@ -47,7 +52,7 @@ impl NetworkFields {
             "HALOGEN_BIND" => Ok(set_string(&mut config.halogen_bind, value)),
             "HALOGEN_ENGINE" => Ok(set_string(&mut config.halogen_engine, value)),
             "HALOGEN_ACCESS_LOG" => Ok(set_string(&mut config.halogen_access_log, value)),
-            _ => Ok(false),
+            _ => Ok(false)
         }
     }
 
@@ -62,7 +67,7 @@ impl NetworkFields {
             "HALOGEN_BIND" => get_string(&config.halogen_bind),
             "HALOGEN_ENGINE" => get_string(&config.halogen_engine),
             "HALOGEN_ACCESS_LOG" => get_string(&config.halogen_access_log),
-            _ => None,
+            _ => None
         }
     }
 }

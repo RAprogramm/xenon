@@ -3,11 +3,15 @@
 
 //! CLI main dispatcher.
 
-use crate::cli::args::{Cli, Commands, ModelsCmd, NpuCommand};
-use crate::cli::handlers;
-use crate::cli::output::init_colors;
-use crate::config::{Config, config_fallback_path};
-use crate::error::AppResult;
+use crate::{
+    cli::{
+        args::{Cli, Commands, ModelsCmd, NpuCommand},
+        handlers,
+        output::init_colors
+    },
+    config::{Config, config_fallback_path},
+    error::AppResult
+};
 
 /// Run the CLI.
 ///
@@ -30,16 +34,21 @@ pub async fn run(cli: Cli) -> AppResult<()> {
         Commands::Search(search_cmd) => handlers::search::run(&config, search_cmd).await,
         Commands::System => handlers::system::system(&config),
         Commands::Init => handlers::setup::init(&config),
-        Commands::Setup { lowvram } => handlers::setup::setup(&mut config, lowvram).await,
-        Commands::Refresh { image, verify } => {
-            handlers::setup::refresh(&mut config, image, verify).await
-        }
+        Commands::Setup {
+            lowvram
+        } => handlers::setup::setup(&mut config, lowvram).await,
+        Commands::Refresh {
+            image,
+            verify
+        } => handlers::setup::refresh(&mut config, image, verify).await,
         Commands::Log => handlers::log::show(),
         Commands::Integrations(integrations_cmd) => {
             handlers::integrations::run(&config, integrations_cmd)
         }
-        Commands::Hook { kind } => handlers::integrations::hook(&kind),
-        Commands::Dev(dev_cmd) => handlers::dev::run(dev_cmd),
+        Commands::Hook {
+            kind
+        } => handlers::integrations::hook(&kind),
+        Commands::Dev(dev_cmd) => handlers::dev::run(dev_cmd)
     }
 }
 
@@ -164,7 +173,7 @@ fn create_config(path: &std::path::Path) -> AppResult<Config> {
         config.models_dir = Some(
             dirs::home_dir()
                 .unwrap_or_else(|| std::path::PathBuf::from("/"))
-                .join("models/halogen/qwen"),
+                .join("models/halogen/qwen")
         );
     }
     if config.halogen_image.is_none() {

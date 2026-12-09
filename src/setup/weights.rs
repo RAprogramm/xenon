@@ -3,9 +3,11 @@
 
 //! Weights download step for setup.
 
-use crate::config::Config;
-use crate::error::{AppError, AppResult};
-use crate::weights::{download_weights, quant_download_gib, selected_checkpoint};
+use crate::{
+    config::Config,
+    error::{AppError, AppResult},
+    weights::{download_weights, quant_download_gib, selected_checkpoint}
+};
 
 /// Download weights during setup.
 ///
@@ -19,11 +21,11 @@ pub async fn download_weights_step(config: &Config, _lowvram: bool) -> AppResult
         .models_dir
         .as_ref()
         .ok_or_else(|| AppError::ConfigInvalid {
-            path: config
+            path:   config
                 .source_path
                 .as_ref()
                 .map_or_default(|p| p.display().to_string()),
-            reason: "MODELS_DIR not set".to_string(),
+            reason: "MODELS_DIR not set".to_string()
         })?;
 
     let checkpoint = selected_checkpoint(config);
@@ -43,7 +45,7 @@ pub async fn download_weights_step(config: &Config, _lowvram: bool) -> AppResult
         config.halogen_image.as_deref(),
         vision,
         &checkpoint,
-        None,
+        None
     )
     .await?
     {
@@ -52,8 +54,8 @@ pub async fn download_weights_step(config: &Config, _lowvram: bool) -> AppResult
         }
         crate::weights::downloader::DownloadResult::Failed(e) => {
             return Err(AppError::DownloadFailed {
-                file: "model files".to_string(),
-                reason: e,
+                file:   "model files".to_string(),
+                reason: e
             });
         }
         crate::weights::downloader::DownloadResult::FailedUvx(e) => {
@@ -62,7 +64,7 @@ pub async fn download_weights_step(config: &Config, _lowvram: bool) -> AppResult
         }
         crate::weights::downloader::DownloadResult::NoTool => {
             return Err(AppError::Generic {
-                message: "No download tool found. Install hf, uvx, podman, or curl.".to_string(),
+                message: "No download tool found. Install hf, uvx, podman, or curl.".to_string()
             });
         }
     }
@@ -74,18 +76,20 @@ pub async fn download_weights_step(config: &Config, _lowvram: bool) -> AppResult
 }
 
 fn verify_downloaded_weights(config: &Config) -> AppResult<()> {
-    use crate::cli::output::{ok, warn};
-    use crate::weights::weights_check_auto;
+    use crate::{
+        cli::output::{ok, warn},
+        weights::weights_check_auto
+    };
 
     let models_dir = config
         .models_dir
         .as_ref()
         .ok_or_else(|| AppError::ConfigInvalid {
-            path: config
+            path:   config
                 .source_path
                 .as_ref()
                 .map_or_default(|source| source.display().to_string()),
-            reason: "MODELS_DIR not set".to_string(),
+            reason: "MODELS_DIR not set".to_string()
         })?;
     let vision = config.get_bool("HALOGEN_VISION_TOWER", "HALOGEN_VISION_TOWER", false);
     let checkpoint = selected_checkpoint(config);

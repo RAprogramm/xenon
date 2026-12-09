@@ -6,10 +6,14 @@
 //! The provider is written under the `hfs` key, and the installed models are
 //! listed under it. Unrelated provider and model entries stay untouched.
 
-use crate::config::Config;
-use crate::error::{AppError, AppResult};
-use serde_json::{Map, Value};
 use std::path::{Path, PathBuf};
+
+use serde_json::{Map, Value};
+
+use crate::{
+    config::Config,
+    error::{AppError, AppResult}
+};
 
 /// The settings file `OpenCode` reads.
 fn settings_path() -> PathBuf {
@@ -31,7 +35,8 @@ fn known_models() -> Vec<(&'static str, &'static str, u64, u64)> {
     ]
 }
 
-/// Read the `OpenCode` configuration, or an empty document when it does not exist.
+/// Read the `OpenCode` configuration, or an empty document when it does not
+/// exist.
 fn read_settings(path: &Path) -> AppResult<Value> {
     if !path.exists() {
         return Ok(Value::Object(Map::new()));
@@ -39,7 +44,7 @@ fn read_settings(path: &Path) -> AppResult<Value> {
 
     let content = std::fs::read_to_string(path)?;
     serde_json::from_str(&content).map_err(|error| AppError::Generic {
-        message: format!("cannot read {}: {error}", path.display()),
+        message: format!("cannot read {}: {error}", path.display())
     })
 }
 
@@ -50,7 +55,7 @@ fn write_settings(path: &Path, data: &Value) -> AppResult<()> {
 
     let temporary = path.with_extension("tmp");
     let content = serde_json::to_string_pretty(data).map_err(|error| AppError::Generic {
-        message: format!("cannot serialize OpenCode configuration: {error}"),
+        message: format!("cannot serialize OpenCode configuration: {error}")
     })?;
 
     std::fs::write(&temporary, format!("{content}\n"))?;
@@ -85,7 +90,7 @@ pub enum SyncAction {
     /// Register the provider and, optionally, one model.
     Sync,
     /// Remove one model from the provider.
-    Remove,
+    Remove
 }
 
 /// The provider skeleton with the name, the package, and the server address.
@@ -93,11 +98,11 @@ fn provider_skeleton(base_url: &str) -> Map<String, Value> {
     let mut provider = Map::new();
     provider.insert(
         "name".to_string(),
-        Value::String("Halogen Flash".to_string()),
+        Value::String("Halogen Flash".to_string())
     );
     provider.insert(
         "package".to_string(),
-        Value::String("@opencode/ai/providers/openai-compatible".to_string()),
+        Value::String("@opencode/ai/providers/openai-compatible".to_string())
     );
 
     let mut settings = Map::new();
@@ -122,7 +127,7 @@ fn provider_credentials(provider: &mut Map<String, Value>, api_key: &str) {
     } else {
         headers.insert(
             "Authorization".to_string(),
-            Value::String(format!("Bearer {{env:{API_KEY_ENV}}}")),
+            Value::String(format!("Bearer {{env:{API_KEY_ENV}}}"))
         );
     }
 
@@ -137,7 +142,7 @@ fn provider_credentials(provider: &mut Map<String, Value>, api_key: &str) {
     } else {
         provider.insert(
             "env".to_string(),
-            Value::Array(vec![Value::String(API_KEY_ENV.to_string())]),
+            Value::Array(vec![Value::String(API_KEY_ENV.to_string())])
         );
     }
 }
@@ -149,7 +154,7 @@ fn model_limits(key: &str) -> (String, u64, u64) {
         .find(|(known, ..)| *known == key)
         .map_or_else(
             || (format!("{key} (Halogen)"), 262_144, 32_768),
-            |(_, name, context, output)| (name.to_string(), context, output),
+            |(_, name, context, output)| (name.to_string(), context, output)
         )
 }
 
@@ -168,7 +173,7 @@ fn register_model(root: &mut Map<String, Value>, models: &mut Map<String, Value>
         serde_json::json!({
             "context": limit_context,
             "output": limit_output,
-        }),
+        })
     );
     models.insert(key.to_string(), Value::Object(entry));
 
@@ -179,7 +184,7 @@ fn register_model(root: &mut Map<String, Value>, models: &mut Map<String, Value>
 fn unregister_model(
     root: &mut Map<String, Value>,
     models: &mut Map<String, Value>,
-    key: &str,
+    key: &str
 ) -> bool {
     let removed = models.remove(key).is_some();
 
@@ -217,14 +222,14 @@ fn unregister_model(
 pub fn sync_opencode_config(
     config: &Config,
     action: SyncAction,
-    model: Option<&str>,
+    model: Option<&str>
 ) -> AppResult<bool> {
     let path = settings_path();
 
     let port = config.get::<u16>("PORT", "PORT", 0);
     if port == 0 {
         return Err(AppError::Generic {
-            message: "Halogen Flash is not configured yet. Run `hfs setup` first.".to_string(),
+            message: "Halogen Flash is not configured yet. Run `hfs setup` first.".to_string()
         });
     }
 
@@ -233,12 +238,12 @@ pub fn sync_opencode_config(
 
     let data = read_settings(&path)?;
     let mut root = data.as_object().cloned().ok_or_else(|| AppError::Generic {
-        message: format!("{} is not a JSON object.", path.display()),
+        message: format!("{} is not a JSON object.", path.display())
     })?;
 
     root.insert(
         "$schema".to_string(),
-        Value::String("https://opencode.ai/config.json".to_string()),
+        Value::String("https://opencode.ai/config.json".to_string())
     );
 
     let mut providers = root
@@ -272,12 +277,12 @@ pub fn sync_opencode_config(
                 register_model(&mut root, &mut models, key);
                 crate::cli::output::ok(&format!("OpenCode now uses hfs/{key}."));
                 true
-            },
+            }
         ),
         SyncAction::Remove => {
             let Some(key) = model else {
                 return Err(AppError::Generic {
-                    message: "Usage: hfs integrations opencode remove <model>".to_string(),
+                    message: "Usage: hfs integrations opencode remove <model>".to_string()
                 });
             };
 

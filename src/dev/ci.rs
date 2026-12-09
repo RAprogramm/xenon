@@ -14,9 +14,12 @@
 //! but the changelog, and such commits stay out of the changelog, so the file
 //! matches the history when the checks run.
 
-use crate::dev::repo_root;
-use crate::error::{AppError, AppResult};
 use std::process::Command;
+
+use crate::{
+    dev::repo_root,
+    error::{AppError, AppResult}
+};
 
 /// The paths the plugin ships.
 const PAYLOAD: &[&str] = &[".claude", ".claude-plugin"];
@@ -38,7 +41,7 @@ fn git(arguments: &[&str]) -> AppResult<bool> {
         .current_dir(repo_root())
         .status()
         .map_err(|error| AppError::Generic {
-            message: format!("cannot run git {}: {error}", arguments.join(" ")),
+            message: format!("cannot run git {}: {error}", arguments.join(" "))
         })?;
 
     Ok(status.success())
@@ -55,7 +58,7 @@ fn git_output(arguments: &[&str]) -> AppResult<String> {
         .current_dir(repo_root())
         .output()
         .map_err(|error| AppError::Generic {
-            message: format!("cannot run git {}: {error}", arguments.join(" ")),
+            message: format!("cannot run git {}: {error}", arguments.join(" "))
         })?;
 
     Ok(String::from_utf8_lossy(&output.stdout).to_string())
@@ -122,7 +125,7 @@ fn commit(paths: &[&str], message: &str) -> AppResult<bool> {
 fn push() -> AppResult<()> {
     if !git(&["push"])? {
         return Err(AppError::Generic {
-            message: "the push failed — the commit stays local".to_string(),
+            message: "the push failed — the commit stays local".to_string()
         });
     }
     Ok(())

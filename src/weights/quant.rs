@@ -3,18 +3,21 @@
 
 //! Quant generation definitions and file lists.
 
-use serde::{Deserialize, Serialize};
 use std::fmt;
+
+use serde::{Deserialize, Serialize};
 
 /// Quant generation enum.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Quant {
     /// v2 — current quant (62 GiB + 48 GiB ngram = ~110 GiB)
     V2,
-    /// ht43 — smaller quant (54 GiB + 48 GiB ngram = ~102 GiB), always pairs with 8-bit KV
+    /// ht43 — smaller quant (54 GiB + 48 GiB ngram = ~102 GiB), always pairs
+    /// with 8-bit KV
     HT43,
-    /// Legacy w4b — deprecated since engine 0.16.2 (110 GiB + 3 GiB overlay = ~113 GiB)
-    LegacyW4B,
+    /// Legacy w4b — deprecated since engine 0.16.2 (110 GiB + 3 GiB overlay =
+    /// ~113 GiB)
+    LegacyW4B
 }
 
 impl Quant {
@@ -23,7 +26,7 @@ impl Quant {
         match self {
             Self::V2 => "v2",
             Self::HT43 => "ht43",
-            Self::LegacyW4B => "w4b",
+            Self::LegacyW4B => "w4b"
         }
     }
 
@@ -32,7 +35,7 @@ impl Quant {
         match self {
             Self::V2 => CHECKPOINT_FILE_V2,
             Self::HT43 => CHECKPOINT_FILE_HT43,
-            Self::LegacyW4B => CHECKPOINT_FILE_LEGACY,
+            Self::LegacyW4B => CHECKPOINT_FILE_LEGACY
         }
     }
 
@@ -56,7 +59,7 @@ impl Quant {
         match self {
             Self::V2 => 110,
             Self::HT43 => 102,
-            Self::LegacyW4B => 118,
+            Self::LegacyW4B => 118
         }
     }
 
@@ -66,7 +69,7 @@ impl Quant {
             CHECKPOINT_FILE_V2 => Some(Self::V2),
             CHECKPOINT_FILE_HT43 => Some(Self::HT43),
             CHECKPOINT_FILE_LEGACY => Some(Self::LegacyW4B),
-            _ => None,
+            _ => None
         }
     }
 }
@@ -87,7 +90,7 @@ impl QuantFiles {
         match quant {
             Quant::V2 => vec![CHECKPOINT_FILE_V2, NGRAM_FILE],
             Quant::HT43 => vec![CHECKPOINT_FILE_HT43, NGRAM_FILE],
-            Quant::LegacyW4B => vec![CHECKPOINT_FILE_LEGACY, LEGACY_OVERLAY_FILE],
+            Quant::LegacyW4B => vec![CHECKPOINT_FILE_LEGACY, LEGACY_OVERLAY_FILE]
         }
     }
 
@@ -105,7 +108,7 @@ impl QuantFiles {
                 CHECKPOINT_FILE_LEGACY,
                 LEGACY_OVERLAY_FILE,
             ],
-            Quant::LegacyW4B => vec![CHECKPOINT_FILE_V2, CHECKPOINT_FILE_HT43, NGRAM_FILE],
+            Quant::LegacyW4B => vec![CHECKPOINT_FILE_V2, CHECKPOINT_FILE_HT43, NGRAM_FILE]
         }
     }
 
@@ -155,13 +158,13 @@ pub const TOKENIZER_FILES: &[&str] = &[
     "tokenizer/merges.txt",
     "tokenizer/tokenizer.json",
     "tokenizer/tokenizer_config.json",
-    "tokenizer/vocab.json",
+    "tokenizer/vocab.json"
 ];
 
 /// Required tokenizer files (server won't start without these).
 pub const TOKENIZER_REQUIRED: &[&str] = &[
     "tokenizer/tokenizer.json",
-    "tokenizer/tokenizer_config.json",
+    "tokenizer/tokenizer_config.json"
 ];
 
 /// Minimum image version for v2 support.

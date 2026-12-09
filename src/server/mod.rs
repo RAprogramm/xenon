@@ -9,20 +9,22 @@ pub mod status;
 pub mod stop;
 pub mod use_cmd;
 
-use crate::config::Config;
-use crate::error::{AppError, AppResult};
-use crate::podman::{model_stop_name, stop_search_service};
-use crate::registry::models::ModelKey;
-
-pub use crate::podman::{container_exists, container_running};
-pub use crate::registry::{running_model_key, server_running};
 pub use npu_serve::{serve_npu, start_server_only};
 pub use run::{RunOptions, run_model};
 pub use status::{StatusOutput, server_status};
 pub use stop::stop_server;
 pub use use_cmd::{EngineOptions, UseOptions, use_model};
 
-pub use crate::podman::server_without_checkpoint;
+use crate::{
+    config::Config,
+    error::{AppError, AppResult},
+    podman::{model_stop_name, stop_search_service},
+    registry::models::ModelKey
+};
+pub use crate::{
+    podman::{container_exists, container_running, server_without_checkpoint},
+    registry::{running_model_key, server_running}
+};
 
 /// Grace period for model stop (seconds).
 pub const HFS_GRACE: u32 = 60;
@@ -61,8 +63,8 @@ pub fn check_start_preflight(model: ModelKey) -> AppResult<()> {
     {
         return Err(AppError::InsufficientResources {
             resource: "host memory".to_string(),
-            have: free_gib,
-            need: min_mem,
+            have:     free_gib,
+            need:     min_mem
         });
     }
 
@@ -73,7 +75,7 @@ const fn min_free_mem_gib_for_model(model: ModelKey) -> u64 {
     match model {
         ModelKey::Inkling | ModelKey::Flint => 8,
         ModelKey::Qwen | ModelKey::Qwen27B => 16,
-        ModelKey::Qwen4_35B => 32,
+        ModelKey::Qwen4_35B => 32
     }
 }
 
@@ -81,7 +83,7 @@ fn host_memory_gib() -> Option<u64> {
     let output = std::process::Command::new("awk")
         .args([
             "/^MemAvailable:/ { printf \"%d\", $2 / 1048576 }",
-            "/proc/meminfo",
+            "/proc/meminfo"
         ])
         .output()
         .ok()?;
@@ -148,7 +150,7 @@ pub fn detached_alive(pid: u32) -> bool {
             let state = String::from_utf8_lossy(&out.stdout).trim().to_string();
             !state.starts_with('Z')
         }
-        _ => false,
+        _ => false
     }
 }
 

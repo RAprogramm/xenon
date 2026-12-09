@@ -3,9 +3,11 @@
 
 //! Prune old image versions.
 
-use crate::cli::output::{ask_yes_no, info, ok, warn};
-use crate::config::images::{image_unique_bytes, installed_versions};
-use crate::error::AppResult;
+use crate::{
+    cli::output::{ask_yes_no, info, ok, warn},
+    config::images::{image_unique_bytes, installed_versions},
+    error::AppResult
+};
 
 /// Prompt to prune old image versions.
 ///

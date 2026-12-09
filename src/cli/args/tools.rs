@@ -18,7 +18,7 @@ pub enum SearchCommand {
     /// Stop the search service.
     Stop,
     /// Send a test query through the server.
-    Test,
+    Test
 }
 
 /// The integration commands.
@@ -37,8 +37,8 @@ pub enum IntegrationsCmd {
         action: OpencodeAction,
 
         /// The model key for a single-model change.
-        model: Option<String>,
-    },
+        model: Option<String>
+    }
 }
 
 /// The opencode integration actions.
@@ -49,7 +49,7 @@ pub enum OpencodeAction {
     /// Set the active model.
     Use,
     /// Remove a model from the provider.
-    Remove,
+    Remove
 }
 
 /// The development commands.
@@ -61,15 +61,16 @@ pub enum DevCmd {
         #[arg(long)]
         online: bool,
 
-        /// Also run the gates that compare the generated files with the history.
+        /// Also run the gates that compare the generated files with the
+        /// history.
         #[arg(long)]
-        full: bool,
+        full: bool
     },
     /// Rebuild the command table in README.md.
     Readme {
         /// Report whether the table matches instead of writing it.
         #[arg(long)]
-        check: bool,
+        check: bool
     },
     /// Rebuild CHANGELOG.md from the committed history.
     Changelog,
@@ -80,20 +81,20 @@ pub enum DevCmd {
 
         /// Skip the check run at the end.
         #[arg(long)]
-        skip_checks: bool,
+        skip_checks: bool
     },
     /// Manage the git hooks.
     Hooks {
         /// The action to perform.
         #[arg(value_enum, default_value = "status")]
-        action: HooksAction,
+        action: HooksAction
     },
     /// Run the work CI does after a push to the main branch.
     #[command(hide = true)]
     Ci,
     /// Run the pre-push gate.
     #[command(hide = true)]
-    Prepush,
+    Prepush
 }
 
 /// The hook actions.
@@ -104,5 +105,5 @@ pub enum HooksAction {
     /// Remove the links this binary made.
     Uninstall,
     /// Report which hooks point at this binary.
-    Status,
+    Status
 }

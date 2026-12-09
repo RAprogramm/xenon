@@ -7,9 +7,7 @@
 //! that passes here has passed everywhere, and a check added here is a check
 //! the hook and CI run the same day. Nothing here starts or stops the server.
 
-use crate::cli::output::scheme;
-use crate::dev::run_command;
-use crate::error::AppResult;
+use crate::{cli::output::scheme, dev::run_command, error::AppResult};
 
 /// The options the check run takes.
 #[derive(Debug, Clone, Copy, Default)]
@@ -17,7 +15,7 @@ pub struct CheckOptions {
     /// Also run the checks that need the network.
     pub online: bool,
     /// Also run the gates that compare generated files with the history.
-    pub full: bool,
+    pub full:   bool
 }
 
 /// The checks that always run.
@@ -35,12 +33,12 @@ const ALWAYS: &[(&str, &[&str])] = &[
             "-W",
             "clippy::pedantic",
             "-W",
-            "clippy::nursery",
-        ],
+            "clippy::nursery"
+        ]
     ),
     ("tests", &["test", "--all-features"]),
     ("documentation", &["doc", "--no-deps", "--all-features"]),
-    ("release build", &["build", "--release", "--all-features"]),
+    ("release build", &["build", "--release", "--all-features"])
 ];
 
 /// Run every check this repository has.

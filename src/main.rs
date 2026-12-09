@@ -3,13 +3,10 @@
 
 //! CLI entry point for the `hfs` binary.
 
-use std::io::Write;
-use std::process::ExitCode;
+use std::{io::Write, process::ExitCode};
 
 use clap::Parser;
-
-use hfs::cli::args::Cli;
-use hfs::cli::main::run;
+use hfs::cli::{args::Cli, main::run};
 
 #[tokio::main]
 async fn main() -> ExitCode {

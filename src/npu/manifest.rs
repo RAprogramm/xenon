@@ -3,19 +3,25 @@
 
 //! NPU manifest loading and caching.
 
-use crate::config::Config;
-use crate::error::{AppError, AppResult};
-use crate::registry::npu::NpuManifest;
-use std::path::PathBuf;
-use std::sync::{Arc, LazyLock};
+use std::{
+    path::PathBuf,
+    sync::{Arc, LazyLock}
+};
+
 use tokio::sync::Mutex;
+
+use crate::{
+    config::Config,
+    error::{AppError, AppResult},
+    registry::npu::NpuManifest
+};
 
 /// Manifest cache with image digest tracking.
 pub struct ManifestCache {
-    cache_path: PathBuf,
-    cache_image_path: PathBuf,
-    manifest: Arc<Mutex<Option<NpuManifest>>>,
-    current_image_digest: Arc<Mutex<Option<String>>>,
+    cache_path:           PathBuf,
+    cache_image_path:     PathBuf,
+    manifest:             Arc<Mutex<Option<NpuManifest>>>,
+    current_image_digest: Arc<Mutex<Option<String>>>
 }
 
 impl ManifestCache {
@@ -27,10 +33,10 @@ impl ManifestCache {
             .join("halogen-flash");
 
         Self {
-            cache_path: cache_dir.join("npu-manifest.txt"),
-            cache_image_path: cache_dir.join("npu-manifest.image"),
-            manifest: Arc::new(Mutex::new(None)),
-            current_image_digest: Arc::new(Mutex::new(None)),
+            cache_path:           cache_dir.join("npu-manifest.txt"),
+            cache_image_path:     cache_dir.join("npu-manifest.image"),
+            manifest:             Arc::new(Mutex::new(None)),
+            current_image_digest: Arc::new(Mutex::new(None))
         }
     }
 
@@ -45,11 +51,11 @@ impl ManifestCache {
             .halogen_image
             .as_ref()
             .ok_or_else(|| AppError::ConfigInvalid {
-                path: config
+                path:   config
                     .source_path
                     .as_ref()
                     .map_or_default(|p| p.display().to_string()),
-                reason: "HALOGEN_IMAGE not set".to_string(),
+                reason: "HALOGEN_IMAGE not set".to_string()
             })?;
 
         let image_digest = Self::get_image_digest(image)?;
@@ -95,7 +101,7 @@ impl ManifestCache {
 
         if !output.status.success() {
             return Err(AppError::ImageNotFound {
-                reference: image.to_string(),
+                reference: image.to_string()
             });
         }
 
@@ -113,13 +119,13 @@ impl ManifestCache {
                 "--entrypoint",
                 "/bin/cat",
                 image,
-                "/opt/halogen/npu/models.txt",
+                "/opt/halogen/npu/models.txt"
             ])
             .output()?;
 
         if !output.status.success() {
             return Err(AppError::Generic {
-                message: "Failed to read NPU manifest from image".to_string(),
+                message: "Failed to read NPU manifest from image".to_string()
             });
         }
 

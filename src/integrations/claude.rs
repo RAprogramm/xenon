@@ -7,10 +7,14 @@
 //! model names. Everything else in the settings file stays untouched, and the
 //! previous file is kept as a backup before a real change.
 
-use crate::config::Config;
-use crate::error::{AppError, AppResult};
-use serde_json::{Map, Value};
 use std::path::{Path, PathBuf};
+
+use serde_json::{Map, Value};
+
+use crate::{
+    config::Config,
+    error::{AppError, AppResult}
+};
 
 /// The settings file Claude Code reads.
 fn settings_path() -> PathBuf {
@@ -42,7 +46,7 @@ fn read_settings(path: &Path) -> AppResult<Value> {
         message: format!(
             "{} is not valid JSON. Fix it first; nothing was changed.",
             path.display()
-        ),
+        )
     })
 }
 
@@ -53,7 +57,7 @@ fn write_settings(path: &Path, data: &Value) -> AppResult<()> {
 
     let temporary = path.with_extension("tmp");
     let content = serde_json::to_string_pretty(data).map_err(|error| AppError::Generic {
-        message: format!("cannot serialize Claude Code settings: {error}"),
+        message: format!("cannot serialize Claude Code settings: {error}")
     })?;
 
     std::fs::write(&temporary, format!("{content}\n"))?;
@@ -106,7 +110,7 @@ pub fn write_claude_config(config: &Config, repo_root: Option<&Path>) -> AppResu
     if port == 0 || api_key.is_empty() {
         return Err(AppError::Generic {
             message: "Halogen Flash is not configured on this machine yet. Run `hfs setup` first."
-                .to_string(),
+                .to_string()
         });
     }
 
@@ -114,7 +118,7 @@ pub fn write_claude_config(config: &Config, repo_root: Option<&Path>) -> AppResu
         message:
             "Can't tell which model the server answers with. Start it (`hfs model use`) and run \
                   `hfs integrations claude` again."
-                .to_string(),
+                .to_string()
     })?;
 
     let base_url = format!("http://127.0.0.1:{port}");
@@ -125,21 +129,21 @@ pub fn write_claude_config(config: &Config, repo_root: Option<&Path>) -> AppResu
     environment.insert("ANTHROPIC_API_KEY".to_string(), Value::String(api_key));
     environment.insert(
         "ANTHROPIC_DEFAULT_SONNET_MODEL".to_string(),
-        Value::String(model.clone()),
+        Value::String(model.clone())
     );
     environment.insert(
         "ANTHROPIC_DEFAULT_OPUS_MODEL".to_string(),
-        Value::String(model.clone()),
+        Value::String(model.clone())
     );
     environment.insert(
         "ANTHROPIC_DEFAULT_HAIKU_MODEL".to_string(),
-        Value::String(model.clone()),
+        Value::String(model.clone())
     );
 
     if let Some(root) = repo_root {
         environment.insert(
             "HALOGEN_REPO_DIR".to_string(),
-            Value::String(root.display().to_string()),
+            Value::String(root.display().to_string())
         );
     }
 
@@ -174,17 +178,18 @@ pub fn write_claude_config(config: &Config, repo_root: Option<&Path>) -> AppResu
     }
 
     let target = data.as_object_mut().ok_or_else(|| AppError::Generic {
-        message: format!("{} is not a JSON object.", path.display()),
+        message: format!("{} is not a JSON object.", path.display())
     })?;
 
     let environment_entry = target
         .entry("env".to_string())
         .or_insert_with(|| Value::Object(Map::new()));
-    let environment_entry = environment_entry
-        .as_object_mut()
-        .ok_or_else(|| AppError::Generic {
-            message: format!("{} has a non-object env entry.", path.display()),
-        })?;
+    let environment_entry =
+        environment_entry
+            .as_object_mut()
+            .ok_or_else(|| AppError::Generic {
+                message: format!("{} has a non-object env entry.", path.display())
+            })?;
     environment_entry.extend(environment);
     target.insert("model".to_string(), Value::String(model_for_settings));
 

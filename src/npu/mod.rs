@@ -1,7 +1,8 @@
 // SPDX-FileCopyrightText: 2026 RAprogramm <andrey.rozanov.vl@gmail.com>
 // SPDX-License-Identifier: MIT
 
-//! NPU sidecar management — manifest, check, fetch, probe, host-check/install, autostart.
+//! NPU sidecar management — manifest, check, fetch, probe, host-check/install,
+//! autostart.
 
 pub mod autostart;
 pub mod check_fetch;
@@ -9,17 +10,18 @@ pub mod host;
 pub mod manifest;
 pub mod probe;
 
-use crate::config::Config;
-use crate::error::AppResult;
-use crate::registry::npu::{npu_dir, npu_models};
-
 pub use autostart::{autostart_disable, autostart_enable, autostart_status};
 pub use check_fetch::{check_npu_models, fetch_npu_models};
 pub use host::{host_check, host_install};
 pub use manifest::{ManifestCache, load_manifest};
 pub use probe::probe_npu_models;
 
-use crate::cli::args::{AutostartAction, NpuCommand};
+use crate::{
+    cli::args::{AutostartAction, NpuCommand},
+    config::Config,
+    error::AppResult,
+    registry::npu::{npu_dir, npu_models}
+};
 
 /// Execute NPU command.
 ///
@@ -30,17 +32,23 @@ pub async fn execute_npu(config: &Config, cmd: NpuCommand) -> AppResult<()> {
     match cmd {
         NpuCommand::Status => npu_status(config).await,
         NpuCommand::List => list_npu_models(config).await,
-        NpuCommand::Check { ids } => check_npu_models(config, &ids).await,
-        NpuCommand::Update { ids } => fetch_npu_models(config, &ids).await,
+        NpuCommand::Check {
+            ids
+        } => check_npu_models(config, &ids).await,
+        NpuCommand::Update {
+            ids
+        } => fetch_npu_models(config, &ids).await,
         NpuCommand::Probe => probe_npu_models(config).await,
         NpuCommand::HostCheck => host_check().await,
         NpuCommand::HostInstall => host_install().await,
         NpuCommand::Serve => crate::server::npu_serve::serve_npu(config).await,
-        NpuCommand::Autostart { action } => match action {
+        NpuCommand::Autostart {
+            action
+        } => match action {
             AutostartAction::On => autostart_enable(config).await,
             AutostartAction::Off => autostart_disable().await,
-            AutostartAction::Status => autostart_status(config).await,
-        },
+            AutostartAction::Status => autostart_status(config).await
+        }
     }
 }
 
@@ -58,8 +66,8 @@ async fn npu_status(config: &Config) -> AppResult<()> {
         "Device",
         &device.map_or_else(
             || colors.colorize("yellow", "none found"),
-            |found| colors.colorize("green", &found),
-        ),
+            |found| colors.colorize("green", &found)
+        )
     );
     field(
         "Named",
@@ -67,7 +75,7 @@ async fn npu_status(config: &Config) -> AppResult<()> {
             colors.colorize("yellow", "HALOGEN_NPU_MODELS names none")
         } else {
             ids.clone()
-        },
+        }
     );
 
     let model_ids: Vec<String> = ids.split(',').map(|s| s.trim().to_string()).collect();
@@ -96,7 +104,7 @@ async fn npu_status(config: &Config) -> AppResult<()> {
             loaded if loaded.is_empty() => {
                 colors.colorize("yellow", "the server answers with no NPU model")
             }
-            loaded => loaded.join(", "),
+            loaded => loaded.join(", ")
         }
     } else {
         colors.colorize("yellow", "the server is not running")

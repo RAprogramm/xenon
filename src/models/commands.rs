@@ -3,14 +3,14 @@
 
 //! Model commands: install, remove, use, detail.
 
-use crate::cli::output::scheme;
-use crate::cli::output::{ask_yes_no, ask_yes_no_strict, info, ok, warn};
-use crate::config::Config;
-use crate::error::{AppError, AppResult};
-use crate::registry::models::ModelKey;
-use crate::registry::{model_dir, model_installed};
-use crate::server::{UseOptions, use_model};
-use crate::weights::download_weights;
+use crate::{
+    cli::output::{ask_yes_no, ask_yes_no_strict, info, ok, scheme, warn},
+    config::Config,
+    error::{AppError, AppResult},
+    registry::{model_dir, model_installed, models::ModelKey},
+    server::{UseOptions, use_model},
+    weights::download_weights
+};
 
 /// Install a model (download weights, pull image).
 ///
@@ -56,7 +56,7 @@ pub async fn install_model(config: &Config, model: ModelKey, yes: bool) -> AppRe
         if !status.success() {
             return Err(AppError::PodmanError {
                 command: "podman pull".to_string(),
-                message: "Failed to pull image".to_string(),
+                message: "Failed to pull image".to_string()
             });
         }
         ok(&format!("Pulled: {image}"));
@@ -72,7 +72,7 @@ pub async fn install_model(config: &Config, model: ModelKey, yes: bool) -> AppRe
             config.halogen_image.as_deref(),
             vision,
             &checkpoint,
-            None,
+            None
         )
         .await?
         {
@@ -81,8 +81,8 @@ pub async fn install_model(config: &Config, model: ModelKey, yes: bool) -> AppRe
             }
             crate::weights::downloader::DownloadResult::Failed(e) => {
                 return Err(AppError::DownloadFailed {
-                    file: "model files".to_string(),
-                    reason: e,
+                    file:   "model files".to_string(),
+                    reason: e
                 });
             }
             _ => {}
@@ -117,7 +117,7 @@ pub async fn remove_model(config: &Config, model: ModelKey, yes: bool) -> AppRes
             message: format!(
                 "{} is running. Stop it first with `hfs stop`.",
                 registry.label
-            ),
+            )
         });
     }
 
@@ -142,7 +142,7 @@ pub async fn remove_model(config: &Config, model: ModelKey, yes: bool) -> AppRes
     let _ = crate::integrations::opencode::sync_opencode_config(
         config,
         crate::integrations::opencode::SyncAction::Remove,
-        Some(&model.to_string()),
+        Some(&model.to_string())
     );
 
     ok(&format!(
@@ -164,7 +164,7 @@ pub async fn switch_model(
     config: &Config,
     model: Option<ModelKey>,
     force: bool,
-    engine: crate::server::EngineOptions,
+    engine: crate::server::EngineOptions
 ) -> AppResult<()> {
     use_model(
         config,
@@ -172,8 +172,8 @@ pub async fn switch_model(
             model,
             force,
             detach: false,
-            engine,
-        },
+            engine
+        }
     )
     .await
 }
@@ -205,7 +205,7 @@ pub async fn detail_model(config: &Config, model: ModelKey) -> AppResult<()> {
             colors.colorize("yellow", "installed")
         } else {
             colors.colorize("dim", "not installed")
-        },
+        }
     );
     field("Directory", &dir.display().to_string());
 
@@ -214,7 +214,7 @@ pub async fn detail_model(config: &Config, model: ModelKey) -> AppResult<()> {
     } else {
         field(
             "Version",
-            &colors.colorize("dim", "the one HALOGEN_IMAGE names"),
+            &colors.colorize("dim", "the one HALOGEN_IMAGE names")
         );
     }
 
@@ -231,7 +231,7 @@ pub async fn detail_model(config: &Config, model: ModelKey) -> AppResult<()> {
 
     field(
         "Source",
-        &format!("huggingface.co/peonist-ai/halogen-{}", model.as_str()),
+        &format!("huggingface.co/peonist-ai/halogen-{}", model.as_str())
     );
 
     if model == ModelKey::Qwen {
@@ -269,7 +269,7 @@ fn estimate_download_size(model: ModelKey) -> String {
         ModelKey::Qwen27B => "13 GiB".to_string(),
         ModelKey::Qwen4_35B => "18 GiB".to_string(),
         ModelKey::Inkling => "19 GiB".to_string(),
-        ModelKey::Flint => "25 GiB".to_string(),
+        ModelKey::Flint => "25 GiB".to_string()
     }
 }
 

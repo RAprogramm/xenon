@@ -7,11 +7,15 @@
 //! matching `hfs` command, and prints the result as a JSON decision so the
 //! model never sees the prompt. Any other prompt passes through untouched.
 
-use crate::error::{AppError, AppResult};
+use std::{
+    io::Read,
+    path::{Path, PathBuf},
+    process::Command
+};
+
 use serde_json::json;
-use std::io::Read;
-use std::path::{Path, PathBuf};
-use std::process::Command;
+
+use crate::error::{AppError, AppResult};
 
 /// The prefix that marks a local command prompt.
 const COMMAND_PREFIX: &str = "/hfs";
@@ -137,7 +141,7 @@ pub fn run() -> AppResult<()> {
         .current_dir(&root)
         .output()
         .map_err(|error| AppError::Generic {
-            message: format!("cannot run {}: {error}", binary.display()),
+            message: format!("cannot run {}: {error}", binary.display())
         })?;
 
     let mut report = String::from_utf8_lossy(&output.stdout).to_string();

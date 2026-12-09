@@ -72,8 +72,8 @@ pub enum AppError {
     #[error("insufficient {resource}: have {have} GiB, need {need} GiB")]
     InsufficientResources {
         resource: String,
-        have: u64,
-        need: u64,
+        have:     u64,
+        need:     u64
     },
 
     /// Download failed
@@ -83,9 +83,9 @@ pub enum AppError {
     /// Checksum mismatch
     #[error("checksum mismatch for {file}: expected {expected}, got {actual}")]
     ChecksumMismatch {
-        file: String,
+        file:     String,
         expected: String,
-        actual: String,
+        actual:   String
     },
 
     /// Operation cancelled by user
@@ -114,14 +114,14 @@ pub enum AppError {
 
     /// Invalid argument
     #[error("invalid argument: {details}")]
-    InvalidArgument { details: String },
+    InvalidArgument { details: String }
 }
 
 impl From<std::io::Error> for AppError {
     fn from(source: std::io::Error) -> Self {
         Self::IoError {
-            code: source.raw_os_error().unwrap_or(-1),
-            message: source.to_string(),
+            code:    source.raw_os_error().unwrap_or(-1),
+            message: source.to_string()
         }
     }
 }
@@ -129,7 +129,7 @@ impl From<std::io::Error> for AppError {
 impl From<reqwest::Error> for AppError {
     fn from(source: reqwest::Error) -> Self {
         Self::NetworkError {
-            message: source.to_string(),
+            message: source.to_string()
         }
     }
 }
@@ -137,7 +137,7 @@ impl From<reqwest::Error> for AppError {
 impl From<serde_json::Error> for AppError {
     fn from(source: serde_json::Error) -> Self {
         Self::ParseError {
-            message: source.to_string(),
+            message: source.to_string()
         }
     }
 }
@@ -145,7 +145,7 @@ impl From<serde_json::Error> for AppError {
 impl From<toml::de::Error> for AppError {
     fn from(source: toml::de::Error) -> Self {
         Self::ParseError {
-            message: source.to_string(),
+            message: source.to_string()
         }
     }
 }
@@ -154,29 +154,75 @@ impl From<toml::de::Error> for AppError {
 impl From<AppError> for masterror::AppError {
     fn from(source: AppError) -> Self {
         let code = match &source {
-            AppError::ConfigNotFound { .. }
-            | AppError::ModelNotFound { .. }
-            | AppError::WeightsDirMissing { .. }
-            | AppError::WeightFileMissing { .. }
-            | AppError::ContainerNotFound { .. }
-            | AppError::ImageNotFound { .. }
-            | AppError::NpuDeviceMissing { .. }
-            | AppError::ServerNotRunning => AppCode::NotFound,
-            AppError::ConfigInvalid { .. }
-            | AppError::UnknownKey { .. }
-            | AppError::ChecksumMismatch { .. }
-            | AppError::VersionParseError { .. }
-            | AppError::InvalidArgument { .. } => AppCode::Validation,
-            AppError::ModelAlreadyRunning { .. } | AppError::SetupRunning => AppCode::Conflict,
-            AppError::PodmanError { .. } => AppCode::Service,
-            AppError::NetworkError { .. } | AppError::DownloadFailed { .. } => AppCode::Network,
-            AppError::PermissionDenied { .. } => AppCode::Forbidden,
-            AppError::InsufficientResources { .. } => AppCode::BadRequest,
-            AppError::Cancelled | AppError::Generic { .. } | AppError::IoError { .. } => {
-                AppCode::Internal
+            AppError::ConfigNotFound {
+                ..
             }
-            AppError::SearchNotSupported { .. } => AppCode::NotImplemented,
-            AppError::ParseError { .. } => AppCode::Deserialization,
+            | AppError::ModelNotFound {
+                ..
+            }
+            | AppError::WeightsDirMissing {
+                ..
+            }
+            | AppError::WeightFileMissing {
+                ..
+            }
+            | AppError::ContainerNotFound {
+                ..
+            }
+            | AppError::ImageNotFound {
+                ..
+            }
+            | AppError::NpuDeviceMissing {
+                ..
+            }
+            | AppError::ServerNotRunning => AppCode::NotFound,
+            AppError::ConfigInvalid {
+                ..
+            }
+            | AppError::UnknownKey {
+                ..
+            }
+            | AppError::ChecksumMismatch {
+                ..
+            }
+            | AppError::VersionParseError {
+                ..
+            }
+            | AppError::InvalidArgument {
+                ..
+            } => AppCode::Validation,
+            AppError::ModelAlreadyRunning {
+                ..
+            }
+            | AppError::SetupRunning => AppCode::Conflict,
+            AppError::PodmanError {
+                ..
+            } => AppCode::Service,
+            AppError::NetworkError {
+                ..
+            }
+            | AppError::DownloadFailed {
+                ..
+            } => AppCode::Network,
+            AppError::PermissionDenied {
+                ..
+            } => AppCode::Forbidden,
+            AppError::InsufficientResources {
+                ..
+            } => AppCode::BadRequest,
+            AppError::Cancelled
+            | AppError::Generic {
+                ..
+            }
+            | AppError::IoError {
+                ..
+            } => AppCode::Internal,
+            AppError::SearchNotSupported {
+                ..
+            } => AppCode::NotImplemented,
+            AppError::ParseError {
+                ..
+            } => AppCode::Deserialization
         };
         let kind = match code.as_str() {
             "NOT_FOUND" => AppErrorKind::NotFound,
@@ -188,7 +234,7 @@ impl From<AppError> for masterror::AppError {
             "BAD_REQUEST" => AppErrorKind::BadRequest,
             "NOT_IMPLEMENTED" => AppErrorKind::NotImplemented,
             "DESERIALIZATION" => AppErrorKind::Deserialization,
-            _ => AppErrorKind::Internal,
+            _ => AppErrorKind::Internal
         };
         Self::new(kind, source.to_string())
     }

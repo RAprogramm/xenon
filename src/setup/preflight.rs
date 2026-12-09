@@ -3,9 +3,12 @@
 
 //! Preflight checks — tools, sudo, GPU access, kernel, kernel params.
 
-use crate::cli::output::{have, ok, warn};
-use crate::error::{AppError, AppResult};
 use std::process::Command;
+
+use crate::{
+    cli::output::{have, ok, warn},
+    error::{AppError, AppResult}
+};
 
 /// Run all preflight checks.
 ///
@@ -34,7 +37,7 @@ fn check_tools() -> AppResult<()> {
     let tools = [
         ("git", "cloning and updates"),
         ("curl", "downloads and API calls"),
-        ("podman", "container runtime"),
+        ("podman", "container runtime")
     ];
 
     for (tool, purpose) in tools {
@@ -44,7 +47,7 @@ fn check_tools() -> AppResult<()> {
             return Err(AppError::Generic {
                 message: format!(
                     "Missing required tool: {tool} ({purpose}). Install it and run `hfs setup` again."
-                ),
+                )
             });
         }
     }
@@ -104,13 +107,13 @@ fn check_gpu_access() -> AppResult<()> {
 
     if !kfd_exists || !render_exists {
         warn(
-            "The graphics device is out of reach. Your user is probably not in the 'render' and 'video' groups.",
+            "The graphics device is out of reach. Your user is probably not in the 'render' and 'video' groups."
         );
         warn("Fix it with: sudo usermod -aG render,video $USER");
         warn("Then log out and log back in.");
         return Err(AppError::Generic {
             message: "Graphics access is not set up. Fix the groups and run `hfs setup` again."
-                .to_string(),
+                .to_string()
         });
     }
 
@@ -127,7 +130,7 @@ fn check_kernel_version() -> AppResult<()> {
     let parts: Vec<&str> = version_str.split('.').collect();
     if parts.len() < 2 {
         return Err(AppError::Generic {
-            message: format!("Could not parse kernel version: {version_str}"),
+            message: format!("Could not parse kernel version: {version_str}")
         });
     }
 
@@ -147,7 +150,7 @@ fn check_kernel_version() -> AppResult<()> {
         warn("On Ubuntu, install the HWE kernel: sudo apt install linux-generic-hwe-24.04");
         return Err(AppError::Generic {
             message: "The kernel is too old. Upgrade to 7.0 or newer and run `hfs setup` again."
-                .to_string(),
+                .to_string()
         });
     }
 
@@ -170,7 +173,7 @@ fn check_kernel_params() -> AppResult<()> {
 
     if !has_passthrough {
         issues.push(
-            "IOMMU passthrough is off — add iommu.passthrough=1 for the best speed and NPU access",
+            "IOMMU passthrough is off — add iommu.passthrough=1 for the best speed and NPU access"
         );
     }
 
@@ -264,7 +267,7 @@ pub fn apply_kernel_params() -> AppResult<()> {
             let insert_pos = pos + "GRUB_CMDLINE_LINUX_DEFAULT=\"".len();
             content.insert_str(
                 insert_pos,
-                "ttm.pages_limit=31457280 amdgpu.gttsize=122880 ",
+                "ttm.pages_limit=31457280 amdgpu.gttsize=122880 "
             );
         }
 

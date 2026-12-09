@@ -10,12 +10,14 @@
 //! things happened in. Like real podman, stopping or removing a container that
 //! another one borrows the network from is refused.
 
-use std::collections::HashMap;
-use std::env;
-use std::fs::{OpenOptions, write};
-use std::io::Write;
-use std::path::PathBuf;
-use std::process::ExitCode;
+use std::{
+    collections::HashMap,
+    env,
+    fs::{OpenOptions, write},
+    io::Write,
+    path::PathBuf,
+    process::ExitCode
+};
 
 /// The container state file.
 fn state_path() -> PathBuf {
@@ -46,8 +48,8 @@ fn read_state() -> HashMap<String, Container> {
                 Container {
                     state,
                     removable,
-                    alone,
-                },
+                    alone
+                }
             );
         }
     }
@@ -72,11 +74,11 @@ fn write_state(containers: &HashMap<String, Container>) {
 #[derive(Debug, Clone)]
 struct Container {
     /// `running` or `exited`.
-    state: String,
+    state:     String,
     /// Whether the container was started with `--rm`.
     removable: bool,
     /// Whether the container runs without a checkpoint.
-    alone: bool,
+    alone:     bool
 }
 
 /// Record the call.
@@ -160,7 +162,7 @@ fn command_inspect(rest: &[String], containers: &HashMap<String, Container>) {
 fn command_stop_or_rm(
     command: &str,
     rest: &[String],
-    containers: &mut HashMap<String, Container>,
+    containers: &mut HashMap<String, Container>
 ) -> ExitCode {
     let Some(name) = rest.last() else {
         return ExitCode::SUCCESS;
@@ -207,8 +209,8 @@ fn command_run(rest: &[String], containers: &mut HashMap<String, Container>) {
             Container {
                 state: "running".to_string(),
                 removable,
-                alone: false,
-            },
+                alone: false
+            }
         );
         write_state(containers);
     }

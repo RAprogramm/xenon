@@ -1,12 +1,16 @@
 // SPDX-FileCopyrightText: 2026 RAprogramm <andrey.rozanov.vl@gmail.com>
 // SPDX-License-Identifier: MIT
 
-//! Weights integrity verification — SHA256, size floors, checkpoint verification.
+//! Weights integrity verification — SHA256, size floors, checkpoint
+//! verification.
 
-use crate::error::AppResult;
-use crate::hash::verify_file_sha256;
-use crate::weights::{RemoteFileInfo, VISION_FILE, quant_floor_gib};
 use std::path::{Path, PathBuf};
+
+use crate::{
+    error::AppResult,
+    hash::verify_file_sha256,
+    weights::{RemoteFileInfo, VISION_FILE, quant_floor_gib}
+};
 
 /// Verify a checkpoint file against its SHA256.
 ///
@@ -27,7 +31,7 @@ pub fn verify_all_weights(
     dir: &Path,
     vision: bool,
     checkpoint: &str,
-    remote_table: &[RemoteFileInfo],
+    remote_table: &[RemoteFileInfo]
 ) -> AppResult<Vec<VerificationResult>> {
     let mut results = Vec::new();
     let remote_map: std::collections::HashMap<_, _> =
@@ -60,35 +64,35 @@ pub fn verify_all_weights(
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum VerificationResult {
     Ok {
-        file: String,
+        file: String
     },
     Missing {
-        file: String,
+        file: String
     },
     SizeMismatch {
-        file: String,
-        actual: u64,
-        expected: u64,
+        file:     String,
+        actual:   u64,
+        expected: u64
     },
     ChecksumMismatch {
-        file: String,
-        actual: String,
-        expected: String,
+        file:     String,
+        actual:   String,
+        expected: String
     },
     BelowFloor {
-        file: String,
+        file:   String,
         actual: u64,
-        floor: u64,
-    },
+        floor:  u64
+    }
 }
 
 fn verify_file_against_remote(
     path: &Path,
-    remote: &RemoteFileInfo,
+    remote: &RemoteFileInfo
 ) -> AppResult<VerificationResult> {
     if !path.exists() {
         return Ok(VerificationResult::Missing {
-            file: remote.path.clone(),
+            file: remote.path.clone()
         });
     }
 
@@ -97,30 +101,30 @@ fn verify_file_against_remote(
 
     if actual_size != remote.size {
         return Ok(VerificationResult::SizeMismatch {
-            file: remote.path.clone(),
-            actual: actual_size,
-            expected: remote.size,
+            file:     remote.path.clone(),
+            actual:   actual_size,
+            expected: remote.size
         });
     }
 
     let actual_sha = verify_file_sha256(path)?;
     if actual_sha != remote.sha256 {
         return Ok(VerificationResult::ChecksumMismatch {
-            file: remote.path.clone(),
-            actual: actual_sha,
-            expected: remote.sha256.clone(),
+            file:     remote.path.clone(),
+            actual:   actual_sha,
+            expected: remote.sha256.clone()
         });
     }
 
     Ok(VerificationResult::Ok {
-        file: remote.path.clone(),
+        file: remote.path.clone()
     })
 }
 
 fn verify_file_local(path: &Path, file: &str) -> AppResult<VerificationResult> {
     if !path.exists() {
         return Ok(VerificationResult::Missing {
-            file: file.to_string(),
+            file: file.to_string()
         });
     }
 
@@ -132,7 +136,7 @@ fn verify_file_local(path: &Path, file: &str) -> AppResult<VerificationResult> {
         return Ok(VerificationResult::BelowFloor {
             file: file.to_string(),
             actual: 0,
-            floor,
+            floor
         });
     }
 
@@ -140,12 +144,12 @@ fn verify_file_local(path: &Path, file: &str) -> AppResult<VerificationResult> {
         return Ok(VerificationResult::BelowFloor {
             file: file.to_string(),
             actual: actual_size,
-            floor,
+            floor
         });
     }
 
     Ok(VerificationResult::Ok {
-        file: file.to_string(),
+        file: file.to_string()
     })
 }
 
@@ -227,11 +231,12 @@ pub fn verify_checkpoint_offline(dir: &Path, checkpoint: &str) -> AppResult<bool
 
 #[cfg(test)]
 mod tests {
+    use std::{fs::File, io::Write};
+
+    use tempfile::TempDir;
+
     use super::*;
     use crate::weights::CHECKPOINT_FILE_V2;
-    use std::fs::File;
-    use std::io::Write;
-    use tempfile::TempDir;
 
     #[test]
     fn test_verify_file_sha256() {

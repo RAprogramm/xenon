@@ -3,9 +3,11 @@
 
 //! Shared HTTP client helpers.
 
-use crate::error::{AppError, AppResult};
-use reqwest::Client;
 use std::time::Duration;
+
+use reqwest::Client;
+
+use crate::error::{AppError, AppResult};
 
 /// Default timeout for HTTP requests.
 pub const DEFAULT_TIMEOUT: Duration = Duration::from_secs(5);
@@ -20,7 +22,7 @@ pub fn client() -> AppResult<Client> {
         .timeout(DEFAULT_TIMEOUT)
         .build()
         .map_err(|e| AppError::Generic {
-            message: format!("failed to create HTTP client: {e}"),
+            message: format!("failed to create HTTP client: {e}")
         })
 }
 
@@ -34,7 +36,7 @@ pub fn client_with_timeout(timeout: Duration) -> AppResult<Client> {
         .timeout(timeout)
         .build()
         .map_err(|e| AppError::Generic {
-            message: format!("failed to create HTTP client: {e}"),
+            message: format!("failed to create HTTP client: {e}")
         })
 }
 
@@ -49,7 +51,7 @@ pub async fn get(client: &Client, url: &str, api_key: &str) -> AppResult<reqwest
         req = req.header("Authorization", format!("Bearer {api_key}"));
     }
     req.send().await.map_err(|e| AppError::Generic {
-        message: format!("HTTP request failed: {e}"),
+        message: format!("HTTP request failed: {e}")
     })
 }
 
@@ -72,11 +74,11 @@ pub async fn get_ok(client: &Client, url: &str, api_key: &str) -> AppResult<bool
 pub async fn get_json<T: serde::de::DeserializeOwned>(
     client: &Client,
     url: &str,
-    api_key: &str,
+    api_key: &str
 ) -> AppResult<T> {
     let response = get(client, url, api_key).await?;
     response.json().await.map_err(|e| AppError::Generic {
-        message: format!("failed to parse JSON: {e}"),
+        message: format!("failed to parse JSON: {e}")
     })
 }
 

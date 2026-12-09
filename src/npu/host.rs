@@ -3,12 +3,14 @@
 
 //! NPU host gates — IOMMU and fabric clock check/install.
 
-use crate::config::Config;
-use crate::error::{AppError, AppResult};
-use crate::npu::load_manifest;
-use crate::registry::npu::{npu_device_for_container, npu_dir, npu_models};
-use std::os::unix::fs::PermissionsExt;
-use std::process::Command;
+use std::{os::unix::fs::PermissionsExt, process::Command};
+
+use crate::{
+    config::Config,
+    error::{AppError, AppResult},
+    npu::load_manifest,
+    registry::npu::{npu_device_for_container, npu_dir, npu_models}
+};
 
 /// The upstream folder that holds the fabric clock files.
 const UPSTREAM: &str =
@@ -35,8 +37,8 @@ pub async fn host_check() -> AppResult<()> {
         Some(device) => field("Device", &colors.colorize("green", &device)),
         None => field(
             "Device",
-            &colors.colorize("red", "/dev/accel/accel0 is missing"),
-        ),
+            &colors.colorize("red", "/dev/accel/accel0 is missing")
+        )
     }
 
     print_firmware();
@@ -77,7 +79,7 @@ fn iommu_status() -> AppResult<String> {
     if cmdline.contains("amd_iommu=off") {
         Ok(colors.colorize(
             "red",
-            "off — amd_iommu=off is on the kernel command line, the driver cannot bind the NPU",
+            "off — amd_iommu=off is on the kernel command line, the driver cannot bind the NPU"
         ))
     } else if cmdline.contains("iommu=pt")
         || cmdline.contains("iommu=passthrough")
@@ -85,7 +87,7 @@ fn iommu_status() -> AppResult<String> {
     {
         Ok(colors.colorize(
             "green",
-            "passthrough — the NPU runs and the GPU pays no address translation",
+            "passthrough — the NPU runs and the GPU pays no address translation"
         ))
     } else if std::path::Path::new("/sys/kernel/iommu_groups").exists()
         && std::fs::read_dir("/sys/kernel/iommu_groups")?
@@ -94,7 +96,7 @@ fn iommu_status() -> AppResult<String> {
     {
         Ok(colors.colorize(
             "green",
-            "on (translated) — the NPU runs, the GPU pays for it",
+            "on (translated) — the NPU runs, the GPU pays for it"
         ))
     } else {
         Ok(colors.colorize("red", "off and no groups — the NPU cannot run"))
@@ -116,20 +118,20 @@ fn print_firmware() {
                     .filter(|entry| entry.file_type().is_ok_and(|kind| kind.is_file()))
                     .map(|entry| entry.file_name().to_string_lossy().to_string())
                     .collect()
-            },
+            }
         );
         let count = files.len();
         field(
             "Firmware",
             &colors.colorize(
                 "green",
-                &format!("present — {count} files in {firmware_dir}"),
-            ),
+                &format!("present — {count} files in {firmware_dir}")
+            )
         );
     } else {
         field(
             "Firmware",
-            &colors.colorize("red", "missing — install linux-firmware"),
+            &colors.colorize("red", "missing — install linux-firmware")
         );
     }
 }
@@ -157,7 +159,7 @@ fn print_fabric_clock() {
             std::fs::read_to_string(
                 entry
                     .path()
-                    .join("device/power_dpm_force_performance_level"),
+                    .join("device/power_dpm_force_performance_level")
             )
             .ok()
         })
@@ -225,7 +227,7 @@ fn ensure_root() -> AppResult<()> {
     if uid.trim() != "0" {
         return Err(AppError::PermissionDenied {
             details: "Run it as root: sudo hfs npu host-install (or pkexec hfs npu host-install)."
-                .to_string(),
+                .to_string()
         });
     }
     Ok(())
@@ -366,7 +368,7 @@ fn patch_grub() -> AppResult<bool> {
         format!(
             "/etc/default/grub.bak.{}",
             chrono::Local::now().format("%Y%m%d-%H%M%S")
-        ),
+        )
     )?;
     content = content.replace("amd_iommu=off", "");
 
@@ -405,7 +407,7 @@ fn install_fabric_clock_unit() -> AppResult<()> {
             .status()?;
         if !status.success() {
             return Err(AppError::Generic {
-                message: format!("Could not fetch {file} from upstream"),
+                message: format!("Could not fetch {file} from upstream")
             });
         }
     }
@@ -413,17 +415,17 @@ fn install_fabric_clock_unit() -> AppResult<()> {
     let script_content = std::fs::read_to_string(tmp_dir.path().join("halogen-fabric-clock"))?;
     if !script_content.starts_with("#!") {
         return Err(AppError::Generic {
-            message: "The fetched clock script is not a script.".to_string(),
+            message: "The fetched clock script is not a script.".to_string()
         });
     }
 
     std::fs::copy(
         tmp_dir.path().join("halogen-fabric-clock"),
-        "/usr/local/sbin/halogen-fabric-clock",
+        "/usr/local/sbin/halogen-fabric-clock"
     )?;
     std::fs::copy(
         tmp_dir.path().join("halogen-fabric-clock.service"),
-        "/etc/systemd/system/halogen-fabric-clock.service",
+        "/etc/systemd/system/halogen-fabric-clock.service"
     )?;
 
     let mut perms = std::fs::metadata("/usr/local/sbin/halogen-fabric-clock")?.permissions();

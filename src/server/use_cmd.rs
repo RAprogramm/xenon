@@ -3,33 +3,35 @@
 
 //! Use/switch model — start selected model and wait until it answers.
 
-use crate::cli::output::info;
-use crate::config::Config;
-use crate::error::{AppError, AppResult};
-use crate::registry::MODEL_KEYS;
-use crate::registry::models::ModelKey;
-use crate::server::{
-    container_running, detached_alive, model_stop_name, running_model_key,
-    server_without_checkpoint, set_last_used_model, stop_model,
-};
 use std::path::{Path, PathBuf};
+
+use crate::{
+    cli::output::info,
+    config::Config,
+    error::{AppError, AppResult},
+    registry::{MODEL_KEYS, models::ModelKey},
+    server::{
+        container_running, detached_alive, model_stop_name, running_model_key,
+        server_without_checkpoint, set_last_used_model, stop_model
+    }
+};
 
 /// The engine options a model start carries.
 #[derive(Debug, Clone, Copy, Default)]
 pub struct EngineOptions {
     /// Save the engine output to a log file.
-    pub log: bool,
+    pub log:     bool,
     /// Force the 8-bit KV cache for this start.
-    pub lowvram: bool,
+    pub lowvram: bool
 }
 
 /// Options for use command.
 #[derive(Debug, Clone, Default)]
 pub struct UseOptions {
-    pub model: Option<ModelKey>,
-    pub force: bool,
+    pub model:  Option<ModelKey>,
+    pub force:  bool,
     pub detach: bool,
-    pub engine: EngineOptions,
+    pub engine: EngineOptions
 }
 
 /// Use/switch to a model.
@@ -47,11 +49,11 @@ pub async fn use_model(config: &Config, options: UseOptions) -> AppResult<()> {
         return crate::server::run_model(
             config,
             crate::server::RunOptions {
-                model: target,
-                log: options.engine.log,
-                lowvram: options.engine.lowvram,
-                explicit_model: true,
-            },
+                model:          target,
+                log:            options.engine.log,
+                lowvram:        options.engine.lowvram,
+                explicit_model: true
+            }
         )
         .await;
     }
@@ -68,7 +70,7 @@ pub async fn use_model(config: &Config, options: UseOptions) -> AppResult<()> {
     let _ = crate::integrations::opencode::sync_opencode_config(
         config,
         crate::integrations::opencode::SyncAction::Sync,
-        Some(&target.to_string()),
+        Some(&target.to_string())
     );
 
     print_start_update_hints(target);
@@ -90,7 +92,7 @@ pub async fn use_model(config: &Config, options: UseOptions) -> AppResult<()> {
 fn ensure_installed(
     registry: &crate::registry::models::ModelRegistry,
     target: ModelKey,
-    config: &Config,
+    config: &Config
 ) -> AppResult<()> {
     let dir = crate::registry::model_dir(target, config);
     if dir.exists() || registry.create_dir {
@@ -101,7 +103,7 @@ fn ensure_installed(
         .strip_prefix(dirs::home_dir().unwrap_or_default())
         .unwrap_or(&dir);
     Err(AppError::Generic {
-        message: format!("{} is not installed in {}", registry.label, shown.display()),
+        message: format!("{} is not installed in {}", registry.label, shown.display())
     })
 }
 
@@ -114,11 +116,11 @@ fn server_port(config: &Config) -> AppResult<u16> {
     let port = config.get::<u16>("PORT", "PORT", 8731);
     if port == 0 {
         return Err(AppError::ConfigInvalid {
-            path: config
+            path:   config
                 .source_path
                 .as_ref()
                 .map_or_default(|source| source.display().to_string()),
-            reason: "PORT not set".to_string(),
+            reason: "PORT not set".to_string()
         });
     }
     Ok(port)
@@ -134,7 +136,7 @@ async fn prepare_switch(
     target: ModelKey,
     port: u16,
     api_key: &str,
-    force: bool,
+    force: bool
 ) -> AppResult<()> {
     let container = registry.container.clone();
 
@@ -235,7 +237,7 @@ async fn wait_for_answer(
     port: u16,
     api_key: &str,
     pid: u32,
-    log_file: &Path,
+    log_file: &Path
 ) -> AppResult<()> {
     let deadline = std::time::Instant::now() + std::time::Duration::from_secs(300);
     let ready_timeout = std::env::var("READY_TIMEOUT")
@@ -261,7 +263,7 @@ async fn wait_for_answer(
                     "The start stopped before the model answered. Last lines:\n{}\nFull log: {}",
                     log_tail,
                     log_file.display()
-                ),
+                )
             });
         }
 
@@ -274,7 +276,7 @@ async fn wait_for_answer(
                     ready_timeout,
                     log_tail,
                     log_file.display()
-                ),
+                )
             });
         }
 
@@ -292,12 +294,13 @@ async fn show_current_and_models(config: &Config) -> AppResult<()> {
         "Running now",
         &running.map_or_else(
             || "none".to_string(),
-            |key| format!("{} ({})", key, key.label()),
-        ),
+            |key| format!("{} ({})", key, key.label())
+        )
     );
     field(
         "Last used",
-        &crate::server::last_used_model().map_or_else(|| "none".to_string(), |key| key.to_string()),
+        &crate::server::last_used_model()
+            .map_or_else(|| "none".to_string(), |key| key.to_string())
     );
 
     println!();
@@ -331,7 +334,7 @@ fn print_models_table(config: &Config, filter: &str) -> AppResult<()> {
             "installed" => installed,
             "available" | "not-installed" => !installed,
             "running" => running,
-            _ => true,
+            _ => true
         };
 
         if !show {
@@ -426,7 +429,7 @@ async fn print_npu_models_table(config: &Config, filter: &str) -> AppResult<()> 
             "installed" => installed,
             "available" | "not-installed" => !installed,
             "running" => loaded,
-            _ => true,
+            _ => true
         };
 
         if !show {
@@ -504,7 +507,7 @@ fn print_start_update_hints(model: ModelKey) {
         && let Ok(Some(freshness)) = crate::weights::weights_fresh(
             &crate::registry::model_dir(model, &Config::default()),
             false,
-            &crate::weights::selected_checkpoint(&Config::default()),
+            &crate::weights::selected_checkpoint(&Config::default())
         )
         && freshness == "changed"
     {

@@ -1,10 +1,12 @@
 // SPDX-FileCopyrightText: 2026 RAprogramm <andrey.rozanov.vl@gmail.com>
 // SPDX-License-Identifier: MIT
 
-//! Integration installer — register the local tool with Claude Code and `OpenCode`.
+//! Integration installer — register the local tool with Claude Code and
+//! `OpenCode`.
+
+use std::path::PathBuf;
 
 use crate::error::{AppError, AppResult};
-use std::path::PathBuf;
 
 /// The repository root that holds the machine-level configuration.
 fn config_root() -> PathBuf {
@@ -86,7 +88,7 @@ pub fn install_binary_link() -> AppResult<()> {
             message: format!(
                 "No built binary in {}. Run `cargo build --release` first.",
                 root.join("target").display()
-            ),
+            )
         })?;
 
     let destination = dirs::home_dir()
@@ -130,22 +132,22 @@ pub fn status() -> AppResult<()> {
 
     heading(
         colors,
-        "Integrations — the tools that talk to Halogen Flash",
+        "Integrations — the tools that talk to Halogen Flash"
     );
     println!();
     field(
         "Claude Code",
         &claude.as_ref().map_or_else(
             || colors.colorize("yellow", "not found"),
-            |path| colors.colorize("green", &format!("found ({})", path.display())),
-        ),
+            |path| colors.colorize("green", &format!("found ({})", path.display()))
+        )
     );
     field(
         "OpenCode",
         &opencode.as_ref().map_or_else(
             || colors.colorize("yellow", "not found"),
-            |path| colors.colorize("green", &format!("found ({})", path.display())),
-        ),
+            |path| colors.colorize("green", &format!("found ({})", path.display()))
+        )
     );
 
     let command = dirs::config_dir()
@@ -159,7 +161,7 @@ pub fn status() -> AppResult<()> {
             colors.colorize("green", "installed for every project")
         } else {
             colors.colorize("yellow", "not installed for every project")
-        },
+        }
     );
 
     let settings = dirs::home_dir()
@@ -172,7 +174,7 @@ pub fn status() -> AppResult<()> {
             colors.colorize("green", "in place")
         } else {
             colors.colorize("yellow", "not in place")
-        },
+        }
     );
 
     Ok(())
@@ -203,7 +205,8 @@ pub fn install_claude_plugin() -> AppResult<()> {
         .arg(&repository)
         .output();
 
-    let plugin_id = std::env::var("HFS_PLUGIN_ID").unwrap_or_else(|_| "hfs@RAprogramm".to_string());
+    let plugin_id =
+        std::env::var("HFS_PLUGIN_ID").unwrap_or_else(|_| "hfs@RAprogramm".to_string());
     let _ = std::process::Command::new("claude")
         .args(["plugin", "install", &plugin_id])
         .output();
@@ -258,6 +261,6 @@ pub fn ensure_repo_pointer() -> AppResult<PathBuf> {
 #[must_use]
 pub fn missing_configuration(detail: &str) -> AppError {
     AppError::Generic {
-        message: detail.to_string(),
+        message: detail.to_string()
     }
 }

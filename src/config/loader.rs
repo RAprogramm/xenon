@@ -3,12 +3,16 @@
 
 //! Config.env loader — strict KEY=value parsing with validation.
 
-use crate::config::fields::try_set_all;
-use crate::config::{CONFIG_ALLOWED_KEYS, Config};
-use crate::error::{AppError, AppResult};
-use std::collections::HashSet;
-use std::fs;
-use std::path::{Path, PathBuf};
+use std::{
+    collections::HashSet,
+    fs,
+    path::{Path, PathBuf}
+};
+
+use crate::{
+    config::{CONFIG_ALLOWED_KEYS, Config, fields::try_set_all},
+    error::{AppError, AppResult}
+};
 
 /// Load config.env as pure data — never evaluated, never expanded.
 /// Environment variables take precedence over file values.
@@ -27,8 +31,8 @@ pub fn load_config(path: &Path) -> AppResult<Config> {
 /// whole process shares.
 ///
 /// The environment wins over the file, so
-/// `HALOGEN_REASONING_EFFORT=low hfs model use qwen` overrides the value the setup
-/// wrote for this start.
+/// `HALOGEN_REASONING_EFFORT=low hfs model use qwen` overrides the value the
+/// setup wrote for this start.
 ///
 /// # Arguments
 ///
@@ -45,10 +49,10 @@ pub fn load_config(path: &Path) -> AppResult<Config> {
 /// Returns an error when the operation fails.
 pub fn load_config_with_env<F>(path: &Path, lookup: F) -> AppResult<Config>
 where
-    F: Fn(&str) -> Option<String>,
+    F: Fn(&str) -> Option<String>
 {
     let content = fs::read_to_string(path).map_err(|_e| AppError::ConfigNotFound {
-        path: path.display().to_string(),
+        path: path.display().to_string()
     })?;
 
     let mut config = Config {
@@ -68,8 +72,8 @@ where
 
         let Some((key, value)) = line.split_once('=') else {
             return Err(AppError::ConfigInvalid {
-                path: path.display().to_string(),
-                reason: format!("line {line_num}: expected KEY=value, got: {line}"),
+                path:   path.display().to_string(),
+                reason: format!("line {line_num}: expected KEY=value, got: {line}")
             });
         };
 
@@ -80,14 +84,14 @@ where
             || key.starts_with(|c: char| c.is_ascii_digit())
         {
             return Err(AppError::ConfigInvalid {
-                path: path.display().to_string(),
-                reason: format!("line {line_num}: invalid variable name: {key}"),
+                path:   path.display().to_string(),
+                reason: format!("line {line_num}: invalid variable name: {key}")
             });
         }
 
         if !allowed.contains(key) {
             return Err(AppError::UnknownKey {
-                key: key.to_string(),
+                key: key.to_string()
             });
         }
 
@@ -108,7 +112,7 @@ pub fn load_config_ignoring_unknown_keys(path: &Path) -> AppResult<Config> {
     let allowed: HashSet<&str> = CONFIG_ALLOWED_KEYS.iter().copied().collect();
 
     let content = fs::read_to_string(path).map_err(|_e| AppError::ConfigNotFound {
-        path: path.display().to_string(),
+        path: path.display().to_string()
     })?;
 
     let mut config = Config {
@@ -178,7 +182,7 @@ pub fn set_config_field(config: &mut Config, key: &str, value: &str, path: &str)
     }
 
     Err(AppError::UnknownKey {
-        key: key.to_string(),
+        key: key.to_string()
     })
 }
 
@@ -192,18 +196,18 @@ pub fn rewrite_config_key(
     path: &Path,
     key: &str,
     value: &str,
-    insert_after: Option<&str>,
+    insert_after: Option<&str>
 ) -> AppResult<PathBuf> {
     use std::os::unix::fs::PermissionsExt;
     let content = fs::read_to_string(path).map_err(|_e| AppError::ConfigNotFound {
-        path: path.display().to_string(),
+        path: path.display().to_string()
     })?;
 
     let backup_dir = path
         .parent()
         .ok_or_else(|| AppError::ConfigInvalid {
-            path: path.display().to_string(),
-            reason: "no parent directory".to_string(),
+            path:   path.display().to_string(),
+            reason: "no parent directory".to_string()
         })?
         .join("backups");
     fs::create_dir_all(&backup_dir)?;
@@ -258,16 +262,18 @@ pub fn rewrite_config_key(
 pub fn generate_api_key() -> AppResult<String> {
     let mut bytes = [0u8; 12];
     getrandom::fill(&mut bytes).map_err(|e| AppError::Generic {
-        message: format!("failed to generate API key: {e}"),
+        message: format!("failed to generate API key: {e}")
     })?;
     Ok(format!("hl-gn-{}", hex::encode(bytes)))
 }
 
 #[cfg(test)]
 mod tests {
-    use super::*;
     use std::io::Write;
+
     use tempfile::NamedTempFile;
+
+    use super::*;
 
     #[test]
     fn test_load_basic() {

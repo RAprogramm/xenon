@@ -3,8 +3,7 @@
 
 //! The commands that prepare and refresh the machine.
 
-use crate::config::Config;
-use crate::error::AppResult;
+use crate::{config::Config, error::AppResult};
 
 /// Check the machine and report what is missing.
 ///
@@ -75,7 +74,9 @@ pub fn init(config: &Config) -> AppResult<()> {
 ///
 /// Returns an error when the setup cannot complete.
 pub async fn setup(config: &mut Config, lowvram: bool) -> AppResult<()> {
-    let options = crate::setup::SetupOptions { lowvram };
+    let options = crate::setup::SetupOptions {
+        lowvram
+    };
     crate::setup::run_setup(config, options).await
 }
 
@@ -87,11 +88,11 @@ pub async fn setup(config: &mut Config, lowvram: bool) -> AppResult<()> {
 pub async fn refresh(
     config: &mut Config,
     image_override: Option<String>,
-    verify: bool,
+    verify: bool
 ) -> AppResult<()> {
     let options = crate::refresh::RefreshOptions {
         image_override,
-        verify,
+        verify
     };
     crate::refresh::run_refresh(config, options).await
 }

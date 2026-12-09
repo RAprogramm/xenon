@@ -8,7 +8,6 @@ pub mod server;
 pub mod tools;
 
 use clap::{Parser, Subcommand, ValueEnum};
-
 pub use models::{GroupBy, ModelFilter, ModelsCmd, SortBy};
 pub use server::{AutostartAction, EngineArgs, NpuCommand, StatusArgs};
 pub use tools::{DevCmd, HooksAction, IntegrationsCmd, OpencodeAction, SearchCommand};
@@ -23,7 +22,7 @@ pub use tools::{DevCmd, HooksAction, IntegrationsCmd, OpencodeAction, SearchComm
 pub struct Cli {
     /// The command to run. Without it, the status is shown.
     #[command(subcommand)]
-    pub command: Option<Commands>,
+    pub command: Option<Commands>
 }
 
 /// Every command the binary understands.
@@ -64,7 +63,7 @@ pub enum Commands {
     Setup {
         /// Use the smaller ht43 checkpoint instead of v2.
         #[arg(long)]
-        lowvram: bool,
+        lowvram: bool
     },
 
     /// Refresh after a repository update.
@@ -76,7 +75,7 @@ pub enum Commands {
 
         /// Re-verify the downloaded weights.
         #[arg(long)]
-        verify: bool,
+        verify: bool
     },
 
     /// Show the latest log output.
@@ -91,19 +90,19 @@ pub enum Commands {
     Hook {
         /// The hook that runs.
         #[arg(value_enum, default_value = "claude")]
-        kind: HookKind,
+        kind: HookKind
     },
 
     /// Repository development tools.
     #[command(subcommand)]
-    Dev(DevCmd),
+    Dev(DevCmd)
 }
 
 /// The supported hook kinds.
 #[derive(Debug, Clone, ValueEnum)]
 pub enum HookKind {
     /// The Claude Code `UserPromptSubmit` hook.
-    Claude,
+    Claude
 }
 
 impl Cli {

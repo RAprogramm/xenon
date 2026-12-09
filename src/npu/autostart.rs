@@ -3,10 +3,13 @@
 
 //! NPU autostart management
 
-use crate::cli::output::{info, ok};
-use crate::config::Config;
-use crate::error::AppResult;
 use std::path::PathBuf;
+
+use crate::{
+    cli::output::{info, ok},
+    config::Config,
+    error::AppResult
+};
 
 const SERVICE_NAME: &str = "halogen-flash.service";
 
@@ -33,7 +36,7 @@ pub async fn autostart_status(_config: &Config) -> AppResult<()> {
     if !path.exists() {
         field(
             "Autostart",
-            "off — start them yourself after a boot: `hfs npu serve`",
+            "off — start them yourself after a boot: `hfs npu serve`"
         );
         return Ok(());
     }
@@ -51,7 +54,7 @@ pub async fn autostart_status(_config: &Config) -> AppResult<()> {
     {
         field(
             "Autostart",
-            &format!("on, but it starts {target}, which is not there anymore"),
+            &format!("on, but it starts {target}, which is not there anymore")
         );
         crate::cli::output::info("Rewrite it: `hfs npu autostart on`");
         return Ok(());

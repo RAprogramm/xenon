@@ -3,9 +3,9 @@
 
 //! The arguments of the commands that work with the models.
 
-use crate::cli::args::server::EngineArgs;
-use crate::registry::models::ModelKey;
 use clap::{Subcommand, ValueEnum};
+
+use crate::{cli::args::server::EngineArgs, registry::models::ModelKey};
 
 /// The model commands.
 #[derive(Subcommand, Debug, Clone)]
@@ -31,7 +31,7 @@ pub enum ModelsCmd {
 
         /// Print only the model names, one per line.
         #[arg(long)]
-        names_only: bool,
+        names_only: bool
     },
 
     /// Install a model: download the weights and pull the image.
@@ -42,7 +42,7 @@ pub enum ModelsCmd {
 
         /// Skip the confirmation.
         #[arg(long)]
-        yes: bool,
+        yes: bool
     },
 
     /// Remove a model: delete the weights and clean up.
@@ -53,7 +53,7 @@ pub enum ModelsCmd {
 
         /// Confirm the removal.
         #[arg(long)]
-        yes: bool,
+        yes: bool
     },
 
     /// Switch to a model: stop the current one and wait for the new one.
@@ -71,15 +71,15 @@ pub enum ModelsCmd {
 
         /// The engine options of this start.
         #[command(flatten)]
-        engine: EngineArgs,
+        engine: EngineArgs
     },
 
     /// Show what is known about a model.
     #[command(alias = "info", alias = "show")]
     Detail {
         /// The model key or the number from the list.
-        model: ModelKey,
-    },
+        model: ModelKey
+    }
 }
 
 /// Which models the list shows.
@@ -98,7 +98,7 @@ pub enum ModelFilter {
     /// The models that run on the NPU.
     Npu,
     /// The catalog published on Hugging Face.
-    Remote,
+    Remote
 }
 
 /// How the list groups the rows.
@@ -111,7 +111,7 @@ pub enum GroupBy {
     /// Alphabetically.
     Name,
     /// Running first, then installed, then available.
-    Status,
+    Status
 }
 
 /// How the list sorts the rows.
@@ -124,5 +124,5 @@ pub enum SortBy {
     /// By status.
     Status,
     /// By the last use.
-    LastUsed,
+    LastUsed
 }

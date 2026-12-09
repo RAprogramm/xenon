@@ -3,18 +3,22 @@
 
 //! Start the server without a big checkpoint — alone or with the NPU sidecars.
 
-use crate::cli::output::info;
-use crate::config::Config;
-use crate::config::search::{is_search_configured as search_configured, start_service};
-use crate::error::{AppError, AppResult};
-use crate::registry::ContainerSpec;
-use crate::registry::container::NpuMount;
-use crate::registry::npu::{
-    NpuManifest, host_memory_gib, npu_device_for_container, npu_dir, npu_models,
+use std::{path::PathBuf, time::Duration};
+
+use crate::{
+    cli::output::info,
+    config::{
+        Config,
+        search::{is_search_configured as search_configured, start_service}
+    },
+    error::{AppError, AppResult},
+    registry::{
+        ContainerSpec,
+        container::NpuMount,
+        npu::{NpuManifest, host_memory_gib, npu_device_for_container, npu_dir, npu_models}
+    },
+    server::{container_exists, container_running, search_down, server_without_checkpoint}
 };
-use crate::server::{container_exists, container_running, search_down, server_without_checkpoint};
-use std::path::PathBuf;
-use std::time::Duration;
 
 /// The container the full model runs in.
 const MAIN_CONTAINER: &str = "halogen-flash";
@@ -33,7 +37,7 @@ fn ensure_port_free(config: &Config) -> AppResult<()> {
             return Ok(());
         }
         return Err(AppError::Generic {
-            message: format!("A full model runs and holds port {port}. Run `hfs stop` first."),
+            message: format!("A full model runs and holds port {port}. Run `hfs stop` first.")
         });
     }
 
@@ -44,7 +48,7 @@ fn ensure_port_free(config: &Config) -> AppResult<()> {
                 message: format!(
                     "The {} model ({container}) already holds port {port}. Run `hfs stop` first.",
                     key.label()
-                ),
+                )
             });
         }
     }
@@ -60,7 +64,7 @@ fn ensure_port_free(config: &Config) -> AppResult<()> {
 /// or the host memory does not fit the pinned models.
 fn prepare_npu(config: &Config, ids: &str) -> AppResult<NpuMount> {
     let device = npu_device_for_container(config).ok_or_else(|| AppError::NpuDeviceMissing {
-        device: "/dev/accel/accel0".to_string(),
+        device: "/dev/accel/accel0".to_string()
     })?;
 
     let image = configured_image(config)?;
@@ -72,15 +76,15 @@ fn prepare_npu(config: &Config, ids: &str) -> AppResult<NpuMount> {
     if free_gib > 0 && free_gib < pinned_gib + 8 {
         return Err(AppError::InsufficientResources {
             resource: "host memory".to_string(),
-            have: free_gib,
-            need: pinned_gib + 8,
+            have:     free_gib,
+            need:     pinned_gib + 8
         });
     }
 
     Ok(NpuMount {
         ids: ids.to_string(),
         device,
-        dir: npu_dir(),
+        dir: npu_dir()
     })
 }
 
@@ -94,11 +98,11 @@ fn configured_image(config: &Config) -> AppResult<String> {
         .halogen_image
         .clone()
         .ok_or_else(|| AppError::ConfigInvalid {
-            path: config
+            path:   config
                 .source_path
                 .as_ref()
                 .map_or_default(|p| p.display().to_string()),
-            reason: "HALOGEN_IMAGE not set".to_string(),
+            reason: "HALOGEN_IMAGE not set".to_string()
         })
 }
 
@@ -113,7 +117,7 @@ fn configured_image(config: &Config) -> AppResult<String> {
 pub async fn serve(config: &Config, npu_ids: Option<String>) -> AppResult<()> {
     let npu = match npu_ids.as_deref() {
         Some(ids) => Some(prepare_npu(config, ids)?),
-        None => None,
+        None => None
     };
 
     ensure_port_free(config)?;
@@ -172,7 +176,7 @@ pub async fn serve(config: &Config, npu_ids: Option<String>) -> AppResult<()> {
                 message: format!(
                     "The server did not answer within 5 minutes.\nLook: {}",
                     log_file.display()
-                ),
+                )
             });
         }
 
@@ -188,7 +192,7 @@ pub async fn serve(config: &Config, npu_ids: Option<String>) -> AppResult<()> {
 pub async fn serve_npu(config: &Config) -> AppResult<()> {
     let ids = npu_models(config).ok_or_else(|| AppError::Generic {
         message: "config.env names no NPU models. Name them in HALOGEN_NPU_MODELS first."
-            .to_string(),
+            .to_string()
     })?;
 
     serve(config, Some(ids)).await
@@ -216,13 +220,13 @@ fn load_npu_manifest(image: &str) -> AppResult<NpuManifest> {
             "--entrypoint",
             "/bin/cat",
             image,
-            "/opt/halogen/npu/models.txt",
+            "/opt/halogen/npu/models.txt"
         ])
         .output()?;
 
     if !output.status.success() {
         return Err(AppError::Generic {
-            message: "Failed to read NPU manifest from image".to_string(),
+            message: "Failed to read NPU manifest from image".to_string()
         });
     }
 
@@ -245,7 +249,7 @@ fn pull_image_if_missing(image: &str) -> AppResult<()> {
         if !status.success() {
             return Err(AppError::PodmanError {
                 command: "podman pull".to_string(),
-                message: "Failed to pull image".to_string(),
+                message: "Failed to pull image".to_string()
             });
         }
     }

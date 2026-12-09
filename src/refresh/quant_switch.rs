@@ -3,14 +3,17 @@
 
 //! Quant switch — prompt to move from w4b to v2.
 
-use crate::config::Config;
-use crate::config::images::{V2_MIN_IMAGE, image_tag_ge, image_version_local};
-use crate::error::{AppError, AppResult};
-use crate::server::stop_model;
-use crate::weights::checker::weights_check_auto;
-use crate::weights::downloader::download_weights;
-use crate::weights::{
-    CHECKPOINT_FILE_LEGACY, CHECKPOINT_FILE_V2, LEGACY_OVERLAY_FILE, quant_download_gib,
+use crate::{
+    config::{
+        Config,
+        images::{V2_MIN_IMAGE, image_tag_ge, image_version_local}
+    },
+    error::{AppError, AppResult},
+    server::stop_model,
+    weights::{
+        CHECKPOINT_FILE_LEGACY, CHECKPOINT_FILE_V2, LEGACY_OVERLAY_FILE,
+        checker::weights_check_auto, downloader::download_weights, quant_download_gib
+    }
 };
 
 /// Prompt for quant switch if applicable.
@@ -40,11 +43,11 @@ pub async fn prompt_quant_switch(config: &mut Config, image: &str) -> AppResult<
         .models_dir
         .as_ref()
         .ok_or_else(|| AppError::ConfigInvalid {
-            path: config
+            path:   config
                 .source_path
                 .as_ref()
                 .map_or_default(|p| p.display().to_string()),
-            reason: "MODELS_DIR not set".to_string(),
+            reason: "MODELS_DIR not set".to_string()
         })?;
 
     let has_w4b = models_dir.join(CHECKPOINT_FILE_LEGACY).exists();
@@ -65,7 +68,7 @@ pub async fn prompt_quant_switch(config: &mut Config, image: &str) -> AppResult<
     let download_gib = quant_download_gib(CHECKPOINT_FILE_V2);
     if !ask_yes_no_strict(
         &format!("Switch to v2 now? (deletes w4b, downloads ~{download_gib} GiB)"),
-        false,
+        false
     )? {
         info("Quant switch declined. Keeping w4b.");
         return Ok(());
@@ -91,12 +94,12 @@ pub async fn prompt_quant_switch(config: &mut Config, image: &str) -> AppResult<
             .source_path
             .as_deref()
             .ok_or_else(|| AppError::ConfigInvalid {
-                path: "unknown".to_string(),
-                reason: "the configuration has no source path".to_string(),
+                path:   "unknown".to_string(),
+                reason: "the configuration has no source path".to_string()
             })?,
         "HALOGEN_CHECKPOINT",
         "/models/qwen38-flash-next-v2.hgn",
-        None,
+        None
     )?;
 
     info(&format!(
@@ -110,8 +113,8 @@ pub async fn prompt_quant_switch(config: &mut Config, image: &str) -> AppResult<
         }
         crate::weights::downloader::DownloadResult::Failed(e) => {
             return Err(AppError::DownloadFailed {
-                file: "v2 weights".to_string(),
-                reason: e,
+                file:   "v2 weights".to_string(),
+                reason: e
             });
         }
         crate::weights::downloader::DownloadResult::FailedUvx(e) => {
@@ -120,7 +123,7 @@ pub async fn prompt_quant_switch(config: &mut Config, image: &str) -> AppResult<
         crate::weights::downloader::DownloadResult::NoTool => {
             return Err(AppError::Generic {
                 message: "No download tool available. Install hf, uvx, podman, or curl."
-                    .to_string(),
+                    .to_string()
             });
         }
     }

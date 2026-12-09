@@ -4,10 +4,11 @@
 //! Model registry definitions — the single source of truth for all models.
 //! Matches halogen-flash-server's supported models exactly per docs.
 
-use crate::error::{AppError, AppResult};
+use std::{fmt, str::FromStr};
+
 use serde::{Deserialize, Serialize};
-use std::fmt;
-use std::str::FromStr;
+
+use crate::error::{AppError, AppResult};
 
 /// Known model keys — matches server's `HALOGEN_CHECKPOINT` detection.
 /// See: <https://github.com/peonist-ai/halogen-flash-server/blob/main/docs/FLAGS.md>
@@ -27,7 +28,7 @@ pub enum ModelKey {
     Qwen27B,
     /// Qwen4-35B-A3B — separate checkpoint, image input since 0.22.2
     #[value(name = "qwen4-35b")]
-    Qwen4_35B,
+    Qwen4_35B
 }
 
 impl ModelKey {
@@ -38,7 +39,7 @@ impl ModelKey {
             Self::Inkling => "inkling",
             Self::Flint => "flint",
             Self::Qwen27B => "qwen27b",
-            Self::Qwen4_35B => "qwen4-35b",
+            Self::Qwen4_35B => "qwen4-35b"
         }
     }
 
@@ -49,7 +50,7 @@ impl ModelKey {
             Self::Inkling => ModelLabel::Inkling,
             Self::Flint => ModelLabel::Flint,
             Self::Qwen27B => ModelLabel::Qwen38_27B,
-            Self::Qwen4_35B => ModelLabel::Qwen4_35B,
+            Self::Qwen4_35B => ModelLabel::Qwen4_35B
         }
     }
 
@@ -58,7 +59,7 @@ impl ModelKey {
         match self {
             Self::Qwen | Self::Qwen27B | Self::Qwen4_35B => "halogen-flash",
             Self::Inkling => "halogen-inkling",
-            Self::Flint => "halogen-flash-flint",
+            Self::Flint => "halogen-flash-flint"
         }
     }
 
@@ -66,8 +67,10 @@ impl ModelKey {
     pub const fn default_image(&self) -> Option<&'static str> {
         match self {
             Self::Qwen | Self::Qwen27B | Self::Qwen4_35B => None,
-            Self::Inkling => Some("ghcr.io/peonist-ai/halogen-flash-server:0.20.7-inkling-preview"),
-            Self::Flint => Some("ghcr.io/peonist-ai/halogen-flash-server:0.21.0-flint-preview"),
+            Self::Inkling => {
+                Some("ghcr.io/peonist-ai/halogen-flash-server:0.20.7-inkling-preview")
+            }
+            Self::Flint => Some("ghcr.io/peonist-ai/halogen-flash-server:0.21.0-flint-preview")
         }
     }
 
@@ -75,7 +78,7 @@ impl ModelKey {
     pub const fn default_context(&self) -> Option<u64> {
         match self {
             Self::Inkling => Some(1_048_576),
-            Self::Qwen | Self::Flint | Self::Qwen27B | Self::Qwen4_35B => Some(262_144),
+            Self::Qwen | Self::Flint | Self::Qwen27B | Self::Qwen4_35B => Some(262_144)
         }
     }
 
@@ -83,7 +86,7 @@ impl ModelKey {
     pub const fn serve_model(&self) -> Option<&'static str> {
         match self {
             Self::Flint => Some("flint"),
-            Self::Qwen | Self::Inkling | Self::Qwen27B | Self::Qwen4_35B => None,
+            Self::Qwen | Self::Inkling | Self::Qwen27B | Self::Qwen4_35B => None
         }
     }
 
@@ -91,7 +94,7 @@ impl ModelKey {
     pub const fn mount_readonly(&self) -> bool {
         match self {
             Self::Flint => false,
-            Self::Qwen | Self::Inkling | Self::Qwen27B | Self::Qwen4_35B => true,
+            Self::Qwen | Self::Inkling | Self::Qwen27B | Self::Qwen4_35B => true
         }
     }
 
@@ -99,7 +102,7 @@ impl ModelKey {
     pub const fn create_dir(&self) -> bool {
         match self {
             Self::Flint => true,
-            Self::Qwen | Self::Inkling | Self::Qwen27B | Self::Qwen4_35B => false,
+            Self::Qwen | Self::Inkling | Self::Qwen27B | Self::Qwen4_35B => false
         }
     }
 
@@ -108,7 +111,7 @@ impl ModelKey {
         match self {
             Self::Qwen | Self::Qwen27B | Self::Qwen4_35B => "HALOGEN_IMAGE",
             Self::Inkling => "HALOGEN_INKLING_IMAGE",
-            Self::Flint => "HALOGEN_FLINT_IMAGE",
+            Self::Flint => "HALOGEN_FLINT_IMAGE"
         }
     }
 
@@ -123,7 +126,7 @@ impl ModelKey {
             Self::Inkling => "inkling-2-mini.hgn",
             Self::Flint => "flint-int4",
             Self::Qwen27B => "qwen38-27b-ht4.hgn",
-            Self::Qwen4_35B => "qwen4-35b-a3b-ht4.hgn",
+            Self::Qwen4_35B => "qwen4-35b-a3b-ht4.hgn"
         }
     }
 
@@ -133,7 +136,7 @@ impl ModelKey {
         match self {
             Self::Qwen => Some("qwen38-flash-next-vision.hgn"),
             Self::Qwen4_35B => Some("qwen4-35b-a3b-vision.hgn"),
-            Self::Qwen27B | Self::Inkling | Self::Flint => None,
+            Self::Qwen27B | Self::Inkling | Self::Flint => None
         }
     }
 }
@@ -154,7 +157,9 @@ impl FromStr for ModelKey {
             "flint" => Ok(Self::Flint),
             "qwen27b" | "qwen-27b" | "27b" => Ok(Self::Qwen27B),
             "qwen4-35b" | "qwen4" | "35b" => Ok(Self::Qwen4_35B),
-            _ => Err(AppError::ModelNotFound { key: s.to_string() }),
+            _ => Err(AppError::ModelNotFound {
+                key: s.to_string()
+            })
         }
     }
 }
@@ -166,7 +171,7 @@ pub enum ModelLabel {
     Inkling,
     Flint,
     Qwen38_27B,
-    Qwen4_35B,
+    Qwen4_35B
 }
 
 impl fmt::Display for ModelLabel {
@@ -176,7 +181,7 @@ impl fmt::Display for ModelLabel {
             Self::Inkling => write!(f, "Inkling"),
             Self::Flint => write!(f, "Flint"),
             Self::Qwen38_27B => write!(f, "Qwen3.8-27B"),
-            Self::Qwen4_35B => write!(f, "Qwen4-35B-A3B"),
+            Self::Qwen4_35B => write!(f, "Qwen4-35B-A3B")
         }
     }
 }
@@ -187,7 +192,7 @@ pub const MODEL_KEYS: &[ModelKey] = &[
     ModelKey::Inkling,
     ModelKey::Flint,
     ModelKey::Qwen27B,
-    ModelKey::Qwen4_35B,
+    ModelKey::Qwen4_35B
 ];
 
 /// Check if a string is a valid model key.
@@ -210,14 +215,14 @@ pub fn is_model_key(s: &str) -> bool {
 /// Model registry entry with all metadata.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ModelRegistry {
-    pub key: ModelKey,
-    pub label: ModelLabel,
-    pub container: String,
-    pub image: Option<String>,
-    pub context: Option<u64>,
-    pub serve_model: Option<String>,
+    pub key:            ModelKey,
+    pub label:          ModelLabel,
+    pub container:      String,
+    pub image:          Option<String>,
+    pub context:        Option<u64>,
+    pub serve_model:    Option<String>,
     pub mount_readonly: bool,
-    pub create_dir: bool,
+    pub create_dir:     bool
 }
 
 impl ModelRegistry {
@@ -230,7 +235,7 @@ impl ModelRegistry {
             mount_readonly: key.mount_readonly(),
             create_dir: key.create_dir(),
             label: key.label(),
-            key,
+            key
         }
     }
 

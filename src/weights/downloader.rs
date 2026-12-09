@@ -3,16 +3,20 @@
 
 //! Weights downloading — hf CLI ladder, podman hf, curl fallback.
 
-use crate::error::{AppError, AppResult};
-use crate::hash::verify_file_sha256;
-use crate::weights::{
-    HF_REPO_ID, HF_RESOLVE_URL, VISION_FILE, hf_download_excludes, quant_files_for_checkpoint,
+use std::{path::Path, process::Stdio, sync::Arc};
+
+use tokio::{
+    io::{AsyncBufReadExt, AsyncReadExt, BufReader},
+    process::Command
 };
-use std::path::Path;
-use std::process::Stdio;
-use std::sync::Arc;
-use tokio::io::{AsyncBufReadExt, AsyncReadExt, BufReader};
-use tokio::process::Command;
+
+use crate::{
+    error::{AppError, AppResult},
+    hash::verify_file_sha256,
+    weights::{
+        HF_REPO_ID, HF_RESOLVE_URL, VISION_FILE, hf_download_excludes, quant_files_for_checkpoint
+    }
+};
 
 /// Download progress callback.
 pub type ProgressCallback = Arc<dyn Fn(u64, u64) + Send + Sync>;
@@ -23,7 +27,7 @@ pub enum DownloadResult {
     Success,
     Failed(String),
     FailedUvx(String),
-    NoTool,
+    NoTool
 }
 
 /// Download weights using the best available method.
@@ -54,7 +58,7 @@ pub async fn download_weights(
     image: Option<&str>,
     vision: bool,
     checkpoint: &str,
-    progress: Option<ProgressCallback>,
+    progress: Option<ProgressCallback>
 ) -> AppResult<DownloadResult> {
     std::fs::create_dir_all(dir)?;
 
@@ -89,21 +93,21 @@ pub async fn download_weights(
     }
 
     Err(AppError::Generic {
-        message: "No download tool found. Install hf, uvx, podman, or curl.".to_string(),
+        message: "No download tool found. Install hf, uvx, podman, or curl.".to_string()
     })
 }
 
 async fn download_with_hf_cli(
     dir: &Path,
     excludes: &[String],
-    progress: Option<ProgressCallback>,
+    progress: Option<ProgressCallback>
 ) -> AppResult<DownloadResult> {
     let mut cmd = Command::new("hf");
     cmd.args([
         "download",
         HF_REPO_ID,
         "--local-dir",
-        &dir.to_string_lossy(),
+        &dir.to_string_lossy()
     ]);
     for excl in excludes {
         cmd.args(["--exclude", excl]);
@@ -142,7 +146,7 @@ async fn download_with_hf_cli(
 async fn download_with_uvx_hf(
     dir: &Path,
     excludes: &[String],
-    progress: Option<ProgressCallback>,
+    progress: Option<ProgressCallback>
 ) -> AppResult<DownloadResult> {
     let mut cmd = Command::new("uvx");
     cmd.args([
@@ -150,7 +154,7 @@ async fn download_with_uvx_hf(
         "download",
         HF_REPO_ID,
         "--local-dir",
-        &dir.to_string_lossy(),
+        &dir.to_string_lossy()
     ]);
     for excl in excludes {
         cmd.args(["--exclude", excl]);
@@ -190,7 +194,7 @@ async fn download_with_podman_hf(
     dir: &Path,
     image: &str,
     excludes: &[String],
-    progress: Option<ProgressCallback>,
+    progress: Option<ProgressCallback>
 ) -> AppResult<DownloadResult> {
     let mut cmd = Command::new("podman");
     cmd.args(["run", "--rm", "--entrypoint", "/usr/local/bin/hf"]);
@@ -245,7 +249,7 @@ async fn download_with_curl(
     dir: &Path,
     vision: bool,
     checkpoint: &str,
-    progress: Option<ProgressCallback>,
+    progress: Option<ProgressCallback>
 ) -> AppResult<DownloadResult> {
     let api = crate::weights::hf_api::HfApi::new();
     let remote_table = api.fetch_tree().ok();
@@ -293,7 +297,7 @@ async fn download_with_curl(
             "5",
             "-o",
             &dest.to_string_lossy(),
-            &url,
+            &url
         ]);
 
         let mut child = cmd.stdout(Stdio::piped()).stderr(Stdio::piped()).spawn()?;
@@ -375,7 +379,7 @@ fn size_number_and_unit(text: &str) -> (&str, u64) {
         ("KB", 1024),
         ("G", 1024_u64.pow(3)),
         ("M", 1024_u64.pow(2)),
-        ("K", 1024),
+        ("K", 1024)
     ] {
         if let Some(number) = text.strip_suffix(suffix) {
             return (number, unit);
@@ -392,7 +396,7 @@ fn parse_size(text: &str) -> u64 {
 
     let (whole, fraction) = match number.trim().split_once('.') {
         Some((whole, fraction)) => (whole, fraction),
-        None => (number.trim(), ""),
+        None => (number.trim(), "")
     };
 
     let whole = whole.parse::<u64>().unwrap_or(0);
@@ -437,7 +441,7 @@ pub async fn download_single_file(file: &str, expected_sha256: &str, dir: &Path)
                 HF_REPO_ID,
                 file,
                 "--local-dir",
-                &dir.to_string_lossy(),
+                &dir.to_string_lossy()
             ])
             .env("HF_HUB_OFFLINE", "0")
             .status()
@@ -461,15 +465,15 @@ pub async fn download_single_file(file: &str, expected_sha256: &str, dir: &Path)
             "3",
             "-o",
             &dest.to_string_lossy(),
-            &url,
+            &url
         ])
         .status()
         .await?;
 
     if !status.success() {
         return Err(AppError::DownloadFailed {
-            file: file.to_string(),
-            reason: "curl failed".to_string(),
+            file:   file.to_string(),
+            reason: "curl failed".to_string()
         });
     }
 
@@ -478,7 +482,7 @@ pub async fn download_single_file(file: &str, expected_sha256: &str, dir: &Path)
         return Err(AppError::ChecksumMismatch {
             file: file.to_string(),
             expected: expected_sha256.to_string(),
-            actual,
+            actual
         });
     }
 

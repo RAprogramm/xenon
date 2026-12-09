@@ -6,8 +6,7 @@
 //! The file is built whole from the conventional-commit history, so it never
 //! drifts and nothing is maintained by hand.
 
-use crate::dev::repo_root;
-use crate::error::AppResult;
+use crate::{dev::repo_root, error::AppResult};
 
 /// Rebuild CHANGELOG.md from the committed history.
 ///
@@ -26,12 +25,12 @@ pub fn run() -> AppResult<bool> {
         .current_dir(repo_root())
         .status()
         .map_err(|error| crate::error::AppError::Generic {
-            message: format!("cannot run git-cliff: {error}"),
+            message: format!("cannot run git-cliff: {error}")
         })?;
 
     if !status.success() {
         return Err(crate::error::AppError::Generic {
-            message: "git-cliff did not finish".to_string(),
+            message: "git-cliff did not finish".to_string()
         });
     }
 
@@ -61,7 +60,7 @@ pub fn matches_history() -> AppResult<bool> {
         .current_dir(repo_root())
         .status()
         .map_err(|error| crate::error::AppError::Generic {
-            message: format!("cannot run git diff: {error}"),
+            message: format!("cannot run git diff: {error}")
         })?;
 
     Ok(status.success())

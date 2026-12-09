@@ -3,26 +3,27 @@
 
 //! Hugging Face API client for weights metadata.
 
-use crate::error::{AppError, AppResult};
+use std::{collections::HashMap, time::Duration};
+
 use serde::{Deserialize, Serialize};
-use std::collections::HashMap;
-use std::time::Duration;
 use ureq::Agent;
+
+use crate::error::{AppError, AppResult};
 
 /// Remote file info from HF tree API.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct RemoteFileInfo {
-    pub path: String,
+    pub path:   String,
     pub sha256: String,
-    pub size: u64,
+    pub size:   u64
 }
 
 /// Hugging Face API client.
 #[derive(Debug, Clone)]
 pub struct HfApi {
-    agent: Agent,
-    repo_id: String,
-    tree_api_url: String,
+    agent:        Agent,
+    repo_id:      String,
+    tree_api_url: String
 }
 
 impl Default for HfApi {
@@ -47,11 +48,11 @@ impl HfApi {
     #[must_use]
     pub fn new() -> Self {
         Self {
-            agent: Self::agent(),
-            repo_id: "peonist-ai/halogen-qwen3.8-flash-next".to_string(),
+            agent:        Self::agent(),
+            repo_id:      "peonist-ai/halogen-qwen3.8-flash-next".to_string(),
             tree_api_url:
                 "https://huggingface.co/api/models/peonist-ai/halogen-qwen3.8-flash-next/tree/main"
-                    .to_string(),
+                    .to_string()
         }
     }
 
@@ -67,7 +68,7 @@ impl HfApi {
         Self {
             agent: Self::agent(),
             repo_id,
-            tree_api_url,
+            tree_api_url
         }
     }
 
@@ -82,7 +83,7 @@ impl HfApi {
                 .get(&self.tree_api_url)
                 .call()
                 .map_err(|error| AppError::NetworkError {
-                    message: format!("the model catalog is unreachable: {error}"),
+                    message: format!("the model catalog is unreachable: {error}")
                 })?;
 
         let body =
@@ -90,7 +91,7 @@ impl HfApi {
                 .body_mut()
                 .read_to_string()
                 .map_err(|error| AppError::NetworkError {
-                    message: format!("the model catalog cannot be read: {error}"),
+                    message: format!("the model catalog cannot be read: {error}")
                 })?;
         let json: serde_json::Value = serde_json::from_str(&body)?;
         let mut files = Vec::new();
@@ -101,7 +102,7 @@ impl HfApi {
                     && let (Some(path), Some(sha256), Some(size)) = (
                         entry.get("path").and_then(|v| v.as_str()),
                         lfs.get("oid").and_then(|v| v.as_str()),
-                        lfs.get("size").and_then(serde_json::Value::as_u64),
+                        lfs.get("size").and_then(serde_json::Value::as_u64)
                     )
                     && sha256.len() == 64
                     && sha256.chars().all(|c| c.is_ascii_hexdigit())
@@ -109,7 +110,7 @@ impl HfApi {
                     files.push(RemoteFileInfo {
                         path: path.to_string(),
                         sha256: sha256.to_string(),
-                        size,
+                        size
                     });
                 }
             }
@@ -129,7 +130,7 @@ impl HfApi {
             .find(|f| f.path == file)
             .map(|f| f.sha256.clone())
             .ok_or_else(|| AppError::NetworkError {
-                message: format!("File {file} not found in HF repo"),
+                message: format!("File {file} not found in HF repo")
             })
     }
 
@@ -144,7 +145,7 @@ impl HfApi {
             .find(|f| f.path == file)
             .map(|f| f.size)
             .ok_or_else(|| AppError::NetworkError {
-                message: format!("File {file} not found in HF repo"),
+                message: format!("File {file} not found in HF repo")
             })
     }
 
@@ -184,13 +185,13 @@ pub fn load_cached_tree(path: &std::path::Path) -> AppResult<Vec<RemoteFileInfo>
                 && let (Some(path), Some(sha256), Some(size)) = (
                     entry.get("path").and_then(|v| v.as_str()),
                     lfs.get("oid").and_then(|v| v.as_str()),
-                    lfs.get("size").and_then(serde_json::Value::as_u64),
+                    lfs.get("size").and_then(serde_json::Value::as_u64)
                 )
             {
                 files.push(RemoteFileInfo {
                     path: path.to_string(),
                     sha256: sha256.to_string(),
-                    size,
+                    size
                 });
             }
         }
@@ -233,9 +234,9 @@ mod tests {
     #[test]
     fn test_remote_file_info_serialization() {
         let info = RemoteFileInfo {
-            path: "test.hgn".to_string(),
+            path:   "test.hgn".to_string(),
             sha256: "abcdef1234567890".to_string(),
-            size: 1024,
+            size:   1024
         };
         let json = serde_json::to_string(&info).unwrap();
         assert!(json.contains("test.hgn"));

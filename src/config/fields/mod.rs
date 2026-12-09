@@ -16,9 +16,12 @@ pub mod policy;
 pub mod speed;
 pub mod thinking;
 
-use crate::config::Config;
-use crate::error::{AppError, AppResult};
 use std::path::PathBuf;
+
+use crate::{
+    config::Config,
+    error::{AppError, AppResult}
+};
 
 /// Helper to parse a boolean value.
 #[must_use]
@@ -35,11 +38,11 @@ pub fn parse_number<T: std::str::FromStr>(
     path: &str,
     raw: &str,
     field: &str,
-    expected: &str,
+    expected: &str
 ) -> AppResult<T> {
     raw.parse::<T>().map_err(|_| AppError::ConfigInvalid {
-        path: path.to_string(),
-        reason: format!("{field} must be a {expected}, got: {raw}"),
+        path:   path.to_string(),
+        reason: format!("{field} must be a {expected}, got: {raw}")
     })
 }
 
@@ -67,7 +70,7 @@ pub fn set_number<T: std::str::FromStr + 'static>(
     path: &str,
     raw: &str,
     field_name: &str,
-    expected: &str,
+    expected: &str
 ) -> AppResult<bool> {
     *field = Some(parse_number(path, raw, field_name, expected)?);
     Ok(true)

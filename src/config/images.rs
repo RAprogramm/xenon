@@ -3,8 +3,9 @@
 
 //! Container image reference handling and version resolution.
 
-use crate::error::{AppError, AppResult};
 use std::process::Command;
+
+use crate::error::{AppError, AppResult};
 
 /// Halogen Flash image repository.
 pub const HALOGEN_IMAGE_REPO: &str = "ghcr.io/peonist-ai/halogen-flash-server";
@@ -45,20 +46,20 @@ pub fn image_version_local(image: &str) -> AppResult<String> {
             "inspect",
             image,
             "--format",
-            "{{ index .Config.Labels \"org.opencontainers.image.version\" }}",
+            "{{ index .Config.Labels \"org.opencontainers.image.version\" }}"
         ])
         .output()?;
 
     if !output.status.success() {
         return Err(AppError::ImageNotFound {
-            reference: image.to_string(),
+            reference: image.to_string()
         });
     }
 
     let version = String::from_utf8_lossy(&output.stdout).trim().to_string();
     if !version.starts_with(|c: char| c.is_ascii_digit()) {
         return Err(AppError::VersionParseError {
-            details: "No version label".to_string(),
+            details: "No version label".to_string()
         });
     }
 
@@ -104,7 +105,7 @@ pub fn image_version(image: &str) -> AppResult<String> {
 /// implemented.
 pub fn image_version_upstream(_image: &str) -> AppResult<String> {
     Err(AppError::NetworkError {
-        message: "Upstream version check not implemented".to_string(),
+        message: "Upstream version check not implemented".to_string()
     })
 }
 
@@ -126,7 +127,8 @@ pub fn image_display(image: &str) -> String {
     if tag.chars().next().is_some_and(|c| c.is_ascii_digit()) {
         image.to_string()
     } else {
-        image_version_local(image).map_or_else(|_| image.to_string(), |v| format!("{image} (v{v})"))
+        image_version_local(image)
+            .map_or_else(|_| image.to_string(), |v| format!("{image} (v{v})"))
     }
 }
 
@@ -203,7 +205,7 @@ pub fn installed_versions() -> Vec<String> {
             versions.sort_by(|a, b| version_compare(b, a).cmp(&0));
             versions
         }
-        _ => Vec::new(),
+        _ => Vec::new()
     }
 }
 
@@ -232,7 +234,7 @@ pub fn image_unique_bytes(version: &str) -> AppResult<u64> {
                 "inspect",
                 &format!("{HALOGEN_IMAGE_REPO}:{version}"),
                 "--format",
-                "{{.Size}}",
+                "{{.Size}}"
             ])
             .output()?;
         let size = String::from_utf8_lossy(&output.stdout)
@@ -260,7 +262,7 @@ pub fn image_unique_bytes(version: &str) -> AppResult<u64> {
             "inspect",
             &format!("{HALOGEN_IMAGE_REPO}:{version}"),
             "--format",
-            "{{.Size}}",
+            "{{.Size}}"
         ])
         .output()?;
     let size = String::from_utf8_lossy(&output.stdout)
@@ -278,7 +280,7 @@ const SIZE_UNITS: [(&str, u64); 7] = [
     ("GB", 1_073_741_824),
     ("MB", 1_048_576),
     ("KB", 1_024),
-    ("B", 1),
+    ("B", 1)
 ];
 
 fn parse_human_size(s: &str) -> AppResult<u64> {
@@ -299,12 +301,12 @@ fn scale_decimal(value: &str, unit: u64, original: &str) -> AppResult<u64> {
     let (whole_str, frac_str) = value.split_once('.').unwrap_or((value, ""));
 
     let whole: u64 = whole_str.parse().map_err(|_| AppError::ParseError {
-        message: format!("Invalid size: {original}"),
+        message: format!("Invalid size: {original}")
     })?;
     let whole_bytes = whole
         .checked_mul(unit)
         .ok_or_else(|| AppError::ParseError {
-            message: format!("Size out of range: {original}"),
+            message: format!("Size out of range: {original}")
         })?;
 
     if frac_str.is_empty() {
@@ -312,7 +314,7 @@ fn scale_decimal(value: &str, unit: u64, original: &str) -> AppResult<u64> {
     }
     if !frac_str.chars().all(|c| c.is_ascii_digit()) {
         return Err(AppError::ParseError {
-            message: format!("Invalid size: {original}"),
+            message: format!("Invalid size: {original}")
         });
     }
 
@@ -320,22 +322,22 @@ fn scale_decimal(value: &str, unit: u64, original: &str) -> AppResult<u64> {
         .ok()
         .and_then(|digits| 10_u64.checked_pow(digits))
         .ok_or_else(|| AppError::ParseError {
-            message: format!("Invalid size: {original}"),
+            message: format!("Invalid size: {original}")
         })?;
     let fraction: u64 = frac_str.parse().map_err(|_| AppError::ParseError {
-        message: format!("Invalid size: {original}"),
+        message: format!("Invalid size: {original}")
     })?;
     let fraction_bytes = fraction
         .checked_mul(unit)
         .ok_or_else(|| AppError::ParseError {
-            message: format!("Size out of range: {original}"),
+            message: format!("Size out of range: {original}")
         })?
         / scale;
 
     whole_bytes
         .checked_add(fraction_bytes)
         .ok_or_else(|| AppError::ParseError {
-            message: format!("Size out of range: {original}"),
+            message: format!("Size out of range: {original}")
         })
 }
 

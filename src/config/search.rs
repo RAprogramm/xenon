@@ -3,9 +3,11 @@
 
 //! Search service (`SearXNG`) configuration and settings management.
 
-use crate::error::{AppError, AppResult};
 use std::path::{Path, PathBuf};
+
 use tokio::process::Command;
+
+use crate::error::{AppError, AppResult};
 
 const SEARCH_DIR_NAME: &str = "search";
 const SETTINGS_FILE: &str = "settings.yml";
@@ -115,7 +117,7 @@ pub async fn migrate_search_settings(project_root: &Path) -> AppResult<()> {
 
     let old_dirs = [
         project_root.join("search"),
-        project_root.join("bin").join("search"),
+        project_root.join("bin").join("search")
     ];
 
     for old_dir in &old_dirs {
@@ -130,7 +132,7 @@ pub async fn migrate_search_settings(project_root: &Path) -> AppResult<()> {
 
     let old_secrets = [
         project_root.join(".search-secret"),
-        project_root.join("bin").join(".search-secret"),
+        project_root.join("bin").join(".search-secret")
     ];
 
     for old_secret in &old_secrets {
@@ -207,7 +209,7 @@ pub fn enable_search_in_config(config_path: &Path, search_url: &str) -> AppResul
 fn generate_secret() -> AppResult<String> {
     let mut bytes = [0u8; 32];
     getrandom::fill(&mut bytes).map_err(|e| AppError::Generic {
-        message: format!("failed to generate search secret: {e}"),
+        message: format!("failed to generate search secret: {e}")
     })?;
     Ok(hex::encode(bytes))
 }
@@ -227,7 +229,7 @@ pub async fn stop_search_container() -> AppResult<()> {
     {
         return Err(AppError::PodmanError {
             command: "podman stop".to_string(),
-            message: String::from_utf8_lossy(&output.stderr).to_string(),
+            message: String::from_utf8_lossy(&output.stderr).to_string()
         });
     }
 
@@ -240,7 +242,7 @@ pub async fn stop_search_container() -> AppResult<()> {
     {
         return Err(AppError::PodmanError {
             command: "podman rm".to_string(),
-            message: String::from_utf8_lossy(&output.stderr).to_string(),
+            message: String::from_utf8_lossy(&output.stderr).to_string()
         });
     }
 
@@ -263,7 +265,7 @@ pub async fn stop_search_container_async() -> AppResult<()> {
     {
         return Err(AppError::PodmanError {
             command: "podman stop".to_string(),
-            message: String::from_utf8_lossy(&output.stderr).to_string(),
+            message: String::from_utf8_lossy(&output.stderr).to_string()
         });
     }
 
@@ -277,7 +279,7 @@ pub async fn stop_search_container_async() -> AppResult<()> {
     {
         return Err(AppError::PodmanError {
             command: "podman rm".to_string(),
-            message: String::from_utf8_lossy(&output.stderr).to_string(),
+            message: String::from_utf8_lossy(&output.stderr).to_string()
         });
     }
 
@@ -315,9 +317,9 @@ pub async fn cmd_status(_config: &crate::config::Config) -> AppResult<()> {
         match &ver {
             Some(version) => field(
                 "Halogen Flash",
-                &format!("v{version} does not know about search yet"),
+                &format!("v{version} does not know about search yet")
             ),
-            None => field("Halogen Flash", "not running"),
+            None => field("Halogen Flash", "not running")
         }
         crate::cli::output::info("Update it: `hfs refresh --image latest`");
         return Ok(());
@@ -346,9 +348,9 @@ pub async fn cmd_status(_config: &crate::config::Config) -> AppResult<()> {
     match &ver {
         Some(version) => field(
             "Halogen Flash",
-            &format!("v{version} — check it answers: `hfs search test`"),
+            &format!("v{version} — check it answers: `hfs search test`")
         ),
-        None => field("Halogen Flash", "not running"),
+        None => field("Halogen Flash", "not running")
     }
 
     Ok(())
@@ -364,7 +366,7 @@ pub async fn cmd_install(config: &crate::config::Config) -> AppResult<()> {
     let fallback = crate::config::config_fallback_path();
     if !local.exists() && !fallback.exists() {
         return Err(AppError::ConfigNotFound {
-            path: "config.env (run `hfs setup` first)".to_string(),
+            path: "config.env (run `hfs setup` first)".to_string()
         });
     }
 
@@ -374,7 +376,7 @@ pub async fn cmd_install(config: &crate::config::Config) -> AppResult<()> {
         return Err(AppError::SearchNotSupported {
             reason: format!(
                 "Halogen Flash v{shown} doesn't know about search yet. Update: `hfs refresh --image latest`"
-            ),
+            )
         });
     }
 
@@ -382,7 +384,7 @@ pub async fn cmd_install(config: &crate::config::Config) -> AppResult<()> {
 
     let mut cfg = crate::config::Config::load(&local)?;
     let search_url = build_search_url(&cfg).ok_or_else(|| AppError::Generic {
-        message: "the configuration holds no port for the search service".to_string(),
+        message: "the configuration holds no port for the search service".to_string()
     })?;
     let extra_env = cfg.halogen_extra_env.unwrap_or_default();
 
@@ -403,7 +405,7 @@ pub async fn cmd_install(config: &crate::config::Config) -> AppResult<()> {
     if get_server_version().await.is_some() {
         start_service(config).await?;
         crate::cli::output::info(
-            "Restart Halogen Flash to apply: `hfs stop`, then `hfs model use`.",
+            "Restart Halogen Flash to apply: `hfs stop`, then `hfs model use`."
         );
     } else {
         crate::cli::output::info("Start the server: `hfs model use`, then `hfs search start`.");
@@ -420,7 +422,7 @@ pub async fn cmd_install(config: &crate::config::Config) -> AppResult<()> {
 pub async fn start_service(config: &crate::config::Config) -> AppResult<()> {
     let Some(container) = get_running_model_container().await? else {
         crate::cli::output::info(
-            "Halogen Flash is not running. Run `hfs model use`, then `hfs search start`.",
+            "Halogen Flash is not running. Run `hfs model use`, then `hfs search start`."
         );
         return Ok(());
     };
@@ -451,7 +453,7 @@ pub async fn start_service(config: &crate::config::Config) -> AppResult<()> {
             "SEARXNG_BIND_ADDRESS=127.0.0.1",
             "-v",
             &format!("{}:{}", search_dir().display(), "/etc/searxng:z"),
-            searxng_image(),
+            searxng_image()
         ])
         .output()
         .await?;
@@ -459,7 +461,7 @@ pub async fn start_service(config: &crate::config::Config) -> AppResult<()> {
     if !output.status.success() {
         return Err(AppError::PodmanError {
             command: "podman run".to_string(),
-            message: String::from_utf8_lossy(&output.stderr).to_string(),
+            message: String::from_utf8_lossy(&output.stderr).to_string()
         });
     }
 
@@ -480,20 +482,20 @@ pub async fn cmd_test(config: &crate::config::Config) -> AppResult<()> {
 
     if !is_search_supported(Some(&version)) {
         return Err(AppError::SearchNotSupported {
-            reason: format!("Halogen Flash v{version} doesn't know about search yet"),
+            reason: format!("Halogen Flash v{version} doesn't know about search yet")
         });
     }
 
     if !is_search_configured(&crate::config::Config::default()) {
         return Err(AppError::SearchNotSupported {
             reason: "Halogen Flash is not pointed at the service yet. Run `hfs search install`"
-                .to_string(),
+                .to_string()
         });
     }
 
     if !is_container_running(search_container_name()).await? {
         return Err(AppError::SearchNotSupported {
-            reason: "The search service is stopped. Run `hfs search start`.".to_string(),
+            reason: "The search service is stopped. Run `hfs search start`.".to_string()
         });
     }
 
@@ -518,7 +520,7 @@ pub async fn cmd_test(config: &crate::config::Config) -> AppResult<()> {
 
     if !response.status().is_success() {
         return Err(AppError::NetworkError {
-            message: format!("Search request failed: {}", response.status()),
+            message: format!("Search request failed: {}", response.status())
         });
     }
 
@@ -532,7 +534,7 @@ pub async fn cmd_test(config: &crate::config::Config) -> AppResult<()> {
                 if let Some(err) = c.get("error_code") {
                     if err.as_str() == Some("unavailable") {
                         crate::cli::output::warn(
-                            "The server looked for the search service when it started and did not find it. Start the service while the model is still loading (`hfs search start`), then restart the server: `hfs stop`, `hfs model use`.",
+                            "The server looked for the search service when it started and did not find it. Start the service while the model is still loading (`hfs search start`), then restart the server: `hfs stop`, `hfs model use`."
                         );
                         return Ok(());
                     }
@@ -569,7 +571,7 @@ async fn get_server_version() -> Option<String> {
                     "inspect",
                     name,
                     "--format",
-                    "{{range .Config.Env}}{{println .}}{{end}}",
+                    "{{range .Config.Env}}{{println .}}{{end}}"
                 ])
                 .output()
                 .await
@@ -662,7 +664,7 @@ async fn get_first_model(port: u16, api_key: &str) -> AppResult<String> {
 
     if !response.status().is_success() {
         return Err(AppError::NetworkError {
-            message: format!("Failed to get models: {}", response.status()),
+            message: format!("Failed to get models: {}", response.status())
         });
     }
 
@@ -674,7 +676,7 @@ async fn get_first_model(port: u16, api_key: &str) -> AppResult<String> {
         .and_then(|m| m.get("id"))
         .and_then(|v| v.as_str())
         .ok_or_else(|| AppError::NetworkError {
-            message: "No model found".to_string(),
+            message: "No model found".to_string()
         })?;
 
     Ok(model.to_string())
@@ -718,7 +720,8 @@ mod tests {
         let mut config = crate::config::Config::default();
         assert!(!super::is_search_configured(&config));
 
-        config.halogen_extra_env = Some("HALOGEN_WEB_SEARCH_URL=http://localhost:8732".to_string());
+        config.halogen_extra_env =
+            Some("HALOGEN_WEB_SEARCH_URL=http://localhost:8732".to_string());
         assert!(super::is_search_configured(&config));
     }
 }

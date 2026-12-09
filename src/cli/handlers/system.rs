@@ -3,8 +3,7 @@
 
 //! The command that reads the machine and checks it against the engine.
 
-use crate::config::Config;
-use crate::error::AppResult;
+use crate::{config::Config, error::AppResult};
 
 /// Show what this machine is made of and whether it can run the engine.
 ///

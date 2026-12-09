@@ -7,8 +7,7 @@
 //! everything else succeeds. With `FAKE_CURL_FAIL=1` nothing answers, which is
 //! how the timeout paths get tested.
 
-use std::env;
-use std::process::ExitCode;
+use std::{env, process::ExitCode};
 
 /// Run the stand-in as the program it stands in for.
 pub fn run() -> ExitCode {

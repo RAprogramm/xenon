@@ -14,7 +14,7 @@ pub struct StatusArgs {
 
     /// Watch mode: refresh the status every given number of seconds.
     #[arg(long, short = 'w', value_name = "SECONDS")]
-    pub watch: Option<u64>,
+    pub watch: Option<u64>
 }
 
 /// The engine options of a start.
@@ -26,7 +26,7 @@ pub struct EngineArgs {
 
     /// Use the 8-bit KV cache for this start.
     #[arg(long)]
-    pub lowvram: bool,
+    pub lowvram: bool
 }
 
 /// The NPU commands.
@@ -40,14 +40,14 @@ pub enum NpuCommand {
     Check {
         /// The model ids to check.
         #[arg(value_delimiter = ',')]
-        ids: Vec<String>,
+        ids: Vec<String>
     },
     /// Fetch the missing or incorrect model files.
     #[command(alias = "fetch")]
     Update {
         /// The model ids to fetch.
         #[arg(value_delimiter = ',')]
-        ids: Vec<String>,
+        ids: Vec<String>
     },
     /// Probe the loaded models with live API calls and show the timings.
     Probe,
@@ -63,8 +63,8 @@ pub enum NpuCommand {
     Autostart {
         /// The action to perform.
         #[arg(value_enum, default_value = "status")]
-        action: AutostartAction,
-    },
+        action: AutostartAction
+    }
 }
 
 /// The autostart actions.
@@ -75,5 +75,5 @@ pub enum AutostartAction {
     /// Turn the autostart off.
     Off,
     /// Report whether the autostart is on.
-    Status,
+    Status
 }

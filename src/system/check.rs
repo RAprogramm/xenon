@@ -8,8 +8,10 @@
 //! requirement is checked before the engine starts, and every failed
 //! requirement names the way to fix it.
 
-use crate::error::{AppError, AppResult};
-use crate::system::machine::MachineInfo;
+use crate::{
+    error::{AppError, AppResult},
+    system::machine::MachineInfo
+};
 
 /// The state of one requirement.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -19,27 +21,27 @@ pub enum State {
     /// The machine does not meet it, and the engine will not work without it.
     Missing,
     /// The engine works, but the machine is not set the way it should be.
-    Warning,
+    Warning
 }
 
 /// One requirement of the machine.
 #[derive(Debug, Clone)]
 pub struct Requirement {
     /// What the requirement is.
-    pub name: &'static str,
+    pub name:  &'static str,
     /// What the machine offers.
     pub found: String,
     /// The state of the requirement.
     pub state: State,
     /// What to do when the requirement is not met.
-    pub fix: Option<String>,
+    pub fix:   Option<String>
 }
 
 /// The result of the check.
 #[derive(Debug, Clone)]
 pub struct MachineCheck {
     /// Every requirement, in the order they were checked.
-    pub requirements: Vec<Requirement>,
+    pub requirements: Vec<Requirement>
 }
 
 /// The memory the machine needs to run the engine at all.
@@ -78,7 +80,7 @@ fn processor_requirement(info: &MachineInfo) -> Requirement {
             name: "Processor",
             found,
             state: State::Met,
-            fix: None,
+            fix: None
         };
     }
 
@@ -105,7 +107,7 @@ fn memory_requirement(info: &MachineInfo) -> Requirement {
             state: State::Missing,
             fix: Some(format!(
                 "the engine needs at least {MINIMUM_MEMORY_GIB} GiB of memory; the big model wants {LARGE_MODEL_MEMORY_GIB} GiB"
-            )),
+            ))
         };
     }
 
@@ -126,7 +128,7 @@ fn memory_requirement(info: &MachineInfo) -> Requirement {
         name: "Memory",
         found,
         state,
-        fix,
+        fix
     }
 }
 
@@ -134,10 +136,10 @@ fn memory_requirement(info: &MachineInfo) -> Requirement {
 fn graphics_requirement(info: &MachineInfo) -> Requirement {
     let Some(gpu) = &info.gpu else {
         return Requirement {
-            name: "Graphics",
+            name:  "Graphics",
             found: "no card found".to_string(),
             state: State::Missing,
-            fix: Some("the engine needs an AMD card with the amdgpu driver".to_string()),
+            fix:   Some("the engine needs an AMD card with the amdgpu driver".to_string())
         };
     };
 
@@ -158,14 +160,14 @@ fn graphics_requirement(info: &MachineInfo) -> Requirement {
         )),
         State::Warning => Some(format!(
             "the engine maps the model into the unified memory; add amdgpu.gttsize=122880 to the kernel command line for {LARGE_MODEL_MEMORY_GIB} GiB"
-        )),
+        ))
     };
 
     Requirement {
         name: "Graphics",
         found,
         state,
-        fix,
+        fix
     }
 }
 
@@ -216,7 +218,7 @@ fn kernel_requirement(info: &MachineInfo) -> Requirement {
                 name: "Kernel",
                 found,
                 state: State::Met,
-                fix: None,
+                fix: None
             }
         }
         Some(_) => Requirement {
@@ -226,14 +228,14 @@ fn kernel_requirement(info: &MachineInfo) -> Requirement {
             fix: Some(format!(
                 "the engine needs kernel {}.{}+ for the read-only checkpoint registration",
                 MINIMUM_KERNEL.0, MINIMUM_KERNEL.1
-            )),
+            ))
         },
         None => Requirement {
             name: "Kernel",
             found,
             state: State::Missing,
-            fix: Some("the kernel release could not be read".to_string()),
-        },
+            fix: Some("the kernel release could not be read".to_string())
+        }
     }
 }
 
@@ -284,7 +286,7 @@ fn parameters_requirement(info: &MachineInfo) -> Requirement {
             name: "Kernel parameters",
             found,
             state: State::Met,
-            fix: None,
+            fix: None
         };
     }
 
@@ -295,7 +297,7 @@ fn parameters_requirement(info: &MachineInfo) -> Requirement {
         fix: Some(format!(
             "add {} to the kernel command line and reboot",
             missing.join(" ")
-        )),
+        ))
     }
 }
 
@@ -303,17 +305,17 @@ fn parameters_requirement(info: &MachineInfo) -> Requirement {
 fn runtime_requirement(info: &MachineInfo) -> Requirement {
     info.runtime.as_ref().map_or_else(
         || Requirement {
-            name: "Runtime",
+            name:  "Runtime",
             found: "podman not found".to_string(),
             state: State::Missing,
-            fix: Some("the engine runs in a podman container; install podman".to_string()),
+            fix:   Some("the engine runs in a podman container; install podman".to_string())
         },
         |runtime| Requirement {
-            name: "Runtime",
+            name:  "Runtime",
             found: runtime.name.clone(),
             state: State::Met,
-            fix: None,
-        },
+            fix:   None
+        }
     )
 }
 
@@ -332,10 +334,10 @@ fn access_requirement() -> Requirement {
 
     if kfd && render {
         return Requirement {
-            name: "Device access",
+            name:  "Device access",
             found: "/dev/kfd · /dev/dri/render*".to_string(),
             state: State::Met,
-            fix: None,
+            fix:   None
         };
     }
 
@@ -376,7 +378,9 @@ pub fn check(info: &MachineInfo) -> MachineCheck {
         runtime_requirement(info),
     ];
 
-    MachineCheck { requirements }
+    MachineCheck {
+        requirements
+    }
 }
 
 impl MachineCheck {
@@ -445,7 +449,7 @@ pub fn enforce(info: &MachineInfo) -> AppResult<()> {
         message: format!(
             "{} requirement(s) are missing — run `hfs system`",
             missing.len()
-        ),
+        )
     })
 }
 
@@ -453,47 +457,47 @@ pub fn enforce(info: &MachineInfo) -> AppResult<()> {
 mod tests {
     use super::*;
     use crate::system::machine::{
-        CpuInfo, DiskInfo, GpuInfo, KernelInfo, MemoryInfo, NpuInfo, RuntimeInfo,
+        CpuInfo, DiskInfo, GpuInfo, KernelInfo, MemoryInfo, NpuInfo, RuntimeInfo
     };
 
     fn machine() -> MachineInfo {
         MachineInfo {
-            cpu: CpuInfo {
-                model: "AMD Ryzen AI Max+ 395 w/ Radeon 8060S".to_string(),
-                threads: 16,
+            cpu:     CpuInfo {
+                model:   "AMD Ryzen AI Max+ 395 w/ Radeon 8060S".to_string(),
+                threads: 16
             },
-            memory: MemoryInfo {
-                total: 128 * 1024 * 1024 * 1024,
+            memory:  MemoryInfo {
+                total:     128 * 1024 * 1024 * 1024,
                 available: 100 * 1024 * 1024 * 1024,
-                swap: 0,
+                swap:      0
             },
-            gpu: Some(GpuInfo {
-                name: "Radeon 8060S".to_string(),
+            gpu:     Some(GpuInfo {
+                name:       "Radeon 8060S".to_string(),
                 vram_total: 2 * 1024 * 1024 * 1024,
-                vram_used: 0,
-                gtt_total: 120 * 1024 * 1024 * 1024,
-                driver: "amdgpu".to_string(),
+                vram_used:  0,
+                gtt_total:  120 * 1024 * 1024 * 1024,
+                driver:     "amdgpu".to_string()
             }),
-            npu: Some(NpuInfo {
+            npu:     Some(NpuInfo {
                 device: "/dev/accel/accel0".to_string(),
-                driver: "xdna".to_string(),
+                driver: "xdna".to_string()
             }),
-            disk: Some(DiskInfo {
-                path: "/models".to_string(),
-                free: 1024 * 1024 * 1024 * 1024,
-                total: 2048 * 1024 * 1024 * 1024,
+            disk:    Some(DiskInfo {
+                path:  "/models".to_string(),
+                free:  1024 * 1024 * 1024 * 1024,
+                total: 2048 * 1024 * 1024 * 1024
             }),
-            kernel: KernelInfo {
-                release: "7.0.0-rc5".to_string(),
+            kernel:  KernelInfo {
+                release:    "7.0.0-rc5".to_string(),
                 parameters: vec![
                     "iommu.passthrough=1".to_string(),
                     "ttm.pages_limit=31457280".to_string(),
                     "amdgpu.gttsize=122880".to_string(),
-                ],
+                ]
             },
             runtime: Some(RuntimeInfo {
-                name: "podman version 5.4.0".to_string(),
-            }),
+                name: "podman version 5.4.0".to_string()
+            })
         }
     }
 

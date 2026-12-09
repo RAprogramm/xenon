@@ -1,11 +1,16 @@
 // SPDX-FileCopyrightText: 2026 RAprogramm <andrey.rozanov.vl@gmail.com>
 // SPDX-License-Identifier: MIT
 
-//! Model config fields — download, MTP, sampling, tokenizer, checkpoint overlay, GGUF, EOS/answer guards.
+//! Model config fields — download, MTP, sampling, tokenizer, checkpoint
+//! overlay, GGUF, EOS/answer guards.
 
-use crate::config::Config;
-use crate::config::fields::{get_bool, get_number, get_string, set_bool, set_number, set_string};
-use crate::error::AppResult;
+use crate::{
+    config::{
+        Config,
+        fields::{get_bool, get_number, get_string, set_bool, set_number, set_string}
+    },
+    error::AppResult
+};
 
 pub struct ModelFields;
 
@@ -28,7 +33,7 @@ impl ModelFields {
             "HALOGEN_QWEN_HF_URL",
             "HALOGEN_EOS_GUARD",
             "HALOGEN_ANSWER_GUARD",
-            "HALOGEN_TEMPLATE_UNCHECKED",
+            "HALOGEN_TEMPLATE_UNCHECKED"
         ]
     }
 
@@ -45,21 +50,21 @@ impl ModelFields {
                 path,
                 value,
                 "HALOGEN_MTP_DEPTH",
-                "u32",
+                "u32"
             ),
             "HALOGEN_MTP_GATE_P" => set_number(
                 &mut config.halogen_mtp_gate_p,
                 path,
                 value,
                 "HALOGEN_MTP_GATE_P",
-                "number",
+                "number"
             ),
             "HALOGEN_SAMPLED_DEPTH" => set_number(
                 &mut config.halogen_sampled_depth,
                 path,
                 value,
                 "HALOGEN_SAMPLED_DEPTH",
-                "u32",
+                "u32"
             ),
             "HALOGEN_SAMPLED_GATE" => Ok(set_string(&mut config.halogen_sampled_gate, value)),
             "HALOGEN_MTP_HEAD" => Ok(set_string(&mut config.halogen_mtp_head, value)),
@@ -69,7 +74,7 @@ impl ModelFields {
                 path,
                 value,
                 "HALOGEN_GGUF_THREADS",
-                "u32",
+                "u32"
             ),
             "HALOGEN_CK_OVERLAY" => Ok(set_string(&mut config.halogen_ck_overlay, value)),
             "HALOGEN_TOKENIZER" => Ok(set_string(&mut config.halogen_tokenizer, value)),
@@ -79,7 +84,7 @@ impl ModelFields {
             "HALOGEN_TEMPLATE_UNCHECKED" => {
                 Ok(set_bool(&mut config.halogen_template_unchecked, value))
             }
-            _ => Ok(false),
+            _ => Ok(false)
         }
     }
 
@@ -101,7 +106,7 @@ impl ModelFields {
             "HALOGEN_EOS_GUARD" => get_bool(&config.halogen_eos_guard),
             "HALOGEN_ANSWER_GUARD" => get_bool(&config.halogen_answer_guard),
             "HALOGEN_TEMPLATE_UNCHECKED" => get_bool(&config.halogen_template_unchecked),
-            _ => None,
+            _ => None
         }
     }
 }

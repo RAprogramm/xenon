@@ -4,8 +4,9 @@
 //! Machine-level state persistence (last used model, etc.).
 //! Separate from config.env to avoid mixing with server settings.
 
-use crate::error::{AppError, AppResult};
 use std::path::{Path, PathBuf};
+
+use crate::error::{AppError, AppResult};
 
 const STATE_FILE_NAME: &str = "state.env";
 const ALLOWED_STATE_KEYS: &[&str] = &["LAST_MODEL"];
@@ -71,7 +72,7 @@ fn state_content(existing: Option<String>, key: &str, value: &str) -> String {
 pub fn write_state(key: &str, value: &str) -> AppResult<()> {
     if !ALLOWED_STATE_KEYS.contains(&key) {
         return Err(AppError::InvalidArgument {
-            details: format!("unknown state key: {key}"),
+            details: format!("unknown state key: {key}")
         });
     }
 
@@ -80,7 +81,7 @@ pub fn write_state(key: &str, value: &str) -> AppResult<()> {
         .all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '-'))
     {
         return Err(AppError::InvalidArgument {
-            details: format!("invalid value for {key}: {value}"),
+            details: format!("invalid value for {key}: {value}")
         });
     }
 
@@ -145,8 +146,9 @@ fn set_permissions(path: &Path) -> AppResult<()> {
 
 #[cfg(test)]
 mod tests {
-    use super::*;
     use tempfile::TempDir;
+
+    use super::*;
 
     #[test]
     fn test_state_roundtrip() {

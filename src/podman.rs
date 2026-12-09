@@ -3,8 +3,9 @@
 
 //! Shared podman command helpers.
 
-use crate::error::{AppError, AppResult};
 use std::process::Command;
+
+use crate::error::{AppError, AppResult};
 
 /// Run a podman command and return the output.
 ///
@@ -17,7 +18,7 @@ pub fn podman_output(args: &[&str]) -> AppResult<std::process::Output> {
         .output()
         .map_err(|e| AppError::PodmanError {
             command: format!("podman {}", args.join(" ")),
-            message: e.to_string(),
+            message: e.to_string()
         })
 }
 
@@ -25,12 +26,13 @@ pub fn podman_output(args: &[&str]) -> AppResult<std::process::Output> {
 ///
 /// # Errors
 ///
-/// Returns an error when the command fails to execute or the output is not valid UTF-8.
+/// Returns an error when the command fails to execute or the output is not
+/// valid UTF-8.
 pub fn podman_stdout(args: &[&str]) -> AppResult<String> {
     let output = podman_output(args)?;
     String::from_utf8(output.stdout).map_err(|e| AppError::PodmanError {
         command: format!("podman {}", args.join(" ")),
-        message: format!("invalid UTF-8: {e}"),
+        message: format!("invalid UTF-8: {e}")
     })
 }
 
@@ -58,7 +60,7 @@ pub fn container_env(name: &str) -> AppResult<Vec<String>> {
         "inspect",
         name,
         "--format",
-        "{{range .Config.Env}}{{println .}}{{end}}",
+        "{{range .Config.Env}}{{println .}}{{end}}"
     ])?;
 
     if !output.status.success() {
@@ -80,7 +82,7 @@ pub fn container_stop(name: &str, timeout: u32) -> AppResult<()> {
     if !output.status.success() {
         return Err(AppError::PodmanError {
             command: format!("podman stop -t {timeout} {name}"),
-            message: String::from_utf8_lossy(&output.stderr).to_string(),
+            message: String::from_utf8_lossy(&output.stderr).to_string()
         });
     }
 
@@ -98,7 +100,7 @@ pub fn container_rm(name: &str) -> AppResult<()> {
     if !output.status.success() {
         return Err(AppError::PodmanError {
             command: format!("podman rm -f {name}"),
-            message: String::from_utf8_lossy(&output.stderr).to_string(),
+            message: String::from_utf8_lossy(&output.stderr).to_string()
         });
     }
 
@@ -116,13 +118,13 @@ pub fn image_pull(image: &str) -> AppResult<()> {
         .status()
         .map_err(|e| AppError::PodmanError {
             command: format!("podman pull {image}"),
-            message: e.to_string(),
+            message: e.to_string()
         })?;
 
     if !status.success() {
         return Err(AppError::PodmanError {
             command: format!("podman pull {image}"),
-            message: "pull failed".to_string(),
+            message: "pull failed".to_string()
         });
     }
 

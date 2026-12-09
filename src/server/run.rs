@@ -3,37 +3,41 @@
 
 //! Run a model — preflight, weights check, container start.
 
-use crate::config::Config;
-use crate::error::{AppError, AppResult};
-use crate::registry::ContainerSpec;
-use crate::registry::models::ModelKey;
-use crate::server::{
-    check_start_preflight, container_exists, container_running, server_without_checkpoint,
-    stop_model,
+use std::{
+    path::{Path, PathBuf},
+    process::{Command, Stdio}
 };
-use crate::weights::{
-    CHECKPOINT_FILE_HT43, quant_download_gib, selected_checkpoint, weights_check_auto,
-    weights_remaining_gib,
+
+use crate::{
+    config::Config,
+    error::{AppError, AppResult},
+    registry::{ContainerSpec, models::ModelKey},
+    server::{
+        check_start_preflight, container_exists, container_running, server_without_checkpoint,
+        stop_model
+    },
+    weights::{
+        CHECKPOINT_FILE_HT43, quant_download_gib, selected_checkpoint, weights_check_auto,
+        weights_remaining_gib
+    }
 };
-use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
 
 /// Options for running a model.
 #[derive(Debug, Clone)]
 pub struct RunOptions {
-    pub model: ModelKey,
-    pub log: bool,
-    pub lowvram: bool,
-    pub explicit_model: bool,
+    pub model:          ModelKey,
+    pub log:            bool,
+    pub lowvram:        bool,
+    pub explicit_model: bool
 }
 
 impl Default for RunOptions {
     fn default() -> Self {
         Self {
-            model: ModelKey::Qwen,
-            log: false,
-            lowvram: false,
-            explicit_model: false,
+            model:          ModelKey::Qwen,
+            log:            false,
+            lowvram:        false,
+            explicit_model: false
         }
     }
 }
@@ -58,7 +62,7 @@ async fn offer_weights_download(
     vision: bool,
     checkpoint: &str,
     weights_status: &crate::weights::checker::WeightsCheck,
-    download_gib: u64,
+    download_gib: u64
 ) -> AppResult<u64> {
     use crate::cli::output::{ask_yes_no, warn};
 
@@ -88,14 +92,14 @@ async fn offer_weights_download(
 
     if ask_yes_no(
         &format!("Download or repair the model files now (~{download_gib} GiB)?"),
-        true,
+        true
     )? {
         crate::weights::downloader::download_weights(
             models_dir,
             config.halogen_image.as_deref(),
             vision,
             checkpoint,
-            None,
+            None
         )
         .await?;
     } else {
@@ -121,7 +125,7 @@ async fn offer_weights_download(
 fn prepare_container(
     config: &Config,
     options: &RunOptions,
-    kv8_on: bool,
+    kv8_on: bool
 ) -> AppResult<(ContainerSpec, Option<PathBuf>)> {
     let npu_models = config.halogen_npu_models.clone().filter(|s| !s.is_empty());
     let npu_device = if npu_models.is_some() {
@@ -187,16 +191,16 @@ pub async fn run_model(config: &Config, options: RunOptions) -> AppResult<()> {
         .models_dir
         .as_ref()
         .ok_or_else(|| AppError::ConfigInvalid {
-            path: config
+            path:   config
                 .source_path
                 .as_ref()
                 .map_or_default(|p| p.display().to_string()),
-            reason: "MODELS_DIR not set".to_string(),
+            reason: "MODELS_DIR not set".to_string()
         })?;
 
     if !models_dir.exists() {
         return Err(AppError::WeightsDirMissing {
-            path: models_dir.display().to_string(),
+            path: models_dir.display().to_string()
         });
     }
 
@@ -215,7 +219,7 @@ pub async fn run_model(config: &Config, options: RunOptions) -> AppResult<()> {
         vision,
         &checkpoint,
         &weights_status,
-        download_gib,
+        download_gib
     )
     .await?;
 
@@ -224,7 +228,7 @@ pub async fn run_model(config: &Config, options: RunOptions) -> AppResult<()> {
     if container_exists("halogen-flash") {
         return Err(AppError::Generic {
             message: "A container named 'halogen-flash' already exists. Run stop first."
-                .to_string(),
+                .to_string()
         });
     }
 
@@ -239,7 +243,7 @@ pub async fn run_model(config: &Config, options: RunOptions) -> AppResult<()> {
         kv8_on,
         npu_models_for_report.as_deref(),
         &weights_status,
-        download_gib,
+        download_gib
     );
 
     let search_handle = start_search_service_background(&spec.name, config);
@@ -274,7 +278,7 @@ pub async fn run_model(config: &Config, options: RunOptions) -> AppResult<()> {
     if !status.success() {
         return Err(AppError::PodmanError {
             command: "podman run".to_string(),
-            message: format!("Container exited with status: {status}"),
+            message: format!("Container exited with status: {status}")
         });
     }
 
@@ -297,7 +301,7 @@ fn run_registry_model(config: &Config, options: &RunOptions) -> AppResult<()> {
         .status();
 
     let image = registry.image.as_deref().ok_or_else(|| AppError::Generic {
-        message: format!("the registry holds no image for {}", options.model.as_str()),
+        message: format!("the registry holds no image for {}", options.model.as_str())
     })?;
     pull_image_if_missing(image)?;
 
@@ -309,7 +313,7 @@ fn run_registry_model(config: &Config, options: &RunOptions) -> AppResult<()> {
     if !status.success() {
         return Err(AppError::PodmanError {
             command: "podman run".to_string(),
-            message: format!("Container exited with status: {status}"),
+            message: format!("Container exited with status: {status}")
         });
     }
 
@@ -324,7 +328,7 @@ fn pull_image_if_missing(image: &str) -> AppResult<()> {
         if !status.success() {
             return Err(AppError::PodmanError {
                 command: "podman pull".to_string(),
-                message: "Failed to pull image".to_string(),
+                message: "Failed to pull image".to_string()
             });
         }
     }
@@ -358,7 +362,7 @@ fn print_connection_info(
     kv8_on: bool,
     npu_models: Option<&str>,
     weights_status: &crate::weights::checker::WeightsCheck,
-    download_gib: u64,
+    download_gib: u64
 ) {
     use crate::cli::output::{field, scheme};
     let colors = scheme();
@@ -389,14 +393,14 @@ fn print_connection_info(
         &config
             .models_dir
             .as_ref()
-            .map_or_else(|| "-".to_string(), |path| path.display().to_string()),
+            .map_or_else(|| "-".to_string(), |path| path.display().to_string())
     );
     field("Model", &selected_checkpoint(config));
     field(
         "Chats at once",
         &config
             .get::<u32>("HALOGEN_KV_SLOTS", "HALOGEN_KV_SLOTS", 4)
-            .to_string(),
+            .to_string()
     );
     field(
         "Vision file",
@@ -404,7 +408,7 @@ fn print_connection_info(
             "in use"
         } else {
             "not in use"
-        },
+        }
     );
     field("KV cache", if kv8_on { "8-bit" } else { "16-bit" });
 
@@ -415,7 +419,7 @@ fn print_connection_info(
     eprintln!();
     field(
         "Endpoint",
-        &format!("http://{display_host}:{port}/v1/chat/completions"),
+        &format!("http://{display_host}:{port}/v1/chat/completions")
     );
     field("Health", &format!("http://{display_host}:{port}/health"));
 
@@ -469,7 +473,7 @@ fn log_dir() -> PathBuf {
 /// Start search service in background.
 fn start_search_service_background(
     container_name: &str,
-    config: &Config,
+    config: &Config
 ) -> tokio::task::JoinHandle<()> {
     use crate::config::search::{search_configured, start_service};
 

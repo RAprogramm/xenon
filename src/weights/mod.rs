@@ -10,11 +10,8 @@ pub mod hf_api;
 pub mod integrity;
 pub mod quant;
 
-use crate::config::Config;
-use crate::registry::models::ModelKey;
 use std::path::{Path, PathBuf};
 
-pub use crate::hash::verify_file_sha256;
 pub use checker::{CheckMode, WeightsCheck, weights_check, weights_check_auto, weights_fresh};
 pub use downloader::{DownloadResult, download_weights};
 pub use hf_api::{HfApi, RemoteFileInfo};
@@ -22,8 +19,11 @@ pub use integrity::verify_checkpoint;
 pub use quant::{
     CHECKPOINT_FILE_HT43, CHECKPOINT_FILE_LEGACY, CHECKPOINT_FILE_V2, HT43_MIN_IMAGE,
     KV8_MIN_IMAGE, LEGACY_OVERLAY_FILE, MTP_FILE, NGRAM_FILE, Quant, QuantFiles,
-    SPEED_OVERLAY_FILE, TOKENIZER_FILES, TOKENIZER_REQUIRED, V2_MIN_IMAGE, VISION_FILE,
+    SPEED_OVERLAY_FILE, TOKENIZER_FILES, TOKENIZER_REQUIRED, V2_MIN_IMAGE, VISION_FILE
 };
+
+pub use crate::hash::verify_file_sha256;
+use crate::{config::Config, registry::models::ModelKey};
 
 /// Weights repository ID on Hugging Face.
 pub const HF_REPO_ID: &str = "peonist-ai/halogen-qwen3.8-flash-next";
@@ -48,7 +48,7 @@ pub enum CheckpointType {
     /// Qwen3.8-27B checkpoint (since 0.21.0)
     Qwen27B,
     /// Qwen4-35B-A3B checkpoint (since 0.22.0)
-    Qwen4_35B,
+    Qwen4_35B
 }
 
 /// Get the checkpoint base name for the current deployment.
@@ -144,7 +144,7 @@ pub fn quant_floor_gib(file: &str) -> u64 {
         CHECKPOINT_FILE_HT43 => 50,
         NGRAM_FILE => 42,
         "qwen38-flash-next-w4b.overlay.hgn" => 2,
-        _ => 0,
+        _ => 0
     }
 }
 
@@ -154,7 +154,7 @@ pub fn quant_download_gib(checkpoint: &str) -> u64 {
     match checkpoint {
         CHECKPOINT_FILE_LEGACY => 118,
         CHECKPOINT_FILE_HT43 => 102,
-        _ => 110,
+        _ => 110
     }
 }
 
@@ -168,7 +168,7 @@ pub fn quant_expected_gib(file: &str) -> u64 {
         NGRAM_FILE => 48,
         "qwen38-flash-next-w4b.overlay.hgn" => 3,
         VISION_FILE => 1,
-        _ => 0,
+        _ => 0
     }
 }
 
@@ -178,7 +178,7 @@ pub fn weights_remaining_gib(
     dir: &Path,
     vision: bool,
     checkpoint: &str,
-    remote_table: Option<&Vec<RemoteFileInfo>>,
+    remote_table: Option<&Vec<RemoteFileInfo>>
 ) -> u64 {
     let mut remaining = 0u64;
     let files = quant_files_for_checkpoint(checkpoint);
@@ -194,7 +194,8 @@ pub fn weights_remaining_gib(
     remaining.div_ceil(1024 * 1024 * 1024)
 }
 
-/// Expected byte size of a weights file, taken from the remote listing when available.
+/// Expected byte size of a weights file, taken from the remote listing when
+/// available.
 fn expected_size(remote_table: Option<&Vec<RemoteFileInfo>>, file: &str) -> u64 {
     let local_estimate = quant_expected_gib(file) * 1024 * 1024 * 1024;
     remote_table.map_or_else(
@@ -204,7 +205,7 @@ fn expected_size(remote_table: Option<&Vec<RemoteFileInfo>>, file: &str) -> u64 
                 .iter()
                 .find(|f| f.path == file)
                 .map_or_else(|| local_estimate, |f| f.size)
-        },
+        }
     )
 }
 
@@ -213,7 +214,7 @@ fn missing_bytes(dir: &Path, file: &str, expected: u64) -> u64 {
     match dir.join(file).metadata() {
         Ok(meta) if meta.len() < expected => expected - meta.len(),
         Ok(_) => 0,
-        Err(_) => expected,
+        Err(_) => expected
     }
 }
 
