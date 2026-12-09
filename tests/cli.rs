@@ -155,7 +155,7 @@ fn init_lists_the_machine_requirements() {
     let output = sandbox.run(&["init"]);
 
     assert!(
-        holds(&output, "Halogen Flash — setup check"),
+        holds(&output, "Halogen Flash — the machine"),
         "{}",
         text(&output)
     );
@@ -186,7 +186,7 @@ fn integrations_status_lists_the_tools() {
     let sandbox = Sandbox::new("integrations");
     let output = sandbox.run(&["integrations", "status"]);
 
-    assert!(holds(&output, "Integrations:"), "{}", text(&output));
+    assert!(holds(&output, "Integrations —"), "{}", text(&output));
     assert!(holds(&output, "Claude Code"), "{}", text(&output));
 }
 
@@ -298,7 +298,7 @@ fn the_first_run_writes_the_machine_configuration() {
 
     let output = sandbox.run(&["status"]);
 
-    assert!(holds(&output, "Wrote"), "{}", text(&output));
+    assert!(holds(&output, "The settings are in"), "{}", text(&output));
     assert!(machine_config.is_file(), "the machine config is missing");
     assert!(
         !sandbox.root.join("config.env").exists(),
@@ -331,7 +331,7 @@ fn the_second_run_keeps_the_machine_configuration() {
 
     let output = sandbox.run(&["status"]);
 
-    assert!(lacks(&output, "Wrote"), "{}", text(&output));
+    assert!(lacks(&output, "The settings are in"), "{}", text(&output));
     let second = std::fs::read_to_string(&machine_config).expect("machine config");
     assert_eq!(first, second);
 }
@@ -364,7 +364,11 @@ fn the_readme_table_matches_the_command_files() {
         .output()
         .expect("hfs runs");
 
-    assert!(holds(&output, "ok"), "{}", text(&output));
+    assert!(
+        holds(&output, "The command table in README.md is in place"),
+        "{}",
+        text(&output)
+    );
 }
 
 #[test]

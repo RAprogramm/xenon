@@ -6,6 +6,12 @@
 use crate::error::AppResult;
 use std::io::{self, Write};
 
+/// The width of the labels in a report.
+///
+/// Every report lines its labels up to this width, so the values of the
+/// whole command line up.
+pub const LABEL_WIDTH: usize = 14;
+
 /// Initialize colors based on terminal and `NO_COLOR`.
 #[must_use]
 pub fn init_colors() -> ColorScheme {
@@ -31,9 +37,6 @@ pub struct ColorScheme {
 
 impl ColorScheme {
     /// A scheme that always emits ANSI escape sequences.
-    ///
-    /// The escape codes match the ones the shell scripts use, so both
-    /// implementations render the same reports.
     ///
     /// # Returns
     ///
@@ -97,25 +100,107 @@ impl ColorScheme {
     }
 }
 
-/// Message levels.
+/// The colors of the terminal, decided once.
+///
+/// # Returns
+///
+/// The color scheme of this terminal.
+pub fn scheme() -> &'static ColorScheme {
+    static SCHEME: std::sync::OnceLock<ColorScheme> = std::sync::OnceLock::new();
+    SCHEME.get_or_init(init_colors)
+}
+
+/// Print a line of plain information.
 pub fn info(msg: &str) {
-    eprintln!("[INFO]  {msg}");
+    eprintln!("{msg}");
 }
 
+/// Print a line that reports something done.
+///
+/// # Arguments
+///
+/// * `msg` — what happened.
 pub fn ok(msg: &str) {
-    eprintln!("[ OK ]  {msg}");
+    let colors = scheme();
+    eprintln!("{} {msg}", colors.colorize("green", "✓"));
 }
 
+/// Print a line that reports something the user should look at.
+///
+/// # Arguments
+///
+/// * `msg` — what to look at.
 pub fn warn(msg: &str) {
-    eprintln!("[WARN]  {msg}");
+    let colors = scheme();
+    eprintln!("{} {msg}", colors.colorize("yellow", "!"));
 }
 
+/// Print a line that reports a failure and end the program.
+///
+/// # Arguments
+///
+/// * `msg` — what went wrong.
 pub fn err(msg: &str) -> ! {
-    eprintln!("[ERR ]  {msg}");
+    let colors = scheme();
+    eprintln!("{} {msg}", colors.colorize("red", "✗"));
     std::process::exit(1);
 }
 
+/// Print a heading of a report.
+///
+/// # Arguments
+///
+/// * `colors` — the colors of the terminal.
+/// * `title` — the name of the section.
+pub fn heading(colors: &ColorScheme, title: &str) {
+    println!("{}", colors.colorize("bold", title));
+}
+
+/// Print a labeled value with the labels aligned.
+///
+/// # Arguments
+///
+/// * `label` — the name of the value.
+/// * `value` — the value itself.
+pub fn field(label: &str, value: &str) {
+    println!("  {label:<LABEL_WIDTH$}  {value}");
+}
+
+/// Print a labeled value with the label in bold.
+///
+/// # Arguments
+///
+/// * `colors` — the colors of the terminal.
+/// * `label` — the name of the value.
+/// * `value` — the value itself.
+pub fn bold_field(colors: &ColorScheme, label: &str, value: &str) {
+    let padded = format!("{label:<LABEL_WIDTH$}");
+    println!("  {}  {value}", colors.colorize("bold", &padded));
+}
+
+/// Print a table row with aligned columns.
+///
+/// # Arguments
+///
+/// * `cols` — the cells of the row.
+/// * `widths` — the width of every column.
+pub fn print_table_row(cols: &[&str], widths: &[usize]) {
+    for (index, (col, width)) in cols.iter().zip(widths).enumerate() {
+        let padding = if index == cols.len() - 1 { 0 } else { 2 };
+        print!("{:<width$}{}", col, " ".repeat(padding), width = width);
+    }
+    println!();
+}
+
 /// Check if a command exists.
+///
+/// # Arguments
+///
+/// * `cmd` — the name of the command.
+///
+/// # Returns
+///
+/// `true` when the command is on the search path.
 #[must_use]
 pub fn have(cmd: &str) -> bool {
     which::which(cmd).is_ok()
@@ -125,10 +210,10 @@ pub fn have(cmd: &str) -> bool {
 ///
 /// # Errors
 ///
-/// Returns an error when the operation fails.
+/// Returns an error when podman is missing.
 pub fn require_podman() -> AppResult<()> {
     if !have("podman") {
-        err("podman is needed. Run setup to install it.");
+        err("podman is needed. Run `hfs setup` to install it.");
     }
     Ok(())
 }
@@ -137,7 +222,7 @@ pub fn require_podman() -> AppResult<()> {
 ///
 /// # Errors
 ///
-/// Returns an error when the operation fails.
+/// Returns an error when the command runs as root.
 pub fn require_not_root() -> AppResult<()> {
     let output = std::process::Command::new("id").arg("-u").output()?;
     let uid_str = String::from_utf8_lossy(&output.stdout);
@@ -150,11 +235,20 @@ pub fn require_not_root() -> AppResult<()> {
 
 /// Prompt for a string with default.
 ///
+/// # Arguments
+///
+/// * `prompt` — the question to ask.
+/// * `default` — the value used when the answer is empty.
+///
+/// # Returns
+///
+/// The answer of the user.
+///
 /// # Errors
 ///
-/// Returns an error when the operation fails.
+/// Returns an error when the terminal cannot be read or written.
 pub fn ask(prompt: &str, default: &str) -> AppResult<String> {
-    print!("{prompt} [{default}]: ");
+    print!("  {prompt} [{default}]: ");
     io::stdout().flush()?;
     let mut input = String::new();
     io::stdin().read_line(&mut input)?;
@@ -168,14 +262,23 @@ pub fn ask(prompt: &str, default: &str) -> AppResult<String> {
 
 /// Prompt for a number with default.
 ///
+/// # Arguments
+///
+/// * `prompt` — the question to ask.
+/// * `default` — the value used when the answer is empty.
+///
+/// # Returns
+///
+/// The answer of the user.
+///
 /// # Errors
 ///
-/// Returns an error when the operation fails.
+/// Returns an error when the terminal cannot be read or written.
 pub fn ask_number(prompt: &str, default: u64) -> AppResult<u64> {
     loop {
         let input = ask(prompt, &default.to_string())?;
-        if let Ok(n) = input.parse() {
-            return Ok(n);
+        if let Ok(number) = input.parse() {
+            return Ok(number);
         }
         eprintln!("  Please enter a number.");
     }
@@ -183,13 +286,22 @@ pub fn ask_number(prompt: &str, default: u64) -> AppResult<u64> {
 
 /// Prompt for yes/no with default.
 ///
+/// # Arguments
+///
+/// * `prompt` — the question to ask.
+/// * `default_yes` — the answer used when the reply is empty.
+///
+/// # Returns
+///
+/// The answer of the user.
+///
 /// # Errors
 ///
-/// Returns an error when the operation fails.
+/// Returns an error when the terminal cannot be read or written.
 pub fn ask_yes_no(prompt: &str, default_yes: bool) -> AppResult<bool> {
     let hint = if default_yes { "[Y/n]" } else { "[y/N]" };
     loop {
-        print!("{prompt} {hint}: ");
+        print!("  {prompt} {hint}: ");
         io::stdout().flush()?;
         let mut input = String::new();
         io::stdin().read_line(&mut input)?;
@@ -209,13 +321,22 @@ pub fn ask_yes_no(prompt: &str, default_yes: bool) -> AppResult<bool> {
 
 /// Strict yes/no prompt (rejects anything but y/n).
 ///
+/// # Arguments
+///
+/// * `prompt` — the question to ask.
+/// * `default_yes` — the answer used when the reply is empty.
+///
+/// # Returns
+///
+/// The answer of the user.
+///
 /// # Errors
 ///
-/// Returns an error when the operation fails.
+/// Returns an error when the terminal cannot be read or written.
 pub fn ask_yes_no_strict(prompt: &str, default_yes: bool) -> AppResult<bool> {
     let hint = if default_yes { "[Y/n]" } else { "[y/N]" };
     loop {
-        print!("{prompt} {hint}: ");
+        print!("  {prompt} {hint}: ");
         io::stdout().flush()?;
         let mut input = String::new();
         match io::stdin().read_line(&mut input) {
@@ -236,18 +357,17 @@ pub fn ask_yes_no_strict(prompt: &str, default_yes: bool) -> AppResult<bool> {
     }
 }
 
-/// Print a table row with aligned columns.
-pub fn print_table_row(cols: &[&str], widths: &[usize]) {
-    for (i, (col, width)) in cols.iter().zip(widths).enumerate() {
-        let padding = if i == cols.len() - 1 { 0 } else { 2 };
-        print!("{:<width$}{}", col, " ".repeat(padding), width = width);
-    }
-    println!();
-}
-
 /// Mask a secret for display, keeping only the edges.
 ///
 /// Keys shorter than 8 characters are fully masked.
+///
+/// # Arguments
+///
+/// * `value` — the secret to mask.
+///
+/// # Returns
+///
+/// The masked secret.
 #[must_use]
 pub fn mask_secret(value: &str) -> String {
     let chars: Vec<char> = value.chars().collect();
@@ -267,8 +387,10 @@ mod tests {
     fn test_color_scheme() {
         let colored = ColorScheme::colored();
         let plain = ColorScheme::plain();
-        assert_ne!(colored.green, "");
+        assert_eq!(colored.green, "\x1b[32m");
         assert_eq!(plain.green, "");
+        assert_eq!(colored.colorize("green", "yes"), "\x1b[32myes\x1b[0m");
+        assert_eq!(plain.colorize("green", "yes"), "yes");
     }
 
     #[test]

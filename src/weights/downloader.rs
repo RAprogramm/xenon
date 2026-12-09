@@ -274,7 +274,7 @@ async fn download_with_curl(
             && let Ok(meta) = dest.metadata()
             && meta.len() == expected
         {
-            continue; // Already complete
+            continue;
         }
 
         let url = format!("{HF_RESOLVE_URL}/{file}");

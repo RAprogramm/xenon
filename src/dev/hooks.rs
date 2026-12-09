@@ -87,7 +87,7 @@ fn points_at_binary(path: &Path) -> bool {
 pub fn install() -> AppResult<bool> {
     let root = repo_root();
     if !root.join(".git").exists() {
-        println!("No git repository here — the hooks were not installed.");
+        crate::cli::output::info("This is not a git repository, so there are no hooks to install.");
         return Ok(false);
     }
 
@@ -100,10 +100,10 @@ pub fn install() -> AppResult<bool> {
     for hook in HOOKS {
         let path = directory.join(hook);
         if path.symlink_metadata().is_ok() && !points_at_binary(&path) {
-            println!(
-                "Left {} alone — it is not a link to this binary.",
+            crate::cli::output::warn(&format!(
+                "{} is not a link to this binary, so it was left alone.",
                 path.display()
-            );
+            ));
             continue;
         }
 
@@ -112,7 +112,7 @@ pub fn install() -> AppResult<bool> {
         }
 
         std::os::unix::fs::symlink(&target, &path)?;
-        println!("Installed hook: {}", path.display());
+        crate::cli::output::ok(&format!("The hook is in place: {}", path.display()));
         installed = true;
     }
 
@@ -136,7 +136,7 @@ pub fn uninstall() -> AppResult<bool> {
         let path = directory.join(hook);
         if path.symlink_metadata().is_ok() && points_at_binary(&path) {
             std::fs::remove_file(&path)?;
-            println!("Removed hook: {}", path.display());
+            crate::cli::output::ok(&format!("The hook is gone: {}", path.display()));
             removed = true;
         }
     }
@@ -154,16 +154,20 @@ pub fn uninstall() -> AppResult<bool> {
 ///
 /// Returns an error when the operation fails.
 pub fn status() -> AppResult<bool> {
+    use crate::cli::output::{field, heading, scheme};
+    let colors = scheme();
+
     let directory = hooks_dir()?;
     let mut complete = true;
 
-    println!("Git hooks ({}):", directory.display());
+    heading(colors, &format!("Git hooks — {}", directory.display()));
+    println!();
     for hook in HOOKS {
         let path = directory.join(hook);
         if points_at_binary(&path) {
-            println!("  {hook}: installed");
+            field(hook, &colors.colorize("green", "installed"));
         } else {
-            println!("  {hook}: missing");
+            field(hook, &colors.colorize("yellow", "missing"));
             complete = false;
         }
     }

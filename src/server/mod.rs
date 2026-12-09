@@ -313,9 +313,9 @@ pub fn running_model_key() -> AppResult<Option<crate::registry::models::ModelKey
 /// # Errors
 ///
 /// Returns an error when the operation fails.
-pub fn server_answers(port: u16, api_key: &str) -> AppResult<bool> {
+pub async fn server_answers(port: u16, api_key: &str) -> AppResult<bool> {
     let url = format!("http://127.0.0.1:{port}/v1/models");
-    let client = reqwest::blocking::Client::builder()
+    let client = reqwest::Client::builder()
         .timeout(std::time::Duration::from_secs(3))
         .build()?;
 
@@ -324,7 +324,7 @@ pub fn server_answers(port: u16, api_key: &str) -> AppResult<bool> {
         req = req.header("Authorization", format!("Bearer {api_key}"));
     }
 
-    Ok(req.send().is_ok_and(|r| r.status().is_success()))
+    Ok(req.send().await.is_ok_and(|r| r.status().is_success()))
 }
 
 #[cfg(test)]

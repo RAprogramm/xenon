@@ -180,6 +180,6 @@ pub fn run(bump: &Bump, skip_checks: bool) -> AppResult<bool> {
         }
     }
 
-    println!("Version: {current} -> {next}");
+    crate::cli::output::ok(&format!("The version went from {current} to {next}."));
     Ok(true)
 }

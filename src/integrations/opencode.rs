@@ -265,12 +265,12 @@ pub fn sync_opencode_config(
     let changed = match action {
         SyncAction::Sync => model.map_or_else(
             || {
-                println!("Synced hfs provider in OpenCode config");
+                crate::cli::output::ok("The hfs provider is in the OpenCode settings.");
                 false
             },
             |key| {
                 register_model(&mut root, &mut models, key);
-                println!("Set OpenCode model: hfs/{key}");
+                crate::cli::output::ok(&format!("OpenCode now uses hfs/{key}."));
                 true
             },
         ),
@@ -282,7 +282,7 @@ pub fn sync_opencode_config(
             };
 
             let changed = unregister_model(&mut root, &mut models, key);
-            println!("Removed hfs/{key} from OpenCode config");
+            crate::cli::output::ok(&format!("OpenCode no longer uses hfs/{key}."));
             changed
         }
     };
@@ -293,12 +293,12 @@ pub fn sync_opencode_config(
 
     if changed && path.exists() {
         let backup = backup_settings(&path)?;
-        println!("Backup: {}", backup.display());
+        crate::cli::output::info(&format!("The old settings are in {}.", backup.display()));
     }
 
     let data = Value::Object(root);
     write_settings(&path, &data)?;
-    println!("Config: {}", path.display());
+    crate::cli::output::info(&format!("The settings are in {}.", path.display()));
 
     Ok(changed)
 }

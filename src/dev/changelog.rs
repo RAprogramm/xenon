@@ -41,7 +41,9 @@ pub fn run() -> AppResult<bool> {
         .lines()
         .filter(|line| line.starts_with("- "))
         .count();
-    println!("CHANGELOG.md rebuilt: {entries} entries.");
+    crate::cli::output::ok(&format!(
+        "CHANGELOG.md was rebuilt from the history: {entries} entries."
+    ));
 
     Ok(true)
 }

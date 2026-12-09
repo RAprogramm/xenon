@@ -50,37 +50,39 @@ pub async fn run_setup(config: &mut Config, options: SetupOptions) -> AppResult<
 }
 
 fn print_setup_complete(config: &Config, lowvram: bool) {
-    use crate::cli::output::info;
+    use crate::cli::output::{field, heading, info, scheme};
 
-    info("Setup complete!");
-    info(&format!(
-        "Config saved to: {}",
-        config
-            .source_path
-            .as_ref()
-            .map_or_else(|| "config.env".to_string(), |p| p.display().to_string())
-    ));
+    heading(scheme(), "Setup — the machine is ready");
 
     let model_name = if lowvram { "ht43 (low VRAM)" } else { "v2" };
-    info(&format!("Model: Qwen3.8-Flash-Next ({model_name})"));
-    info(&format!(
-        "Weights directory: {}",
-        config
+    field("Model", &format!("Qwen3.8-Flash-Next ({model_name})"));
+    field(
+        "Model files",
+        &config
             .models_dir
             .as_ref()
-            .map_or_else(|| "-".to_string(), |p| p.display().to_string())
-    ));
+            .map_or_else(|| "not set".to_string(), |p| p.display().to_string()),
+    );
+    field(
+        "Settings",
+        &config
+            .source_path
+            .as_ref()
+            .map_or_else(|| "config.env".to_string(), |p| p.display().to_string()),
+    );
 
     if config.halogen_api_key.is_some() {
-        info("API key: configured");
+        field("API key", "set");
     }
 
     let port = config.port.unwrap_or(8731);
     let bind_host = config.bind_host.as_deref().unwrap_or("127.0.0.1");
-    info(&format!(
-        "Server will run on: http://{bind_host}:{port}/v1/chat/completions"
-    ));
-    info("Start with: `hfs use`");
+    field(
+        "Endpoint",
+        &format!("http://{bind_host}:{port}/v1/chat/completions"),
+    );
+
+    info("Run `hfs use` to start the model.");
 }
 
 #[cfg(test)]

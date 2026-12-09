@@ -163,13 +163,13 @@ pub fn write_claude_config(config: &Config, repo_root: Option<&Path>) -> AppResu
     let model_changed = data.get("model").and_then(|value| value.as_str()) != Some(model.as_str());
     let model_for_settings = model.clone();
     if changes.is_empty() && !model_changed {
-        println!("Already configured for Halogen Flash. Nothing changed.");
+        crate::cli::output::ok("Claude Code already talks to Halogen Flash.");
         return Ok(false);
     }
 
     if path.exists() {
         let backup = backup_settings(&path)?;
-        println!("Backup: {}", backup.display());
+        crate::cli::output::info(&format!("The old settings are in {}.", backup.display()));
     }
 
     let target = data.as_object_mut().ok_or_else(|| AppError::Generic {
@@ -190,12 +190,12 @@ pub fn write_claude_config(config: &Config, repo_root: Option<&Path>) -> AppResu
     write_settings(&path, &data)?;
 
     for change in &changes {
-        println!("Set: {change}");
+        crate::cli::output::ok(&format!("Set {change}"));
     }
     if model_changed {
-        println!("Set: model = {model}");
+        crate::cli::output::ok(&format!("Set model = {model}"));
     }
-    println!("Claude Code will use Halogen Flash after it restarts.");
+    crate::cli::output::info("Claude Code uses Halogen Flash after it restarts.");
 
     Ok(true)
 }

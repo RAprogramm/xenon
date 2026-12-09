@@ -264,7 +264,7 @@ mod tests {
         let dir = TempDir::new().unwrap();
         let file = dir.path().join(CHECKPOINT_FILE_V2);
         let mut f = File::create(&file).unwrap();
-        f.write_all(&vec![0u8; 100 * 1024 * 1024]).unwrap(); // 100 MiB (below 55 GiB floor)
+        f.write_all(&vec![0u8; 100 * 1024 * 1024]).unwrap();
 
         let result = verify_file_local(&file, CHECKPOINT_FILE_V2).unwrap();
         assert!(matches!(result, VerificationResult::BelowFloor { .. }));

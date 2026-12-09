@@ -25,9 +25,10 @@ pub struct RefreshOptions {
 ///
 /// Returns an error when the operation fails.
 pub async fn run_refresh(config: &mut Config, options: RefreshOptions) -> AppResult<()> {
-    use crate::cli::output::{info, ok};
+    use crate::cli::output::ok;
 
-    info("=== Halogen Flash Refresh ===");
+    let colors = crate::cli::output::scheme();
+    println!("{}", colors.colorize("bold", "Refresh"));
 
     stop_server_if_running()?;
 
@@ -75,7 +76,7 @@ pub async fn run_refresh(config: &mut Config, options: RefreshOptions) -> AppRes
 
     prune::prompt_prune_old_images(&new_image).await?;
 
-    ok("Refresh complete.");
+    ok("The refresh is done.");
     Ok(())
 }
 

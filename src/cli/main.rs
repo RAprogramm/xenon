@@ -129,7 +129,9 @@ fn load_readable_config(path: &std::path::Path) -> Config {
     match Config::load_ignoring_unknown_keys(path) {
         Ok(config) => config,
         Err(error) => {
-            eprintln!("Warning: config has unknown keys, using defaults: {error}");
+            crate::cli::output::warn(&format!(
+                "The configuration holds keys this build does not know, so the defaults are used: {error}"
+            ));
             Config::default()
         }
     }
@@ -174,10 +176,10 @@ fn create_config(path: &std::path::Path) -> AppResult<Config> {
     config.source_path = Some(path.to_path_buf());
 
     if write_machine_config(&config, path).is_ok() {
-        println!(
-            "Wrote {} with the default settings. Change it any time.",
+        crate::cli::output::ok(&format!(
+            "The settings are in {} now. Change them any time.",
             path.display()
-        );
+        ));
         return Ok(config);
     }
 

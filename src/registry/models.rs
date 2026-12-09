@@ -113,12 +113,15 @@ impl ModelKey {
     }
 
     /// Default checkpoint file for this model per server docs.
+    ///
+    /// The Inkling model stores the converted weights, and the Flint model
+    /// stores a directory.
     #[must_use]
     pub const fn default_checkpoint(&self) -> &'static str {
         match self {
             Self::Qwen => "qwen38-flash-next-v2.hgn",
-            Self::Inkling => "inkling-2-mini.hgn", // converted weights
-            Self::Flint => "flint-int4",           // directory
+            Self::Inkling => "inkling-2-mini.hgn",
+            Self::Flint => "flint-int4",
             Self::Qwen27B => "qwen38-27b-ht4.hgn",
             Self::Qwen4_35B => "qwen4-35b-a3b-ht4.hgn",
         }

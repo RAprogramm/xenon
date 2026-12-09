@@ -24,10 +24,17 @@ fn unit_path() -> PathBuf {
 ///
 /// Returns an error when the operation fails.
 pub async fn autostart_status(_config: &Config) -> AppResult<()> {
+    use crate::cli::output::{field, heading, scheme};
+
     let path = unit_path();
 
+    heading(scheme(), "Autostart — the NPU models at login");
+
     if !path.exists() {
-        println!("Autostart: off — start them yourself after a boot: `hfs npu serve`");
+        field(
+            "Autostart",
+            "off — start them yourself after a boot: `hfs npu serve`",
+        );
         return Ok(());
     }
 
@@ -42,8 +49,11 @@ pub async fn autostart_status(_config: &Config) -> AppResult<()> {
     if let Some(target) = target
         && !std::path::Path::new(&target).exists()
     {
-        println!("Autostart: on — but its start points at {target}, which is not there anymore.");
-        println!("The boot start does nothing. Rewrite it: `hfs npu autostart on`");
+        field(
+            "Autostart",
+            &format!("on, but it starts {target}, which is not there anymore"),
+        );
+        crate::cli::output::info("Rewrite it: `hfs npu autostart on`");
         return Ok(());
     }
 
@@ -53,9 +63,10 @@ pub async fn autostart_status(_config: &Config) -> AppResult<()> {
         .await?;
 
     if output.status.success() {
-        println!("Autostart: on — the NPU models start at login.");
+        field("Autostart", "on — the NPU models start at login");
     } else {
-        println!("Autostart: the unit is here but not enabled. Enable it: `hfs npu autostart on`");
+        field("Autostart", "the unit is there but not enabled");
+        crate::cli::output::info("Enable it: `hfs npu autostart on`");
     }
 
     Ok(())

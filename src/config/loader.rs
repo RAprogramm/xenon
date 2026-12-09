@@ -125,7 +125,9 @@ pub fn load_config_ignoring_unknown_keys(path: &Path) -> AppResult<Config> {
         }
 
         let Some((key, value)) = line.split_once('=') else {
-            eprintln!("Warning: invalid line {line_num} in config.env: expected KEY=value");
+            crate::cli::output::warn(&format!(
+                "Line {line_num} of config.env is not KEY=value — it was left out."
+            ));
             continue;
         };
 
@@ -135,12 +137,16 @@ pub fn load_config_ignoring_unknown_keys(path: &Path) -> AppResult<Config> {
         if !key.chars().all(|c| c.is_ascii_alphanumeric() || c == '_')
             || key.starts_with(|c: char| c.is_ascii_digit())
         {
-            eprintln!("Warning: invalid variable name on line {line_num}: {key}");
+            crate::cli::output::warn(&format!(
+                "Line {line_num} of config.env names a setting that cannot exist: {key}"
+            ));
             continue;
         }
 
         if !allowed.contains(key) {
-            eprintln!("Warning: unknown key '{key}' on line {line_num} in config.env");
+            crate::cli::output::warn(&format!(
+                "Line {line_num} of config.env names a setting this program does not know: {key}"
+            ));
             continue;
         }
 

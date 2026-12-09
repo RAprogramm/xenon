@@ -30,12 +30,12 @@ pub async fn recheck_weights(config: &Config, verify: bool) -> AppResult<()> {
     let vision = config.get_bool("HALOGEN_VISION_TOWER", "HALOGEN_VISION_TOWER", false);
     let checkpoint = selected_checkpoint(config);
 
-    info("Re-checking weights...");
+    info("Checking the model files again...");
 
     if let Ok(Some(freshness)) = weights_fresh(models_dir, vision, &checkpoint) {
         match freshness.as_str() {
-            "current" => ok("Weights are current (match Hugging Face listing)."),
-            "changed" => warn("Upstream weights have changed. Consider re-downloading."),
+            "current" => ok("The model files are the ones the catalog lists."),
+            "changed" => warn("The catalog lists other model files now. Download them again."),
             _ => {}
         }
     }
@@ -43,22 +43,22 @@ pub async fn recheck_weights(config: &Config, verify: bool) -> AppResult<()> {
     let check = weights_check_auto(models_dir, vision, &checkpoint)?;
 
     if check.has_errors {
-        warn("Some weights missing or incorrect:");
+        warn("Some model files are missing or too short:");
         check.print_status();
 
         if verify {
-            info("Verifying with full hash check (--verify)...");
+            info("Checking every file against its checksum (--verify)...");
         }
 
-        if ask_yes_no("Download/repair missing weights now?", true)? {
+        if ask_yes_no("Download the missing model files now?", true)? {
             let image = config.halogen_image.as_deref();
             match download_weights(models_dir, image, vision, &checkpoint, None).await? {
                 crate::weights::downloader::DownloadResult::Success => {
-                    ok("Weights download complete.");
+                    ok("The model files are downloaded.");
                 }
                 crate::weights::downloader::DownloadResult::Failed(e) => {
                     return Err(AppError::DownloadFailed {
-                        file: "weights".to_string(),
+                        file: "model files".to_string(),
                         reason: e,
                     });
                 }
@@ -66,7 +66,7 @@ pub async fn recheck_weights(config: &Config, verify: bool) -> AppResult<()> {
             }
         }
     } else {
-        ok("All weights verified.");
+        ok("Every model file is in place.");
     }
 
     Ok(())

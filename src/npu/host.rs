@@ -23,16 +23,19 @@ const IOMMU_ARGUMENT: &str = "iommu.passthrough=1";
 ///
 /// Returns an error when the operation fails.
 pub async fn host_check() -> AppResult<()> {
-    println!("Host gates for the NPU");
+    use crate::cli::output::{field, scheme};
+    let colors = scheme();
+
+    println!("NPU — the gates of the machine");
     println!();
 
-    println!("  {:<16}{}", "IOMMU", iommu_status()?);
+    field("IOMMU", &iommu_status()?);
 
     match npu_device_for_container(&Config::default()) {
-        Some(device) => println!("  {:<16}\x1b[32m{device}\x1b[0m", "Device"),
-        None => println!(
-            "  {:<16}\x1b[31m/dev/accel/accel0 is missing\x1b[0m",
-            "Device"
+        Some(device) => field("Device", &colors.colorize("green", &device)),
+        None => field(
+            "Device",
+            &colors.colorize("red", "/dev/accel/accel0 is missing"),
         ),
     }
 
@@ -43,7 +46,7 @@ pub async fn host_check() -> AppResult<()> {
 
     let ids = npu_models(&Config::default()).unwrap_or_default();
     if ids.is_empty() {
-        println!("config.env names no sidecar model yet.");
+        println!("HALOGEN_NPU_MODELS names no NPU model yet.");
     } else {
         let manifest = load_manifest(&Config::default()).await.ok();
         let total_gib = manifest.as_ref().map_or(0, |manifest| {
@@ -51,14 +54,13 @@ pub async fn host_check() -> AppResult<()> {
             manifest.total_pinned_gib(&model_ids, &npu_dir())
         });
         println!(
-            "config.env names: {ids} ({total_gib} GiB of host memory, on top of the big model)"
+            "HALOGEN_NPU_MODELS names: {ids} ({total_gib} GiB of host memory, on top of the big model)"
         );
     }
 
     println!();
-    println!(
-        "Both gates clear with: sudo hfs npu host-install   (or: pkexec hfs npu host-install)"
-    );
+    println!("To clear both gates: sudo hfs npu host-install");
+    println!("Without sudo: pkexec hfs npu host-install");
 
     Ok(())
 }
@@ -69,31 +71,41 @@ pub async fn host_check() -> AppResult<()> {
 ///
 /// Returns an error when the kernel command line cannot be read.
 fn iommu_status() -> AppResult<String> {
+    let colors = crate::cli::output::scheme();
     let cmdline = std::fs::read_to_string("/proc/cmdline")?;
 
     if cmdline.contains("amd_iommu=off") {
-        Ok("\x1b[31moff\x1b[0m (amd_iommu=off on the kernel command line): the driver cannot bind the NPU at all".to_string())
+        Ok(colors.colorize(
+            "red",
+            "off — amd_iommu=off is on the kernel command line, the driver cannot bind the NPU",
+        ))
     } else if cmdline.contains("iommu=pt")
         || cmdline.contains("iommu=passthrough")
         || cmdline.contains(IOMMU_ARGUMENT)
     {
-        Ok(
-            "\x1b[32mpassthrough\x1b[0m — the NPU runs and the GPU pays no address translation"
-                .to_string(),
-        )
+        Ok(colors.colorize(
+            "green",
+            "passthrough — the NPU runs and the GPU pays no address translation",
+        ))
     } else if std::path::Path::new("/sys/kernel/iommu_groups").exists()
         && std::fs::read_dir("/sys/kernel/iommu_groups")?
             .next()
             .is_some()
     {
-        Ok("\x1b[32mon\x1b[0m (translated): the NPU runs, the GPU pays for it".to_string())
+        Ok(colors.colorize(
+            "green",
+            "on (translated) — the NPU runs, the GPU pays for it",
+        ))
     } else {
-        Ok("\x1b[31moff\x1b[0m and no groups: the NPU cannot run".to_string())
+        Ok(colors.colorize("red", "off and no groups — the NPU cannot run"))
     }
 }
 
 /// Report the firmware the NPU needs.
 fn print_firmware() {
+    use crate::cli::output::{field, scheme};
+    let colors = scheme();
+
     let firmware_dir = "/lib/firmware/amdnpu";
     if std::path::Path::new(firmware_dir).exists() {
         let files: Vec<_> = std::fs::read_dir(firmware_dir).map_or_else(
@@ -106,15 +118,18 @@ fn print_firmware() {
                     .collect()
             },
         );
-        println!(
-            "  {:<16}\x1b[32mpresent\x1b[0m ({})",
+        let count = files.len();
+        field(
             "Firmware",
-            files.join(" ")
+            &colors.colorize(
+                "green",
+                &format!("present — {count} files in {firmware_dir}"),
+            ),
         );
     } else {
-        println!(
-            "  {:<16}\x1b[31mmissing\x1b[0m — install linux-firmware",
-            "Firmware"
+        field(
+            "Firmware",
+            &colors.colorize("red", "missing — install linux-firmware"),
         );
     }
 }
@@ -148,21 +163,25 @@ fn print_fabric_clock() {
         })
         .map(|text| text.trim().to_string());
 
+    let colors = crate::cli::output::scheme();
     let fabric_status = fclk.map_or_else(
-        || "\x1b[31mno control under /sys/class/drm\x1b[0m".to_string(),
+        || colors.colorize("red", "no control under /sys/class/drm"),
         |fclk| {
             if fclk.starts_with('*') {
-                format!("\x1b[32mheld at {fclk}\x1b[0m")
+                colors.colorize("green", &format!("held at {fclk}"))
             } else {
-                format!(
-                    "\x1b[33m{}, top level {}\x1b[0m — GPU and NPU together need it held, or the server refuses to load the sidecar",
-                    perf.unwrap_or_default(),
-                    fclk
+                colors.colorize(
+                    "yellow",
+                    &format!(
+                        "{}, top level {} — the GPU and the NPU together need it held, or the server refuses to load the NPU model",
+                        perf.unwrap_or_default(),
+                        fclk
+                    ),
                 )
             }
         },
     );
-    println!("  {:<16}{}", "Fabric clock", fabric_status);
+    crate::cli::output::field("Fabric clock", &fabric_status);
 }
 
 /// Install host fixes for NPU (requires root).
@@ -171,30 +190,26 @@ fn print_fabric_clock() {
 ///
 /// Returns an error when the operation fails.
 pub async fn host_install() -> AppResult<()> {
+    use crate::cli::output::{field, info};
+
     ensure_root()?;
 
-    println!(
-        "[{}] Kernel command line",
-        chrono::Local::now().format("%H:%M:%S")
-    );
+    println!("NPU — the gates of the machine");
+    println!();
+    info("  The kernel command line");
 
     if !install_iommu_fix()? {
         println!(
-            "  no systemd-boot, grubby or grub config found — set {IOMMU_ARGUMENT} by hand before rebooting"
+            "  No systemd-boot, grubby or grub config was found — set {IOMMU_ARGUMENT} by hand before rebooting"
         );
     }
 
-    println!(
-        "[{}] Fabric clock unit",
-        chrono::Local::now().format("%H:%M:%S")
-    );
+    info("  The fabric clock unit");
     install_fabric_clock_unit()?;
 
     println!();
-    println!(
-        "[{}] Done. Reboot, then run `hfs npu host-check` and `hfs npu probe`.",
-        chrono::Local::now().format("%H:%M:%S")
-    );
+    println!("The gates are set. Restart the machine, then run `hfs npu host-check`.");
+    field("Next", "`hfs npu probe` measures what the NPU answers");
 
     Ok(())
 }

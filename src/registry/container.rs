@@ -57,9 +57,12 @@ impl GpuArgs {
 /// Port publishing arguments.
 #[derive(Debug, Clone)]
 pub struct PublishArgs {
+    /// The address the port is published on.
     pub bind_host: String,
+    /// The port on the host.
     pub host_port: u16,
-    pub container_port: u16, // Always 8731 for Halogen Flash
+    /// The port inside the container, which is always 8731 for Halogen Flash.
+    pub container_port: u16,
 }
 
 impl PublishArgs {

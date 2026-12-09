@@ -305,17 +305,21 @@ fn set_permissions(path: &Path) -> AppResult<()> {
 ///
 /// Returns an error when the operation fails.
 pub async fn cmd_status(_config: &crate::config::Config) -> AppResult<()> {
+    use crate::cli::output::{field, heading, scheme};
+
     let ver = get_server_version().await;
+
+    heading(scheme(), "Search — the local web search");
 
     if !is_search_supported(ver.as_deref()) {
         match &ver {
-            Some(version) => println!(
-                "Halogen Flash v{version} doesn't know about search yet. Update: `hfs refresh --image latest`"
+            Some(version) => field(
+                "Halogen Flash",
+                &format!("v{version} does not know about search yet"),
             ),
-            None => println!(
-                "Halogen Flash is not running, so the search service version is unknown. Start it: `hfs use`"
-            ),
+            None => field("Halogen Flash", "not running"),
         }
+        crate::cli::output::info("Update it: `hfs refresh --image latest`");
         return Ok(());
     }
 
@@ -323,25 +327,28 @@ pub async fn cmd_status(_config: &crate::config::Config) -> AppResult<()> {
     let running = is_container_running(container).await?;
     let exists = container_exists(container).await?;
 
-    if running {
-        println!("Search service: running.");
+    let service = if running {
+        "running".to_string()
     } else if exists {
-        println!("Search service: stopped. Start it: `hfs search start`");
+        "stopped — start it: `hfs search start`".to_string()
     } else {
-        println!("Search service: not set up. Set it up: `hfs search install`");
-    }
+        "not set up — set it up: `hfs search install`".to_string()
+    };
+    field("Search service", &service);
 
-    if is_search_configured(&crate::config::Config::default()) {
-        println!("Halogen Flash is pointed at it: yes");
+    let pointed = if is_search_configured(&crate::config::Config::default()) {
+        "yes".to_string()
     } else {
-        println!("Halogen Flash is pointed at it: no. Run `hfs search install`");
-    }
+        "no — run `hfs search install`".to_string()
+    };
+    field("Halogen Flash", &pointed);
 
     match &ver {
-        Some(version) => {
-            println!("Halogen Flash: v{version}. Check it answers searches: `hfs search test`");
-        }
-        None => println!("Halogen Flash: not running."),
+        Some(version) => field(
+            "Halogen Flash",
+            &format!("v{version} — check it answers: `hfs search test`"),
+        ),
+        None => field("Halogen Flash", "not running"),
     }
 
     Ok(())
@@ -391,13 +398,13 @@ pub async fn cmd_install(config: &crate::config::Config) -> AppResult<()> {
 
     crate::config::loader::rewrite_config_key(&local, "HALOGEN_EXTRA_ENV", &new_extra, None)?;
 
-    println!("config.env: searches now go through the local service.");
+    crate::cli::output::ok("The searches now go through the local service.");
 
     if get_server_version().await.is_some() {
         start_service(config).await?;
-        println!("Restart Halogen Flash to apply: `hfs stop`, then `hfs use`.");
+        crate::cli::output::info("Restart Halogen Flash to apply: `hfs stop`, then `hfs use`.");
     } else {
-        println!("Start the server: `hfs use`, then `hfs search start`.");
+        crate::cli::output::info("Start the server: `hfs use`, then `hfs search start`.");
     }
 
     Ok(())
@@ -410,19 +417,21 @@ pub async fn cmd_install(config: &crate::config::Config) -> AppResult<()> {
 /// Returns an error when the operation fails.
 pub async fn start_service(config: &crate::config::Config) -> AppResult<()> {
     let Some(container) = get_running_model_container().await? else {
-        println!("Halogen Flash is not running. Run `hfs use`, then `hfs search start`.");
+        crate::cli::output::info(
+            "Halogen Flash is not running. Run `hfs use`, then `hfs search start`.",
+        );
         return Ok(());
     };
 
     if is_container_running(search_container_name()).await? {
-        println!("Search service: up.");
+        crate::cli::output::ok("The search service is running.");
         return Ok(());
     }
 
     let _ = stop_search_container().await;
 
     if !image_exists(searxng_image()).await? {
-        println!("Downloading the search service (~100 MB)...");
+        crate::cli::output::info("Downloading the search service (~100 MB)...");
     }
 
     let port = get_search_port(config);
@@ -452,7 +461,7 @@ pub async fn start_service(config: &crate::config::Config) -> AppResult<()> {
         });
     }
 
-    println!("Search service: up.");
+    crate::cli::output::ok("The search service is running.");
     Ok(())
 }
 
@@ -520,23 +529,26 @@ pub async fn cmd_test(config: &crate::config::Config) -> AppResult<()> {
             {
                 if let Some(err) = c.get("error_code") {
                     if err.as_str() == Some("unavailable") {
-                        println!(
-                            "The server looked for the search service when it started and did not find it. Start the service while the model is still loading (`hfs search start`), then restart the server: `hfs stop`, `hfs use`."
+                        crate::cli::output::warn(
+                            "The server looked for the search service when it started and did not find it. Start the service while the model is still loading (`hfs search start`), then restart the server: `hfs stop`, `hfs use`.",
                         );
                         return Ok(());
                     }
-                    println!("Search failed: {err}");
+                    crate::cli::output::warn(&format!("The search failed: {err}"));
                     return Ok(());
                 }
                 if let Some(c) = c.as_str() {
-                    println!("Search works: {} result(s).", c.lines().count());
+                    crate::cli::output::ok(&format!(
+                        "The search works: {} lines of results.",
+                        c.lines().count()
+                    ));
                     return Ok(());
                 }
             }
         }
     }
 
-    println!("The server ran no search.");
+    crate::cli::output::warn("The server ran no search.");
     Ok(())
 }
 

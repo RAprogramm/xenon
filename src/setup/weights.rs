@@ -29,7 +29,9 @@ pub async fn download_weights_step(config: &Config, _lowvram: bool) -> AppResult
     let checkpoint = selected_checkpoint(config);
     let download_gib = quant_download_gib(&checkpoint);
 
-    info(&format!("Downloading weights (~{download_gib} GiB)..."));
+    info(&format!(
+        "Downloading the model files (~{download_gib} GiB)..."
+    ));
     info("This is resumable — you can interrupt and re-run setup to continue.");
 
     std::fs::create_dir_all(models_dir)?;
@@ -46,27 +48,26 @@ pub async fn download_weights_step(config: &Config, _lowvram: bool) -> AppResult
     .await?
     {
         crate::weights::downloader::DownloadResult::Success => {
-            ok("Weights download complete.");
+            ok("The model files are downloaded.");
         }
         crate::weights::downloader::DownloadResult::Failed(e) => {
             return Err(AppError::DownloadFailed {
-                file: "weights".to_string(),
+                file: "model files".to_string(),
                 reason: e,
             });
         }
         crate::weights::downloader::DownloadResult::FailedUvx(e) => {
-            warn(&format!("uvx hf failed: {e}"));
-            warn("Falling back to other methods...");
+            warn(&format!("The uvx hf download did not finish: {e}"));
+            warn("The next method takes over.");
         }
         crate::weights::downloader::DownloadResult::NoTool => {
             return Err(AppError::Generic {
-                message: "No download tool available. Install hf, uvx, podman, or curl."
-                    .to_string(),
+                message: "No download tool found. Install hf, uvx, podman, or curl.".to_string(),
             });
         }
     }
 
-    info("Verifying downloaded weights...");
+    info("Checking the downloaded model files...");
     verify_downloaded_weights(config)?;
 
     Ok(())

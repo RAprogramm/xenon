@@ -142,11 +142,14 @@ pub fn version_label(image: &str) -> String {
 }
 
 /// Check if image tag is >= minimum version.
+///
+/// A tag that carries no version, such as `latest` or a commit hash, counts as
+/// capable: it names a release that is newer than the minimum.
 #[must_use]
 pub fn image_tag_ge(image: &str, min_version: &str) -> bool {
     let tag = image.split(':').next_back().unwrap_or("");
     if !tag.chars().next().is_some_and(|c| c.is_ascii_digit()) {
-        return true; // Non-numeric tags (latest, sha) count as capable
+        return true;
     }
     version_compare(tag, min_version) >= 0
 }
@@ -197,7 +200,7 @@ pub fn installed_versions() -> Vec<String> {
                     }
                 }
             }
-            versions.sort_by(|a, b| version_compare(b, a).cmp(&0)); // Newest first
+            versions.sort_by(|a, b| version_compare(b, a).cmp(&0));
             versions
         }
         _ => Vec::new(),
@@ -371,7 +374,7 @@ mod tests {
     fn test_image_tag_ge() {
         assert!(image_tag_ge("ghcr.io/test:0.20.7", "0.20.0"));
         assert!(!image_tag_ge("ghcr.io/test:0.19.0", "0.20.0"));
-        assert!(image_tag_ge("ghcr.io/test:latest", "0.20.0")); // Non-numeric = capable
+        assert!(image_tag_ge("ghcr.io/test:latest", "0.20.0"));
     }
 
     #[test]

@@ -3,7 +3,7 @@
 
 //! Preflight checks — tools, sudo, GPU access, kernel, kernel params.
 
-use crate::cli::output::{have, info, ok, warn};
+use crate::cli::output::{have, ok, warn};
 use crate::error::{AppError, AppResult};
 use std::process::Command;
 
@@ -13,7 +13,8 @@ use std::process::Command;
 ///
 /// Returns an error when the operation fails.
 pub fn run_preflight() -> AppResult<()> {
-    info("=== Preflight checks ===");
+    let colors = crate::cli::output::scheme();
+    println!("{}", colors.colorize("bold", "Preflight"));
 
     check_tools()?;
 
@@ -25,7 +26,7 @@ pub fn run_preflight() -> AppResult<()> {
 
     check_kernel_params()?;
 
-    ok("All preflight checks passed.");
+    ok("Every preflight check passed.");
     Ok(())
 }
 
@@ -36,14 +37,13 @@ fn check_tools() -> AppResult<()> {
         ("podman", "container runtime"),
     ];
 
-    info("Checking required tools:");
     for (tool, purpose) in tools {
         if have(tool) {
-            ok(&format!("  {tool} — {purpose}"));
+            ok(&format!("{tool} — {purpose}"));
         } else {
             return Err(AppError::Generic {
                 message: format!(
-                    "Missing required tool: {tool} ({purpose}). Install it and re-run setup."
+                    "Missing required tool: {tool} ({purpose}). Install it and run `hfs setup` again."
                 ),
             });
         }
@@ -52,7 +52,6 @@ fn check_tools() -> AppResult<()> {
 }
 
 fn check_sudo() -> AppResult<()> {
-    info("Checking sudo access:");
     if !have("sudo") {
         return Err(AppError::Generic {
             message: "sudo is not installed. Setup needs it to add packages and configure system settings.\n\
@@ -60,7 +59,7 @@ fn check_sudo() -> AppResult<()> {
                 \tpacman -S --needed sudo\n\
                 \tusermod -aG wheel $USER\n\
                 \tvisudo -f /etc/sudoers.d/wheel  # add: %wheel ALL=(ALL:ALL) ALL\n\
-                Then log out, log back in, and run setup again.".to_string(),
+                Then log out, log back in, and run `hfs setup` again.".to_string(),
         });
     }
 
@@ -69,25 +68,23 @@ fn check_sudo() -> AppResult<()> {
     if !output.status.success() {
         return Err(AppError::Generic {
             message:
-                "sudo requires a password. Run setup again and enter your password when prompted."
+                "sudo requires a password. Run `hfs setup` again and enter your password when prompted."
                     .to_string(),
         });
     }
 
-    ok("  sudo — available");
+    ok("sudo — available");
     Ok(())
 }
 
 fn check_gpu_access() -> AppResult<()> {
-    use crate::cli::output::{info, ok, warn};
-
-    info("Checking GPU device access:");
+    use crate::cli::output::{ok, warn};
 
     let kfd_exists = std::path::Path::new("/dev/kfd").exists();
     if kfd_exists {
-        ok("  /dev/kfd — accessible");
+        ok("/dev/kfd — accessible");
     } else {
-        warn("  /dev/kfd — not accessible");
+        warn("/dev/kfd — not accessible");
     }
 
     let render_exists = std::path::Path::new("/dev/dri")
@@ -100,19 +97,19 @@ fn check_gpu_access() -> AppResult<()> {
         });
 
     if render_exists {
-        ok("  /dev/dri/render* — accessible");
+        ok("/dev/dri/render* — accessible");
     } else {
-        warn("  /dev/dri/render* — not accessible");
+        warn("/dev/dri/render* — not accessible");
     }
 
     if !kfd_exists || !render_exists {
         warn(
-            "GPU devices not accessible. This usually means your user is not in the 'render' and 'video' groups.",
+            "The graphics device is out of reach. Your user is probably not in the 'render' and 'video' groups.",
         );
-        warn("Fix with: sudo usermod -aG render,video $USER");
+        warn("Fix it with: sudo usermod -aG render,video $USER");
         warn("Then log out and log back in.");
         return Err(AppError::Generic {
-            message: "GPU access not configured. Fix group membership and re-run setup."
+            message: "Graphics access is not set up. Fix the groups and run `hfs setup` again."
                 .to_string(),
         });
     }
@@ -121,14 +118,11 @@ fn check_gpu_access() -> AppResult<()> {
 }
 
 fn check_kernel_version() -> AppResult<()> {
-    use crate::cli::output::{info, ok, warn};
-
-    info("Checking kernel version:");
+    use crate::cli::output::{ok, warn};
 
     let output = Command::new("uname").args(["-r"]).output()?;
 
     let version_str = String::from_utf8_lossy(&output.stdout).trim().to_string();
-    info(&format!("  Running kernel: {version_str}"));
 
     let parts: Vec<&str> = version_str.split('.').collect();
     if parts.len() < 2 {
@@ -146,17 +140,14 @@ fn check_kernel_version() -> AppResult<()> {
         .unwrap_or(0);
 
     if major >= 7 {
-        ok(&format!(
-            "  Kernel {major}.{minor} — meets minimum 7.0 requirement"
-        ));
+        ok(&format!("Kernel {major}.{minor} — the minimum is 7.0"));
     } else {
-        warn(&format!("  Kernel {major}.{minor} — BELOW minimum 7.0"));
-        warn(
-            "The Halogen Flash engine requires kernel 7.0+ for the read-only checkpoint registration.",
-        );
+        warn(&format!("Kernel {major}.{minor} — the minimum is 7.0"));
+        warn("Halogen Flash needs kernel 7.0 or newer to register the model files read-only.");
         warn("On Ubuntu, install the HWE kernel: sudo apt install linux-generic-hwe-24.04");
         return Err(AppError::Generic {
-            message: "Kernel version too old. Upgrade to 7.0+ and re-run setup.".to_string(),
+            message: "The kernel is too old. Upgrade to 7.0 or newer and run `hfs setup` again."
+                .to_string(),
         });
     }
 
@@ -164,15 +155,13 @@ fn check_kernel_version() -> AppResult<()> {
 }
 
 fn check_kernel_params() -> AppResult<()> {
-    use crate::cli::output::{info, ok, warn};
-
-    info("Checking kernel command line parameters:");
+    use crate::cli::output::{ok, warn};
 
     let cmdline = std::fs::read_to_string("/proc/cmdline")?;
     let mut issues = Vec::new();
 
     if cmdline.contains("amd_iommu=off") {
-        issues.push("amd_iommu=off found — this HIDES the NPU from its driver. Replace with iommu.passthrough=1");
+        issues.push("amd_iommu=off hides the NPU from its driver — use iommu.passthrough=1");
     }
 
     let has_passthrough = cmdline.contains("iommu.passthrough=1")
@@ -180,25 +169,27 @@ fn check_kernel_params() -> AppResult<()> {
         || cmdline.contains("iommu=passthrough");
 
     if !has_passthrough {
-        issues.push("IOMMU passthrough not enabled — add iommu.passthrough=1 for best GPU performance and NPU access");
+        issues.push(
+            "IOMMU passthrough is off — add iommu.passthrough=1 for the best speed and NPU access",
+        );
     }
 
     if !cmdline.contains("ttm.pages_limit=") {
-        issues.push("ttm.pages_limit not set — add ttm.pages_limit=31457280 (120 GiB GTT ceiling for 128 GB system)");
+        issues.push("ttm.pages_limit is not set — add ttm.pages_limit=31457280 (120 GiB for a 128 GB machine)");
     }
 
     if !cmdline.contains("amdgpu.gttsize=") {
-        issues.push("amdgpu.gttsize not set — add amdgpu.gttsize=122880 (120 GiB GTT size)");
+        issues.push("amdgpu.gttsize is not set — add amdgpu.gttsize=122880 (120 GiB)");
     }
 
     if issues.is_empty() {
-        ok("  All recommended kernel parameters are present.");
+        ok("Every recommended kernel parameter is in place.");
     } else {
-        warn("  Some recommended kernel parameters are missing:");
+        warn("Some recommended kernel parameters are missing:");
         for issue in &issues {
-            warn(&format!("    - {issue}"));
+            warn(&format!("  - {issue}"));
         }
-        warn("  These can be added by setup (requires reboot).");
+        warn("`hfs setup` can add them; the machine needs a restart after that.");
     }
 
     Ok(())
@@ -249,9 +240,9 @@ pub fn grub_rebuild_cmd() -> String {
 ///
 /// Returns an error when the operation fails.
 pub fn apply_kernel_params() -> AppResult<()> {
-    use crate::cli::output::{info, ok};
+    use crate::cli::output::ok;
 
-    info("Applying kernel parameter fixes...");
+    ok("The kernel parameters are on their way in.");
 
     let cmdline_path = "/etc/default/grub";
 

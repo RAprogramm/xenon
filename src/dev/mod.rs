@@ -65,7 +65,7 @@ fn binary_root() -> PathBuf {
 ///
 /// Returns an error when the operation fails.
 pub fn run_command(program: &str, arguments: &[&str]) -> AppResult<bool> {
-    println!("== {program} {}", arguments.join(" "));
+    println!("$ {program} {}", arguments.join(" "));
     let status = std::process::Command::new(program)
         .args(arguments)
         .current_dir(repo_root())

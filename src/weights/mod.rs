@@ -261,11 +261,14 @@ fn quant_files_for_checkpoint(checkpoint: &str) -> Vec<String> {
 }
 
 /// Download exclusion list for hf download command.
+///
+/// The speed overlay and the MTP head are part of the release, not of the
+/// model files the server reads.
 #[must_use]
 pub fn hf_download_excludes(vision: bool, checkpoint: &str) -> Vec<String> {
     let mut excludes = vec![
-        "qwen38-flash-next-w4b.overlay-speed.hgn".to_string(), // Speed overlay
-        "qwen38-flash-next-mtp.hgn".to_string(),               // MTP head
+        "qwen38-flash-next-w4b.overlay-speed.hgn".to_string(),
+        "qwen38-flash-next-mtp.hgn".to_string(),
     ];
     excludes.extend(other_quant_files_for_checkpoint(checkpoint));
     if !vision {

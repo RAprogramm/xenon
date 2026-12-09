@@ -46,56 +46,58 @@ pub async fn execute_npu(config: &Config, cmd: NpuCommand) -> AppResult<()> {
 
 /// Show NPU status.
 async fn npu_status(config: &Config) -> AppResult<()> {
+    use crate::cli::output::{field, scheme};
+    let colors = scheme();
+
     let ids = npu_models(config).unwrap_or_default();
     let device = crate::registry::npu::npu_device_for_container(config);
 
-    println!("NPU sidecar");
+    println!("NPU — the models that run on the accelerator");
     println!();
-    println!(
-        "  {:<16}{}",
+    field(
         "Device",
-        device.as_ref().map_or_else(
-            || "\x1b[33mnone\x1b[0m".to_string(),
-            |d| format!("\x1b[32m{d}\x1b[0m")
-        )
+        &device.map_or_else(
+            || colors.colorize("yellow", "none found"),
+            |found| colors.colorize("green", &found),
+        ),
     );
-    println!(
-        "  {:<16}{}",
+    field(
         "Named",
-        if ids.is_empty() {
-            "\x1b[33mnothing in config.env\x1b[0m".to_string()
+        &if ids.is_empty() {
+            colors.colorize("yellow", "HALOGEN_NPU_MODELS names none")
         } else {
             ids.clone()
-        }
+        },
     );
 
     let model_ids: Vec<String> = ids.split(',').map(|s| s.trim().to_string()).collect();
     if !model_ids.is_empty() {
-        println!("  On disk:");
+        println!();
+        println!("  On disk");
         let manifest = load_manifest(config).await?;
         let results = manifest.check_models(&model_ids, &npu_dir());
-        for r in results {
-            let state_color = if r.missing == 0 && r.wrong == 0 {
-                "\x1b[32m"
+        for result in results {
+            let state = if result.missing == 0 && result.wrong == 0 {
+                colors.colorize("green", &result.state)
             } else {
-                "\x1b[33m"
+                colors.colorize("yellow", &result.state)
             };
             println!(
-                "    {:<28} {}{:<22}\x1b[0m {}/{} files · {:.1} GiB",
-                r.id, state_color, r.state, r.good, r.total, r.size_gib
+                "    {:<28}  {state}  {}/{} files · {:.1} GiB",
+                result.id, result.good, result.total, result.size_gib
             );
         }
     }
 
     let loaded = served_sidecars_list(config).await?;
-    println!(
-        "  {:<16}{}",
-        "Loaded",
-        if loaded.is_empty() {
-            "\x1b[33mthe server answers no sidecar model\x1b[0m".to_string()
+    println!();
+    field(
+        "Served now",
+        &if loaded.is_empty() {
+            colors.colorize("yellow", "the server answers with no NPU model")
         } else {
             loaded.join(", ")
-        }
+        },
     );
 
     println!();
@@ -116,7 +118,7 @@ async fn list_npu_models(config: &Config) -> AppResult<()> {
         .unwrap_or(0)
         .max(4);
 
-    println!("Sidecar models — what the running image can serve");
+    println!("NPU models — what the server can serve");
     println!();
     println!("  {:<name_width$}  {:<12}{:>9}", "MODEL", "TASK", "SIZE");
     for (id, task, size_gib, devices) in &rows {
@@ -130,7 +132,7 @@ async fn served_sidecars_list(config: &Config) -> AppResult<Vec<String>> {
     let port = config.get::<u16>("PORT", "PORT", 8731);
     let api_key = config.halogen_api_key.clone().unwrap_or_default();
 
-    if !crate::server::server_answers(port, &api_key)? {
+    if !crate::server::server_answers(port, &api_key).await? {
         return Ok(Vec::new());
     }
 

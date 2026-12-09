@@ -7,6 +7,7 @@
 //! that passes here has passed everywhere, and a check added here is a check
 //! the hook and CI run the same day. Nothing here starts or stops the server.
 
+use crate::cli::output::scheme;
 use crate::dev::run_command;
 use crate::error::AppResult;
 
@@ -56,32 +57,49 @@ const ALWAYS: &[(&str, &[&str])] = &[
 ///
 /// Returns an error when the operation fails.
 pub fn run(options: CheckOptions) -> AppResult<bool> {
+    use crate::cli::output::ok;
+    let colors = scheme();
+
     let mut failed = false;
 
+    println!("{}", colors.colorize("bold", "Checks"));
+    println!();
+
     for (name, arguments) in ALWAYS {
-        if !run_command("cargo", arguments)? {
-            eprintln!("FAIL {name}");
+        if run_command("cargo", arguments)? {
+            println!("  {} {name}", colors.colorize("green", "✓"));
+        } else {
+            println!("  {} {name}", colors.colorize("red", "✗"));
             failed = true;
         }
     }
 
     if options.full {
-        if !crate::dev::changelog::matches_history()? {
-            eprintln!("FAIL CHANGELOG.md is stale — run `hfs dev changelog` and commit it");
+        if crate::dev::changelog::matches_history()? {
+            println!("  {} CHANGELOG.md", colors.colorize("green", "✓"));
+        } else {
+            println!(
+                "  {} CHANGELOG.md is stale — run `hfs dev changelog` and commit it",
+                colors.colorize("red", "✗")
+            );
             failed = true;
         }
 
         if let Err(error) = crate::dev::readme::run(true) {
-            eprintln!("FAIL {error}");
+            println!("  {} {error}", colors.colorize("red", "✗"));
             failed = true;
+        } else {
+            println!("  {} README.md", colors.colorize("green", "✓"));
         }
     }
 
     if failed {
-        eprintln!("Checks failed — nothing should be committed on top of this.");
+        eprintln!();
+        eprintln!("The checks failed, so nothing should be committed on top of this.");
         return Ok(false);
     }
 
-    println!("All checks passed.");
+    println!();
+    ok("Every check passed.");
     Ok(true)
 }

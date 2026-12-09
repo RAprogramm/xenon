@@ -3,7 +3,7 @@
 
 //! Prune old image versions.
 
-use crate::cli::output::{ask_yes_no, info, ok};
+use crate::cli::output::{ask_yes_no, info, ok, warn};
 use crate::config::images::{image_unique_bytes, installed_versions};
 use crate::error::AppResult;
 
@@ -15,7 +15,7 @@ use crate::error::AppResult;
 pub async fn prompt_prune_old_images(current_image: &str) -> AppResult<()> {
     let versions = installed_versions();
     if versions.len() <= 1 {
-        return Ok(()); // Nothing to prune
+        return Ok(());
     }
 
     let current_version = current_image.split(':').next_back().unwrap_or("");
@@ -24,7 +24,7 @@ pub async fn prompt_prune_old_images(current_image: &str) -> AppResult<()> {
         .next()
         .is_some_and(|c| c.is_ascii_digit())
     {
-        return Ok(()); // Can't determine current version
+        return Ok(());
     }
 
     let older: Vec<_> = versions
@@ -33,10 +33,10 @@ pub async fn prompt_prune_old_images(current_image: &str) -> AppResult<()> {
         .collect();
 
     if older.len() <= 1 {
-        return Ok(()); // Only current + 1 older (fallback), nothing to prune
+        return Ok(());
     }
 
-    let to_prune = &older[1..]; // Skip index 0 (newest older)
+    let to_prune = &older[1..];
 
     info("Older Halogen Flash images on disk:");
     for v in to_prune {
@@ -56,7 +56,7 @@ pub async fn prompt_prune_old_images(current_image: &str) -> AppResult<()> {
             if status.success() {
                 ok(&format!("Removed v{v}"));
             } else {
-                eprintln!("Warning: failed to remove v{v}");
+                warn(&format!("v{v} stayed on the disk."));
             }
         }
     }

@@ -238,14 +238,14 @@ pub fn run(check: bool) -> AppResult<bool> {
                     .to_string(),
             });
         }
-        println!("ok   the command table matches");
+        crate::cli::output::ok("The command table in README.md is in place.");
         return Ok(true);
     }
 
     if update_readme(&root, &table)? {
-        println!("README.md command table rebuilt.");
+        crate::cli::output::ok("The command table in README.md was rebuilt.");
     } else {
-        println!("README.md command table is current.");
+        crate::cli::output::ok("The command table in README.md is in place.");
     }
     Ok(true)
 }

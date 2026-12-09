@@ -222,7 +222,7 @@ impl NpuManifest {
                 }
             }
         }
-        total.div_ceil(1024 * 1024 * 1024) // Round up to GiB
+        total.div_ceil(1024 * 1024 * 1024)
     }
 
     /// Check models against disk.
@@ -460,7 +460,7 @@ pub async fn served_sidecars_list(config: &crate::config::Config) -> AppResult<V
     let port = config.get::<u16>("PORT", "PORT", 8731);
     let api_key = config.halogen_api_key.clone().unwrap_or_default();
 
-    if !crate::server::server_answers(port, &api_key)? {
+    if !crate::server::server_answers(port, &api_key).await? {
         return Ok(Vec::new());
     }
 
@@ -543,6 +543,6 @@ file whisper model.bin 2000 sha256ghi
     #[test]
     fn test_host_memory_gib() {
         let mem = host_memory_gib();
-        assert!(mem.is_some() || mem.is_none()); // Just test it runs
+        assert_eq!(mem.is_some(), mem.is_some_and(|value| value > 0));
     }
 }

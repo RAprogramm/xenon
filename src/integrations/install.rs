@@ -32,7 +32,7 @@ pub fn write_repo_pointer() -> AppResult<PathBuf> {
     let pointer = repo_pointer();
     std::fs::create_dir_all(config_root())?;
     std::fs::write(&pointer, format!("{}\n", repository_root().display()))?;
-    println!("Saved Halogen repo pointer: {}", pointer.display());
+    crate::cli::output::info(&format!("The repository path is in {}.", pointer.display()));
     Ok(pointer)
 }
 
@@ -63,11 +63,11 @@ pub fn install_opencode_command() -> AppResult<()> {
     std::fs::copy(&source, &destination)?;
 
     write_repo_pointer()?;
-    println!(
-        "Installed OpenCode command (symlink): {} -> {}",
+    crate::cli::output::ok(&format!(
+        "OpenCode has the /hfs command: {} points at {}",
         destination.display(),
         source.display()
-    );
+    ));
     Ok(())
 }
 
@@ -108,11 +108,11 @@ pub fn install_binary_link() -> AppResult<()> {
     #[cfg(not(unix))]
     std::fs::copy(&source, &destination)?;
 
-    println!(
-        "Installed hfs binary (symlink): {} -> {}",
+    crate::cli::output::ok(&format!(
+        "The hfs command is on the path: {} points at {}",
         destination.display(),
         source.display()
-    );
+    ));
     Ok(())
 }
 
@@ -122,25 +122,30 @@ pub fn install_binary_link() -> AppResult<()> {
 ///
 /// Returns an error when the operation fails.
 pub fn status() -> AppResult<()> {
+    use crate::cli::output::{field, heading, scheme};
+    let colors = scheme();
+
     let claude = which("claude");
     let opencode = which("opencode");
 
-    println!("Integrations:");
-    println!(
-        "  {:<24}{}",
-        "Claude Code",
-        claude.as_ref().map_or_else(
-            || "not found".to_string(),
-            |path| format!("found ({})", path.display())
-        )
+    heading(
+        colors,
+        "Integrations — the tools that talk to Halogen Flash",
     );
-    println!(
-        "  {:<24}{}",
+    println!();
+    field(
+        "Claude Code",
+        &claude.as_ref().map_or_else(
+            || colors.colorize("yellow", "not found"),
+            |path| colors.colorize("green", &format!("found ({})", path.display())),
+        ),
+    );
+    field(
         "OpenCode",
-        opencode.as_ref().map_or_else(
-            || "not found".to_string(),
-            |path| format!("found ({})", path.display())
-        )
+        &opencode.as_ref().map_or_else(
+            || colors.colorize("yellow", "not found"),
+            |path| colors.colorize("green", &format!("found ({})", path.display())),
+        ),
     );
 
     let command = dirs::config_dir()
@@ -148,28 +153,26 @@ pub fn status() -> AppResult<()> {
         .join("opencode")
         .join("commands")
         .join("hfs.md");
-    println!(
-        "  {:<24}{}",
-        "OpenCode /hfs command",
-        if command.exists() {
-            "installed (global)"
+    field(
+        "OpenCode /hfs",
+        &if command.exists() {
+            colors.colorize("green", "installed for every project")
         } else {
-            "not installed globally"
-        }
+            colors.colorize("yellow", "not installed for every project")
+        },
     );
 
     let settings = dirs::home_dir()
         .unwrap_or_else(|| PathBuf::from("."))
         .join(".claude")
         .join("settings.json");
-    println!(
-        "  {:<24}{}",
+    field(
         "Claude settings",
-        if settings.exists() {
-            "present"
+        &if settings.exists() {
+            colors.colorize("green", "in place")
         } else {
-            "not present"
-        }
+            colors.colorize("yellow", "not in place")
+        },
     );
 
     Ok(())
@@ -190,7 +193,7 @@ fn which(program: &str) -> Option<PathBuf> {
 /// Returns an error when the operation fails.
 pub fn install_claude_plugin() -> AppResult<()> {
     if which("claude").is_none() {
-        println!("Claude Code CLI not found.");
+        crate::cli::output::info("Claude Code is not on the path — nothing to install for it.");
         return Ok(());
     }
 
@@ -205,7 +208,7 @@ pub fn install_claude_plugin() -> AppResult<()> {
         .args(["plugin", "install", &plugin_id])
         .output();
 
-    println!("Requested Claude Code marketplace/plugin install ({plugin_id}).");
+    crate::cli::output::ok(&format!("Claude Code was asked to install {plugin_id}."));
     Ok(())
 }
 
@@ -226,7 +229,7 @@ pub fn install_all() -> AppResult<()> {
         install_opencode_command()?;
     }
 
-    println!("Integrations done.");
+    crate::cli::output::ok("The integrations are in place.");
     Ok(())
 }
 

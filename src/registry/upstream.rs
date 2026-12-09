@@ -364,7 +364,9 @@ pub async fn refresh() -> AppResult<UpstreamRegistry> {
                 models.insert((*key).to_string(), model);
             }
             Err(error) => {
-                eprintln!("[WARN] upstream model {key} unavailable: {error}");
+                crate::cli::output::warn(&format!(
+                    "The catalog has no entry for {key} right now: {error}"
+                ));
             }
         }
     }

@@ -3,7 +3,7 @@
 
 //! Professional models table using comfy-table — dynamic from manifests.
 
-use crate::cli::output::ColorScheme;
+use crate::cli::output::{ColorScheme, scheme};
 use crate::config::Config;
 use crate::error::{AppError, AppResult};
 use crate::registry::models::{ModelKey, ModelLabel, ModelRegistry};
@@ -75,7 +75,7 @@ pub async fn print_models_table(
         .collect();
 
     if filtered.is_empty() {
-        eprintln!("No models match the filter.");
+        eprintln!("No model matches the filter.");
         return Ok(());
     }
 
@@ -128,7 +128,8 @@ async fn print_remote_catalog() -> AppResult<()> {
             ),
         })?;
 
-    println!("Models by peonist-ai on Hugging Face:");
+    println!("Models — the catalog of peonist-ai on Hugging Face");
+    println!();
     for model in catalog {
         println!("  {model}");
     }
@@ -207,9 +208,9 @@ fn print_grouped_by_type(models: &[ModelDisplay]) {
     }
 
     let group_order = [
-        (ModelGroup::GpuMain, "GPU Models (Main)"),
-        (ModelGroup::GpuPreview, "GPU Models (Preview)"),
-        (ModelGroup::NpuSidecar, "NPU Sidecar Models"),
+        (ModelGroup::GpuMain, "Models on the graphics processor"),
+        (ModelGroup::GpuPreview, "Preview models"),
+        (ModelGroup::NpuSidecar, "Models on the accelerator"),
     ];
 
     for (group, title) in group_order {
@@ -240,10 +241,10 @@ fn print_grouped_by_status(models: &[ModelDisplay]) {
         print_single_table(&running, "Running");
     }
     if !installed.is_empty() {
-        print_single_table(&installed, "Installed (not running)");
+        print_single_table(&installed, "Installed");
     }
     if !available.is_empty() {
-        print_single_table(&available, "Available (not installed)");
+        print_single_table(&available, "Available");
     }
 }
 
@@ -276,7 +277,9 @@ fn print_single_table(models: &[&ModelDisplay], title: &str) {
     }
 
     if !title.is_empty() && title != "All Models (by Size)" && title != "All Models (by Name)" {
-        println!("\n{title}");
+        let colors = scheme();
+        println!();
+        println!("{}", colors.colorize("bold", title));
     }
     println!("{table}");
 }

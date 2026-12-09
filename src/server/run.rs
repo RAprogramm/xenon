@@ -85,32 +85,34 @@ async fn offer_weights_download(
     weights_status: &crate::weights::checker::WeightsCheck,
     download_gib: u64,
 ) -> AppResult<u64> {
-    use crate::cli::output::ask_yes_no;
+    use crate::cli::output::{ask_yes_no, warn};
 
     if !weights_status.has_errors {
         return Ok(download_gib);
     }
 
-    eprintln!("[WARN] Some weights missing in {}:", models_dir.display());
+    warn(&format!(
+        "Some model files are missing in {}:",
+        models_dir.display()
+    ));
     weights_status.print_status();
     eprintln!();
     eprintln!("  A download resumes from what is already on disk.");
-    eprintln!("  The engine's own HALOGEN_DOWNLOAD fetches a MISSING checkpoint on start, but");
-    eprintln!("  it never repairs a file that is present and the wrong size.");
+    eprintln!("  The server fetches a missing model file on start, but it never repairs");
+    eprintln!("  a file that is on disk and the wrong size.");
     eprintln!();
 
     let actual = weights_remaining_gib(models_dir, vision, checkpoint, None);
     let download_gib = if actual > 0 { actual } else { download_gib };
 
     if !atty::is(atty::Stream::Stdin) {
-        eprintln!("[WARN] Not a terminal: skipping the download offer.");
-        eprintln!("[WARN] A missing checkpoint is fetched by the engine on start;");
-        eprintln!("[WARN] a corrupt one needs `hfs setup`.");
+        warn("This is not a terminal, so the download is not offered.");
+        warn("The server fetches a missing model file on start; a corrupt one needs `hfs setup`.");
         return Ok(download_gib);
     }
 
     if ask_yes_no(
-        &format!("  Download / repair the missing weights now (~{download_gib} GiB)?"),
+        &format!("Download or repair the model files now (~{download_gib} GiB)?"),
         true,
     )? {
         crate::weights::downloader::download_weights(
@@ -122,9 +124,8 @@ async fn offer_weights_download(
         )
         .await?;
     } else {
-        eprintln!("[WARN] Continuing without downloading.");
-        eprintln!("[WARN] The engine fetches a missing checkpoint itself (HALOGEN_DOWNLOAD);");
-        eprintln!("[WARN] a corrupt one will fail.");
+        warn("The start continues without the download.");
+        warn("The server fetches a missing model file on start; a corrupt one will fail.");
     }
     eprintln!();
 
@@ -296,7 +297,7 @@ pub async fn run_model(config: &Config, options: RunOptions) -> AppResult<()> {
     drop(search_handle);
 
     if let Some(log_file) = log_file {
-        eprintln!("[INFO] Log saved: {}", log_file.display());
+        crate::cli::output::info(&format!("The log is in {}", log_file.display()));
     }
 
     if !status.success() {
@@ -347,7 +348,7 @@ fn run_registry_model(config: &Config, options: &RunOptions) -> AppResult<()> {
 /// Pull image if not present.
 fn pull_image_if_missing(image: &str) -> AppResult<()> {
     if !image_exists(image)? {
-        eprintln!("[INFO] Image not found. Pulling {image} ...");
+        crate::cli::output::info(&format!("The server is not here yet; fetching {image} ..."));
         let status = Command::new("podman").args(["pull", image]).status()?;
         if !status.success() {
             return Err(AppError::PodmanError {
@@ -370,7 +371,7 @@ fn image_exists(image: &str) -> AppResult<bool> {
 async fn take_port_from_running_server() -> AppResult<()> {
     if container_running("halogen-flash") {
         if server_without_checkpoint("halogen-flash") {
-            eprintln!("[INFO] Stopping NPU-only server — the model needs its port.");
+            crate::cli::output::info("The NPU-only server stops; the model needs its port.");
             stop_model("halogen-flash")?;
         } else {
             crate::server::status::server_status(&Config::default()).await?;
@@ -388,6 +389,9 @@ fn print_connection_info(
     weights_status: &crate::weights::checker::WeightsCheck,
     download_gib: u64,
 ) {
+    use crate::cli::output::{field, scheme};
+    let colors = scheme();
+
     let bind_host = config.get_string("BIND_HOST", "BIND_HOST", "127.0.0.1");
     let port = config.get::<u16>("PORT", "PORT", 8731);
 
@@ -397,60 +401,65 @@ fn print_connection_info(
         bind_host.clone()
     };
 
-    let image_display = crate::config::images::image_display(&spec.image);
+    let version_display = crate::config::images::image_display(&spec.image);
 
     eprintln!();
-    eprintln!("============================================");
     eprintln!(
-        " {} Server (halogen-flash)",
-        crate::registry::models::ModelLabel::Qwen38FlashNext
+        "Halogen Flash — {}",
+        colors.colorize(
+            "bold",
+            &crate::registry::models::ModelLabel::Qwen38FlashNext.to_string()
+        )
     );
-    eprintln!("============================================");
     eprintln!();
-    eprintln!("  Image:      {image_display}");
-    eprintln!(
-        "  Weights:    {}",
-        config
+    field("Version", &version_display);
+    field(
+        "Model files",
+        &config
             .models_dir
             .as_ref()
-            .map_or_else(|| "-".to_string(), |p| p.display().to_string())
+            .map_or_else(|| "-".to_string(), |path| path.display().to_string()),
     );
-    eprintln!("  Checkpoint: {}", selected_checkpoint(config));
-    eprintln!(
-        "  Slots:      {}",
-        config.get::<u32>("HALOGEN_KV_SLOTS", "HALOGEN_KV_SLOTS", 4)
+    field("Model", &selected_checkpoint(config));
+    field(
+        "Chats at once",
+        &config
+            .get::<u32>("HALOGEN_KV_SLOTS", "HALOGEN_KV_SLOTS", 4)
+            .to_string(),
     );
-    eprintln!(
-        "  Vision:     {}",
+    field(
+        "Vision file",
         if config.get_bool("HALOGEN_VISION_TOWER", "HALOGEN_VISION_TOWER", false) {
-            "on"
+            "in use"
         } else {
-            "off"
-        }
+            "not in use"
+        },
     );
-    eprintln!("  KV cache:   {}", if kv8_on { "8-bit" } else { "16-bit" });
+    field("KV cache", if kv8_on { "8-bit" } else { "16-bit" });
 
     if let Some(models) = npu_models {
-        eprintln!("  NPU side:   {models}");
+        field("NPU models", models);
     }
 
     eprintln!();
-    eprintln!("  Endpoint:  http://{display_host}:{port}/v1/chat/completions");
-    eprintln!("  Health:    http://{display_host}:{port}/health");
+    field(
+        "Endpoint",
+        &format!("http://{display_host}:{port}/v1/chat/completions"),
+    );
+    field("Health", &format!("http://{display_host}:{port}/health"));
 
     if let Some(key) = &config.halogen_api_key {
         if !key.is_empty() {
-            let masked = crate::cli::output::mask_secret(key);
-            eprintln!("  API key:   {masked}");
+            field("API key", &crate::cli::output::mask_secret(key));
             eprintln!("  Clients send it as   Authorization: Bearer <key>");
             eprintln!("                   or  x-api-key: <key>");
         }
     } else if bind_host != "127.0.0.1" {
         eprintln!();
         eprintln!(
-            "  NOTE: UNAUTHENTICATED. Anyone who can reach {display_host} can use this server."
+            "  ! Anyone who can reach {display_host} can use this server: it answers without a key."
         );
-        eprintln!("  Run refresh to add an API key.");
+        eprintln!("  Run `hfs refresh` to add one.");
     }
 
     eprintln!();
@@ -460,12 +469,11 @@ fn print_connection_info(
 
     if weights_status.has_errors {
         eprintln!(
-            "  The weights are not complete: this start downloads them (~{download_gib} GiB,"
+            "  The model files are not complete: this start downloads them (~{download_gib} GiB,"
         );
         eprintln!("  resumes if interrupted) and then loads them for minutes.");
     }
 
-    eprintln!("============================================");
     eprintln!();
 }
 

@@ -7,7 +7,7 @@
 //! meets what the engine needs. Both are read at the moment of the check, so
 //! the numbers are the ones of the machine that runs the command.
 
-use crate::cli::output::ColorScheme;
+use crate::cli::output::{ColorScheme, field};
 use crate::system::check::{MachineCheck, Requirement, State};
 use crate::system::machine::MachineInfo;
 
@@ -29,62 +29,70 @@ fn gibibytes_text(bytes: u64) -> String {
 /// * `colors` — the colors of the terminal.
 pub fn print_machine(info: &MachineInfo, colors: &ColorScheme) {
     println!("Machine — {}", colors.colorize("bold", &info.cpu.model));
-    println!("  {:<12}{} threads", "Processor", info.cpu.threads);
-    println!(
-        "  {:<12}{} total · {} free",
+    field("Processor", &format!("{} threads", info.cpu.threads));
+    field(
         "Memory",
-        gibibytes_text(info.memory.total),
-        gibibytes_text(info.memory.available)
+        &format!(
+            "{} total · {} free",
+            gibibytes_text(info.memory.total),
+            gibibytes_text(info.memory.available)
+        ),
     );
 
     match &info.gpu {
-        Some(gpu) => println!(
-            "  {:<12}{} · {} unified · {}",
+        Some(gpu) => field(
             "Graphics",
-            gpu.name,
-            gibibytes_text(gpu.gtt_total),
-            gpu.driver
+            &format!(
+                "{} · {} unified · {}",
+                gpu.name,
+                gibibytes_text(gpu.gtt_total),
+                gpu.driver
+            ),
         ),
-        None => println!(
-            "  {:<12}{}",
-            "Graphics",
-            colors.colorize("yellow", "no card found")
-        ),
+        None => field("Graphics", &colors.colorize("yellow", "no card found")),
     }
 
     match &info.npu {
-        Some(npu) => println!("  {:<12}{} · {}", "Accelerator", npu.device, npu.driver),
-        None => println!(
-            "  {:<12}{}",
-            "Accelerator",
-            colors.colorize("yellow", "no XDNA device")
-        ),
+        Some(npu) => field("Accelerator", &format!("{} · {}", npu.device, npu.driver)),
+        None => field("Accelerator", &colors.colorize("yellow", "no XDNA device")),
     }
 
     match &info.disk {
-        Some(disk) => println!(
-            "  {:<12}{} free of {} · {}",
+        Some(disk) => field(
             "Disk",
-            gibibytes_text(disk.free),
-            gibibytes_text(disk.total),
-            disk.path
+            &format!(
+                "{} free of {} · {}",
+                gibibytes_text(disk.free),
+                gibibytes_text(disk.total),
+                disk.path
+            ),
         ),
-        None => println!(
-            "  {:<12}{}",
-            "Disk",
-            colors.colorize("yellow", "not readable")
-        ),
+        None => field("Disk", &colors.colorize("yellow", "not readable")),
     }
 
-    println!("  {:<12}{}", "Kernel", info.kernel.release);
+    field("Kernel", &info.kernel.release);
 
     match &info.runtime {
-        Some(runtime) => println!("  {:<12}{}", "Runtime", runtime.name),
-        None => println!(
-            "  {:<12}{}",
-            "Runtime",
-            colors.colorize("yellow", "podman not found")
-        ),
+        Some(runtime) => field("Runtime", &runtime.name),
+        None => field("Runtime", &colors.colorize("yellow", "podman not found")),
+    }
+}
+
+/// Print one requirement with its mark and its fix.
+///
+/// # Arguments
+///
+/// * `requirement` — the requirement to print.
+/// * `colors` — the colors of the terminal.
+fn print_requirement(requirement: &Requirement, colors: &ColorScheme) {
+    let mark = match requirement.state {
+        State::Met => colors.colorize("green", "✓"),
+        State::Warning => colors.colorize("yellow", "!"),
+        State::Missing => colors.colorize("red", "✗"),
+    };
+    println!("  {mark} {:<18}{}", requirement.name, requirement.found);
+    if let Some(fix) = &requirement.fix {
+        println!("      {}", colors.colorize("dim", fix));
     }
 }
 
@@ -115,15 +123,7 @@ pub fn print_requirements(result: &MachineCheck, colors: &ColorScheme) {
     println!("{heading}");
 
     for requirement in &result.requirements {
-        let mark = match requirement.state {
-            State::Met => colors.colorize("green", "✓"),
-            State::Warning => colors.colorize("yellow", "!"),
-            State::Missing => colors.colorize("red", "✗"),
-        };
-        println!("  {mark} {:<18}{}", requirement.name, requirement.found);
-        if let Some(fix) = &requirement.fix {
-            println!("      {}", colors.colorize("dim", fix));
-        }
+        print_requirement(requirement, colors);
     }
 }
 
@@ -163,15 +163,7 @@ pub fn print_unmet(result: &MachineCheck, colors: &ColorScheme) -> bool {
     println!("{heading}");
 
     for requirement in unmet {
-        let mark = match requirement.state {
-            State::Met => colors.colorize("green", "✓"),
-            State::Warning => colors.colorize("yellow", "!"),
-            State::Missing => colors.colorize("red", "✗"),
-        };
-        println!("  {mark} {:<18}{}", requirement.name, requirement.found);
-        if let Some(fix) = &requirement.fix {
-            println!("      {}", colors.colorize("dim", fix));
-        }
+        print_requirement(requirement, colors);
     }
 
     true

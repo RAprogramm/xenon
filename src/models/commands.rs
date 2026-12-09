@@ -3,6 +3,7 @@
 
 //! Model commands: install, remove, use, detail.
 
+use crate::cli::output::scheme;
 use crate::cli::output::{ask_yes_no, ask_yes_no_strict, info, ok, warn};
 use crate::config::Config;
 use crate::error::{AppError, AppResult};
@@ -62,7 +63,7 @@ pub async fn install_model(config: &Config, model: ModelKey, yes: bool) -> AppRe
     }
 
     if model == ModelKey::Qwen {
-        info("Downloading weights...");
+        info("Downloading the model files...");
         let vision = config.get_bool("HALOGEN_VISION_TOWER", "HALOGEN_VISION_TOWER", false);
         let checkpoint = crate::weights::selected_checkpoint(config);
 
@@ -76,11 +77,11 @@ pub async fn install_model(config: &Config, model: ModelKey, yes: bool) -> AppRe
         .await?
         {
             crate::weights::downloader::DownloadResult::Success => {
-                ok("Weights downloaded.");
+                ok("The model files are downloaded.");
             }
             crate::weights::downloader::DownloadResult::Failed(e) => {
                 return Err(AppError::DownloadFailed {
-                    file: "weights".to_string(),
+                    file: "model files".to_string(),
                     reason: e,
                 });
             }
@@ -88,7 +89,7 @@ pub async fn install_model(config: &Config, model: ModelKey, yes: bool) -> AppRe
         }
     }
 
-    ok(&format!("{} installed successfully!", registry.label));
+    ok(&format!("{} is installed.", registry.label));
     Ok(())
 }
 
@@ -176,96 +177,68 @@ pub async fn switch_model(config: &Config, model: ModelKey, force: bool) -> AppR
 ///
 /// Returns an error when the running model cannot be determined.
 pub async fn detail_model(config: &Config, model: ModelKey) -> AppResult<()> {
-    use crate::cli::output::ColorScheme;
-    let colors = ColorScheme::colored();
+    use crate::cli::output::{bold_field, field};
+    let colors = scheme();
 
     let registry = crate::registry::ModelRegistry::from_key(model);
     let dir = model_dir(model, config);
     let installed = model_installed(model, config);
     let running = crate::server::running_model_key()? == Some(model);
 
-    println!();
     println!(
-        "{} {}",
-        colors.colorize("bold", "Model:"),
-        colors.colorize("cyan", &registry.label.to_string())
+        "Model — {}",
+        colors.colorize("bold", &registry.label.to_string())
     );
-    println!("{} {}", colors.colorize("bold", "Key:"), model);
-    println!(
-        "{} {}",
-        colors.colorize("bold", "Status:"),
-        if running {
-            colors.colorize("green", "RUNNING")
+    field("Key", model.as_str());
+    field(
+        "Status",
+        &if running {
+            colors.colorize("green", "running")
         } else if installed {
-            colors.colorize("yellow", "INSTALLED")
+            colors.colorize("yellow", "installed")
         } else {
-            colors.colorize("dim", "NOT INSTALLED")
-        }
+            colors.colorize("dim", "not installed")
+        },
     );
-    println!(
-        "{} {}",
-        colors.colorize("bold", "Container:"),
-        registry.container
-    );
-    println!(
-        "{} {}",
-        colors.colorize("bold", "Directory:"),
-        dir.display()
-    );
+    field("Directory", &dir.display().to_string());
 
-    if let Some(img) = &registry.image {
-        println!("{} {}", colors.colorize("bold", "Image:"), img);
+    if let Some(version) = &registry.image {
+        field("Version", version);
     } else {
-        println!(
-            "{} uses HALOGEN_IMAGE from config",
-            colors.colorize("bold", "Image:")
+        field(
+            "Version",
+            &colors.colorize("dim", "the one HALOGEN_IMAGE names"),
         );
     }
 
     if let Some(ctx) = registry.context {
-        println!(
-            "{} {}",
-            colors.colorize("bold", "Context:"),
-            format_context(ctx)
-        );
+        field("Context", &format_context(ctx));
     }
 
     if installed {
         let size = crate::registry::model_size_human(&model, config);
-        println!(
-            "{} {}",
-            colors.colorize("bold", "Size:"),
-            colors.colorize("green", &size)
-        );
+        field("Size", &colors.colorize("green", &size));
     } else {
-        println!(
-            "{} {}",
-            colors.colorize("bold", "Download size:"),
-            colors.colorize("blue", &estimate_download_size(model))
-        );
+        field("Download size", &estimate_download_size(model));
     }
 
-    println!(
-        "{} https://huggingface.co/peonist-ai/halogen-{}",
-        colors.colorize("bold", "Remote:"),
-        model.as_str()
+    field(
+        "Source",
+        &format!("huggingface.co/peonist-ai/halogen-{}", model.as_str()),
     );
 
     if model == ModelKey::Qwen {
         println!();
-        println!(
-            "{}",
-            colors.colorize("bold", "NPU Sidecars (configured in HALOGEN_NPU_MODELS):")
-        );
+        bold_field(colors, "NPU models", "the ones HALOGEN_NPU_MODELS names");
         if let Some(npu_models) = &config.halogen_npu_models {
-            for m in npu_models.split(',') {
-                let m = m.trim();
-                if !m.is_empty() {
-                    println!("  • {m}");
+            for name in npu_models.split(',') {
+                let name = name.trim();
+                if !name.is_empty() {
+                    println!("    {name}");
                 }
             }
         } else {
-            println!("  {}", colors.colorize("dim", "(none configured)"));
+            println!("    {}", colors.colorize("dim", "none named"));
         }
     }
 

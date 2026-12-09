@@ -12,64 +12,58 @@ use crate::error::AppResult;
 ///
 /// Returns an error when the machine state cannot be read.
 pub fn init(config: &Config) -> AppResult<()> {
-    let colors = crate::cli::output::init_colors();
-    let green = |text: &str| colors.colorize("green", text);
-    let yellow = |text: &str| colors.colorize("yellow", text);
-    let red = |text: &str| colors.colorize("red", text);
-    let dim = |text: &str| colors.colorize("dim", text);
+    use crate::cli::output::{heading, info, ok, scheme, warn};
 
-    let info = crate::system::machine::detect(config.models_dir.as_deref());
-    let check = crate::system::check::check(&info);
+    let colors = scheme();
 
-    println!("Halogen Flash — setup check");
+    let machine = crate::system::machine::detect(config.models_dir.as_deref());
+    let check = crate::system::check::check(&machine);
+
+    heading(colors, "Halogen Flash — the machine");
     println!();
-    crate::system::report::print_machine(&info, &colors);
+    crate::system::report::print_machine(&machine, colors);
     println!();
-    crate::system::report::print_requirements(&check, &colors);
+    crate::system::report::print_requirements(&check, colors);
     println!();
-    println!("Setup");
+    heading(colors, "Setup");
 
     for tool in ["podman", "curl"] {
         if crate::cli::output::have(tool) {
-            println!("  {} {}", green("✓"), tool);
+            ok(&format!("{tool} is on the path"));
         } else {
-            println!("  {} {} — {}", red("✗"), tool, yellow("install required"));
+            warn(&format!("{tool} is not on the path — install it"));
         }
     }
 
     let local = std::path::PathBuf::from("config.env");
     let fallback = crate::config::config_fallback_path();
     if local.exists() || fallback.exists() {
-        println!("  {} config.env", green("✓"));
+        ok("The settings are in place");
     } else {
-        println!("  {} config.env — {}", yellow("⚠"), dim("run `hfs setup`"));
+        warn("There are no settings yet — run `hfs setup`");
     }
 
     let qwen_dir = crate::registry::model_dir(crate::registry::models::ModelKey::Qwen, config);
     if qwen_dir.exists() {
-        println!(
-            "  {} Qwen3.8-Flash-Next installed at {}",
-            green("✓"),
-            qwen_dir.display()
-        );
+        ok(&format!("Qwen3.8-Flash-Next is in {}", qwen_dir.display()));
     } else {
-        println!("  {} Qwen3.8-Flash-Next not installed", yellow("⚠"));
+        warn("Qwen3.8-Flash-Next is not here yet");
     }
 
     if crate::server::server_running() {
-        println!("  {} Server running", green("✓"));
+        ok("Halogen Flash runs");
         println!();
-        println!("Run `hfs` to see full status.");
+        info("Run `hfs` to see the full status.");
     } else {
-        println!("  {} Server not running", dim("○"));
+        info("Halogen Flash does not run");
         println!();
-        println!("Run `hfs use` to start the last-used model.");
-        println!("Run `hfs model list` to choose a model.");
+        info("Run `hfs use` to start the last-used model.");
+        info("Run `hfs model list` to choose a model.");
     }
 
     if crate::server::setup_running() {
         println!();
-        println!("{} Setup is currently running in background.", yellow("⚠"));
+        warn("The setup runs in the background right now.");
     }
 
     Ok(())

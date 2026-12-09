@@ -16,6 +16,8 @@ use tokio::io::AsyncWriteExt;
 ///
 /// Returns an error when the operation fails.
 pub async fn check_npu_models(config: &Config, ids: &[String]) -> AppResult<()> {
+    let colors = crate::cli::output::scheme();
+
     let target_ids = if ids.is_empty() {
         npu_models(config)
             .unwrap_or_default()
@@ -37,7 +39,7 @@ pub async fn check_npu_models(config: &Config, ids: &[String]) -> AppResult<()> 
     let manifest = load_manifest(config).await?;
     let npu_dir = npu_dir();
 
-    println!("Files under {}:", npu_dir.display());
+    println!("Files under {}", npu_dir.display());
     let results = manifest.check_models(&target_ids, &npu_dir);
 
     let bad: Vec<_> = results
@@ -45,22 +47,23 @@ pub async fn check_npu_models(config: &Config, ids: &[String]) -> AppResult<()> 
         .filter(|r| r.missing > 0 || r.wrong > 0)
         .collect();
 
-    for r in &results {
-        let state_color = if r.missing == 0 && r.wrong == 0 {
-            "\x1b[32m"
+    for result in &results {
+        let state = if result.missing == 0 && result.wrong == 0 {
+            colors.colorize("green", &result.state)
         } else {
-            "\x1b[33m"
+            colors.colorize("yellow", &result.state)
         };
         println!(
-            "  {:<26} {}{:<22}\x1b[0m {}/{} files · {:.1} GiB",
-            r.id, state_color, r.state, r.good, r.total, r.size_gib
+            "  {:<26}  {state}  {}/{} files · {:.1} GiB",
+            result.id, result.good, result.total, result.size_gib
         );
     }
 
     if !bad.is_empty() {
         let names: Vec<_> = bad.iter().map(|r| r.id.clone()).collect();
+        println!();
         println!(
-            "\nNot on disk as the image demands: {}. Run: `hfs npu fetch`",
+            "Not on disk as the image demands: {}. Run: `hfs npu fetch`",
             names.join(", ")
         );
         return Err(AppError::Generic {
@@ -68,7 +71,8 @@ pub async fn check_npu_models(config: &Config, ids: &[String]) -> AppResult<()> 
         });
     }
 
-    println!("\nEvery named model is here at the size and checksum the image expects.");
+    println!();
+    println!("Every named model is here at the size and checksum the image expects.");
     Ok(())
 }
 

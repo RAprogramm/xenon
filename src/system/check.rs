@@ -432,14 +432,14 @@ pub fn enforce(info: &MachineInfo) -> AppResult<()> {
         .filter(|requirement| requirement.state == State::Missing)
         .collect();
 
-    eprintln!("This machine cannot run the engine yet:");
+    crate::cli::output::warn("This machine cannot run Halogen Flash yet:");
     for requirement in &missing {
-        eprintln!("  {} — {}", requirement.name, requirement.found);
+        crate::cli::output::warn(&format!("  {} — {}", requirement.name, requirement.found));
         if let Some(fix) = &requirement.fix {
-            eprintln!("    {fix}");
+            crate::cli::output::info(&format!("    {fix}"));
         }
     }
-    eprintln!("Run `hfs system` for the full report.");
+    crate::cli::output::info("Run `hfs system` for the full report.");
 
     Err(AppError::Generic {
         message: format!(

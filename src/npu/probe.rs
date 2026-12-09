@@ -17,7 +17,7 @@ pub async fn probe_npu_models(config: &Config) -> AppResult<()> {
     let port = config.get::<u16>("PORT", "PORT", 8731);
     let api_key = config.halogen_api_key.clone().unwrap_or_default();
 
-    if !crate::server::server_answers(port, &api_key)? {
+    if !crate::server::server_answers(port, &api_key).await? {
         return Err(AppError::Generic {
             message: format!(
                 "The server answers nothing on port {port}. Start it first: `hfs use`"
@@ -27,9 +27,8 @@ pub async fn probe_npu_models(config: &Config) -> AppResult<()> {
 
     let sides = served_sidecars_list(config).await?;
     if sides.is_empty() {
-        println!(
-            "The server holds no sidecar model: the NPU is not loaded. `hfs npu host-check` says why."
-        );
+        println!("The server holds no NPU model, so the accelerator is not loaded.");
+        println!("`hfs npu host-check` says what holds it back.");
         return Ok(());
     }
 
@@ -40,7 +39,9 @@ pub async fn probe_npu_models(config: &Config) -> AppResult<()> {
         .map(|(id, m)| (id.clone(), m.task.clone()))
         .collect();
 
-    println!("{:<26} {:<26} {:>9}  answer", "model", "route", "time");
+    println!("NPU — what the accelerator answers");
+    println!();
+    println!("  {:<26} {:<26} {:>9}  answer", "MODEL", "ROUTE", "TIME");
 
     for mid in sides {
         let task = tasks_map.get(&mid).cloned().unwrap_or_default();
@@ -48,7 +49,7 @@ pub async fn probe_npu_models(config: &Config) -> AppResult<()> {
 
         if route.is_empty() {
             println!(
-                "{:<26} {:<26} {:>9}  no probe for this kind yet",
+                "  {:<26} {:<26} {:>9}  no probe for this kind yet",
                 mid, "-", "-"
             );
             continue;
@@ -61,10 +62,10 @@ pub async fn probe_npu_models(config: &Config) -> AppResult<()> {
         match result {
             Ok(body) => {
                 let note = format_response_body(&route, &body);
-                println!("{mid:<26} {route:<26} {elapsed:>7}ms  {note}");
+                println!("  {mid:<26} {route:<26} {elapsed:>7}ms  {note}");
             }
             Err(e) => {
-                println!("{mid:<26} {route:<26} {elapsed:>7}ms  error: {e}");
+                println!("  {mid:<26} {route:<26} {elapsed:>7}ms  {e}");
             }
         }
     }
@@ -240,7 +241,7 @@ mod tests {
     #[test]
     fn test_generate_silent_wav() {
         let wav = generate_silent_wav(1);
-        assert!(wav.len() > 44); // Header + data
+        assert!(wav.len() > 44);
         assert_eq!(&wav[0..4], b"RIFF");
         assert_eq!(&wav[8..12], b"WAVE");
     }

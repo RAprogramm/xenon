@@ -27,7 +27,7 @@ pub async fn prompt_quant_switch(config: &mut Config, image: &str) -> AppResult<
     let local_v = image_version_local(image);
     let supports_v2 = local_v
         .as_ref()
-        .map_or(true, |v| image_tag_ge(&format!(":{v}"), V2_MIN_IMAGE)); // Assume yes if can't determine
+        .map_or(true, |v| image_tag_ge(&format!(":{v}"), V2_MIN_IMAGE));
 
     if !supports_v2 {
         info(&format!(
@@ -51,7 +51,7 @@ pub async fn prompt_quant_switch(config: &mut Config, image: &str) -> AppResult<
     let has_v2 = models_dir.join(CHECKPOINT_FILE_V2).exists();
 
     if !has_w4b {
-        return Ok(()); // No w4b to switch from
+        return Ok(());
     }
 
     if has_v2 {

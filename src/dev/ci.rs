@@ -158,7 +158,7 @@ fn ensure_identity() -> AppResult<()> {
 /// Returns an error when the operation fails.
 fn bump_version() -> AppResult<bool> {
     if !payload_changed() {
-        println!("The plugin payload did not change; the version stays.");
+        crate::cli::output::info("The plugin payload did not change; the version stays.");
         return Ok(false);
     }
 
@@ -167,12 +167,12 @@ fn bump_version() -> AppResult<bool> {
 
     let message = format!("ci: bump the hfs plugin to {version} [skip ci]");
     if !commit(BUMP_FILES, &message)? {
-        println!("The version did not change; nothing was committed.");
+        crate::cli::output::info("The version did not change; nothing was committed.");
         return Ok(false);
     }
 
     push()?;
-    println!("Plugin version bumped to {version}.");
+    crate::cli::output::ok(&format!("The plugin version is now {version}."));
     Ok(true)
 }
 
@@ -189,7 +189,7 @@ fn rebuild_changelog() -> AppResult<bool> {
     crate::dev::changelog::run()?;
 
     if !commit(&["CHANGELOG.md"], "docs: regenerate changelog [skip ci]")? {
-        println!("CHANGELOG.md is up to date.");
+        crate::cli::output::info("CHANGELOG.md is up to date.");
         return Ok(false);
     }
 

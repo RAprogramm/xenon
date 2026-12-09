@@ -3,6 +3,7 @@
 
 //! Server status — health, metrics, live tok/s, KV cache, NPU sidecars.
 
+use crate::cli::output::{ColorScheme, LABEL_WIDTH};
 use crate::config::Config;
 use crate::error::{AppError, AppResult};
 use crate::registry::models::ModelKey;
@@ -90,15 +91,15 @@ fn npu_only_status(key: ModelKey, status: &str, port: u16, sidecars: Vec<String>
 }
 
 /// The status of a server that runs the full model.
-fn running_status(
+async fn running_status(
     config: &Config,
     key: ModelKey,
     status: String,
     port: u16,
     api_key: &str,
 ) -> AppResult<StatusOutput> {
-    let health = query_health(port, api_key)?;
-    let metrics = query_metrics(port, api_key)?;
+    let health = query_health(port, api_key).await?;
+    let metrics = query_metrics(port, api_key).await?;
 
     let version = container_env(key.container_name())?
         .into_iter()
@@ -115,7 +116,7 @@ fn running_status(
     let npu_device = crate::registry::npu::npu_device_for_container(config);
     let npu_wanted_but_no_device = npu_wanted && npu_device.is_none();
 
-    let sidecars = served_sidecars(port, api_key)?;
+    let sidecars = served_sidecars(port, api_key).await?;
     let models_dir = config.models_dir.clone().unwrap_or_default();
 
     Ok(StatusOutput {
@@ -193,11 +194,11 @@ pub async fn server_status(config: &Config) -> AppResult<StatusOutput> {
     let status = container_status(container)?;
 
     if server_without_checkpoint(container) {
-        let sidecars = served_sidecars(port, &api_key)?;
+        let sidecars = served_sidecars(port, &api_key).await?;
         return Ok(npu_only_status(key, &status, port, sidecars));
     }
 
-    running_status(config, key, status, port, &api_key)
+    running_status(config, key, status, port, &api_key).await
 }
 
 fn container_status(name: &str) -> AppResult<String> {
@@ -224,9 +225,9 @@ struct HealthResponse {
     kv_pool_positions: Option<u64>,
 }
 
-fn query_health(port: u16, api_key: &str) -> AppResult<HealthResponse> {
+async fn query_health(port: u16, api_key: &str) -> AppResult<HealthResponse> {
     let url = format!("http://127.0.0.1:{port}/health");
-    let client = reqwest::blocking::Client::builder()
+    let client = reqwest::Client::builder()
         .timeout(std::time::Duration::from_secs(5))
         .build()?;
 
@@ -235,14 +236,14 @@ fn query_health(port: u16, api_key: &str) -> AppResult<HealthResponse> {
         req = req.header("Authorization", format!("Bearer {api_key}"));
     }
 
-    let response = req.send()?;
+    let response = req.send().await?;
     if !response.status().is_success() {
         return Err(AppError::NetworkError {
             message: format!("Health check failed: {}", response.status()),
         });
     }
 
-    let json: serde_json::Value = response.json()?;
+    let json: serde_json::Value = response.json().await?;
 
     Ok(HealthResponse {
         context: json.get("context").and_then(serde_json::Value::as_u64),
@@ -281,9 +282,9 @@ struct MetricsResponse {
     kv_used_positions: Option<u64>,
 }
 
-fn query_metrics(port: u16, api_key: &str) -> AppResult<MetricsResponse> {
+async fn query_metrics(port: u16, api_key: &str) -> AppResult<MetricsResponse> {
     let url = format!("http://127.0.0.1:{port}/metrics");
-    let client = reqwest::blocking::Client::builder()
+    let client = reqwest::Client::builder()
         .timeout(std::time::Duration::from_secs(5))
         .build()?;
 
@@ -292,7 +293,7 @@ fn query_metrics(port: u16, api_key: &str) -> AppResult<MetricsResponse> {
         req = req.header("Authorization", format!("Bearer {api_key}"));
     }
 
-    let response = req.send()?;
+    let response = req.send().await?;
     if !response.status().is_success() {
         return Ok(MetricsResponse {
             decode_tok_s: None,
@@ -303,7 +304,7 @@ fn query_metrics(port: u16, api_key: &str) -> AppResult<MetricsResponse> {
         });
     }
 
-    let text = response.text()?;
+    let text = response.text().await?;
     let mut metrics = HashMap::new();
 
     for line in text.lines() {
@@ -352,9 +353,9 @@ fn query_metrics(port: u16, api_key: &str) -> AppResult<MetricsResponse> {
     })
 }
 
-fn served_sidecars(port: u16, api_key: &str) -> AppResult<Vec<String>> {
+async fn served_sidecars(port: u16, api_key: &str) -> AppResult<Vec<String>> {
     let url = format!("http://127.0.0.1:{port}/v1/models");
-    let client = reqwest::blocking::Client::builder()
+    let client = reqwest::Client::builder()
         .timeout(std::time::Duration::from_secs(5))
         .build()?;
 
@@ -363,23 +364,27 @@ fn served_sidecars(port: u16, api_key: &str) -> AppResult<Vec<String>> {
         req = req.header("Authorization", format!("Bearer {api_key}"));
     }
 
-    let response = req.send()?;
+    let response = req.send().await?;
     if !response.status().is_success() {
         return Ok(Vec::new());
     }
 
-    let json: serde_json::Value = response.json()?;
+    let json: serde_json::Value = response.json().await?;
 
     let health_url = format!("http://127.0.0.1:{port}/health");
     let mut health_req = client.get(&health_url);
     if !api_key.is_empty() {
         health_req = health_req.header("Authorization", format!("Bearer {api_key}"));
     }
-    let main_model = health_req
-        .send()
-        .ok()
-        .and_then(|r| r.json::<serde_json::Value>().ok())
-        .and_then(|j| j.get("model").and_then(|v| v.as_str().map(String::from)));
+    let health_json = match health_req.send().await {
+        Ok(response) => response.json::<serde_json::Value>().await.ok(),
+        Err(_) => None,
+    };
+    let main_model = health_json
+        .as_ref()
+        .and_then(|j| j.get("model"))
+        .and_then(|v| v.as_str())
+        .map(String::from);
 
     let mut sidecars = Vec::new();
     if let Some(data) = json.get("data").and_then(|v| v.as_array()) {
@@ -409,7 +414,7 @@ fn search_status() -> SearchStatus {
 
 /// The colours the status report uses.
 struct StatusColors<'a> {
-    scheme: &'a crate::cli::output::ColorScheme,
+    scheme: &'a ColorScheme,
 }
 
 impl StatusColors<'_> {
@@ -438,6 +443,16 @@ impl StatusColors<'_> {
     }
 }
 
+/// Print one labeled value with the labels aligned.
+///
+/// # Arguments
+///
+/// * `label` — the name of the value.
+/// * `value` — the value itself.
+fn field(label: &str, value: &str) {
+    println!("  {label:<LABEL_WIDTH$}  {value}");
+}
+
 /// Print status in human-readable format.
 impl StatusOutput {
     /// Print the report.
@@ -445,7 +460,7 @@ impl StatusOutput {
     /// # Arguments
     ///
     /// * `colors` — the colour scheme the report uses.
-    pub fn print(&self, colors: &crate::cli::output::ColorScheme) {
+    pub fn print(&self, colors: &ColorScheme) {
         let palette = StatusColors { scheme: colors };
 
         match self.model {
@@ -464,18 +479,18 @@ impl StatusOutput {
             colors.bold("Halogen Flash"),
             colors.yellow("the NPU models alone")
         );
-        let port = format!("port {} · no big checkpoint loaded", self.port);
-        println!("  {:<12}{port}", "Version");
+        let port = format!("port {} · the big model is not loaded", self.port);
+        field("Version", &port);
         if self.npu_sidecars.is_empty() {
-            println!(
-                "  {:<12}{}",
-                "NPU side",
-                colors.yellow("named in config.env — the server answers no model list")
+            field(
+                "NPU models",
+                &colors.yellow("HALOGEN_NPU_MODELS names some, the server answers with none"),
             );
         } else {
-            println!("  {:<12}{}", "NPU side", self.npu_sidecars.join(", "));
+            field("NPU models", &self.npu_sidecars.join(", "));
         }
-        println!("Start the big model: hfs use");
+        println!();
+        println!("Start the big model: `hfs use`");
     }
 
     /// Print the report of a server that runs the full model.
@@ -492,10 +507,10 @@ impl StatusOutput {
             .as_deref()
             .map_or_else(String::new, |version| format!("v{version} · "));
         let port = format!("port {}", self.port);
-        println!("  {:<12}{}{port}", "Version", colors.bold(&version_str));
+        field("Version", &format!("{}{port}", colors.bold(&version_str)));
 
         if let Some(last) = self.last_used {
-            println!("  {:<12}{last}", "Last used");
+            field("Last used", &last.to_string());
         }
 
         self.print_context(colors);
@@ -517,7 +532,7 @@ impl StatusOutput {
             format!(" · vision {}", if on { "on" } else { "off" })
         });
         let line = format!("{ctx} tokens{vision}");
-        println!("  {:<12}{}", "Context", colors.bold(&line));
+        field("Context", &colors.bold(&line));
     }
 
     /// Print the chat line.
@@ -540,7 +555,7 @@ impl StatusOutput {
         } else {
             colors.green(&format!("{chats}{waiting}"))
         };
-        println!("  {:<12}{line}", "Chats");
+        field("Chats", &line);
     }
 
     /// Print the speed lines.
@@ -550,7 +565,7 @@ impl StatusOutput {
                 "{} tok/s average since start",
                 colors.green(&format!("{tok_s:.1}"))
             );
-            println!("  {:<12}{rate}", "Decode");
+            field("Decode", &rate);
         }
 
         if let Some(prompt_tok_s) = self.prompt_tok_s
@@ -563,7 +578,7 @@ impl StatusOutput {
                 colors.green(&format!("{prompt_tok_s:.0}")),
                 colors.magenta(&fmt_num(gen_total))
             );
-            println!("  {:<12}{line}", "Served");
+            field("Served", &line);
         }
     }
 
@@ -575,7 +590,7 @@ impl StatusOutput {
 
         let Some(used) = self.kv_used_positions else {
             let line = colors.green(&format!("{kv_type} · pool {} positions", fmt_num(pool)));
-            println!("  {:<12}{line}", "KV cache");
+            field("KV cache", &line);
             return;
         };
 
@@ -593,7 +608,7 @@ impl StatusOutput {
         } else {
             colors.red(&text)
         };
-        println!("  {:<12}{line}", "KV cache");
+        field("KV cache", &line);
     }
 
     /// Print the NPU side lines.
@@ -604,14 +619,13 @@ impl StatusOutput {
                 self.npu_sidecars.len(),
                 self.npu_sidecars.join(", ")
             ));
-            println!("  {:<12}{line}", "NPU side");
+            field("NPU models", &line);
         }
 
         if self.npu_wanted_but_no_device {
-            println!(
-                "  {:<12}{}",
-                "NPU side",
-                colors.yellow("named in config.env — no device yet: hfs npu host-check")
+            field(
+                "NPU models",
+                &colors.yellow("HALOGEN_NPU_MODELS names some, the machine has no device yet"),
             );
         }
     }
@@ -623,15 +637,13 @@ impl StatusOutput {
         };
 
         match freshness.as_str() {
-            "current" => println!(
-                "  {:<12}{}",
-                "Weights",
-                colors.green("current — matches the Hugging Face listing")
+            "current" => field(
+                "Model files",
+                &colors.green("current — the same as the listing on Hugging Face"),
             ),
-            "changed" => println!(
-                "  {:<12}{}",
-                "Weights",
-                colors.yellow("upstream files changed — run hfs setup to re-check and repair")
+            "changed" => field(
+                "Model files",
+                &colors.yellow("the listing on Hugging Face changed — run `hfs setup` to repair"),
             ),
             _ => {}
         }
@@ -644,26 +656,27 @@ impl StatusOutput {
             SearchStatus::Stopped => colors.yellow("off — stopped. Start it: hfs search start"),
             SearchStatus::NotSetup => colors.yellow("off — not set up: hfs search install"),
         };
-        println!("  {:<12}{line}", "Web search");
+        field("Web search", &line);
     }
 
     /// Print the report of a machine where no model runs.
     fn print_stopped(&self, colors: &StatusColors<'_>) {
         println!("Halogen Flash — {}", colors.yellow("not running"));
+        println!();
         if let Some(last) = self.last_used {
-            println!("Last used model: {last}");
-            println!("Start it: hfs use   (or hfs use {last})");
+            println!("The last-used model is {last}.");
+            println!("Start it: `hfs use`   (or `hfs use {last}`)");
         } else if crate::server::setup_running() {
-            println!("Setup is running. Watch: hfs status");
+            println!("The setup runs right now. Watch it: `hfs status`");
         } else if !config_exists() {
             println!(
-                "Not set up on this machine yet. Run hfs init to download the server and {}.",
+                "This machine is not set up yet. Run `hfs init` to fetch the server and {}.",
                 ModelKey::Qwen.label()
             );
         } else {
-            println!("No last used model selected.");
-            println!("Choose one: hfs model list");
-            println!("Start:      hfs use <model>");
+            println!("No model was chosen yet.");
+            println!("Choose one: `hfs model list`");
+            println!("Start it: `hfs use <model>`");
         }
     }
 }

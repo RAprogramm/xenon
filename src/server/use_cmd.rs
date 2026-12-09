@@ -28,7 +28,7 @@ pub struct UseOptions {
 /// Returns an error when the operation fails.
 pub async fn use_model(config: &Config, options: UseOptions) -> AppResult<()> {
     let Some(target) = options.model else {
-        show_current_and_models(config)?;
+        show_current_and_models(config).await?;
         return Ok(());
     };
 
@@ -37,7 +37,7 @@ pub async fn use_model(config: &Config, options: UseOptions) -> AppResult<()> {
     let port = server_port(config)?;
     let api_key = config.halogen_api_key.clone().unwrap_or_default();
 
-    prepare_switch(&registry, target, port, &api_key, options.force)?;
+    prepare_switch(&registry, target, port, &api_key, options.force).await?;
 
     set_last_used_model(target)?;
 
@@ -55,7 +55,7 @@ pub async fn use_model(config: &Config, options: UseOptions) -> AppResult<()> {
 
     let log_file = start_log_file(target)?;
     let pid = spawn_start(target, &log_file)?;
-    wait_for_answer(target, &registry, port, &api_key, pid, &log_file)
+    wait_for_answer(target, &registry, port, &api_key, pid, &log_file).await
 }
 
 /// Report the model that is not installed yet.
@@ -105,7 +105,7 @@ fn server_port(config: &Config) -> AppResult<u16> {
 /// # Errors
 ///
 /// Returns an error when the operation fails.
-fn prepare_switch(
+async fn prepare_switch(
     registry: &crate::registry::models::ModelRegistry,
     target: ModelKey,
     port: u16,
@@ -121,7 +121,7 @@ fn prepare_switch(
                 registry.label
             ));
             stop_model(&container)?;
-        } else if server_answers(port, api_key)? {
+        } else if server_answers(port, api_key).await? {
             set_last_used_model(target)?;
             info(&format!(
                 "{} is already running (no changes).",
@@ -187,7 +187,7 @@ fn spawn_start(target: ModelKey, log_file: &Path) -> AppResult<u32> {
 /// # Errors
 ///
 /// Returns an error when the model does not answer in time.
-fn wait_for_answer(
+async fn wait_for_answer(
     target: ModelKey,
     registry: &crate::registry::models::ModelRegistry,
     port: u16,
@@ -202,8 +202,8 @@ fn wait_for_answer(
         .unwrap_or(300);
 
     loop {
-        if server_answers(port, api_key)? {
-            let answer = server_first_model(port, api_key)?;
+        if server_answers(port, api_key).await? {
+            let answer = server_first_model(port, api_key).await?;
             info(&format!(
                 "Live: {} (switched to {})",
                 answer.unwrap_or_else(|| target.to_string()),
@@ -240,26 +240,31 @@ fn wait_for_answer(
     }
 }
 
-fn show_current_and_models(config: &Config) -> AppResult<()> {
-    if let Some(running) = running_model_key()? {
-        info(&format!("Running now: {} ({})", running, running.label()));
-    } else {
-        info("Running now: none");
-    }
+async fn show_current_and_models(config: &Config) -> AppResult<()> {
+    use crate::cli::output::{field, heading, scheme};
 
-    if let Some(last) = crate::server::last_used_model() {
-        info(&format!("Last used:   {last}"));
-    } else {
-        info("Last used:   none");
-    }
+    heading(scheme(), "Models — the ones this machine knows");
+
+    let running = running_model_key()?;
+    field(
+        "Running now",
+        &running.map_or_else(
+            || "none".to_string(),
+            |key| format!("{} ({})", key, key.label()),
+        ),
+    );
+    field(
+        "Last used",
+        &crate::server::last_used_model().map_or_else(|| "none".to_string(), |key| key.to_string()),
+    );
 
     println!();
     print_models_table(config, "all")?;
-    print_npu_models_table(config, "all")?;
+    print_npu_models_table(config, "all").await?;
     println!();
-    println!("Use:    hfs use <model>      start/switch main model");
-    println!("NPU:    hfs npu list|status|fetch");
-    println!("Remote: hfs model list    (use 'hfs model --help' for details)");
+    crate::cli::output::info("Start a model: `hfs use <model>`");
+    crate::cli::output::info("The NPU models: `hfs npu list`, `hfs npu status`, `hfs npu fetch`");
+    crate::cli::output::info("The catalog: `hfs model list` — `hfs model --help` has the rest");
 
     Ok(())
 }
@@ -328,10 +333,10 @@ fn print_models_table(config: &Config, filter: &str) -> AppResult<()> {
     Ok(())
 }
 
-fn print_npu_models_table(config: &Config, filter: &str) -> AppResult<()> {
+async fn print_npu_models_table(config: &Config, filter: &str) -> AppResult<()> {
     let npu_dir = crate::registry::npu::npu_dir();
     let configured = crate::registry::npu::npu_models(config).unwrap_or_default();
-    let loaded = served_sidecars_list(config)?;
+    let loaded = served_sidecars_list(config).await?;
 
     let mut names = Vec::new();
     for name in configured.split(',') {
@@ -358,10 +363,10 @@ fn print_npu_models_table(config: &Config, filter: &str) -> AppResult<()> {
     }
 
     println!();
-    println!("NPU sidecar models:");
+    println!("NPU models:");
     println!(
         "{:<28} {:<10} {:<8} {:<11} {:<8} PATH",
-        "MODEL", "INSTALLED", "LOADED", "CONFIGURED", "SIZE"
+        "MODEL", "INSTALLED", "SERVED", "CONFIGURED", "SIZE"
     );
 
     for name in names {
@@ -370,7 +375,7 @@ fn print_npu_models_table(config: &Config, filter: &str) -> AppResult<()> {
         let loaded = loaded.contains(&name);
         let is_configured = configured.split(',').any(|s| s.trim() == name);
         let size = if installed {
-            crate::registry::model_size_human(&ModelKey::Qwen, config) // approximate
+            crate::registry::model_size_human(&ModelKey::Qwen, config)
         } else {
             "-".to_string()
         };
@@ -402,12 +407,12 @@ fn print_npu_models_table(config: &Config, filter: &str) -> AppResult<()> {
     Ok(())
 }
 
-fn served_sidecars_list(config: &Config) -> AppResult<Vec<String>> {
+async fn served_sidecars_list(config: &Config) -> AppResult<Vec<String>> {
     let port = config.get::<u16>("PORT", "PORT", 8731);
     let api_key = config.halogen_api_key.clone().unwrap_or_default();
     let url = format!("http://127.0.0.1:{port}/v1/models");
 
-    let client = reqwest::blocking::Client::builder()
+    let client = reqwest::Client::builder()
         .timeout(std::time::Duration::from_secs(5))
         .build()?;
 
@@ -416,22 +421,26 @@ fn served_sidecars_list(config: &Config) -> AppResult<Vec<String>> {
         req = req.header("Authorization", format!("Bearer {api_key}"));
     }
 
-    let response = req.send()?;
+    let response = req.send().await?;
     if !response.status().is_success() {
         return Ok(Vec::new());
     }
 
-    let json: serde_json::Value = response.json()?;
+    let json: serde_json::Value = response.json().await?;
     let health_url = format!("http://127.0.0.1:{port}/health");
     let mut health_req = client.get(&health_url);
     if !api_key.is_empty() {
         health_req = health_req.header("Authorization", format!("Bearer {api_key}"));
     }
-    let main_model = health_req
-        .send()
-        .ok()
-        .and_then(|r| r.json::<serde_json::Value>().ok())
-        .and_then(|j| j.get("model").and_then(|v| v.as_str().map(String::from)));
+    let health_json = match health_req.send().await {
+        Ok(response) => response.json::<serde_json::Value>().await.ok(),
+        Err(_) => None,
+    };
+    let main_model = health_json
+        .as_ref()
+        .and_then(|j| j.get("model"))
+        .and_then(|v| v.as_str())
+        .map(String::from);
 
     let mut sidecars = Vec::new();
     if let Some(data) = json.get("data").and_then(|v| v.as_array()) {
@@ -448,9 +457,9 @@ fn served_sidecars_list(config: &Config) -> AppResult<Vec<String>> {
     Ok(sidecars)
 }
 
-fn server_answers(port: u16, api_key: &str) -> AppResult<bool> {
+async fn server_answers(port: u16, api_key: &str) -> AppResult<bool> {
     let url = format!("http://127.0.0.1:{port}/v1/models");
-    let client = reqwest::blocking::Client::builder()
+    let client = reqwest::Client::builder()
         .timeout(std::time::Duration::from_secs(3))
         .build()?;
 
@@ -459,12 +468,12 @@ fn server_answers(port: u16, api_key: &str) -> AppResult<bool> {
         req = req.header("Authorization", format!("Bearer {api_key}"));
     }
 
-    Ok(req.send().is_ok_and(|r| r.status().is_success()))
+    Ok(req.send().await.is_ok_and(|r| r.status().is_success()))
 }
 
-fn server_first_model(port: u16, api_key: &str) -> AppResult<Option<String>> {
+async fn server_first_model(port: u16, api_key: &str) -> AppResult<Option<String>> {
     let url = format!("http://127.0.0.1:{port}/v1/models");
-    let client = reqwest::blocking::Client::builder()
+    let client = reqwest::Client::builder()
         .timeout(std::time::Duration::from_secs(5))
         .build()?;
 
@@ -473,12 +482,12 @@ fn server_first_model(port: u16, api_key: &str) -> AppResult<Option<String>> {
         req = req.header("Authorization", format!("Bearer {api_key}"));
     }
 
-    let response = req.send()?;
+    let response = req.send().await?;
     if !response.status().is_success() {
         return Ok(None);
     }
 
-    let json: serde_json::Value = response.json()?;
+    let json: serde_json::Value = response.json().await?;
     Ok(json
         .get("data")
         .and_then(|v| v.as_array())

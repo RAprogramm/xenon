@@ -70,21 +70,21 @@ impl WeightsCheck {
         !self.has_errors
     }
 
-    /// Print status in the standard format.
+    /// Print the state of every model file.
     pub fn print_status(&self) {
         for status in &self.results {
             match status {
                 FileStatus::Missing { file } => {
-                    eprintln!("  [WARN] missing:    {file}");
+                    crate::cli::output::warn(&format!("Missing model file: {file}"));
                 }
                 FileStatus::Incomplete {
                     file,
                     actual_gib,
                     expected_gib,
                 } => {
-                    eprintln!(
-                        "  [WARN] incomplete: {file} ({actual_gib:.1} GiB of {expected_gib:.1} GiB)"
-                    );
+                    crate::cli::output::warn(&format!(
+                        "Incomplete model file: {file} ({actual_gib:.1} GiB of {expected_gib:.1} GiB)"
+                    ));
                 }
                 _ => {}
             }
@@ -92,10 +92,12 @@ impl WeightsCheck {
         for status in &self.results {
             match status {
                 FileStatus::Ok { file, size_gib } => {
-                    eprintln!("  [ OK ] present:    {file} ({size_gib:.1} GiB)");
+                    crate::cli::output::ok(&format!("Model file: {file} ({size_gib:.1} GiB)"));
                 }
                 FileStatus::Unverified { file, size_gib } => {
-                    eprintln!("  [ OK ] present:    {file} ({size_gib:.1} GiB, unverified)");
+                    crate::cli::output::ok(&format!(
+                        "Model file: {file} ({size_gib:.1} GiB, the size is not checked against the catalog)"
+                    ));
                 }
                 _ => {}
             }
@@ -255,7 +257,7 @@ pub fn weights_fresh(dir: &Path, vision: bool, checkpoint: &str) -> AppResult<Op
             Ok(Some("changed".to_string()))
         }
     } else {
-        Ok(None) // Offline
+        Ok(None)
     }
 }
 
@@ -291,7 +293,7 @@ mod tests {
         let dir = TempDir::new().unwrap();
         let file = dir.path().join("qwen38-flash-next-v2.hgn");
         let mut f = File::create(&file).unwrap();
-        f.write_all(&vec![0u8; 100 * 1024 * 1024]).unwrap(); // 100 MiB
+        f.write_all(&vec![0u8; 100 * 1024 * 1024]).unwrap();
 
         let check = weights_check(
             dir.path(),
