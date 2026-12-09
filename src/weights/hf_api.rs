@@ -4,9 +4,10 @@
 //! Hugging Face API client for weights metadata.
 
 use crate::error::{AppError, AppResult};
-use reqwest::blocking::Client;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
+use std::time::Duration;
+use ureq::Agent;
 
 /// Remote file info from HF tree API.
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -19,7 +20,7 @@ pub struct RemoteFileInfo {
 /// Hugging Face API client.
 #[derive(Debug, Clone)]
 pub struct HfApi {
-    client: Client,
+    agent: Agent,
     repo_id: String,
     tree_api_url: String,
 }
@@ -32,18 +33,21 @@ impl Default for HfApi {
 
 impl HfApi {
     /// The client the API talks through.
-    fn client() -> Client {
-        Client::builder()
-            .timeout(std::time::Duration::from_secs(30))
+    ///
+    /// The client is a blocking one, so it works the same from a command that
+    /// waits for the answer and from one that runs inside the async runtime.
+    fn agent() -> Agent {
+        Agent::config_builder()
+            .timeout_global(Some(Duration::from_secs(30)))
             .build()
-            .unwrap_or_else(|_| Client::new())
+            .into()
     }
 
     /// Build the client for the weights repository.
     #[must_use]
     pub fn new() -> Self {
         Self {
-            client: Self::client(),
+            agent: Self::agent(),
             repo_id: "peonist-ai/halogen-qwen3.8-flash-next".to_string(),
             tree_api_url:
                 "https://huggingface.co/api/models/peonist-ai/halogen-qwen3.8-flash-next/tree/main"
@@ -61,28 +65,34 @@ impl HfApi {
         let tree_api_url = format!("https://huggingface.co/api/models/{repo_id}/tree/main");
 
         Self {
-            client: Self::client(),
+            agent: Self::agent(),
             repo_id,
             tree_api_url,
         }
     }
 
     /// Fetch the full file listing from the HF tree API.
-    /// Returns (files, `error_message`) — `error_message` is Some if offline/tool missing.
     ///
     /// # Errors
     ///
-    /// Returns an error when the operation fails.
+    /// Returns an error when the catalog cannot be read.
     pub fn fetch_tree(&self) -> AppResult<Vec<RemoteFileInfo>> {
-        let response = self.client.get(&self.tree_api_url).send()?;
+        let mut response =
+            self.agent
+                .get(&self.tree_api_url)
+                .call()
+                .map_err(|error| AppError::NetworkError {
+                    message: format!("the model catalog is unreachable: {error}"),
+                })?;
 
-        if !response.status().is_success() {
-            return Err(AppError::NetworkError {
-                message: format!("HF API returned {}", response.status()),
-            });
-        }
-
-        let json: serde_json::Value = response.json()?;
+        let body =
+            response
+                .body_mut()
+                .read_to_string()
+                .map_err(|error| AppError::NetworkError {
+                    message: format!("the model catalog cannot be read: {error}"),
+                })?;
+        let json: serde_json::Value = serde_json::from_str(&body)?;
         let mut files = Vec::new();
 
         if let Some(array) = json.as_array() {

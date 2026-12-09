@@ -70,16 +70,29 @@ fn find_on_path(program: &str) -> Option<PathBuf> {
         .find(|candidate| candidate.is_file())
 }
 
+/// The client the release is fetched through.
+///
+/// The client is a blocking one, so it works the same from a command that
+/// waits for the answer and from one that runs inside the async runtime.
+fn agent() -> ureq::Agent {
+    ureq::Agent::config_builder()
+        .timeout_global(Some(std::time::Duration::from_secs(300)))
+        .build()
+        .into()
+}
+
 /// The checksum the release publishes for the archive.
 fn published_checksum(archive: &str) -> AppResult<String> {
-    let client = reqwest::blocking::Client::new();
-    let text = client
+    let mut response = agent()
         .get(release_url(&format!("{archive}.sha512")))
-        .send()
+        .call()
         .map_err(|error| AppError::Generic {
             message: format!("cannot fetch the checksum of {archive}: {error}"),
-        })?
-        .text()
+        })?;
+
+    let text = response
+        .body_mut()
+        .read_to_string()
         .map_err(|error| AppError::Generic {
             message: format!("cannot read the checksum of {archive}: {error}"),
         })?;
@@ -119,27 +132,19 @@ fn archive_checksum(path: &Path) -> AppResult<String> {
 fn download(archive: &str, target: &Path) -> AppResult<()> {
     let expected = published_checksum(archive)?;
 
-    let client = reqwest::blocking::Client::new();
     let mut response =
-        client
+        agent()
             .get(release_url(archive))
-            .send()
+            .call()
             .map_err(|error| AppError::Generic {
                 message: format!("cannot fetch {archive}: {error}"),
             })?;
 
-    if !response.status().is_success() {
-        return Err(AppError::Generic {
-            message: format!("cannot fetch {archive}: {}", response.status()),
-        });
-    }
-
+    let mut reader = response.body_mut().as_reader();
     let mut file = std::fs::File::create(target)?;
-    response
-        .copy_to(&mut file)
-        .map_err(|error| AppError::Generic {
-            message: format!("cannot write {archive}: {error}"),
-        })?;
+    std::io::copy(&mut reader, &mut file).map_err(|error| AppError::Generic {
+        message: format!("cannot write {archive}: {error}"),
+    })?;
     drop(file);
 
     let actual = archive_checksum(target)?;
@@ -154,14 +159,18 @@ fn download(archive: &str, target: &Path) -> AppResult<()> {
 }
 
 /// Unpack the archive and keep the binary it holds.
-fn unpack(archive: &Path, directory: &Path, name: &str) -> AppResult<PathBuf> {
+///
+/// The release unpacks into a folder named after the version, and the binary
+/// sits in it.
+fn unpack(archive: &Path, directory: &Path) -> AppResult<PathBuf> {
     let file = std::fs::File::open(archive)?;
     let decoder = flate2::read::GzDecoder::new(file);
     let mut tarball = tar::Archive::new(decoder);
     tarball.unpack(directory)?;
 
-    let folder = name.trim_end_matches(".tar.gz");
-    let binary = directory.join(folder).join("git-cliff");
+    let binary = directory
+        .join(format!("git-cliff-{VERSION}"))
+        .join("git-cliff");
     if !binary.is_file() {
         return Err(AppError::Generic {
             message: "the release holds no git-cliff binary".to_string(),
@@ -181,7 +190,7 @@ fn fetch() -> AppResult<PathBuf> {
     println!("Fetching git-cliff {VERSION}...");
     download(&archive, &downloaded)?;
 
-    let binary = unpack(&downloaded, &directory, &archive)?;
+    let binary = unpack(&downloaded, &directory)?;
     let target = directory.join("git-cliff");
     std::fs::rename(&binary, &target)?;
     let _ = std::fs::remove_file(&downloaded);
