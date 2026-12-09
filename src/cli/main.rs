@@ -42,6 +42,9 @@ pub async fn run(cli: Cli) -> AppResult<()> {
             verify
         } => handlers::setup::refresh(&mut config, image, verify).await,
         Commands::Log => handlers::log::show(),
+        Commands::Completions {
+            shell
+        } => crate::completions::generate(shell.as_str()),
         Commands::Integrations(integrations_cmd) => {
             handlers::integrations::run(&config, integrations_cmd)
         }

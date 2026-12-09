@@ -81,6 +81,13 @@ pub enum Commands {
     /// Show the latest log output.
     Log,
 
+    /// Print the shell completion registration script.
+    Completions {
+        /// The shell the script is for.
+        #[arg(value_enum, default_value = "bash")]
+        shell: ShellKind
+    },
+
     /// Manage the integrations with the surrounding tools.
     #[command(subcommand)]
     Integrations(IntegrationsCmd),
@@ -103,6 +110,35 @@ pub enum Commands {
 pub enum HookKind {
     /// The Claude Code `UserPromptSubmit` hook.
     Claude
+}
+
+/// The shells the completion registration exists for.
+#[derive(Debug, Clone, Copy, ValueEnum)]
+pub enum ShellKind {
+    /// The Bourne-Again shell.
+    Bash,
+    /// The Elvish shell.
+    Elvish,
+    /// The friendly interactive shell.
+    Fish,
+    /// PowerShell.
+    Powershell,
+    /// The Z shell.
+    Zsh
+}
+
+impl ShellKind {
+    /// The name the completion module knows the shell by.
+    #[must_use]
+    pub const fn as_str(&self) -> &'static str {
+        match self {
+            Self::Bash => "bash",
+            Self::Elvish => "elvish",
+            Self::Fish => "fish",
+            Self::Powershell => "powershell",
+            Self::Zsh => "zsh"
+        }
+    }
 }
 
 impl Cli {

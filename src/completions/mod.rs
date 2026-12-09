@@ -8,12 +8,17 @@
 //! with the candidates that fit the command: the models that are installed for
 //! `model use`, the models that are missing for `model install`, and so on.
 
-use crate::config::Config;
-use crate::error::{AppError, AppResult};
-use clap_complete::engine::{ArgValueCompleter, CompletionCandidate};
-use clap_complete::env::Shells;
-use std::ffi::OsStr;
-use std::path::PathBuf;
+use std::{ffi::OsStr, path::PathBuf};
+
+use clap_complete::{
+    engine::{ArgValueCompleter, CompletionCandidate},
+    env::Shells
+};
+
+use crate::{
+    config::Config,
+    error::{AppError, AppResult}
+};
 
 /// The shells the registration script exists for.
 pub const SHELLS: &[&str] = &["bash", "elvish", "fish", "powershell", "zsh"];
@@ -28,28 +33,44 @@ const COMPLETE_VAR: &str = "COMPLETE";
 ///
 /// # Arguments
 ///
-/// * `shell` — the name of the shell: `bash`, `elvish`, `fish`,
-///   `powershell` or `zsh`.
+/// * `shell` — the name of the shell: `bash`, `elvish`, `fish`, `powershell` or
+///   `zsh`.
 ///
 /// # Errors
 ///
 /// Returns an error when the shell name is unknown or the script cannot be
 /// written.
 pub fn generate(shell: &str) -> AppResult<()> {
-    let completer =
-        Shells::builtins()
-            .completer(shell)
-            .ok_or_else(|| AppError::InvalidArgument {
-                details: format!(
-                    "unknown shell `{shell}`, expected one of: {}",
-                    SHELLS.join(", ")
-                ),
-            })?;
+    let mut stdout = std::io::stdout();
+    write_registration(shell, &mut stdout)
+}
+
+/// Write the registration script for one shell into the buffer.
+///
+/// # Arguments
+///
+/// * `shell` — the name of the shell the script registers the completion for.
+/// * `buf` — the buffer the script is written into.
+///
+/// # Errors
+///
+/// Returns an error when the shell name is unknown or the script cannot be
+/// written.
+pub fn write_registration<W: std::io::Write>(shell: &str, buf: &mut W) -> AppResult<()> {
+    let shells = Shells::builtins();
+    let completer = shells
+        .completer(shell)
+        .ok_or_else(|| AppError::InvalidArgument {
+            details: format!(
+                "unknown shell `{shell}`, expected one of: {}",
+                SHELLS.join(", ")
+            )
+        })?;
 
     completer
-        .write_registration(COMPLETE_VAR, "hfs", "hfs", "hfs", &mut std::io::stdout())
+        .write_registration(COMPLETE_VAR, "hfs", "hfs", "hfs", buf)
         .map_err(|error| AppError::Generic {
-            message: format!("cannot write the registration script: {error}"),
+            message: format!("cannot write the registration script: {error}")
         })
 }
 
@@ -84,7 +105,12 @@ fn model_candidates(current: &OsStr, installed: bool) -> Vec<CompletionCandidate
             CompletionCandidate::new(key.as_str())
                 .help(Some(format!("{} · {state}", key.label()).into()))
         })
-        .filter(|candidate| candidate.get_value().to_string_lossy().starts_with(&prefix))
+        .filter(|candidate| {
+            candidate
+                .get_value()
+                .to_string_lossy()
+                .starts_with(prefix.as_ref())
+        })
         .collect()
 }
 
@@ -105,11 +131,12 @@ mod tests {
     }
 
     #[test]
-    fn test_generate_prints_bash_registration() {
-        let output = std::process::Command::new("bash").arg("-c").arg("true");
-        let _ = output;
-        let script = script_for("bash");
+    fn test_registration_names_the_binary_and_the_variable() {
+        let mut script = Vec::new();
+        write_registration("bash", &mut script).expect("the bash registration writes");
+        let script = String::from_utf8(script).expect("the script is UTF-8");
         assert!(script.contains("hfs"));
+        assert!(script.contains(COMPLETE_VAR));
     }
 
     #[test]
@@ -118,8 +145,7 @@ mod tests {
         for candidate in &candidates {
             let help = candidate
                 .get_help()
-                .map(|h| h.to_string())
-                .unwrap_or_default();
+                .map_or_else(String::new, std::string::ToString::to_string);
             assert!(help.contains("installed"));
         }
     }
@@ -129,26 +155,6 @@ mod tests {
         let candidates = model_candidates(OsStr::new("qwen"), false);
         for candidate in &candidates {
             assert!(candidate.get_value().to_string_lossy().starts_with("qwen"));
-        }
-    }
-
-    fn script_for(shell: &str) -> String {
-        use std::process::Stdio;
-        let child = std::process::Command::new(env!("CARGO_BIN_EXE_hfs"))
-            .args(["completions", shell])
-            .stdout(Stdio::piped())
-            .spawn();
-        match child {
-            Ok(mut child) => {
-                let mut out = String::new();
-                let _ = std::io::Read::read_to_string(
-                    child.stdout.as_mut().expect("piped stdout"),
-                    &mut out,
-                );
-                let _ = child.wait();
-                out
-            }
-            Err(_) => String::new(),
         }
     }
 }

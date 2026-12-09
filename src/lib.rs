@@ -8,6 +8,7 @@
 //! point lives in `src/main.rs`.
 
 pub mod cli;
+pub mod completions;
 pub mod config;
 pub mod dev;
 pub mod error;

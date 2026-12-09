@@ -38,6 +38,7 @@ pub enum ModelsCmd {
     #[command(alias = "add")]
     Install {
         /// The model key or the number from the list.
+        #[arg(add = crate::completions::available_model_completer())]
         model: ModelKey,
 
         /// Skip the confirmation.
@@ -49,6 +50,7 @@ pub enum ModelsCmd {
     #[command(alias = "delete", alias = "rm")]
     Remove {
         /// The model key or the number from the list.
+        #[arg(add = crate::completions::installed_model_completer())]
         model: ModelKey,
 
         /// Confirm the removal.
@@ -63,6 +65,7 @@ pub enum ModelsCmd {
     #[command(alias = "switch", alias = "change")]
     Use {
         /// The model key or the number from the list.
+        #[arg(add = crate::completions::installed_model_completer())]
         model: Option<ModelKey>,
 
         /// Restart the model even when it already runs.
@@ -78,6 +81,7 @@ pub enum ModelsCmd {
     #[command(alias = "info", alias = "show")]
     Detail {
         /// The model key or the number from the list.
+        #[arg(add = crate::completions::installed_model_completer())]
         model: ModelKey
     }
 }

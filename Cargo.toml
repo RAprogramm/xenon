@@ -53,6 +53,7 @@ toml = "1"
 flate2 = "1.1.11"
 tar = "0.4.46"
 ureq = "3.6.0"
+clap_complete = { version = "4.6", features = ["unstable-dynamic"] }
 
 [profile.release]
 lto = true

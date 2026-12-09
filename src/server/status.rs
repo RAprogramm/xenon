@@ -487,10 +487,10 @@ impl StatusOutput {
         if self.is_running() {
             return Cell::new("none loaded").fg(Color::Yellow);
         }
-        let text = match self.last_used {
-            Some(last) => format!("none — last used: {last}"),
-            None => "none — nothing chosen yet".to_string()
-        };
+        let text = self.last_used.map_or_else(
+            || "none — nothing chosen yet".to_string(),
+            |last| format!("none — last used: {last}")
+        );
         Cell::new(text).fg(Color::DarkGrey)
     }
 
@@ -554,12 +554,13 @@ impl StatusOutput {
             self.prompt_tokens_total,
             self.generated_tokens_total
         ) {
+            let prompt_rate = format!("{prompt_tok_s:.0}");
             table.add_row(vec![
                 Cell::new("Served"),
                 Cell::new(format!(
                     "{} prompt at {} tok/s · {} generated",
                     fmt_num(prompt_total),
-                    format!("{prompt_tok_s:.0}"),
+                    prompt_rate,
                     fmt_num(gen_total)
                 )),
             ]);
@@ -571,11 +572,9 @@ impl StatusOutput {
         let (Some(kv_type), Some(pool)) = (&self.kv_cache_type, self.kv_pool_positions) else {
             return;
         };
-        let cell = match self.kv_used_positions {
-            None => {
-                Cell::new(format!("{kv_type} · pool {} positions", fmt_num(pool))).fg(Color::Green)
-            }
-            Some(used) => {
+        let cell = self.kv_used_positions.map_or_else(
+            || Cell::new(format!("{kv_type} · pool {} positions", fmt_num(pool))).fg(Color::Green),
+            |used| {
                 let percent = used.saturating_mul(100).checked_div(pool).unwrap_or(0);
                 let text = format!(
                     "{} · {} of {} positions ({percent}%)",
@@ -591,7 +590,7 @@ impl StatusOutput {
                     Cell::new(text).fg(Color::Red)
                 }
             }
-        };
+        );
         table.add_row(vec![Cell::new("KV cache"), cell]);
     }
 
@@ -623,10 +622,10 @@ impl StatusOutput {
 
     /// The state of the engine image against the upstream registry.
     fn update_cell(&self) -> Cell {
-        match &self.update_hint {
-            Some(hint) => Cell::new(hint.clone()).fg(Color::Yellow),
-            None => Cell::new("up to date").fg(Color::Green)
-        }
+        self.update_hint.as_ref().map_or_else(
+            || Cell::new("up to date").fg(Color::Green),
+            |hint| Cell::new(hint.clone()).fg(Color::Yellow)
+        )
     }
 
     /// The state of the local web search service.
@@ -664,7 +663,7 @@ impl StatusOutput {
                 None => {
                     println!(
                         "Choose a model: `hfs model list`, start one: `hfs model use <model>`"
-                    )
+                    );
                 }
             }
             return;
@@ -681,8 +680,11 @@ impl StatusOutput {
 }
 
 /// Whether the machine carries a configuration.
+///
+/// The configuration lives in the machine-level file; a checkout may keep its
+/// own `config.env` beside it.
 fn config_exists() -> bool {
-    crate::config::Config::load(&crate::config::config_fallback_path()).is_ok()
+    std::path::Path::new("config.env").is_file() || crate::config::config_fallback_path().is_file()
 }
 
 #[cfg(test)]

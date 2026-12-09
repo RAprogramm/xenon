@@ -144,7 +144,19 @@ The `/hfs` surface, generated from the plugin's command files (`hfs dev readme` 
 
 <!-- commands:end -->
 
-Direct CLI beyond the commands above: `hfs setup` (onboarding), `hfs refresh` (update after `git pull`), `hfs start` (the server alone, without a model), `hfs model use --lowvram`, `hfs dev check` (all repo checks).
+Direct CLI beyond the commands above: `hfs setup` (onboarding), `hfs refresh` (update after `git pull`), `hfs start` (the server alone, without a model), `hfs model use --lowvram`, `hfs completions <shell>` (shell completion), `hfs dev check` (all repo checks).
+
+### Shell completion
+
+The model arguments complete themselves: `model use` offers the installed
+models, `model install` the ones that are missing, and `model remove` the
+installed ones again. Print the registration script and source it in the
+shell profile:
+
+```bash
+hfs completions bash   # or zsh, fish, elvish, powershell
+echo 'source <(hfs completions bash)' >> ~/.bashrc   # bash example
+```
 
 ---
 
