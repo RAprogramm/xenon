@@ -347,21 +347,8 @@ pub async fn cmd_install(config: &crate::config::Config) -> AppResult<()> {
 
     write_search_settings(config)?;
 
-    let mut cfg = crate::config::Config::load(path)?;
-    let search_url = build_search_url(&cfg);
-    let extra_env = cfg.halogen_extra_env.unwrap_or_default();
-
-    let mut pairs: Vec<String> = extra_env
-        .split_whitespace()
-        .filter(|pair| !pair.starts_with("HALOGEN_WEB_SEARCH_URL="))
-        .map(std::string::ToString::to_string)
-        .collect();
-
-    pairs.push(format!("HALOGEN_WEB_SEARCH_URL={search_url}"));
-    let new_extra = pairs.join(" ");
-    cfg.halogen_extra_env = Some(new_extra.clone());
-
-    crate::config::loader::rewrite_config_key(&local, "HALOGEN_EXTRA_ENV", &new_extra, None)?;
+    let search_url = build_search_url(config);
+    enable_search_in_config(path, &search_url)?;
 
     crate::cli::output::ok("The searches now go through the local service.");
 
