@@ -427,8 +427,9 @@ impl StatusOutput {
     /// # Arguments
     ///
     /// * `colors` — the colour scheme the terminal uses.
-    pub fn print(&self, _colors: &ColorScheme) {
-        self.print_table();
+    /// * `detailed` — whether to include the raw token and sidecar counters.
+    pub fn print(&self, _colors: &ColorScheme, detailed: bool) {
+        self.print_table(detailed);
     }
 
     /// Whether the server container runs at all.
@@ -437,7 +438,7 @@ impl StatusOutput {
     }
 
     /// Print the server report as one table.
-    fn print_table(&self) {
+    fn print_table(&self, detailed: bool) {
         let mut table = Table::new();
         table
             .load_style(presets::UTF8_FULL_CONDENSED)
@@ -452,6 +453,9 @@ impl StatusOutput {
             self.push_chats_row(&mut table);
             self.push_rates_rows(&mut table);
             self.push_kv_cache_row(&mut table);
+            if detailed {
+                self.push_detailed_rows(&mut table);
+            }
         }
 
         table.add_row(vec![Cell::new("Update"), self.update_cell()]);
@@ -576,6 +580,28 @@ impl StatusOutput {
             }
         );
         table.add_row(vec![Cell::new("KV cache"), cell]);
+    }
+
+    /// The counters the short report leaves out.
+    fn push_detailed_rows(&self, table: &mut Table) {
+        if let Some(total) = self.prompt_tokens_total {
+            table.add_row(vec![Cell::new("Prompt tokens"), Cell::new(fmt_num(total))]);
+        }
+        if let Some(total) = self.generated_tokens_total {
+            table.add_row(vec![
+                Cell::new("Generated tokens"),
+                Cell::new(fmt_num(total)),
+            ]);
+        }
+        if !self.npu_sidecars.is_empty() {
+            table.add_row(vec![
+                Cell::new("NPU sidecars"),
+                Cell::new(self.npu_sidecars.join(", ")),
+            ]);
+        }
+        if let Some(freshness) = &self.weights_freshness {
+            table.add_row(vec![Cell::new("Weights"), Cell::new(freshness.clone())]);
+        }
     }
 
     /// The state of the engine image against the upstream registry.

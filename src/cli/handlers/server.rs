@@ -3,6 +3,8 @@
 
 //! The commands that work with the running server.
 
+use std::io::Write;
+
 use crate::{cli::args::StatusArgs, config::Config, error::AppResult, server::server_status};
 
 /// Show the server status.
@@ -14,12 +16,12 @@ use crate::{cli::args::StatusArgs, config::Config, error::AppResult, server::ser
 /// # Arguments
 ///
 /// * `config` — the loaded configuration.
-/// * `_args` — the status flags.
+/// * `args` — the detailed and watch flags.
 ///
 /// # Errors
 ///
 /// Returns an error when the server status cannot be read.
-pub async fn status(config: &Config, _args: StatusArgs) -> AppResult<()> {
+pub async fn status(config: &Config, args: StatusArgs) -> AppResult<()> {
     let colors = crate::cli::output::init_colors();
 
     let machine = crate::system::machine::detect(config.models_dir.as_deref());
@@ -30,9 +32,19 @@ pub async fn status(config: &Config, _args: StatusArgs) -> AppResult<()> {
         println!();
     }
 
-    let status = server_status(config).await?;
-    status.print(&colors);
-    Ok(())
+    let interval = args.watch.filter(|seconds| *seconds > 0);
+    loop {
+        if interval.is_some() {
+            print!("\x1b[2J\x1b[H");
+            std::io::stdout().flush()?;
+        }
+        let status = server_status(config).await?;
+        status.print(&colors, args.detailed);
+        let Some(seconds) = interval else {
+            return Ok(());
+        };
+        tokio::time::sleep(std::time::Duration::from_secs(seconds)).await;
+    }
 }
 
 /// Stop the running server.
