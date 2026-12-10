@@ -122,7 +122,11 @@ fn prompt_port(config: &mut Config) -> AppResult<()> {
 }
 
 fn prompt_api_key(config: &mut Config) -> AppResult<()> {
-    if config.halogen_api_key.is_some() {
+    if config
+        .halogen_api_key
+        .as_deref()
+        .is_some_and(|key| !key.is_empty())
+    {
         ok("The API key stays as it is.");
         return Ok(());
     }
@@ -141,7 +145,7 @@ fn prompt_api_key(config: &mut Config) -> AppResult<()> {
             crate::cli::output::mask_secret(&key)
         ));
     } else {
-        config.halogen_api_key = Some(String::new());
+        config.halogen_api_key = None;
         warn("No API key: anyone who reaches the server can use it.");
     }
     Ok(())
