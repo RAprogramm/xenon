@@ -236,6 +236,73 @@ impl ContainerSpec {
         env
     }
 
+    /// Push API key and extra env to the environment vector.
+    #[allow(dead_code)]
+    fn push_common_env(env: &mut Vec<(String, String)>, config: &Config) {
+        if let Some(key) = &config.halogen_api_key
+            && !key.is_empty()
+        {
+            env.push(("HALOGEN_API_KEY".to_string(), key.clone()));
+        }
+        if let Some(extra) = &config.halogen_extra_env {
+            for pair in extra.split_whitespace() {
+                if let Some((k, v)) = pair.split_once('=') {
+                    env.push((k.to_string(), v.to_string()));
+                }
+            }
+        }
+    }
+
+    /// Push NPU environment variables.
+    #[allow(dead_code)]
+    fn push_npu_env(
+        env: &mut Vec<(String, String)>,
+        models: &str,
+        _device: &str,
+        config: &Config
+    ) {
+        env.push(("HALOGEN_NPU_MODELS".to_string(), models.to_string()));
+        env.push(("HSA_OVERRIDE_GFX_VERSION".to_string(), "11.5.1".to_string()));
+        if let Some(floor) = config.halogen_npu_host_floor_gib {
+            env.push(("HALOGEN_NPU_HOST_FLOOR_GIB".to_string(), floor.to_string()));
+        }
+    }
+
+    /// Push NPU volume mount if applicable.
+    #[allow(dead_code)]
+    fn push_npu_volume(
+        volumes: &mut Vec<VolumeSpec>,
+        _models: &str,
+        _device: &str,
+        config: &Config
+    ) {
+        let models_dir = crate::registry::model_dir(ModelKey::Qwen, config);
+        let npu_dir = crate::registry::npu::npu_dir();
+        if npu_dir.exists() && npu_dir != models_dir.join("npu") {
+            volumes.push(VolumeSpec {
+                source:   npu_dir,
+                target:   "/models/npu".to_string(),
+                readonly: true
+            });
+        }
+    }
+
+    /// Check for kv8 + composable context conflict.
+    #[allow(dead_code)]
+    fn check_kv8_composable_conflict(env: &[(String, String)], kv8: bool) -> AppResult<()> {
+        if kv8
+            && env
+                .iter()
+                .any(|(k, v)| k == "HALOGEN_COMPOSABLE_CONTEXT" && v == "1")
+        {
+            return Err(AppError::InvalidArgument {
+                details: "8-bit KV cache and HALOGEN_COMPOSABLE_CONTEXT=1 cannot be combined"
+                    .to_string()
+            });
+        }
+        Ok(())
+    }
+
     /// Build the specification of the main model.
     ///
     /// # Arguments
