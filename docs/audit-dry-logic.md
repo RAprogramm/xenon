@@ -89,16 +89,16 @@ They are listed once each in the sections below.
 - [x] **CFG-L06** `config/mod.rs:390-392` (medium) — `get_bool` treats any present env value as authoritative: `TRUE`, `2`, and typos all become `false` instead of falling back to the file value. Fix: short-circuit only on known bool forms.
 - [x] **CFG-L07** `config/mod.rs:324` (low) — `from_environment` discards parse errors with `let _ =`, so `HALOGEN_PORT=abc` is silently dropped while the same value in a file is a hard error. Fix: collect and return the first error, or warn consistently. Commit: `4267bea`.
 - [x] **CFG-L08** `config/fields/network.rs:23-29` (medium) — `halogen_api_port`, `halogen_web_search_url`, `halogen_api_key_file`, `halogen_port`, `halogen_bind`, `halogen_engine`, `halogen_access_log` are written but never read; `validate_for_start` only checks the aliases, so `HALOGEN_BIND`/`HALOGEN_PORT` alone parse fine yet the server fails with "PORT not set". Fix: map them to the alias fields or remove the dead keys. Commit: `685b0b7`.
-- [ ] **CFG-L09** `config/search.rs:155-160` (medium) — `is_search_configured` only inspects `halogen_extra_env` and ignores the dedicated `HALOGEN_WEB_SEARCH_URL` parsed into `halogen_web_search_url`. Fix: check both.
-- [ ] **CFG-L10** `config/images.rs:114-121` (medium) — `resolve_moving_tag`'s success branch is unreachable because `image_version_upstream` always returns `Err("Upstream version check not implemented")`. Fix: implement the lookup via `registry/upstream.rs` or delete the wrapper.
-- [ ] **CFG-L11** `config/search.rs:596-597` vs `17` (low) — `is_search_supported` hardcodes `21` while `MIN_SEARCH_VERSION = "0.21.0"` is never used. Fix: parse the constant into parts and compare against it.
-- [ ] **CFG-L12** `config/search.rs:367-371` vs `385` (medium) — `cmd_install` accepts a machine fallback in its existence check but then loads the local file unconditionally, failing with `ConfigNotFound` when only the fallback exists. Fix: load from whichever path exists.
+- [x] **CFG-L09** `config/search.rs:155-160` (medium) — `is_search_configured` only inspects `halogen_extra_env` and ignores the dedicated `HALOGEN_WEB_SEARCH_URL` parsed into `halogen_web_search_url`. Fix: check both. Commit: `babc68c`.
+- [x] **CFG-L10** `config/images.rs:114-121` (medium) — `resolve_moving_tag`'s success branch is unreachable because `image_version_upstream` always returns `Err("Upstream version check not implemented")`. Fix: implement the lookup via `registry/upstream.rs` or delete the wrapper. Commit: `babc68c`.
+- [x] **CFG-L11** `config/search.rs:596-597` vs `17` (low) — `is_search_supported` hardcodes `21` while `MIN_SEARCH_VERSION = "0.21.0"` is never used. Fix: parse the constant into parts and compare against it. Commit: `babc68c`.
+- [x] **CFG-L12** `config/search.rs:367-371` vs `385` (medium) — `cmd_install` accepts a machine fallback in its existence check but then loads the local file unconditionally, failing with `ConfigNotFound` when only the fallback exists. Fix: load from whichever path exists. Commit: `babc68c`.
 - [ ] **CFG-L13** `config/images.rs:276-284` (low) — decimal suffixes are mapped to binary multipliers (`GB` → 1_073_741_824), overcounting a true decimal GB by 7.4%. Fix: confirm podman's base; use 10⁹/10⁶/10³ for decimal rows if it is decimal.
 - [ ] **CFG-L14** `config/images.rs:240-244,268-272` (low) — `podman image inspect --format {{.Size}}` is parsed with `.unwrap_or(0)`, silently reporting 0 bytes freed. Fix: map parse failure to an error.
 - [ ] **CFG-L15** `config/state.rs:67` (low) — `write_state` is documented as "(atomic, with backup)" but creates no backup. Fix: implement the backup or correct the doc.
 - [x] **CFG-L16** `config/loader.rs:54-56,114-116,202-204` (low) — every `read_to_string` failure (permissions, directory, invalid UTF-8) is flattened into `ConfigNotFound`. Fix: map `ErrorKind::NotFound` only, propagate the rest as I/O errors. Commit: `4267bea`.
 - [x] **CFG-L17** `config/mod.rs:379-383` vs `loader.rs:98` (low) — empty env values override the file in the loader but count as unset in `get_string`. Fix: filter empty env values in the loader lookup. Commit: `4267bea`.
-- [ ] **CFG-L18** `config/search.rs:175-182` vs `386-388` (low) — `build_search_url` always returns `Some`, making its `Option` and the `ok_or_else` branch dead. Fix: return `String` and drop the branch.
+- [x] **CFG-L18** `config/search.rs:175-182` vs `386-388` (low) — `build_search_url` always returns `Some`, making its `Option` and the `ok_or_else` branch dead. Fix: return `String` and drop the branch. Commit: `babc68c`.
 
 ## cli + completions
 
@@ -342,6 +342,11 @@ They are listed once each in the sections below.
 | WGT-D07 | `0fee34f` | 2026-12-10 |
 | REG-D03 | `64bbbe8` | 2026-12-10 |
 | CFG-L08 | `685b0b7` | 2026-12-10 |
+| CFG-L09 | `babc68c` | 2026-12-10 |
+| CFG-L10 | `babc68c` | 2026-12-10 |
+| CFG-L11 | `babc68c` | 2026-12-10 |
+| CFG-L12 | `babc68c` | 2026-12-10 |
+| CFG-L18 | `babc68c` | 2026-12-10 |
 | CFG-D05 | `4267bea` | 2026-12-10 |
 | CFG-L07 | `4267bea` | 2026-12-10 |
 | CFG-L16 | `4267bea` | 2026-12-10 |
