@@ -306,7 +306,7 @@ fn set_permissions(path: &Path) -> AppResult<()> {
 /// # Errors
 ///
 /// Returns an error when the operation fails.
-pub async fn cmd_status(_config: &crate::config::Config) -> AppResult<()> {
+pub async fn cmd_status(config: &crate::config::Config) -> AppResult<()> {
     use crate::cli::output::{field, heading, scheme};
 
     let ver = get_server_version().await;
@@ -338,7 +338,7 @@ pub async fn cmd_status(_config: &crate::config::Config) -> AppResult<()> {
     };
     field("Search service", &service);
 
-    let pointed = if is_search_configured(&crate::config::Config::default()) {
+    let pointed = if is_search_configured(config) {
         "yes".to_string()
     } else {
         "no — run `hfs search install`".to_string()
@@ -486,7 +486,7 @@ pub async fn cmd_test(config: &crate::config::Config) -> AppResult<()> {
         });
     }
 
-    if !is_search_configured(&crate::config::Config::default()) {
+    if !is_search_configured(config) {
         return Err(AppError::SearchNotSupported {
             reason: "Halogen Flash is not pointed at the service yet. Run `hfs search install`"
                 .to_string()
