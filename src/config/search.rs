@@ -153,10 +153,11 @@ pub async fn migrate_search_settings(project_root: &Path) -> AppResult<()> {
 /// Check if config.env points to search service.
 #[must_use]
 pub fn is_search_configured(config: &crate::config::Config) -> bool {
-    config
-        .halogen_extra_env
-        .as_ref()
-        .is_some_and(|s| s.contains("HALOGEN_WEB_SEARCH_URL="))
+    config.halogen_web_search_url.is_some()
+        || config
+            .halogen_extra_env
+            .as_ref()
+            .is_some_and(|s| s.contains("HALOGEN_WEB_SEARCH_URL="))
 }
 
 /// Build the search URL for `HALOGEN_WEB_SEARCH_URL`.
@@ -172,13 +173,13 @@ pub fn is_search_configured(config: &crate::config::Config) -> bool {
 ///
 /// The base address of the search service.
 #[must_use]
-pub fn build_search_url(config: &crate::config::Config) -> Option<String> {
+pub fn build_search_url(config: &crate::config::Config) -> String {
     let port = config.get::<u16>("PORT", "PORT", 8731);
     let mut search_port = port + 1;
     while search_port == 8730 || search_port == 8731 {
         search_port += 1;
     }
-    Some(format!("http://127.0.0.1:{search_port}"))
+    format!("http://127.0.0.1:{search_port}")
 }
 
 /// Update config.env to point to search service.
@@ -327,7 +328,8 @@ pub async fn cmd_status(config: &crate::config::Config) -> AppResult<()> {
 pub async fn cmd_install(config: &crate::config::Config) -> AppResult<()> {
     let local = std::path::PathBuf::from("config.env");
     let fallback = crate::config::config_fallback_path();
-    if !local.exists() && !fallback.exists() {
+    let path = if local.exists() { &local } else { &fallback };
+    if !path.exists() {
         return Err(AppError::ConfigNotFound {
             path: "config.env (run `hfs init` first)".to_string()
         });
@@ -345,10 +347,8 @@ pub async fn cmd_install(config: &crate::config::Config) -> AppResult<()> {
 
     write_search_settings(config)?;
 
-    let mut cfg = crate::config::Config::load(&local)?;
-    let search_url = build_search_url(&cfg).ok_or_else(|| AppError::Generic {
-        message: "the configuration holds no port for the search service".to_string()
-    })?;
+    let mut cfg = crate::config::Config::load(path)?;
+    let search_url = build_search_url(&cfg);
     let extra_env = cfg.halogen_extra_env.unwrap_or_default();
 
     let mut pairs: Vec<String> = extra_env
@@ -556,8 +556,12 @@ fn is_search_supported(version: Option<&str>) -> bool {
             .split('.')
             .filter_map(|part| part.parse().ok())
             .collect();
-        if parts.len() >= 2 {
-            parts[0] > 0 || (parts[0] == 0 && parts[1] >= 21)
+        let min_parts: Vec<u32> = MIN_SEARCH_VERSION
+            .split('.')
+            .filter_map(|part| part.parse().ok())
+            .collect();
+        if parts.len() >= 2 && min_parts.len() >= 2 {
+            parts[0] > min_parts[0] || (parts[0] == min_parts[0] && parts[1] >= min_parts[1])
         } else {
             false
         }
@@ -674,7 +678,7 @@ mod tests {
                 ..crate::config::Config::default()
             };
             let url = super::build_search_url(&config);
-            assert_eq!(url, Some("http://127.0.0.1:8732".to_string()));
+            assert_eq!(url, "http://127.0.0.1:8732");
         }
     }
 

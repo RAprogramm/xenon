@@ -110,13 +110,10 @@ pub fn image_version_upstream(_image: &str) -> AppResult<String> {
 }
 
 /// Resolve a moving tag (latest) to its concrete version.
+///
+/// The upstream lookup is not implemented; the tag is returned unchanged.
 #[must_use]
 pub fn resolve_moving_tag(image: &str) -> String {
-    if let Some(base) = image.strip_suffix(":latest")
-        && let Ok(version) = image_version_upstream(image)
-    {
-        return format!("{base}:{version}");
-    }
     image.to_string()
 }
 
