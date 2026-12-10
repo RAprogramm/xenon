@@ -15,7 +15,7 @@ use crate::error::{AppError, AppResult};
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, clap::ValueEnum)]
 pub enum ModelKey {
     /// Qwen3.8-Flash-Next (main model) — v2 checkpoint default since 0.15.0
-    #[value(name = "qwen")]
+    #[value(name = "qwen3.8")]
     Qwen,
     /// Inkling-2-Mini preview — 1M context, image input
     #[value(name = "inkling")]
@@ -35,7 +35,7 @@ impl ModelKey {
     #[must_use]
     pub const fn as_str(&self) -> &'static str {
         match self {
-            Self::Qwen => "qwen",
+            Self::Qwen => "qwen3.8",
             Self::Inkling => "inkling",
             Self::Flint => "flint",
             Self::Qwen27B => "qwen27b",
@@ -152,7 +152,7 @@ impl FromStr for ModelKey {
 
     fn from_str(s: &str) -> AppResult<Self> {
         match s.to_lowercase().as_str() {
-            "qwen" => Ok(Self::Qwen),
+            "qwen3.8" => Ok(Self::Qwen),
             "inkling" => Ok(Self::Inkling),
             "flint" => Ok(Self::Flint),
             "qwen27b" | "qwen-27b" | "27b" => Ok(Self::Qwen27B),
@@ -200,7 +200,7 @@ pub const MODEL_KEYS: &[ModelKey] = &[
 pub fn is_model_key(s: &str) -> bool {
     matches!(
         s.to_lowercase().as_str(),
-        "qwen"
+        "qwen3.8"
             | "inkling"
             | "flint"
             | "qwen27b"
@@ -256,7 +256,7 @@ mod tests {
 
     #[test]
     fn test_model_key_from_str() {
-        assert_eq!("qwen".parse::<ModelKey>().unwrap(), ModelKey::Qwen);
+        assert_eq!("qwen3.8".parse::<ModelKey>().unwrap(), ModelKey::Qwen);
         assert_eq!("inkling".parse::<ModelKey>().unwrap(), ModelKey::Inkling);
         assert_eq!("flint".parse::<ModelKey>().unwrap(), ModelKey::Flint);
         assert_eq!("qwen27b".parse::<ModelKey>().unwrap(), ModelKey::Qwen27B);
@@ -269,7 +269,7 @@ mod tests {
 
     #[test]
     fn test_model_key_display() {
-        assert_eq!(ModelKey::Qwen.to_string(), "qwen");
+        assert_eq!(ModelKey::Qwen.to_string(), "qwen3.8");
         assert_eq!(ModelKey::Inkling.to_string(), "inkling");
         assert_eq!(ModelKey::Flint.to_string(), "flint");
         assert_eq!(ModelKey::Qwen27B.to_string(), "qwen27b");

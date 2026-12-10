@@ -247,7 +247,7 @@ pub async fn upgrade(
 
     ok("The upgrade is done.");
     crate::cli::output::hint(
-        "Next: start the server — `hfs start`, or load a model — `hfs model use qwen4-35b`"
+        "Next: start the server — `hfs start`, or load a model — `hfs model use <model>`"
     );
     Ok(())
 }

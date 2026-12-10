@@ -103,20 +103,9 @@ pub enum Commands {
     /// Show the latest log output.
     Log,
 
-    /// Print the shell completion registration script.
-    ///
-    /// With `--install` the script lands in the file the shell reads, when
-    /// that file is a plain one; the shells that need a profile change print
-    /// the exact lines instead.
-    Completions {
-        /// The shell the script is for.
-        #[arg(value_enum, default_value = "bash")]
-        shell: ShellKind,
-
-        /// Write the completion where the shell reads it, when possible.
-        #[arg(long)]
-        install: bool
-    },
+    /// Print the shell completion, or install it where the shell reads it.
+    #[command(subcommand)]
+    Completions(CompletionsAction),
 
     /// Manage the integrations with the surrounding tools.
     #[command(subcommand)]
@@ -171,6 +160,49 @@ impl ShellKind {
             Self::Nushell => "nu",
             Self::Powershell => "powershell",
             Self::Zsh => "zsh"
+        }
+    }
+}
+
+/// What the completions command does.
+#[derive(Debug, Clone, Subcommand)]
+pub enum CompletionsAction {
+    /// Print the bash registration script.
+    Bash,
+    /// Print the elvish registration script.
+    Elvish,
+    /// Print the fish registration script.
+    Fish,
+    /// Print the nushell completion module.
+    Nushell,
+    /// Print the powershell registration script.
+    Powershell,
+    /// Print the zsh registration script.
+    Zsh,
+    /// Write the completion where the shell reads it.
+    Install {
+        /// The shell the completion is installed for.
+        #[arg(value_enum)]
+        shell: ShellKind
+    }
+}
+
+impl CompletionsAction {
+    /// The shell name the action prints the script for.
+    ///
+    /// The install action writes a file instead and carries its own shell.
+    #[must_use]
+    pub const fn shell(&self) -> Option<&'static str> {
+        match self {
+            Self::Bash => Some("bash"),
+            Self::Elvish => Some("elvish"),
+            Self::Fish => Some("fish"),
+            Self::Nushell => Some("nu"),
+            Self::Powershell => Some("powershell"),
+            Self::Zsh => Some("zsh"),
+            Self::Install {
+                ..
+            } => None
         }
     }
 }

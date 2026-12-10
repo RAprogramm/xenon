@@ -84,7 +84,7 @@ pub async fn show(config: &Config) -> AppResult<()> {
 
     println!();
     crate::cli::output::hint(
-        "Next: load the selected — `hfs model use qwen4-35b`, the table — `hfs model list`"
+        "Next: load the selected — `hfs model use <model>`, the table — `hfs model list`"
     );
     Ok(())
 }

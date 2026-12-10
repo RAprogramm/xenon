@@ -167,7 +167,7 @@ pub async fn serve(config: &Config, npu_ids: Option<String>) -> AppResult<()> {
                 info(&format!("Served: {}", mount.ids));
             } else {
                 info("Served: the server without a model.");
-                crate::cli::output::hint("Next: load a model — `hfs model use qwen4-35b`");
+                crate::cli::output::hint("Next: load a model — `hfs model use <model>`");
             }
             return Ok(());
         }

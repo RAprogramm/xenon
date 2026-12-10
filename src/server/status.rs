@@ -266,7 +266,7 @@ fn image_update_hint(config: &Config) -> Option<String> {
     let latest = crate::registry::upstream::current().latest_stable_version()?;
 
     (crate::config::images::version_compare(&latest, &current) > 0)
-        .then(|| format!("{latest} available — run `hfs refresh` to update"))
+        .then(|| format!("{latest} available — run `hfs upgrade --engine` to update"))
 }
 
 fn container_status(name: &str) -> AppResult<String> {
@@ -455,14 +455,7 @@ impl StatusOutput {
             .set_content_arrangement(ContentArrangement::Dynamic);
 
         let running = self.is_running();
-        table.add_row(vec![
-            Cell::new("Server"),
-            if running {
-                Cell::new(&self.container_status).fg(Color::Green)
-            } else {
-                Cell::new("not running").fg(Color::Yellow)
-            },
-        ]);
+        table.add_row(vec![Cell::new("Server"), self.server_cell(running)]);
         table.add_row(vec![Cell::new("Version"), self.version_cell()]);
 
         if running {
@@ -478,6 +471,21 @@ impl StatusOutput {
 
         println!("{table}");
         self.print_next_step();
+    }
+
+    /// The state of the server itself.
+    ///
+    /// The server is the engine: installed and configured, it is ready even
+    /// when nothing serves yet — a model that is not loaded is not a server
+    /// that is gone.
+    fn server_cell(&self, running: bool) -> Cell {
+        if self.version.is_none() && !running {
+            return Cell::new("not installed — run `hfs init`").fg(Color::Yellow);
+        }
+        if running {
+            return Cell::new(&self.container_status).fg(Color::Green);
+        }
+        Cell::new("ready · idle").fg(Color::DarkGrey)
     }
 
     /// The engine version and the port it answers on.
@@ -634,24 +642,23 @@ impl StatusOutput {
                 return;
             }
             match self.last_used {
-                Some(last) => println!(
-                    "Start the last-used model: `hfs model use` (or `hfs model use {last}`)"
-                ),
-                None => {
-                    println!(
-                        "Choose a model: `hfs model list`, start one: `hfs model use <model>`"
-                    );
-                }
+                Some(last) => crate::cli::output::hint(&format!(
+                    "The server is ready. Load the last-used model: `hfs model use {last}`"
+                )),
+                None => crate::cli::output::hint(
+                    "The server is ready. Load a model: `hfs model use qwen4-35b` — the list: \
+                     `hfs model use`"
+                )
             }
             return;
         }
         if self.container_status.contains("NPU-only") {
-            println!("Start the big model: `hfs model use`");
+            crate::cli::output::hint("Next: load the big model — `hfs model use qwen4-35b`");
             return;
         }
         if self.model.is_none() {
-            println!("Load a model: `hfs model use <model>`");
-            println!("Serve the NPU models alone: `hfs npu serve`");
+            crate::cli::output::hint("Next: load a model — `hfs model use qwen4-35b`");
+            crate::cli::output::hint("Or serve the NPU models alone — `hfs npu serve`");
         }
     }
 }

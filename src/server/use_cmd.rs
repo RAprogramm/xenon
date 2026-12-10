@@ -82,7 +82,7 @@ fn show_available(config: &Config) -> AppResult<()> {
         println!("{key:<12} {state}  {}", key.label());
     }
 
-    hint("Load one: `hfs model use qwen4-35b` — the name completes on TAB.");
+    hint("Load one: `hfs model use <model>` — the name completes on TAB.");
     Ok(())
 }
 

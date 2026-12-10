@@ -159,8 +159,8 @@ mod tests {
             std::env::set_var("XDG_CONFIG_HOME", temp_dir.path());
         }
 
-        write_state("LAST_MODEL", "qwen").unwrap();
-        assert_eq!(last_used_model(), Some("qwen".to_string()));
+        write_state("LAST_MODEL", "qwen3.8").unwrap();
+        assert_eq!(last_used_model(), Some("qwen3.8".to_string()));
 
         write_state("LAST_MODEL", "inkling").unwrap();
         assert_eq!(last_used_model(), Some("inkling".to_string()));

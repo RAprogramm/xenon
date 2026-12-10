@@ -111,7 +111,7 @@ pub async fn print_models_table(
     }
 
     crate::cli::output::hint(
-        "Next: install one — `hfs model install qwen4-35b`, the report — `hfs model status`"
+        "Next: install a model — `hfs model install <model>`, the report — `hfs model status`"
     );
 
     Ok(())
