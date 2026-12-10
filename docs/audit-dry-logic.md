@@ -126,8 +126,8 @@ They are listed once each in the sections below.
 
 ### DRY
 
-- [ ] **REG-D01** `registry/upstream.rs:612` and `882-888` (medium) — token extraction from JSON with the same error is duplicated in `fetch_registry_token` and `fetch_challenge_token`. Fix: one `registry_token(client, url)` helper.
-- [ ] **REG-D02** `registry/upstream.rs:396-399,446-449,766-769` (medium) — the reqwest client builder with 30 s timeout and user agent is copied three times. Fix: one `http_client()` helper.
+- [x] **REG-D01** `registry/upstream.rs:612` and `882-888` (medium) — token extraction from JSON with the same error is duplicated in `fetch_registry_token` and `fetch_challenge_token`. Fix: one `extract_token(payload)` helper. Commit: `ec2e2b8`.
+- [x] **REG-D02** `registry/upstream.rs:396-399,446-449,766-769` (medium) — the reqwest client builder with 30 s timeout and user agent is copied three times. Fix: one `http_client()` helper. Commit: `ec2e2b8`.
 - [x] **REG-D03** `registry/upstream.rs:945-958,966-979,1013-1020,1051-1064,1129-1141` (high) — "extract token after marker" is implemented 4-5 times; two loops in `find_hf_repo` repeat the same character predicate verbatim. **Partly verified.** Fix: one `ident_prefix_len(s, allow_slash)`. Commit: `64bbbe8`.
 - [ ] **REG-D04** `registry/upstream.rs:402,687-748,771-854` (medium) — manifest → config digest → blob → labels/env is implemented twice, Accept header pasted verbatim, and `refresh` runs the whole flow twice. Fix: generalize `fetch_image_config` and call it once per image.
 - [ ] **REG-D05** `registry/upstream.rs:498-503` vs `193-198` (low) — newest-tag-with-suffix logic duplicated. Fix: one `newest_tag_with_suffix`.
@@ -341,6 +341,8 @@ They are listed once each in the sections below.
 | ENV-01 | `4d6b6e5` | 2026-12-10 |
 | WGT-D07 | `0fee34f` | 2026-12-10 |
 | REG-D03 | `64bbbe8` | 2026-12-10 |
+| REG-D01 | `ec2e2b8` | 2026-12-10 |
+| REG-D02 | `ec2e2b8` | 2026-12-10 |
 | CFG-L08 | `685b0b7` | 2026-12-10 |
 | CFG-L09 | `babc68c` | 2026-12-10 |
 | CFG-L10 | `babc68c` | 2026-12-10 |
