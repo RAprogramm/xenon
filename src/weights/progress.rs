@@ -8,9 +8,6 @@ use std::sync::{
     atomic::{AtomicU64, Ordering}
 };
 
-/// The bytes of one gibibyte.
-const GIB: f64 = 1_073_741_824.0;
-
 use crate::weights::downloader::ProgressCallback;
 
 /// The width of the progress bar in characters.
@@ -55,16 +52,16 @@ pub fn reporter(label: &str) -> Option<ProgressCallback> {
                 label,
                 colors.colorize("green", &bar),
                 percent,
-                f64::from(u32::try_from(current).unwrap_or(u32::MAX)) / GIB,
-                f64::from(u32::try_from(total).unwrap_or(u32::MAX)) / GIB
+                crate::weights::gibibytes(current),
+                crate::weights::gibibytes(total)
             )
         } else {
             format!(
                 "{}: {}% ({:.1}/{:.1} GiB)",
                 label,
                 percent,
-                f64::from(u32::try_from(current).unwrap_or(u32::MAX)) / GIB,
-                f64::from(u32::try_from(total).unwrap_or(u32::MAX)) / GIB
+                crate::weights::gibibytes(current),
+                crate::weights::gibibytes(total)
             )
         };
 

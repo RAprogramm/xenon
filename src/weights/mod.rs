@@ -291,6 +291,15 @@ mod tests {
     use crate::config::Config;
 
     #[test]
+    fn test_gibibytes_covers_large_and_empty_sizes() {
+        let gib = 1024_u64.pow(3);
+
+        assert!((gibibytes(0) - 0.0).abs() < f64::EPSILON);
+        assert!((gibibytes(48 * gib) - 48.0).abs() < f64::EPSILON);
+        assert!((gibibytes(62 * gib + gib / 2) - 62.5).abs() < f64::EPSILON);
+    }
+
+    #[test]
     fn test_selected_checkpoint_default() {
         let config = Config::default();
         assert_eq!(selected_checkpoint(&config), CHECKPOINT_FILE_V2);
