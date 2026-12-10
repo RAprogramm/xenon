@@ -51,8 +51,14 @@ pub fn load_config_with_env<F>(path: &Path, lookup: F) -> AppResult<Config>
 where
     F: Fn(&str) -> Option<String>
 {
-    let content = fs::read_to_string(path).map_err(|_e| AppError::ConfigNotFound {
-        path: path.display().to_string()
+    let content = fs::read_to_string(path).map_err(|e| {
+        if e.kind() == std::io::ErrorKind::NotFound {
+            AppError::ConfigNotFound {
+                path: path.display().to_string()
+            }
+        } else {
+            AppError::from(e)
+        }
     })?;
 
     let mut config = Config {
@@ -95,7 +101,9 @@ where
             });
         }
 
-        let effective = lookup(key).unwrap_or_else(|| value.to_string());
+        let effective = lookup(key)
+            .filter(|v| !v.is_empty())
+            .unwrap_or_else(|| value.to_string());
 
         try_set_all(&mut config, key, &effective, &path.display().to_string())?;
     }
@@ -111,8 +119,14 @@ where
 pub fn load_config_ignoring_unknown_keys(path: &Path) -> AppResult<Config> {
     let allowed: HashSet<&str> = CONFIG_ALLOWED_KEYS.iter().copied().collect();
 
-    let content = fs::read_to_string(path).map_err(|_e| AppError::ConfigNotFound {
-        path: path.display().to_string()
+    let content = fs::read_to_string(path).map_err(|e| {
+        if e.kind() == std::io::ErrorKind::NotFound {
+            AppError::ConfigNotFound {
+                path: path.display().to_string()
+            }
+        } else {
+            AppError::from(e)
+        }
     })?;
 
     let mut config = Config {
@@ -199,8 +213,14 @@ pub fn rewrite_config_key(
     insert_after: Option<&str>
 ) -> AppResult<PathBuf> {
     use std::os::unix::fs::PermissionsExt;
-    let content = fs::read_to_string(path).map_err(|_e| AppError::ConfigNotFound {
-        path: path.display().to_string()
+    let content = fs::read_to_string(path).map_err(|e| {
+        if e.kind() == std::io::ErrorKind::NotFound {
+            AppError::ConfigNotFound {
+                path: path.display().to_string()
+            }
+        } else {
+            AppError::from(e)
+        }
     })?;
 
     let backup_dir = path

@@ -249,43 +249,6 @@ pub async fn stop_search_container() -> AppResult<()> {
     Ok(())
 }
 
-/// Stop and remove the search container (async version).
-///
-/// # Errors
-///
-/// Returns an error when the operation fails.
-pub async fn stop_search_container_async() -> AppResult<()> {
-    let output = Command::new("podman")
-        .args(["stop", "-t", "5", SEARCH_CONTAINER])
-        .output()
-        .await?;
-
-    if !output.status.success()
-        && !String::from_utf8_lossy(&output.stderr).contains("No such container")
-    {
-        return Err(AppError::PodmanError {
-            command: "podman stop".to_string(),
-            message: String::from_utf8_lossy(&output.stderr).to_string()
-        });
-    }
-
-    let output = Command::new("podman")
-        .args(["rm", "-f", SEARCH_CONTAINER])
-        .output()
-        .await?;
-
-    if !output.status.success()
-        && !String::from_utf8_lossy(&output.stderr).contains("No such container")
-    {
-        return Err(AppError::PodmanError {
-            command: "podman rm".to_string(),
-            message: String::from_utf8_lossy(&output.stderr).to_string()
-        });
-    }
-
-    Ok(())
-}
-
 fn set_permissions(path: &Path) -> AppResult<()> {
     #[cfg(unix)]
     {

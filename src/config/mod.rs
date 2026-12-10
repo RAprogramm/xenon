@@ -302,16 +302,20 @@ impl Config {
     /// # Returns
     ///
     /// The configuration the environment describes.
-    #[must_use]
-    pub fn from_environment() -> Self {
+    /// Load config from environment variables, returning the first parse error.
+    ///
+    /// # Errors
+    ///
+    /// Returns the first error from setting a field.
+    pub fn from_environment() -> AppResult<Self> {
         let mut config = Self::default();
         for key in CONFIG_ALLOWED_KEYS {
             let Ok(value) = std::env::var(key) else {
                 continue;
             };
-            let _ = loader::set_config_field(&mut config, key, &value, "environment");
+            loader::set_config_field(&mut config, key, &value, "environment")?;
         }
-        config
+        Ok(config)
     }
 
     /// Load config from file with environment variable precedence.

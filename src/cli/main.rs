@@ -115,7 +115,7 @@ fn load_config_for_cmd(cmd: &Commands) -> AppResult<Config> {
     let fallback = config_fallback_path();
 
     if matches!(cmd, Commands::Init { .. }) {
-        return Ok(load_config_for_setup(&local, &fallback));
+        return load_config_for_setup(&local, &fallback);
     }
 
     let needs_config = !matches!(
@@ -155,16 +155,23 @@ fn load_config_for_cmd(cmd: &Commands) -> AppResult<Config> {
 /// # Returns
 ///
 /// The loaded configuration.
-fn load_config_for_setup(local: &std::path::Path, fallback: &std::path::Path) -> Config {
+///
+/// # Errors
+///
+/// Returns an error when the configuration cannot be loaded.
+fn load_config_for_setup(
+    local: &std::path::Path,
+    fallback: &std::path::Path
+) -> AppResult<Config> {
     let path = if local.exists() { local } else { fallback };
 
     let mut config = if path.exists() {
         load_readable_config(path)
     } else {
-        Config::from_environment()
+        Config::from_environment()?
     };
     config.source_path = Some(path.to_path_buf());
-    config
+    Ok(config)
 }
 
 /// Load a configuration file, falling back to the defaults when it holds
@@ -204,7 +211,7 @@ fn load_readable_config(path: &std::path::Path) -> Config {
 ///
 /// The configuration the machine runs on.
 fn create_config(path: &std::path::Path) -> AppResult<Config> {
-    let mut config = Config::from_environment();
+    let mut config = Config::from_environment()?;
 
     if config.bind_host.is_none() {
         config.bind_host = Some("127.0.0.1".to_string());
