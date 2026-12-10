@@ -178,16 +178,14 @@ async fn fetch_one(task: &crate::registry::npu::FetchTask) -> AppResult<bool> {
 
     let resume_from = part_path.metadata().map_or(0_u64, |meta| meta.len());
 
-    let client = reqwest::Client::builder()
-        .timeout(std::time::Duration::from_secs(120))
-        .build()?;
+    let client = reqwest::Client::builder().build()?;
 
     let mut req = client.get(&url);
     if resume_from > 0 {
         req = req.header("Range", format!("bytes={resume_from}-"));
     }
 
-    let response = req.send().await?;
+    let mut response = req.send().await?;
     let status = response.status();
     if !status.is_success() && status.as_u16() != 206 {
         eprintln!("  failed {}/{}: HTTP {}", task.model_id, task.path, status);
@@ -203,8 +201,17 @@ async fn fetch_one(task: &crate::registry::npu::FetchTask) -> AppResult<bool> {
     }
     let mut file = options.open(&part_path).await?;
 
-    let bytes = response.bytes().await?;
-    file.write_all(&bytes).await?;
+    loop {
+        let chunk = tokio::time::timeout(std::time::Duration::from_secs(120), response.chunk())
+            .await
+            .map_err(|_| AppError::Generic {
+                message: format!("the download of {} stalled", task.path)
+            })??;
+        let Some(chunk) = chunk else {
+            break;
+        };
+        file.write_all(&chunk).await?;
+    }
     file.flush().await?;
 
     let meta = tokio::fs::metadata(&part_path).await?;
