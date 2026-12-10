@@ -363,7 +363,8 @@ fn patch_grub() -> AppResult<bool> {
     }
 
     let mut content = std::fs::read_to_string("/etc/default/grub")?;
-    if !content.contains("amd_iommu=off") {
+    let marker = "GRUB_CMDLINE_LINUX_DEFAULT=\"";
+    if !content.contains("amd_iommu=off") || !content.contains(marker) {
         return Ok(false);
     }
 
@@ -376,12 +377,9 @@ fn patch_grub() -> AppResult<bool> {
     )?;
     content = content.replace("amd_iommu=off", "");
 
-    if let Some(pos) = content.find("GRUB_CMDLINE_LINUX_DEFAULT=\"") {
-        let insert_pos = pos + "GRUB_CMDLINE_LINUX_DEFAULT=\"".len();
-        content.insert_str(insert_pos, &format!("{IOMMU_ARGUMENT} "));
-        std::fs::write("/etc/default/grub", content)?;
-        println!("  {IOMMU_ARGUMENT} added to /etc/default/grub");
-    }
+    content = content.replacen(marker, &format!("{marker}{IOMMU_ARGUMENT} "), 1);
+    std::fs::write("/etc/default/grub", content)?;
+    println!("  {IOMMU_ARGUMENT} added to /etc/default/grub");
 
     let grub_rebuild = grub_rebuild_cmd();
     let output = Command::new("sh").args(["-c", &grub_rebuild]).output()?;
