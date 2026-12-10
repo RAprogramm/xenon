@@ -140,7 +140,7 @@ They are listed once each in the sections below.
 - [ ] **REG-D12** `registry/mod.rs:104-107`, `registry/npu.rs:237`, `system/check.rs:100`, `system/report.rs:19` (medium) — byte-to-GiB conversion and `1024³` re-implemented four times although `crate::weights::gibibytes` is public. Fix: one shared `gibibytes()`.
 - [ ] **REG-D13** `registry/models.rs:200-213` vs `154-159` (medium) — `is_model_key` duplicates the alias list from `FromStr`; a new alias must be added twice. Fix: `ModelKey::from_str(s).is_ok()`.
 - [ ] **REG-D14** `registry/mod.rs:160-185` (medium) — `podman ps` is spawned on every iteration of a loop over up to five model keys. Fix: fetch names once and match against them.
-- [ ] **REG-D15** `registry/models.rs:248` (low) — `by_key` is an unused alias of `from_key`. Fix: delete it.
+- [x] **REG-D15** `registry/models.rs:248` (low) — `by_key` is an unused alias of `from_key`. Fix: delete it. Commit: `afb7720`.
 - [ ] **REG-D16** `registry/npu.rs:405` (high) — `sha256_file` is a byte-for-byte copy of `hash.rs::verify_file_sha256` (same 1 MiB buffer loop). Fix: call the shared hash helper.
 
 ### Logic
@@ -345,6 +345,7 @@ They are listed once each in the sections below.
 | REG-D02 | `ec2e2b8` | 2026-12-10 |
 | REG-D04 | `6959fc4` | 2026-12-10 |
 | REG-D06 | `0dc0cf1` | 2026-12-10 |
+| REG-D15 | `afb7720` | 2026-12-10 |
 | CFG-L08 | `685b0b7` | 2026-12-10 |
 | CFG-L09 | `babc68c` | 2026-12-10 |
 | CFG-L10 | `babc68c` | 2026-12-10 |
