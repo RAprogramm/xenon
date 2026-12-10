@@ -223,7 +223,7 @@ pub async fn run_model(config: &Config, options: RunOptions) -> AppResult<()> {
     )
     .await?;
 
-    take_port_from_running_server().await?;
+    take_port_from_running_server(config).await?;
 
     if container_exists("halogen-flash") {
         return Err(AppError::Generic {
@@ -343,13 +343,21 @@ fn image_exists(image: &str) -> AppResult<bool> {
 }
 
 /// Take port from running server (stop NPU-only or show status).
-async fn take_port_from_running_server() -> AppResult<()> {
+///
+/// # Arguments
+///
+/// * `config` — the loaded configuration the status query uses.
+///
+/// # Errors
+///
+/// Returns an error when the running server cannot be stopped or queried.
+async fn take_port_from_running_server(config: &Config) -> AppResult<()> {
     if container_running("halogen-flash") {
         if server_without_checkpoint("halogen-flash") {
             crate::cli::output::info("The NPU-only server stops; the model needs its port.");
             stop_model("halogen-flash")?;
         } else {
-            crate::server::status::server_status(&Config::default()).await?;
+            crate::server::status::server_status(config).await?;
         }
     }
     Ok(())
