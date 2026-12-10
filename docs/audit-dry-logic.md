@@ -109,7 +109,7 @@ They are listed once each in the sections below.
 - [x] **CLI-D03** `cli/handlers/config.rs:36-41` (low) — the labeled-value line re-implements `output::field()` with a hardcoded width of 28. Fix: add a width-aware `field_w`. Commit: `31a0012`.
 - [ ] **CLI-D04** `cli/handlers/config.rs:91-106` (low) — `source_path()`/`load()` re-implement `main.rs::load_config_for_cmd` and re-read a config that `run()` already holds. Fix: one `config::source_path()` and thread the loaded config through.
 - [x] **CLI-D05** `cli/handlers/config.rs:109-115` vs `cli/output.rs:398-406` (low) — two divergent secret maskings: `masked()` shows head 4 + `…`, `mask_secret()` shows head 4 + `...` + tail 4. Fix: one masking implementation. Commit: `56567cd`.
-- [ ] **CLI-D06** `cli/main.rs:22`, `cli/handlers/server.rs:23`, `cli/handlers/system.rs:14` (low) — three `init_colors()` calls although `output::scheme()` exists. Fix: use `scheme()` everywhere and drop the unused binding.
+- [x] **CLI-D06** `cli/main.rs:22`, `cli/handlers/server.rs:23`, `cli/handlers/system.rs:14` (low) — three `init_colors()` calls although `output::scheme()` exists. Fix: use `scheme()` everywhere and drop the unused binding. Commit: `d2aae58`.
 
 ### Logic
 
@@ -120,7 +120,7 @@ They are listed once each in the sections below.
 - [ ] **CLI-L05** `completions/mod.rs:27,73-97,217-231` + `cli/args/mod.rs:177-186,218-230` (medium) — six parallel hand-written shell lists (`SHELLS`, install match, detect match, `ShellKind::as_str`, `CompletionsAction::shell`, subcommand variants) can drift. Fix: make `ShellKind` the single source of truth and generate the rest.
 - [ ] **CLI-L06** `cli/main.rs:180-189` (medium) — the warning blames unknown keys on a path that never fails that way; the fallback is `Config::default()`, silently dropping env configuration. Fix: use `Config::from_environment()` and describe the actual error.
 - [x] **CLI-L07** `cli/output.rs:388,400` (low) — doc says "shorter than 8 characters" but the condition is `len() <= 8`. Fix: align code and doc. Commit: `56567cd`.
-- [ ] **CLI-L08** `cli/handlers/log.rs:59-67` (low) — `newest_log` considers directories too; a subdirectory with the newest mtime is selected and `read_to_string` fails with "Is a directory". Fix: filter to files before sorting.
+- [x] **CLI-L08** `cli/handlers/log.rs:59-67` (low) — `newest_log` considers directories too; a subdirectory with the newest mtime is selected and `read_to_string` fails with "Is a directory". Fix: filter to files before sorting. Commit: `d2aae58`.
 
 ## registry
 
@@ -362,3 +362,5 @@ They are listed once each in the sections below.
 | CLI-D05 | `56567cd` | 2026-12-10 |
 | CLI-L07 | `56567cd` | 2026-12-10 |
 | CLI-D03 | `31a0012` | 2026-12-10 |
+| CLI-D06 | `d2aae58` | 2026-12-10 |
+| CLI-L08 | `d2aae58` | 2026-12-10 |
