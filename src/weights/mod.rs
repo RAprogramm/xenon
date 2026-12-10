@@ -9,7 +9,6 @@ pub mod downloader;
 pub mod hf_api;
 pub mod integrity;
 pub mod progress;
-pub mod quant;
 
 use std::path::{Path, PathBuf};
 
@@ -17,14 +16,58 @@ pub use checker::{CheckMode, WeightsCheck, weights_check, weights_check_auto, we
 pub use downloader::{DownloadResult, download_weights};
 pub use hf_api::{HfApi, RemoteFileInfo};
 pub use integrity::verify_checkpoint;
-pub use quant::{
-    CHECKPOINT_FILE_HT43, CHECKPOINT_FILE_LEGACY, CHECKPOINT_FILE_V2, HT43_MIN_IMAGE,
-    KV8_MIN_IMAGE, LEGACY_OVERLAY_FILE, MTP_FILE, NGRAM_FILE, Quant, QuantFiles,
-    SPEED_OVERLAY_FILE, TOKENIZER_FILES, TOKENIZER_REQUIRED, V2_MIN_IMAGE, VISION_FILE
-};
 
 pub use crate::hash::verify_file_sha256;
 use crate::{config::Config, registry::models::ModelKey};
+
+/// Current quant checkpoint file (v2).
+pub const CHECKPOINT_FILE_V2: &str = "qwen38-flash-next-v2.hgn";
+
+/// Smaller quant checkpoint file (ht43).
+pub const CHECKPOINT_FILE_HT43: &str = "qwen38-flash-next-ht43.hgn";
+
+/// Legacy quant checkpoint file (w4b).
+pub const CHECKPOINT_FILE_LEGACY: &str = "qwen38-flash-next-w4b.hgn";
+
+/// Lookup table (ngram) shared by v2 and ht43.
+pub const NGRAM_FILE: &str = "qwen38-flash-next-ngram.hgn";
+
+/// Legacy quality overlay (w4b only).
+pub const LEGACY_OVERLAY_FILE: &str = "qwen38-flash-next-w4b.overlay.hgn";
+
+/// Speed overlay (w4b only, `HALOGEN_CK_OVERLAY`).
+pub const SPEED_OVERLAY_FILE: &str = "qwen38-flash-next-w4b.overlay-speed.hgn";
+
+/// MTP head (GGUF trunk only).
+pub const MTP_FILE: &str = "qwen38-flash-next-mtp.hgn";
+
+/// Vision sidecar (shared by all quants).
+pub const VISION_FILE: &str = "qwen38-flash-next-vision.hgn";
+
+/// Tokenizer files (not LFS, not in tree API).
+pub const TOKENIZER_FILES: &[&str] = &[
+    "tokenizer/chat_template.jinja",
+    "tokenizer/generation_config.json",
+    "tokenizer/merges.txt",
+    "tokenizer/tokenizer.json",
+    "tokenizer/tokenizer_config.json",
+    "tokenizer/vocab.json"
+];
+
+/// Required tokenizer files (server won't start without these).
+pub const TOKENIZER_REQUIRED: &[&str] = &[
+    "tokenizer/tokenizer.json",
+    "tokenizer/tokenizer_config.json"
+];
+
+/// Minimum image version for v2 support.
+pub const V2_MIN_IMAGE: &str = "0.15.0";
+
+/// Minimum image version for ht43 support.
+pub const HT43_MIN_IMAGE: &str = "0.16.0";
+
+/// Minimum image version for 8-bit KV cache.
+pub const KV8_MIN_IMAGE: &str = "0.18.9";
 
 /// Weights repository ID on Hugging Face.
 pub const HF_REPO_ID: &str = "peonist-ai/halogen-qwen3.8-flash-next";
