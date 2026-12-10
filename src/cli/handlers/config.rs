@@ -111,8 +111,7 @@ fn load() -> AppResult<Config> {
 /// Mask the secrets so a list never prints them.
 fn masked(key: &str, value: &str) -> String {
     if SECRET_MARKERS.iter().any(|marker| key.contains(marker)) && !value.is_empty() {
-        let shown = value.chars().take(4).collect::<String>();
-        return format!("{shown}…");
+        return crate::cli::output::mask_secret(value);
     }
     value.to_string()
 }
@@ -123,8 +122,9 @@ mod tests {
 
     #[test]
     fn test_masked_hides_secrets_only() {
-        assert_eq!(masked("HALOGEN_API_KEY", "secret-value"), "secr…");
+        assert_eq!(masked("HALOGEN_API_KEY", "secret-value"), "secr...alue");
         assert_eq!(masked("HALOGEN_API_KEY", ""), "");
         assert_eq!(masked("HALOGEN_MODEL_ID", "visible-value"), "visible-value");
+        assert_eq!(masked("HALOGEN_API_KEY", "short"), "*****");
     }
 }

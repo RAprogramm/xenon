@@ -393,11 +393,12 @@ pub fn ask_yes_no_strict(prompt: &str, default_yes: bool) -> AppResult<bool> {
 ///
 /// # Returns
 ///
-/// The masked secret.
+/// The masked secret (first 4 chars + `...` + last 4 chars, or asterisks if
+/// shorter than 9 characters).
 #[must_use]
 pub fn mask_secret(value: &str) -> String {
     let chars: Vec<char> = value.chars().collect();
-    if chars.len() <= 8 {
+    if chars.len() < 9 {
         return "*".repeat(chars.len());
     }
     let head: String = chars.iter().take(4).collect();
