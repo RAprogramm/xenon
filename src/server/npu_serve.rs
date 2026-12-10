@@ -159,7 +159,7 @@ pub async fn serve(config: &Config, npu_ids: Option<String>) -> AppResult<()> {
 
     let port = config.get::<u16>("PORT", "PORT", 8731);
     let api_key = config.halogen_api_key.clone().unwrap_or_default();
-    let deadline = std::time::Instant::now() + Duration::from_secs(300);
+    let started = std::time::Instant::now();
 
     loop {
         if server_answers(port, &api_key).await? {
@@ -172,7 +172,7 @@ pub async fn serve(config: &Config, npu_ids: Option<String>) -> AppResult<()> {
             return Ok(());
         }
 
-        if deadline.elapsed() >= Duration::from_secs(300) {
+        if started.elapsed() >= Duration::from_secs(300) {
             return Err(AppError::Generic {
                 message: format!(
                     "The server did not answer within 5 minutes.\nLook: {}",
