@@ -106,14 +106,22 @@ fn commit(paths: &[&str], message: &str) -> AppResult<bool> {
 
     let mut add = vec!["add", "--"];
     add.extend_from_slice(paths);
-    git(&add)?;
+    if !git(&add)? {
+        return Err(AppError::Generic {
+            message: format!("git add failed for {}", paths.join(", "))
+        });
+    }
 
     let staged = git_output(&["diff", "--cached", "--name-only"])?;
     if staged.trim().is_empty() {
         return Ok(false);
     }
 
-    git(&["commit", "-m", message])?;
+    if !git(&["commit", "-m", message])? {
+        return Err(AppError::Generic {
+            message: "git commit failed — nothing was committed".to_string()
+        });
+    }
     Ok(true)
 }
 
