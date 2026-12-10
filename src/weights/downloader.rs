@@ -393,6 +393,23 @@ async fn image_exists(image: &str) -> AppResult<bool> {
     Ok(output.status.success())
 }
 
+/// Remove a file whose checksum does not match, so a resumed download starts
+/// clean.
+///
+/// # Errors
+///
+/// Returns an error when the checksum or the removal cannot be completed.
+fn discard_if_corrupt(path: &Path, expected_sha256: &str) -> AppResult<bool> {
+    if !path.exists() {
+        return Ok(false);
+    }
+    if verify_file_sha256(path)? == expected_sha256 {
+        return Ok(false);
+    }
+    std::fs::remove_file(path)?;
+    Ok(true)
+}
+
 /// Download a single small file (vision sidecar) with verification.
 ///
 /// # Errors
@@ -403,11 +420,8 @@ pub async fn download_single_file(file: &str, expected_sha256: &str, dir: &Path)
 
     let dest = dir.join(file);
 
-    if dest.exists() {
-        let actual = verify_file_sha256(&dest)?;
-        if actual == expected_sha256 {
-            return Ok(());
-        }
+    if dest.exists() && !discard_if_corrupt(&dest, expected_sha256)? {
+        return Ok(());
     }
 
     if which::which("hf").is_ok() {
@@ -428,6 +442,7 @@ pub async fn download_single_file(file: &str, expected_sha256: &str, dir: &Path)
             if actual == expected_sha256 {
                 return Ok(());
             }
+            discard_if_corrupt(&dest, expected_sha256)?;
         }
     }
 
@@ -468,6 +483,20 @@ pub async fn download_single_file(file: &str, expected_sha256: &str, dir: &Path)
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn test_discard_if_corrupt() {
+        let dir = tempfile::TempDir::new().unwrap();
+        let path = dir.path().join("file.hgn");
+        std::fs::write(&path, b"hello world").unwrap();
+        let expected = "b94d27b9934d3e08a52e52d7da7dabfac484efe37a5380ee9088f7ace2efcde9";
+
+        assert!(!discard_if_corrupt(&path, expected).unwrap());
+        assert!(path.exists());
+        assert!(discard_if_corrupt(&path, "wrong").unwrap());
+        assert!(!path.exists());
+        assert!(!discard_if_corrupt(&path, expected).unwrap());
+    }
 
     #[test]
     fn test_parse_size() {
