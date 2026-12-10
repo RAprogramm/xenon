@@ -13,6 +13,12 @@ use crate::weights::downloader::ProgressCallback;
 /// The width of the progress bar in characters.
 const BAR_WIDTH: usize = 24;
 
+/// Whether a progress update crosses a ten-percent boundary in a pipe.
+#[must_use]
+const fn should_print_pipe(percent: u64, previous: u64) -> bool {
+    percent >= 100 || percent >= previous.saturating_add(10)
+}
+
 /// Build the progress callback the downloader calls.
 ///
 /// On a terminal the bar redraws one line on standard error; in a pipe every
@@ -38,7 +44,7 @@ pub fn reporter(label: &str) -> Option<ProgressCallback> {
         }
         let percent = current.saturating_mul(100) / total;
         let previous = last_percent.swap(percent, Ordering::Relaxed);
-        if !tty && percent < previous.saturating_sub(9) && percent < 100 {
+        if !tty && !should_print_pipe(percent, previous) {
             return;
         }
 
@@ -78,6 +84,16 @@ pub fn reporter(label: &str) -> Option<ProgressCallback> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn test_pipe_prints_once_per_decade() {
+        assert!(!should_print_pipe(0, u64::MAX));
+        assert!(!should_print_pipe(9, 0));
+        assert!(should_print_pipe(10, 0));
+        assert!(!should_print_pipe(19, 10));
+        assert!(should_print_pipe(55, 10));
+        assert!(should_print_pipe(100, 99));
+    }
 
     #[test]
     fn test_reporter_reaches_completion() {
