@@ -28,6 +28,7 @@ pub fn init_colors() -> ColorScheme {
 pub struct ColorScheme {
     pub bold:    String,
     pub dim:     String,
+    pub italic:  String,
     pub green:   String,
     pub yellow:  String,
     pub red:     String,
@@ -47,6 +48,7 @@ impl ColorScheme {
         Self {
             bold:    "\x1b[1m".to_string(),
             dim:     "\x1b[2m".to_string(),
+            italic:  "\x1b[3m".to_string(),
             green:   "\x1b[32m".to_string(),
             yellow:  "\x1b[33m".to_string(),
             red:     "\x1b[31m".to_string(),
@@ -66,6 +68,7 @@ impl ColorScheme {
         Self {
             bold:    String::new(),
             dim:     String::new(),
+            italic:  String::new(),
             green:   String::new(),
             yellow:  String::new(),
             red:     String::new(),
@@ -79,8 +82,8 @@ impl ColorScheme {
     ///
     /// # Arguments
     ///
-    /// * `color` — name of the color: bold, dim, green, yellow, red, cyan,
-    ///   magenta.
+    /// * `color` — name of the color: bold, dim, italic, green, yellow, red,
+    ///   cyan, magenta.
     /// * `text` — text to color.
     ///
     /// # Returns
@@ -91,6 +94,10 @@ impl ColorScheme {
         match color {
             "bold" => format!("{}{}{}", self.bold, text, self.off),
             "dim" => format!("{}{}{}", self.dim, text, self.off),
+            "italic" => format!("{}{}{}", self.italic, text, self.off),
+            "dim italic" => {
+                format!("{}{}{}{}", self.dim, self.italic, text, self.off)
+            }
             "green" => format!("{}{}{}", self.green, text, self.off),
             "yellow" => format!("{}{}{}", self.yellow, text, self.off),
             "red" => format!("{}{}{}", self.red, text, self.off),
@@ -99,6 +106,18 @@ impl ColorScheme {
             _ => text.to_string()
         }
     }
+}
+
+/// Print the next-step hint: dim italic, one line, with the example.
+///
+/// Every command ends with one, so the user always knows what to do next.
+///
+/// # Arguments
+///
+/// * `text` — the next step, with the example inline.
+pub fn hint(text: &str) {
+    let colors = scheme();
+    println!("{}", colors.colorize("dim italic", text));
 }
 
 /// The colors of the terminal, decided once.

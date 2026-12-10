@@ -36,5 +36,8 @@ pub fn show() -> AppResult<()> {
     for line in &lines[start..] {
         println!("{line}");
     }
+    crate::cli::output::hint(
+        "Next: watch the model live — `hfs log`, restart — `hfs model restart`"
+    );
     Ok(())
 }

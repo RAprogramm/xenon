@@ -64,7 +64,7 @@ pub enum ModelsCmd {
     /// the model table shows up so one can be picked.
     #[command(alias = "switch", alias = "change")]
     Use {
-        /// The model key, or the number of the picker table.
+        /// The model key. An ambiguous name is rejected with the matches.
         #[arg(add = crate::completions::installed_model_completer())]
         model: Option<String>,
 

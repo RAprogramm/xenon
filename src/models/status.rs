@@ -83,6 +83,8 @@ pub async fn show(config: &Config) -> AppResult<()> {
     }
 
     println!();
-    crate::cli::output::info("Load a model: `hfs model use` — or with a name, or a number");
+    crate::cli::output::hint(
+        "Next: load the selected — `hfs model use qwen4-35b`, the table — `hfs model list`"
+    );
     Ok(())
 }

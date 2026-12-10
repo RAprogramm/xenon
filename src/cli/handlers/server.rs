@@ -34,7 +34,9 @@ pub async fn status(config: &Config, _args: StatusArgs) -> AppResult<()> {
     status.print(&colors);
 
     println!();
-    crate::cli::output::info("The models: `hfs model status`, the table: `hfs model list`");
+    crate::cli::output::hint(
+        "Next: the models — `hfs model status`, the table — `hfs model list`, load one — `hfs model use qwen4-35b`"
+    );
     Ok(())
 }
 
@@ -44,5 +46,9 @@ pub async fn status(config: &Config, _args: StatusArgs) -> AppResult<()> {
 ///
 /// Returns an error when the server cannot be stopped.
 pub async fn stop(_config: &Config) -> AppResult<()> {
-    crate::server::stop_server().await
+    crate::server::stop_server().await?;
+    crate::cli::output::hint(
+        "Next: start the server alone — `hfs start`, or load a model — `hfs model use qwen4-35b`"
+    );
+    Ok(())
 }

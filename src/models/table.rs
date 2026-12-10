@@ -110,6 +110,10 @@ pub async fn print_models_table(
         crate::cli::args::GroupBy::Status => print_grouped_by_status(&sorted)
     }
 
+    crate::cli::output::hint(
+        "Next: install one — `hfs model install qwen4-35b`, the report — `hfs model status`"
+    );
+
     Ok(())
 }
 

@@ -6,7 +6,7 @@
 use std::path::{Path, PathBuf};
 
 use crate::{
-    cli::output::info,
+    cli::output::{info, scheme},
     config::Config,
     error::{AppError, AppResult},
     registry::models::ModelKey,
@@ -28,56 +28,91 @@ pub struct EngineOptions {
 /// Options for use command.
 #[derive(Debug, Clone, Default)]
 pub struct UseOptions {
-    /// The model to start: a key, or the number of the picker table.
+    /// The model to load: a key, unambiguous.
     pub model:  Option<String>,
     pub force:  bool,
     pub detach: bool,
     pub engine: EngineOptions
 }
 
-/// The models that are on disk, in the registry order.
-fn installed_models(config: &Config) -> Vec<ModelKey> {
-    crate::registry::MODEL_KEYS
-        .iter()
-        .copied()
-        .filter(|key| crate::registry::model_installed(*key, config))
-        .collect()
-}
-
-/// Use/switch to a model.
+/// Use a model: choose it and load it into the server.
 ///
-/// Without a model the last used one starts when it is on disk; a terminal
-/// gets the picker, a script gets the table and the hints.
+/// Without a model the command reports the models that are available to use:
+/// the installed ones, with the current choice marked. A name selects the
+/// model and loads it; an ambiguous name is rejected with the matches.
 ///
 /// # Errors
 ///
 /// Returns an error when the operation fails.
 pub async fn use_model(config: &Config, options: UseOptions) -> AppResult<()> {
-    let target = if let Some(spec) = options.model.as_deref() {
-        resolve_model(config, spec)?
-    } else {
-        if let Some(running) = running_model_key()? {
-            info(&format!(
-                "{} is already running. Restart it: `hfs model use --force`",
-                running.label()
-            ));
-            return Ok(());
-        }
-
-        let last = crate::server::last_used_model()
-            .filter(|key| crate::registry::model_installed(*key, config));
-        if let Some(last) = last {
-            last
-        } else {
-            show_current_and_models(config).await?;
-            match pick_interactively(config)? {
-                Some(picked) => picked,
-                None => return Ok(())
-            }
-        }
+    let Some(spec) = options.model.as_deref() else {
+        show_available(config)?;
+        return Ok(());
     };
 
+    let target = resolve_model(spec)?;
     start_target(config, target, &options).await
+}
+
+/// The models that are available to use, with the current choice marked.
+///
+/// # Errors
+///
+/// Returns an error when the state cannot be read.
+fn show_available(config: &Config) -> AppResult<()> {
+    use crate::cli::output::hint;
+
+    let colors = scheme();
+    let running = running_model_key()?;
+    let selected = crate::server::last_used_model();
+
+    println!("{}", colors.colorize("bold", "Models — available to use"));
+
+    for key in crate::registry::MODEL_KEYS {
+        if !crate::registry::model_installed(*key, config) {
+            continue;
+        }
+        let state = if running == Some(*key) {
+            colors.colorize("green", "● in use")
+        } else if selected == Some(*key) {
+            colors.colorize("yellow", "★ selected")
+        } else {
+            colors.colorize("dim", "○ installed")
+        };
+        println!("{key:<12} {state}  {}", key.label());
+    }
+
+    hint("Load one: `hfs model use qwen4-35b` — the name completes on TAB.");
+    Ok(())
+}
+
+/// The model a spec names.
+///
+/// A prefix that matches several keys is rejected with the matches, so `qwen`
+/// cannot sneak in once `qwen4-35b` exists.
+///
+/// # Errors
+///
+/// Returns an error when the spec names no model or is ambiguous.
+pub fn resolve_model(spec: &str) -> AppResult<ModelKey> {
+    let matches: Vec<ModelKey> = crate::registry::MODEL_KEYS
+        .iter()
+        .copied()
+        .filter(|key| key.as_str().starts_with(spec))
+        .collect();
+    match matches.len() {
+        1 => Ok(matches[0]),
+        _ => Err(AppError::Generic {
+            message: format!(
+                "`{spec}` is ambiguous: {} — name the model in full",
+                matches
+                    .iter()
+                    .map(ModelKey::as_str)
+                    .collect::<Vec<_>>()
+                    .join(", ")
+            )
+        })
+    }
 }
 
 /// Start one model: detached runner when asked, the spawn-and-wait flow
@@ -124,73 +159,6 @@ async fn start_target(config: &Config, target: ModelKey, options: &UseOptions) -
     let log_file = start_log_file(target)?;
     let pid = spawn_start(target, options.engine, &log_file)?;
     wait_for_answer(target, &registry, port, &api_key, pid, &log_file).await
-}
-
-/// The model a bare `model use` names.
-///
-/// A number picks the row of the picker table, a key parses directly,
-/// anything else is an error that shows the table.
-///
-/// # Errors
-///
-/// Returns an error when the spec names no known model.
-fn resolve_model(config: &Config, spec: &str) -> AppResult<ModelKey> {
-    if let Ok(key) = spec.parse::<ModelKey>() {
-        return Ok(key);
-    }
-
-    if let Ok(number) = spec.parse::<usize>()
-        && number > 0
-    {
-        let installed = installed_models(config);
-        if let Some(key) = installed.get(number - 1) {
-            return Ok(*key);
-        }
-    }
-
-    Err(AppError::Generic {
-        message: format!(
-            "`{spec}` names no model. Use a key (see `hfs model list`) or the number of the \
-             picker table."
-        )
-    })
-}
-
-/// The model a terminal picks by hand.
-///
-/// Prints the installed models with numbers and reads the choice. A script
-/// without a terminal gets `None`.
-///
-/// # Errors
-///
-/// Returns an error when the choice cannot be read.
-fn pick_interactively(config: &Config) -> AppResult<Option<ModelKey>> {
-    use std::io::Write as _;
-
-    if !atty::is(atty::Stream::Stdin) {
-        return Ok(None);
-    }
-
-    let installed = installed_models(config);
-    if installed.is_empty() {
-        return Ok(None);
-    }
-
-    println!();
-    for (index, key) in installed.iter().enumerate() {
-        println!("{:>3}) {key} — {}", index + 1, key.label());
-    }
-    print!("Number or name: ");
-    std::io::stdout().flush()?;
-
-    let mut line = String::new();
-    std::io::stdin().read_line(&mut line)?;
-    let choice = line.trim();
-    if choice.is_empty() {
-        return Ok(None);
-    }
-
-    Ok(Some(resolve_model(config, choice)?))
 }
 
 /// Report the model that is not installed yet.
@@ -391,45 +359,6 @@ async fn wait_for_answer(
 
         std::thread::sleep(std::time::Duration::from_secs(3));
     }
-}
-
-async fn show_current_and_models(config: &Config) -> AppResult<()> {
-    use crate::cli::output::{field, heading, scheme};
-
-    let colors = scheme();
-    heading(colors, "Models — the ones this machine knows");
-
-    let running = running_model_key()?;
-    field(
-        "Running now",
-        &running.map_or_else(
-            || "none".to_string(),
-            |key| format!("{} ({})", key, key.label())
-        )
-    );
-    field(
-        "Last used",
-        &crate::server::last_used_model()
-            .map_or_else(|| "none".to_string(), |key| key.to_string())
-    );
-
-    println!();
-    crate::models::table::print_models_table(
-        config,
-        crate::cli::args::ModelFilter::All,
-        crate::cli::args::GroupBy::Type,
-        crate::cli::args::SortBy::Name,
-        false,
-        false,
-        colors
-    )
-    .await?;
-    println!();
-    crate::cli::output::info("Start a model: `hfs model use` — or with a name, or a number");
-    crate::cli::output::info("The NPU models: `hfs npu list`, `hfs npu status`, `hfs npu check`");
-    crate::cli::output::info("The catalog: `hfs model list` — `hfs model --help` has the rest");
-
-    Ok(())
 }
 
 async fn server_answers(port: u16, api_key: &str) -> AppResult<bool> {

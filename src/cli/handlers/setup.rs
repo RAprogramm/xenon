@@ -192,7 +192,10 @@ pub async fn update(config: &Config) -> AppResult<()> {
         );
     }
 
-    ok("The registry cache is fresh. Apply what is new: `hfs upgrade`.");
+    ok("The registry cache is fresh.");
+    crate::cli::output::hint(
+        "Next: apply what is new — `hfs upgrade`, or a scope — `hfs upgrade --engine --yes`"
+    );
     Ok(())
 }
 
@@ -243,5 +246,8 @@ pub async fn upgrade(
     }
 
     ok("The upgrade is done.");
+    crate::cli::output::hint(
+        "Next: start the server — `hfs start`, or load a model — `hfs model use qwen4-35b`"
+    );
     Ok(())
 }
