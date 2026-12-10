@@ -131,10 +131,10 @@ pub async fn serve(config: &Config, npu_ids: Option<String>) -> AppResult<()> {
     let image = configured_image(config)?;
 
     search_down()?;
-    if container_exists(MAIN_CONTAINER) {
-        let _ = std::process::Command::new("podman")
-            .args(["rm", "-f", MAIN_CONTAINER])
-            .output();
+    if container_exists(MAIN_CONTAINER)
+        && let Err(e) = crate::podman::container_rm(MAIN_CONTAINER)
+    {
+        eprintln!("warning: failed to remove container {MAIN_CONTAINER}: {e}");
     }
 
     let log_file = new_start_log(if npu.is_some() { "serve" } else { "start" });

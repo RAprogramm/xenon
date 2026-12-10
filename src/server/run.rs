@@ -296,9 +296,9 @@ fn run_registry_model(config: &Config, options: &RunOptions) -> AppResult<()> {
         }
     }
 
-    let _ = Command::new("podman")
-        .args(["rm", "-f", &container_name])
-        .status();
+    if let Err(e) = crate::podman::container_rm(&container_name) {
+        eprintln!("warning: failed to remove container {container_name}: {e}");
+    }
 
     let image = registry.image.as_deref().ok_or_else(|| AppError::Generic {
         message: format!("the registry holds no image for {}", options.model.as_str())
