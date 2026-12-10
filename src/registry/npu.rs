@@ -362,12 +362,6 @@ pub fn npu_wanted(config: &crate::config::Config) -> bool {
     npu_models(config).is_some()
 }
 
-/// Check if NPU is ready (wanted + device available).
-#[must_use]
-pub fn npu_ready(config: &crate::config::Config) -> bool {
-    npu_wanted(config) && NpuDevice::detect().is_some()
-}
-
 /// NPU device for container.
 ///
 /// # Arguments
