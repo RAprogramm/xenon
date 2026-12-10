@@ -595,7 +595,7 @@ async fn fetch_image_tags(client: &reqwest::Client) -> AppResult<Vec<String>> {
     let tags = payload
         .get("tags")
         .and_then(|value| value.as_array())
-        .map_or_default(|values| {
+        .map_or_else(Vec::new, |values| {
             values
                 .iter()
                 .filter_map(|value| value.as_str())
@@ -738,7 +738,7 @@ application/vnd.docker.distribution.manifest.v2+json";
         .get("config")
         .and_then(|value| value.get("Labels"))
         .and_then(|value| value.as_object())
-        .map_or_default(|values| {
+        .map_or_else(BTreeMap::new, |values| {
             values
                 .iter()
                 .filter_map(|(key, value)| {
@@ -751,7 +751,7 @@ application/vnd.docker.distribution.manifest.v2+json";
         .get("config")
         .and_then(|value| value.get("Env"))
         .and_then(|value| value.as_array())
-        .map_or_default(|values| {
+        .map_or_else(BTreeMap::new, |values| {
             values
                 .iter()
                 .filter_map(|value| value.as_str())
@@ -839,6 +839,41 @@ async fn version_from_manifest(
     token: &str,
     manifest: &serde_json::Value
 ) -> AppResult<String> {
+    let config = fetch_blob_config(client, host, repo, token, manifest)
+        .await?
+        .ok_or_else(|| AppError::NetworkError {
+            message: "the registry manifest names no configuration".to_string()
+        })?;
+    config
+        .labels
+        .get("org.opencontainers.image.version")
+        .cloned()
+        .ok_or_else(|| AppError::NetworkError {
+            message: "the image configuration names no version".to_string()
+        })
+}
+
+/// Fetch and parse the config blob referenced by a manifest.
+///
+/// # Arguments
+///
+/// * `client` — HTTP client to use.
+/// * `host` — registry host.
+/// * `repo` — repository path on that host.
+/// * `token` — token the registry accepts.
+/// * `manifest` — manifest the registry answered with.
+///
+/// # Returns
+///
+/// The parsed config (labels and env), or `None` when the manifest names no
+/// config.
+async fn fetch_blob_config(
+    client: &reqwest::Client,
+    host: &str,
+    repo: &str,
+    token: &str,
+    manifest: &serde_json::Value
+) -> AppResult<Option<ImageConfig>> {
     let digest = manifest
         .get("config")
         .and_then(|value| value.get("digest"))
@@ -856,16 +891,36 @@ async fn version_from_manifest(
         .json()
         .await?;
 
-    let version = blob
+    let labels = blob
         .get("config")
         .and_then(|value| value.get("Labels"))
-        .and_then(|value| value.get("org.opencontainers.image.version"))
-        .and_then(|value| value.as_str())
-        .ok_or_else(|| AppError::NetworkError {
-            message: "the image configuration names no version".to_string()
-        })?;
+        .and_then(|value| value.as_object())
+        .map_or_else(BTreeMap::new, |values| {
+            values
+                .iter()
+                .filter_map(|(key, value)| {
+                    value.as_str().map(|text| (key.clone(), text.to_string()))
+                })
+                .collect()
+        });
 
-    Ok(version.to_string())
+    let env = blob
+        .get("config")
+        .and_then(|value| value.get("Env"))
+        .and_then(|value| value.as_array())
+        .map_or_else(BTreeMap::new, |values| {
+            values
+                .iter()
+                .filter_map(|value| value.as_str())
+                .filter_map(|entry| entry.split_once('='))
+                .map(|(key, value)| (key.to_string(), value.to_string()))
+                .collect()
+        });
+
+    Ok(Some(ImageConfig {
+        labels,
+        env
+    }))
 }
 
 /// Read the token a registry asks for.
