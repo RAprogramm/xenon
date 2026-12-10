@@ -71,7 +71,7 @@ They are listed once each in the sections below.
 - [ ] **CFG-D02** `config/fields/mod.rs:114-127,143-177,185-220` (medium) — the ordered list of 12 field groups is hand-maintained in `all_keys`, `try_set_all`, `try_get_all`, and the whitelist: four places to update. Fix: one table of groups with `keys`/`set`/`get` accessors; derive all four lists from it.
 - [ ] **CFG-D03** `config/fields/model.rs:33,81,105` vs `config/fields/core.rs:41,93,120` (medium) — `HALOGEN_QWEN_HF_URL` is handled by two groups; `try_set_all` consults core first, so the `model.rs` arms are dead. Fix: keep one owner, reject cross-group duplicates loudly.
 - [ ] **CFG-D04** `config/search.rs:189-206` vs `385-401` (medium) — `enable_search_in_config` has zero callers while `cmd_install` re-implements its filter/push/rewrite block inline. Fix: call the helper from `cmd_install`.
-- [ ] **CFG-D05** `config/search.rs:222-250` vs `257-287` (medium) — `stop_search_container_async` is a line-for-line clone of `stop_search_container` and has no callers. Fix: delete it.
+- [x] **CFG-D05** `config/search.rs:222-250` vs `257-287` (medium) — `stop_search_container_async` is a line-for-line clone of `stop_search_container` and has no callers. Fix: delete it. Commit: `4267bea`.
 - [ ] **CFG-D06** `config/search.rs:76-82,176-180,647-653` (medium) — "port + 1, skip 8730/8731" exists three times with `if` in two places and `while` in the third. Fix: one `fn search_port_for(port: u16) -> u16` with the `while` semantics.
 - [ ] **CFG-D07** `config/state.rs:131-145` vs `config/search.rs:289-302` (low) — two divergent copies of `set_permissions`; the state version sets 0o600 on a directory and then overwrites it with 0o700. Fix: one shared helper with a single `if path.is_dir()` branch.
 - [ ] **CFG-D08** `config/mod.rs:447-451`, `config/search.rs:22-25,31-34`, `config/state.rs:17-20` (low) — the `dirs::config_dir().unwrap_or_else(...).join("halogen-flash")` chain is repeated four times. Fix: `pub fn base_config_dir() -> PathBuf`.
@@ -87,7 +87,7 @@ They are listed once each in the sections below.
 - [ ] **CFG-L04** `config/search.rs:78-82` (medium) — `_search_port` is computed with a third divergent skip rule and never used. Fix: delete the computation.
 - [ ] **CFG-L05** `config/loader.rs:157` (medium) — `load_config_ignoring_unknown_keys` never applies environment precedence, so `hfs config list/get` shows file values even when env overrides are active. Fix: apply the same `lookup(key)` as `load_config_with_env`.
 - [x] **CFG-L06** `config/mod.rs:390-392` (medium) — `get_bool` treats any present env value as authoritative: `TRUE`, `2`, and typos all become `false` instead of falling back to the file value. Fix: short-circuit only on known bool forms.
-- [ ] **CFG-L07** `config/mod.rs:324` (low) — `from_environment` discards parse errors with `let _ =`, so `HALOGEN_PORT=abc` is silently dropped while the same value in a file is a hard error. Fix: collect and return the first error, or warn consistently.
+- [x] **CFG-L07** `config/mod.rs:324` (low) — `from_environment` discards parse errors with `let _ =`, so `HALOGEN_PORT=abc` is silently dropped while the same value in a file is a hard error. Fix: collect and return the first error, or warn consistently. Commit: `4267bea`.
 - [x] **CFG-L08** `config/fields/network.rs:23-29` (medium) — `halogen_api_port`, `halogen_web_search_url`, `halogen_api_key_file`, `halogen_port`, `halogen_bind`, `halogen_engine`, `halogen_access_log` are written but never read; `validate_for_start` only checks the aliases, so `HALOGEN_BIND`/`HALOGEN_PORT` alone parse fine yet the server fails with "PORT not set". Fix: map them to the alias fields or remove the dead keys. Commit: `685b0b7`.
 - [ ] **CFG-L09** `config/search.rs:155-160` (medium) — `is_search_configured` only inspects `halogen_extra_env` and ignores the dedicated `HALOGEN_WEB_SEARCH_URL` parsed into `halogen_web_search_url`. Fix: check both.
 - [ ] **CFG-L10** `config/images.rs:114-121` (medium) — `resolve_moving_tag`'s success branch is unreachable because `image_version_upstream` always returns `Err("Upstream version check not implemented")`. Fix: implement the lookup via `registry/upstream.rs` or delete the wrapper.
@@ -96,8 +96,8 @@ They are listed once each in the sections below.
 - [ ] **CFG-L13** `config/images.rs:276-284` (low) — decimal suffixes are mapped to binary multipliers (`GB` → 1_073_741_824), overcounting a true decimal GB by 7.4%. Fix: confirm podman's base; use 10⁹/10⁶/10³ for decimal rows if it is decimal.
 - [ ] **CFG-L14** `config/images.rs:240-244,268-272` (low) — `podman image inspect --format {{.Size}}` is parsed with `.unwrap_or(0)`, silently reporting 0 bytes freed. Fix: map parse failure to an error.
 - [ ] **CFG-L15** `config/state.rs:67` (low) — `write_state` is documented as "(atomic, with backup)" but creates no backup. Fix: implement the backup or correct the doc.
-- [ ] **CFG-L16** `config/loader.rs:54-56,114-116,202-204` (low) — every `read_to_string` failure (permissions, directory, invalid UTF-8) is flattened into `ConfigNotFound`. Fix: map `ErrorKind::NotFound` only, propagate the rest as I/O errors.
-- [ ] **CFG-L17** `config/mod.rs:379-383` vs `loader.rs:98` (low) — empty env values override the file in the loader but count as unset in `get_string`. Fix: filter empty env values in the loader lookup.
+- [x] **CFG-L16** `config/loader.rs:54-56,114-116,202-204` (low) — every `read_to_string` failure (permissions, directory, invalid UTF-8) is flattened into `ConfigNotFound`. Fix: map `ErrorKind::NotFound` only, propagate the rest as I/O errors. Commit: `4267bea`.
+- [x] **CFG-L17** `config/mod.rs:379-383` vs `loader.rs:98` (low) — empty env values override the file in the loader but count as unset in `get_string`. Fix: filter empty env values in the loader lookup. Commit: `4267bea`.
 - [ ] **CFG-L18** `config/search.rs:175-182` vs `386-388` (low) — `build_search_url` always returns `Some`, making its `Option` and the `ok_or_else` branch dead. Fix: return `String` and drop the branch.
 
 ## cli + completions
@@ -342,6 +342,10 @@ They are listed once each in the sections below.
 | WGT-D07 | `0fee34f` | 2026-12-10 |
 | REG-D03 | `64bbbe8` | 2026-12-10 |
 | CFG-L08 | `685b0b7` | 2026-12-10 |
+| CFG-D05 | `4267bea` | 2026-12-10 |
+| CFG-L07 | `4267bea` | 2026-12-10 |
+| CFG-L16 | `4267bea` | 2026-12-10 |
+| CFG-L17 | `4267bea` | 2026-12-10 |
 | SET-L05 | `ee29653` | 2026-12-10 |
 | SRV-L11 | `cbd946f` | 2026-12-10 |
 | CFG-D01 | `a5a5be3` | 2026-12-10 |
