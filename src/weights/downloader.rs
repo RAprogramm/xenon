@@ -97,6 +97,52 @@ pub async fn download_weights(
     })
 }
 
+async fn run_hf_child(
+    mut cmd: Command,
+    progress: Option<ProgressCallback>,
+    on_fail: fn(String) -> DownloadResult
+) -> AppResult<DownloadResult> {
+    let mut child = cmd.stdout(Stdio::piped()).stderr(Stdio::piped()).spawn()?;
+
+    let mut stderr = child.stderr.take().ok_or_else(|| AppError::Generic {
+        message: "the download process has no error stream".to_string()
+    })?;
+    let stderr_task = tokio::spawn(async move {
+        let mut collected = String::new();
+        let mut buffer = [0_u8; 8192];
+        loop {
+            match stderr.read(&mut buffer).await {
+                Ok(0) | Err(_) => break,
+                Ok(count) => collected.push_str(&String::from_utf8_lossy(&buffer[..count]))
+            }
+        }
+        collected
+    });
+
+    let stdout = child.stdout.take().ok_or_else(|| AppError::Generic {
+        message: "the download process has no output stream".to_string()
+    })?;
+    tokio::spawn(async move {
+        let mut lines = BufReader::new(stdout).lines();
+        while let Ok(Some(line)) = lines.next_line().await {
+            if let Some((current, total)) = parse_hf_progress(&line)
+                && let Some(callback) = &progress
+            {
+                callback(current, total);
+            }
+        }
+    });
+
+    let status = child.wait().await?;
+    let stderr = stderr_task.await.unwrap_or_default();
+
+    if status.success() {
+        Ok(DownloadResult::Success)
+    } else {
+        Ok(on_fail(stderr))
+    }
+}
+
 async fn download_with_hf_cli(
     dir: &Path,
     excludes: &[String],
@@ -114,33 +160,7 @@ async fn download_with_hf_cli(
     }
     cmd.env("HF_HUB_OFFLINE", "0");
 
-    let mut child = cmd.stdout(Stdio::piped()).stderr(Stdio::piped()).spawn()?;
-
-    if let Some(cb) = progress
-        && let Some(stdout) = child.stdout.take()
-    {
-        let reader = BufReader::new(stdout);
-        let mut lines = reader.lines();
-        while let Ok(Some(line)) = lines.next_line().await {
-            if let Some((current, total)) = parse_hf_progress(&line) {
-                cb(current, total);
-            }
-        }
-    }
-
-    let status = child.wait().await?;
-    if status.success() {
-        Ok(DownloadResult::Success)
-    } else {
-        let stderr = if let Some(mut stderr) = child.stderr.take() {
-            let mut buf = Vec::new();
-            let _ = stderr.read_to_end(&mut buf).await;
-            String::from_utf8_lossy(&buf).to_string()
-        } else {
-            String::new()
-        };
-        Ok(DownloadResult::Failed(stderr))
-    }
+    run_hf_child(cmd, progress, DownloadResult::Failed).await
 }
 
 async fn download_with_uvx_hf(
@@ -161,33 +181,7 @@ async fn download_with_uvx_hf(
     }
     cmd.env("HF_HUB_OFFLINE", "0");
 
-    let mut child = cmd.stdout(Stdio::piped()).stderr(Stdio::piped()).spawn()?;
-
-    if let Some(cb) = progress
-        && let Some(stdout) = child.stdout.take()
-    {
-        let reader = BufReader::new(stdout);
-        let mut lines = reader.lines();
-        while let Ok(Some(line)) = lines.next_line().await {
-            if let Some((current, total)) = parse_hf_progress(&line) {
-                cb(current, total);
-            }
-        }
-    }
-
-    let status = child.wait().await?;
-    if status.success() {
-        Ok(DownloadResult::Success)
-    } else {
-        let stderr = if let Some(mut stderr) = child.stderr.take() {
-            let mut buf = Vec::new();
-            let _ = stderr.read_to_end(&mut buf).await;
-            String::from_utf8_lossy(&buf).to_string()
-        } else {
-            String::new()
-        };
-        Ok(DownloadResult::FailedUvx(stderr))
-    }
+    run_hf_child(cmd, progress, DownloadResult::FailedUvx).await
 }
 
 async fn download_with_podman_hf(
@@ -216,33 +210,7 @@ async fn download_with_podman_hf(
         cmd.args(["--exclude", excl]);
     }
 
-    let mut child = cmd.stdout(Stdio::piped()).stderr(Stdio::piped()).spawn()?;
-
-    if let Some(cb) = progress
-        && let Some(stdout) = child.stdout.take()
-    {
-        let reader = BufReader::new(stdout);
-        let mut lines = reader.lines();
-        while let Ok(Some(line)) = lines.next_line().await {
-            if let Some((current, total)) = parse_hf_progress(&line) {
-                cb(current, total);
-            }
-        }
-    }
-
-    let status = child.wait().await?;
-    if status.success() {
-        Ok(DownloadResult::Success)
-    } else {
-        let stderr = if let Some(mut stderr) = child.stderr.take() {
-            let mut buf = Vec::new();
-            let _ = stderr.read_to_end(&mut buf).await;
-            String::from_utf8_lossy(&buf).to_string()
-        } else {
-            String::new()
-        };
-        Ok(DownloadResult::Failed(stderr))
-    }
+    run_hf_child(cmd, progress, DownloadResult::Failed).await
 }
 
 async fn download_with_curl(
