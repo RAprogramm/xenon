@@ -107,7 +107,7 @@ fn prompt_network(config: &mut Config) -> AppResult<()> {
 }
 
 fn prompt_port(config: &mut Config) -> AppResult<()> {
-    let port = ask_number("Port", 8731)?;
+    let port = ask_number("Port", u64::from(config.port.unwrap_or(8731)))?;
     let port = u16::try_from(port).map_err(|_| AppError::InvalidArgument {
         details: "Port must be 1024-65535".to_string()
     })?;
@@ -152,9 +152,10 @@ fn prompt_api_key(config: &mut Config) -> AppResult<()> {
 }
 
 fn prompt_weights_dir(config: &mut Config) -> AppResult<()> {
-    let default_dir = dirs::home_dir()
+    let fallback = dirs::home_dir()
         .unwrap_or_else(|| PathBuf::from("/"))
         .join("models/halogen/qwen");
+    let default_dir = config.models_dir.clone().unwrap_or(fallback);
 
     let dir = ask("Where the model files live", &default_dir.to_string_lossy())?;
     let path = PathBuf::from(dir);
@@ -201,7 +202,7 @@ fn prompt_vision(config: &mut Config) -> AppResult<()> {
         "It takes about 0.84 GiB beside the model files."
     ]);
 
-    let vision = ask_yes_no("Take images?", false)?;
+    let vision = ask_yes_no("Take images?", config.halogen_vision_tower.unwrap_or(false))?;
     config.halogen_vision_tower = Some(vision);
     ok(&format!("Images: {}", if vision { "on" } else { "off" }));
     Ok(())
@@ -214,7 +215,10 @@ fn prompt_slots(config: &mut Config) -> AppResult<()> {
         "Past 8 each chat gets slower and the total stops growing."
     ]);
 
-    let slots = ask_number("Chats at once", 4)?;
+    let slots = ask_number(
+        "Chats at once",
+        u64::from(config.halogen_kv_slots.unwrap_or(4))
+    )?;
     if !(1..=64).contains(&slots) {
         return Err(AppError::InvalidArgument {
             details: "Chats at once must be 1-64".to_string()
