@@ -243,11 +243,6 @@ impl ModelRegistry {
     pub fn all() -> Vec<Self> {
         MODEL_KEYS.iter().map(|k| Self::from_key(*k)).collect()
     }
-
-    #[must_use]
-    pub fn by_key(key: ModelKey) -> Self {
-        Self::from_key(key)
-    }
 }
 
 #[cfg(test)]
