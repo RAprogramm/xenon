@@ -954,15 +954,7 @@ fn find_hf_repo(text: &str) -> Option<String> {
     let mut rest = text;
     while let Some(position) = rest.find("huggingface.co/") {
         let after = &rest[position + "huggingface.co/".len()..];
-        let end = after
-            .find(|character: char| {
-                !character.is_ascii_alphanumeric()
-                    && character != '-'
-                    && character != '_'
-                    && character != '.'
-                    && character != '/'
-            })
-            .unwrap_or(after.len());
+        let end = ident_prefix_len(after, true);
         candidates.push(after[..end].trim_end_matches('/').to_string());
         rest = &after[end..];
     }
@@ -975,15 +967,7 @@ fn find_hf_repo(text: &str) -> Option<String> {
         let mut search = text;
         while let Some(position) = search.find(marker) {
             let after = &search[position + marker.len()..];
-            let end = after
-                .find(|character: char| {
-                    !character.is_ascii_alphanumeric()
-                        && character != '-'
-                        && character != '_'
-                        && character != '.'
-                        && character != '/'
-                })
-                .unwrap_or(after.len());
+            let end = ident_prefix_len(after, true);
             candidates.push(after[..end].to_string());
             search = &after[end..];
         }
@@ -1053,6 +1037,22 @@ fn backticked_name(text: &str) -> Option<String> {
 /// # Arguments
 ///
 /// * `text` — text to read.
+///
+/// Extract the length of the prefix until a non-identifier character.
+///
+/// Identifier characters are ASCII alphanumeric, `-`, `_`, `.`. If
+/// `allow_slash` is true, `/` is also allowed (for repo paths).
+fn ident_prefix_len(s: &str, allow_slash: bool) -> usize {
+    s.find(|character: char| {
+        !character.is_ascii_alphanumeric()
+            && character != '-'
+            && character != '_'
+            && character != '.'
+            && !(allow_slash && character == '/')
+    })
+    .unwrap_or(s.len())
+}
+
 /// * `marker` — marker to look for.
 ///
 /// # Returns
@@ -1061,16 +1061,13 @@ fn backticked_name(text: &str) -> Option<String> {
 fn after_marker(text: &str, marker: &str) -> Option<String> {
     let position = text.find(marker)? + marker.len();
     let rest = &text[position..];
-    let end = rest
-        .find(|character: char| {
-            !character.is_ascii_alphanumeric()
-                && character != '-'
-                && character != '_'
-                && character != '.'
-        })
-        .unwrap_or(rest.len());
-    let value = rest[..end].to_string();
-    if value.is_empty() { None } else { Some(value) }
+    let end = ident_prefix_len(rest, false);
+    let value = &rest[..end];
+    if value.is_empty() {
+        None
+    } else {
+        Some(value.to_string())
+    }
 }
 
 /// Find the context length the upstream names.
@@ -1138,16 +1135,13 @@ fn find_image_tag(text: &str) -> Option<String> {
     let marker = format!("{IMAGE_REPOSITORY}:");
     let position = text.find(&marker)? + marker.len();
     let rest = &text[position..];
-    let end = rest
-        .find(|character: char| {
-            !character.is_ascii_alphanumeric()
-                && character != '-'
-                && character != '_'
-                && character != '.'
-        })
-        .unwrap_or(rest.len());
-    let tag = rest[..end].to_string();
-    if tag.is_empty() { None } else { Some(tag) }
+    let end = ident_prefix_len(rest, false);
+    let tag = &rest[..end];
+    if tag.is_empty() {
+        None
+    } else {
+        Some(tag.to_string())
+    }
 }
 
 /// Find the preview suffix an image tag ends with.
