@@ -65,7 +65,7 @@ They are listed once each in the sections below.
 
 ### DRY
 
-- [ ] **CFG-D01** `config/mod.rs:141-152` (medium) — 12 keys are listed twice in `CONFIG_ALLOWED_KEYS` (126 entries, 114 unique), so `from_environment` calls `set_config_field` twice per duplicated key. **Verified.** Evidence: `"HALOGEN_MODEL_ID",` at lines 50 and 141. Fix: delete the second block of true duplicates; keep only genuinely new keys (`HALOGEN_EXTRA_ENV`, `HALOGEN_INKLING_IMAGE`, `HALOGEN_FLINT_IMAGE`, `HF_TOKEN`, `BIND_HOST`, `PORT`, `MODELS_DIR`, checksums).
+- [x] **CFG-D01** `config/mod.rs:141-152` (medium) — 12 keys are listed twice in `CONFIG_ALLOWED_KEYS` (126 entries, 114 unique), so `from_environment` calls `set_config_field` twice per duplicated key. **Verified.** Evidence: `"HALOGEN_MODEL_ID",` at lines 50 and 141. Fix: delete the second block of true duplicates; keep only genuinely new keys (`HALOGEN_EXTRA_ENV`, `HALOGEN_INKLING_IMAGE`, `HALOGEN_FLINT_IMAGE`, `HF_TOKEN`, `BIND_HOST`, `PORT`, `MODELS_DIR`, checksums).
 - [ ] **CFG-D02** `config/fields/mod.rs:114-127,143-177,185-220` (medium) — the ordered list of 12 field groups is hand-maintained in `all_keys`, `try_set_all`, `try_get_all`, and the whitelist: four places to update. Fix: one table of groups with `keys`/`set`/`get` accessors; derive all four lists from it.
 - [ ] **CFG-D03** `config/fields/model.rs:33,81,105` vs `config/fields/core.rs:41,93,120` (medium) — `HALOGEN_QWEN_HF_URL` is handled by two groups; `try_set_all` consults core first, so the `model.rs` arms are dead. Fix: keep one owner, reject cross-group duplicates loudly.
 - [ ] **CFG-D04** `config/search.rs:189-206` vs `385-401` (medium) — `enable_search_in_config` has zero callers while `cmd_install` re-implements its filter/push/rewrite block inline. Fix: call the helper from `cmd_install`.
@@ -214,7 +214,7 @@ They are listed once each in the sections below.
 
 - [x] **NPU-L01** `npu/host.rs:36` (high) — `host_check` builds `Config::default()` instead of using the loaded config, so `npu_device_for_container` always returns `None` and the device is always reported missing. Fix: pass the real `&Config` from `execute_npu`.
 - [ ] **NPU-L02** `npu/host.rs:283` (medium) — `patch_grubby` extracts the kernel from the args line instead of the preceding `kernel=` entry, so `--update-kernel` receives an args string or `None`. Fix: capture the path from the `kernel=` line.
-- [ ] **NPU-L03** `npu/host.rs:373` (medium) — `patch_grub` strips the parameter but only writes if `GRUB_CMDLINE_LINUX_DEFAULT="` exists; otherwise it still returns `Ok(true)` and host install reports success with nothing changed. Fix: always write modified content and report `Ok(true)` only after a write.
+- [x] **NPU-L03** `npu/host.rs:373` (medium) — `patch_grub` strips the parameter but only writes if `GRUB_CMDLINE_LINUX_DEFAULT="` exists; otherwise it still returns `Ok(true)` and host install reports success with nothing changed. Fix: always write modified content and report `Ok(true)` only after a write.
 - [ ] **NPU-L04** `npu/manifest.rs:72` (medium) — the disk-cache branch requires `cached_digest` from the in-memory field, which is `None` in a fresh process; cache files are written every load but never read. Fix: read the digest from `cache_image_path` on disk.
 - [x] **NPU-L05** `npu/check_fetch.rs:179-201` (high) — on resume, a 200 response (Range ignored) is accepted and the full body is appended to the existing `.part`, producing a corrupt file of `resume_from + total` bytes. Fix: require 206 when resuming; on 200 truncate and rewrite.
 - [x] **NPU-L06** `npu/check_fetch.rs:205-214` (medium) — on wrong size the corrupt `.part` is left on disk (only the checksum path deletes it), so the next run resumes from the corrupt base. Fix: delete `.part` on any size/status failure.
@@ -251,7 +251,7 @@ They are listed once each in the sections below.
 - [x] **SET-L03** `setup/interactive.rs:151,110,200` (medium) — prompts use hardcoded defaults and ignore current config, so re-running setup and pressing Enter silently resets port, models dir, vision, and slots. Fix: seed defaults from config.
 - [ ] **SET-L04** `setup/interactive.rs:227` (low) — the `u32::try_from(slots)` error branch is unreachable because `slots` is already range-checked to 1..=64. Fix: collapse to one conversion before the range check.
 - [ ] **SET-L05** `setup/interactive.rs:80` (low) — option 2 claims "requires an API key" but nothing enforces it; 0.0.0.0 + declined key stores an empty key with only a warning. Fix: require the key or explicit confirmation.
-- [ ] **SET-L06** `integrations/claude.rs:124` and `opencode.rs:236` (medium) — base URL hardcodes `127.0.0.1` and ignores `config.bind_host`, so a custom bind address yields settings pointing at a dead address. Fix: map `0.0.0.0`/unset to loopback, otherwise use the configured host.
+- [x] **SET-L06** `integrations/claude.rs:124` and `opencode.rs:236` (medium) — base URL hardcodes `127.0.0.1` and ignores `config.bind_host`, so a custom bind address yields settings pointing at a dead address. Fix: map `0.0.0.0`/unset to loopback, otherwise use the configured host.
 - [ ] **SET-L07** `integrations/claude.rs:143` (low) — `HALOGEN_REPO_DIR` is inserted only when `repo_root` is `Some`, so a stale path from a previous install is never removed. Fix: remove the entry when `None`.
 - [ ] **SET-L08** `integrations/opencode.rs:270` (medium) — `sync_opencode_config` always rewrites settings and rebuilds the provider skeleton even when nothing changed, discarding user edits; `Remove` also prints success when it found nothing. Fix: skip writes when unchanged, report "not present" accurately.
 - [ ] **SET-L09** `integrations/install.rs:203-212` (low) — both `claude` invocations discard their output, so a failed install still prints success. Fix: check exit status and warn on failure.
@@ -331,3 +331,6 @@ They are listed once each in the sections below.
 | SET-L03 | `8343ec7` | 2026-12-10 |
 | CLI-L01 | `2a0d046` | 2026-12-10 |
 | REG-L03 | `4b42f29` | 2026-12-10 |
+| CFG-D01 | `a5a5be3` | 2026-12-10 |
+| SET-L06 | `451259e` | 2026-12-10 |
+| NPU-L03 | `6485dd3` | 2026-12-10 |
