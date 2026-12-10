@@ -4,7 +4,7 @@
 //! The command that reads and changes the settings.
 
 use crate::{
-    cli::output::{field, hint, ok, scheme},
+    cli::output::{field, field_w, hint, ok, scheme},
     config::{Config, config_fallback_path, fields},
     error::{AppError, AppResult}
 };
@@ -38,10 +38,7 @@ pub fn list() -> AppResult<()> {
             key,
             &fields::try_get_all(&config, key).unwrap_or_else(|| "—".to_string())
         );
-        println!(
-            "  {}  {value}",
-            colors.colorize("dim", &format!("{key:<28}"))
-        );
+        field_w(key, &value, 28);
     }
 
     hint("Next: change one — `hfs config set <KEY> <VALUE>`, one value — `hfs config get <KEY>`");

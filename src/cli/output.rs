@@ -185,10 +185,21 @@ pub fn heading(colors: &ColorScheme, title: &str) {
 /// * `label` — the name of the value.
 /// * `value` — the value itself.
 pub fn field(label: &str, value: &str) {
+    field_w(label, value, LABEL_WIDTH);
+}
+
+/// Print a labeled value with custom label width.
+///
+/// # Arguments
+///
+/// * `label` — the name of the value.
+/// * `value` — the value itself.
+/// * `width` — the label column width.
+pub fn field_w(label: &str, value: &str, width: usize) {
     let colors = scheme();
     println!(
         "  {}  {value}",
-        colors.colorize("dim", &format!("{label:<LABEL_WIDTH$}"))
+        colors.colorize("dim", &format!("{label:<width$}"))
     );
 }
 
