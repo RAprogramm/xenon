@@ -10,7 +10,6 @@ use std::{
 };
 
 use serde::{Deserialize, Serialize};
-use sha2::Digest;
 
 use crate::error::AppResult;
 
@@ -397,20 +396,7 @@ pub fn host_memory_gib() -> Option<u64> {
 
 /// SHA256 of a file.
 fn sha256_file(path: &Path) -> AppResult<String> {
-    use std::io::Read;
-    const BUFFER_SIZE: usize = 1 << 20;
-
-    let mut file = std::fs::File::open(path)?;
-    let mut hasher = sha2::Sha256::new();
-    let mut buffer = vec![0_u8; BUFFER_SIZE];
-    loop {
-        let n = file.read(&mut buffer)?;
-        if n == 0 {
-            break;
-        }
-        hasher.update(&buffer[..n]);
-    }
-    Ok(hex::encode(hasher.finalize()))
+    crate::hash::verify_file_sha256(path)
 }
 
 /// Task types for probe command.
