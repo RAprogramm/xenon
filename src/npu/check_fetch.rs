@@ -13,6 +13,13 @@ use crate::{
     registry::npu::{npu_dir, npu_models}
 };
 
+/// Whether a resumed request returned the whole file instead of the requested
+/// range.
+#[must_use]
+const fn must_restart_download(resume_from: u64, status: u16) -> bool {
+    resume_from > 0 && status == 200
+}
+
 /// Check NPU models against manifest.
 ///
 /// # Errors
@@ -181,21 +188,20 @@ async fn fetch_one(task: &crate::registry::npu::FetchTask) -> AppResult<bool> {
     }
 
     let response = req.send().await?;
-    if !response.status().is_success() && response.status().as_u16() != 206 {
-        eprintln!(
-            "  failed {}/{}: HTTP {}",
-            task.model_id,
-            task.path,
-            response.status()
-        );
+    let status = response.status();
+    if !status.is_success() && status.as_u16() != 206 {
+        eprintln!("  failed {}/{}: HTTP {}", task.model_id, task.path, status);
         return Ok(false);
     }
 
-    let mut file = tokio::fs::OpenOptions::new()
-        .create(true)
-        .append(true)
-        .open(&part_path)
-        .await?;
+    let mut options = tokio::fs::OpenOptions::new();
+    options.create(true).write(true);
+    if must_restart_download(resume_from, status.as_u16()) {
+        options.truncate(true);
+    } else {
+        options.append(true);
+    }
+    let mut file = options.open(&part_path).await?;
 
     let bytes = response.bytes().await?;
     file.write_all(&bytes).await?;
@@ -228,6 +234,14 @@ async fn fetch_one(task: &crate::registry::npu::FetchTask) -> AppResult<bool> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn test_resumed_download_restarts_only_on_full_response() {
+        assert!(!must_restart_download(0, 200));
+        assert!(!must_restart_download(1024, 206));
+        assert!(!must_restart_download(1024, 404));
+        assert!(must_restart_download(1024, 200));
+    }
 
     #[test]
     fn test_verify_file_sha256() {
