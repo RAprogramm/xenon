@@ -111,7 +111,7 @@ They are listed once each in the sections below.
 
 ### Logic
 
-- [ ] **CLI-L01** `cli/handlers/server.rs:22` + `cli/args/server.rs:11-17` (high) — `--detailed` and `--watch` are parsed but the handler ignores the whole struct; both flags are silent no-ops. **Verified.** Fix: implement them or remove the fields.
+- [x] **CLI-L01** `cli/handlers/server.rs:22` + `cli/args/server.rs:11-17` (high) — `--detailed` and `--watch` are parsed but the handler ignores the whole struct; both flags are silent no-ops. **Verified.** Fix: implement them or remove the fields.
 - [x] **CLI-L02** `cli/handlers/config.rs:36-41` (high) — `hfs config list` prints `HALOGEN_API_KEY` in plaintext; `masked()` exists but is only applied in `get`/`set`. **Verified.** Fix: apply masking in `list()`.
 - [ ] **CLI-L03** `cli/main.rs:121-142` (medium) — the `needs_config` exemption list omits read-only commands (`log`, `stop`, `completions`, `config get/list/path`, `search status`), so a fresh machine gets a written config and generated API key just to read help or logs. Fix: extend the exemption list.
 - [ ] **CLI-L04** `cli/args/mod.rs:196-199` vs `166-167` (medium) — `hfs completions nushell` works but `nu` does not; for `completions install` the reverse holds. `detect_shell` maps `nushell → nu`, acknowledging an alias the parser rejects. Fix: one name set with aliases on both variants.
@@ -145,7 +145,7 @@ They are listed once each in the sections below.
 
 - [x] **REG-L01** `registry/container.rs:293-301` (high) — the kv8 × `COMPOSABLE_CONTEXT` conflict check reads the env vector, but the dedicated `halogen_composable_context` field is never pushed into that vector, so the check is unreachable on the main path and the setting never reaches the container. **Verified.** Fix: check the config field too and push it into the env.
 - [ ] **REG-L02** `registry/upstream.rs:402` (medium) — `tags.first()` is treated as newest although registry list order is not guaranteed; the code elsewhere uses `version_key` for ordering. Fix: pass the computed newest stable tag, or `None`.
-- [ ] **REG-L03** `registry/upstream.rs:411` (medium) — a partial registry (some models failed) is cached with `fetched_at = now` and trusted for 24 h. Fix: do not update `fetched_at` when any model failed; merge successful entries with the previous cache.
+- [x] **REG-L03** `registry/upstream.rs:411` (medium) — a partial registry (some models failed) is cached with `fetched_at = now` and trusted for 24 h. Fix: do not update `fetched_at` when any model failed; merge successful entries with the previous cache.
 - [ ] **REG-L04** `registry/upstream.rs:43,267` (medium) — `EMBEDDED_SNAPSHOT` points at an empty committed snapshot (`"tags": [], "models": {}, fetched_at: 0`) so the offline fallback always returns an empty registry; parse failures are swallowed into an empty registry. Fix: commit a real snapshot and report parse errors.
 - [ ] **REG-L05** `registry/container.rs:356` (medium) — when neither env override nor default image exists, an empty string is used as the image argument instead of an error. Fix: return `ConfigInvalid`, as sibling constructors do.
 - [x] **REG-L06** `registry/npu.rs:386` (medium) — priority inverted: hardcoded `/dev/accel/accel0` wins over `HALOGEN_NPU_DEVICE`. Fix: `NpuDevice::from_env().or_else(NpuDevice::detect)`.
@@ -219,7 +219,7 @@ They are listed once each in the sections below.
 - [x] **NPU-L05** `npu/check_fetch.rs:179-201` (high) — on resume, a 200 response (Range ignored) is accepted and the full body is appended to the existing `.part`, producing a corrupt file of `resume_from + total` bytes. Fix: require 206 when resuming; on 200 truncate and rewrite.
 - [x] **NPU-L06** `npu/check_fetch.rs:205-214` (medium) — on wrong size the corrupt `.part` is left on disk (only the checksum path deletes it), so the next run resumes from the corrupt base. Fix: delete `.part` on any size/status failure.
 - [ ] **NPU-L07** `npu/check_fetch.rs:110` (medium) — `files_to_fetch` selects by size only while `check_models` flags right-size/wrong-hash files as "wrong"; check reports N wrong, fetch finds no tasks and returns success. Fix: hash existing right-size files or reuse the check results.
-- [ ] **NPU-L08** `npu/check_fetch.rs:200` (medium) — `response.bytes()` buffers the entire multi-GiB file in RAM and the 120 s client timeout covers the whole body read. Fix: stream with `response.chunk()` and use an idle timeout.
+- [x] **NPU-L08** `npu/check_fetch.rs:200` (medium) — `response.bytes()` buffers the entire multi-GiB file in RAM and the 120 s client timeout covers the whole body read. Fix: stream with `response.chunk()` and use an idle timeout.
 - [ ] **NPU-L09** `npu/check_fetch.rs:139` (low) — `if !success` is unreachable because `check_npu_models(...)?` errors first; no retry ever happens. Fix: drop the flag or retry failed tasks.
 - [ ] **NPU-L10** `npu/mod.rs:81` (low) — with no `HALOGEN_NPU_MODELS`, `ids` is `""`, `"".split(',')` yields `[""]`, so `!model_ids.is_empty()` is true and the fallible "On disk" block runs with an empty configuration. Fix: filter empty ids via the shared helper.
 - [ ] **NPU-L11** `npu/probe.rs:219` (low) — `make_probe_call` never checks HTTP status, so a 4xx/5xx body is returned as a successful answer with a timing. Fix: check `status().is_success()`.
@@ -247,8 +247,8 @@ They are listed once each in the sections below.
 ### Logic
 
 - [ ] **SET-L01** `setup/preflight.rs:257` (medium) — if `GRUB_CMDLINE_LINUX_DEFAULT="` is absent, all inserts are silently skipped but the file is rewritten, GRUB rebuilt, and success reported. Fix: error or warn when the key is missing.
-- [ ] **SET-L02** `setup/interactive.rs:144` (medium) — declining the API key stores `Some("")`, which `prompt_api_key` treats as "already set" forever, and `claude.rs:110` then reports "Run hfs init first". Fix: keep `None` or re-prompt on an empty key.
-- [ ] **SET-L03** `setup/interactive.rs:151,110,200` (medium) — prompts use hardcoded defaults and ignore current config, so re-running setup and pressing Enter silently resets port, models dir, vision, and slots. Fix: seed defaults from config.
+- [x] **SET-L02** `setup/interactive.rs:144` (medium) — declining the API key stores `Some("")`, which `prompt_api_key` treats as "already set" forever, and `claude.rs:110` then reports "Run hfs init first". Fix: keep `None` or re-prompt on an empty key.
+- [x] **SET-L03** `setup/interactive.rs:151,110,200` (medium) — prompts use hardcoded defaults and ignore current config, so re-running setup and pressing Enter silently resets port, models dir, vision, and slots. Fix: seed defaults from config.
 - [ ] **SET-L04** `setup/interactive.rs:227` (low) — the `u32::try_from(slots)` error branch is unreachable because `slots` is already range-checked to 1..=64. Fix: collapse to one conversion before the range check.
 - [ ] **SET-L05** `setup/interactive.rs:80` (low) — option 2 claims "requires an API key" but nothing enforces it; 0.0.0.0 + declined key stores an empty key with only a warning. Fix: require the key or explicit confirmation.
 - [ ] **SET-L06** `integrations/claude.rs:124` and `opencode.rs:236` (medium) — base URL hardcodes `127.0.0.1` and ignores `config.bind_host`, so a custom bind address yields settings pointing at a dead address. Fix: map `0.0.0.0`/unset to loopback, otherwise use the configured host.
@@ -296,8 +296,8 @@ They are listed once each in the sections below.
 - [ ] **SRV-L13** `server/run.rs:497` (low) — the signal-handler `Mutex<Option<u32>>` is never cleared after `child.wait()`, so a late signal can hit a reused PID; the forwarded `kill` result is swallowed. Fix: clear the guard and report kill failures.
 - [ ] **SRV-L14** `server/status.rs:436` (low) — `is_running()` treats the empty string (container disappeared between probe and status query) as running, showing an empty green cell and failing with a network error. Fix: treat empty as not running, or use a typed status.
 - [ ] **SRV-L15** `server/status.rs:597` (low) — 61-119 minutes prints "checked 1 hours ago". Fix: singularize 1 hour and 1 day.
-- [ ] **SRV-L16** `server/mod.rs:219` (medium) — `served_sidecars` documents that errors degrade to an empty list, but the second HTTP call propagates its error, failing the whole `hfs status`. Fix: map the fetch failure to an empty list.
-- [ ] **SRV-L17** `server/mod.rs:222` (low) — when `/health` fails, `main_model` becomes `None`, so every served id differs from it and the main model is reported as an NPU sidecar. Fix: return an empty sidecar list when health is unreadable.
+- [x] **SRV-L16** `server/mod.rs:219` (medium) — `served_sidecars` documents that errors degrade to an empty list, but the second HTTP call propagates its error, failing the whole `hfs status`. Fix: map the fetch failure to an empty list.
+- [x] **SRV-L17** `server/mod.rs:222` (low) — when `/health` fails, `main_model` becomes `None`, so every served id differs from it and the main model is reported as an NPU sidecar. Fix: return an empty sidecar list when health is unreadable.
 
 ---
 
@@ -325,3 +325,9 @@ They are listed once each in the sections below.
 | SET-L13 | `3c00bb4` | 2026-12-10 |
 | SRV-L09 | `1e61a64` | 2026-12-10 |
 | WGT-L06 | `9ab0815` | 2026-12-10 |
+| NPU-L08 | `77d8772` | 2026-12-10 |
+| SRV-L16, SRV-L17 | `505281b` | 2026-12-10 |
+| SET-L02 | `567d898` | 2026-12-10 |
+| SET-L03 | `8343ec7` | 2026-12-10 |
+| CLI-L01 | `2a0d046` | 2026-12-10 |
+| REG-L03 | `4b42f29` | 2026-12-10 |
