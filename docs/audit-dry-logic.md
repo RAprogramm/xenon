@@ -131,7 +131,7 @@ They are listed once each in the sections below.
 - [x] **REG-D03** `registry/upstream.rs:945-958,966-979,1013-1020,1051-1064,1129-1141` (high) — "extract token after marker" is implemented 4-5 times; two loops in `find_hf_repo` repeat the same character predicate verbatim. **Partly verified.** Fix: one `ident_prefix_len(s, allow_slash)`. Commit: `64bbbe8`.
 - [x] **REG-D04** `registry/upstream.rs:402,687-748,771-854` (medium) — manifest → config digest → blob → labels/env is implemented twice, Accept header pasted verbatim, and `refresh` runs the whole flow twice. Fix: generalize `fetch_image_config` and call it once per image. Commit: `6959fc4`.
 - [ ] **REG-D05** `registry/upstream.rs:498-503` vs `193-198` (low) — newest-tag-with-suffix logic duplicated. Fix: one `newest_tag_with_suffix`.
-- [ ] **REG-D06** `registry/upstream.rs:389` (low) — `cache_is_fresh()` parses the cache and then `load_cache()` parses it again. Fix: one `fresh_cache() -> Option<UpstreamRegistry>`.
+- [x] **REG-D06** `registry/upstream.rs:389` (low) — `cache_is_fresh()` parses the cache and then `load_cache()` parses it again. Fix: one `fresh_cache() -> Option<UpstreamRegistry>`. Commit: `0dc0cf1`.
 - [ ] **REG-D07** `registry/container.rs:263-272` vs `455-461` (medium) — NPU env push block duplicated in two constructors. Fix: one `push_npu_env(...)`.
 - [ ] **REG-D08** `registry/container.rs:283-290` vs `462-468` (medium) — NPU volume mount guard duplicated. Fix: one `npu_volume(...)`.
 - [ ] **REG-D09** `registry/container.rs:198-219,369-380,430-441` (medium) — API key and `halogen_extra_env` splitting copied into three constructors. Fix: one `push_common_env`.
@@ -344,6 +344,7 @@ They are listed once each in the sections below.
 | REG-D01 | `ec2e2b8` | 2026-12-10 |
 | REG-D02 | `ec2e2b8` | 2026-12-10 |
 | REG-D04 | `6959fc4` | 2026-12-10 |
+| REG-D06 | `0dc0cf1` | 2026-12-10 |
 | CFG-L08 | `685b0b7` | 2026-12-10 |
 | CFG-L09 | `babc68c` | 2026-12-10 |
 | CFG-L10 | `babc68c` | 2026-12-10 |
