@@ -17,6 +17,14 @@ pub use npu::{NpuDevice, NpuManifest, NpuModel};
 
 use crate::{config::Config, error::AppResult};
 
+/// Get the home directory, falling back to "/" if unavailable, joined with
+/// `rel`.
+fn home_relative(rel: impl AsRef<std::path::Path>) -> std::path::PathBuf {
+    dirs::home_dir()
+        .unwrap_or_else(|| std::path::PathBuf::from("/"))
+        .join(rel)
+}
+
 /// Get the model directory for a given model key.
 #[must_use]
 pub fn model_dir(key: ModelKey, config: &Config) -> PathBuf {
@@ -24,25 +32,15 @@ pub fn model_dir(key: ModelKey, config: &Config) -> PathBuf {
         ModelKey::Qwen => {
             let dir = config.get_string("MODELS_DIR", "MODELS_DIR", "");
             if dir.is_empty() {
-                dirs::home_dir()
-                    .unwrap_or_else(|| PathBuf::from("/"))
-                    .join("models/halogen/qwen")
+                home_relative("models/halogen/qwen")
             } else {
                 PathBuf::from(dir)
             }
         }
-        ModelKey::Inkling => dirs::home_dir()
-            .unwrap_or_else(|| PathBuf::from("/"))
-            .join("models/halogen/inkling"),
-        ModelKey::Flint => dirs::home_dir()
-            .unwrap_or_else(|| PathBuf::from("/"))
-            .join("models/halogen/flint"),
-        ModelKey::Qwen27B => dirs::home_dir()
-            .unwrap_or_else(|| PathBuf::from("/"))
-            .join("models/halogen/qwen27b"),
-        ModelKey::Qwen4_35B => dirs::home_dir()
-            .unwrap_or_else(|| PathBuf::from("/"))
-            .join("models/halogen/qwen4-35b")
+        ModelKey::Inkling => home_relative("models/halogen/inkling"),
+        ModelKey::Flint => home_relative("models/halogen/flint"),
+        ModelKey::Qwen27B => home_relative("models/halogen/qwen27b"),
+        ModelKey::Qwen4_35B => home_relative("models/halogen/qwen4-35b")
     }
 }
 
