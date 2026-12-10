@@ -64,7 +64,7 @@ fn state_content(existing: Option<String>, key: &str, value: &str) -> String {
     content
 }
 
-/// Write a state setting (atomic, with backup).
+/// Write a state setting (atomic write via rename).
 ///
 /// # Errors
 ///

@@ -234,10 +234,10 @@ pub fn image_unique_bytes(version: &str) -> AppResult<u64> {
                 "{{.Size}}"
             ])
             .output()?;
-        let size = String::from_utf8_lossy(&output.stdout)
-            .trim()
-            .parse()
-            .unwrap_or(0);
+        let size_str = String::from_utf8_lossy(&output.stdout).trim().to_string();
+        let size = size_str.parse().map_err(|_| AppError::ParseError {
+            message: format!("podman image inspect size not an integer: {size_str}")
+        })?;
         return Ok(size);
     }
 
@@ -270,13 +270,17 @@ pub fn image_unique_bytes(version: &str) -> AppResult<u64> {
 }
 
 /// Size suffixes and their exact byte multipliers.
+///
+/// Binary units (GiB, MiB, KiB) use powers of 1024.
+/// Decimal units (GB, MB, KB) use powers of 1000.
+/// This matches podman's output format.
 const SIZE_UNITS: [(&str, u64); 7] = [
     ("GiB", 1_073_741_824),
     ("MiB", 1_048_576),
     ("KiB", 1_024),
-    ("GB", 1_073_741_824),
-    ("MB", 1_048_576),
-    ("KB", 1_024),
+    ("GB", 1_000_000_000),
+    ("MB", 1_000_000),
+    ("KB", 1_000),
     ("B", 1)
 ];
 
@@ -385,8 +389,8 @@ mod tests {
 
     #[test]
     fn test_parse_human_size() {
-        assert_eq!(parse_human_size("10GB").unwrap(), 10 * 1024_u64.pow(3));
-        assert_eq!(parse_human_size("500MB").unwrap(), 500 * 1024_u64.pow(2));
+        assert_eq!(parse_human_size("10GB").unwrap(), 10 * 1_000_000_000);
+        assert_eq!(parse_human_size("500MB").unwrap(), 500 * 1_000_000);
         assert_eq!(parse_human_size("1GiB").unwrap(), 1024_u64.pow(3));
     }
 }
