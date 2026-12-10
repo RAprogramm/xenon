@@ -8,7 +8,7 @@
 //! the numbers are the ones of the machine that runs the command.
 
 use crate::{
-    cli::output::{ColorScheme, field},
+    cli::output::ColorScheme,
     system::{
         check::{MachineCheck, Requirement, State},
         machine::MachineInfo
@@ -27,59 +27,98 @@ fn gibibytes_text(bytes: u64) -> String {
 
 /// Print what the machine is made of.
 ///
+/// The table carries the machine rows; the processor row holds the model.
+///
 /// # Arguments
 ///
 /// * `info` — what the machine is made of.
 /// * `colors` — the colors of the terminal.
 pub fn print_machine(info: &MachineInfo, colors: &ColorScheme) {
-    println!("Machine — {}", colors.colorize("bold", &info.cpu.model));
-    field("Processor", &format!("{} threads", info.cpu.threads));
-    field(
+    use comfy_table::{Cell, Color, ContentArrangement, Table, presets};
+
+    println!("{}", colors.colorize("bold", "Machine"));
+
+    let mut table = Table::new();
+    table
+        .load_style(presets::UTF8_FULL_CONDENSED)
+        .set_content_arrangement(ContentArrangement::Dynamic);
+
+    let dim = |text: &str| Cell::new(text).fg(Color::DarkGrey);
+    let row = |table: &mut Table, label: &str, value: Cell| {
+        table.add_row(vec![Cell::new(label), value]);
+    };
+
+    row(
+        &mut table,
+        "Processor",
+        Cell::new(format!("{} · {} threads", info.cpu.model, info.cpu.threads))
+    );
+    row(
+        &mut table,
         "Memory",
-        &format!(
+        Cell::new(format!(
             "{} total · {} free",
             gibibytes_text(info.memory.total),
             gibibytes_text(info.memory.available)
-        )
+        ))
     );
 
     match &info.gpu {
-        Some(gpu) => field(
+        Some(gpu) => row(
+            &mut table,
             "Graphics",
-            &format!(
+            Cell::new(format!(
                 "{} · {} unified · {}",
                 gpu.name,
                 gibibytes_text(gpu.gtt_total),
                 gpu.driver
-            )
+            ))
         ),
-        None => field("Graphics", &colors.colorize("yellow", "no card found"))
+        None => row(&mut table, "Graphics", dim("no card found"))
     }
 
     match &info.npu {
-        Some(npu) => field("Accelerator", &format!("{} · {}", npu.device, npu.driver)),
-        None => field("Accelerator", &colors.colorize("yellow", "no XDNA device"))
+        Some(npu) => row(
+            &mut table,
+            "Accelerator",
+            Cell::new(format!("{} · {}", npu.device, npu.driver))
+        ),
+        None => row(
+            &mut table,
+            "Accelerator",
+            Cell::new("no XDNA device").fg(Color::Yellow)
+        )
     }
 
     match &info.disk {
-        Some(disk) => field(
+        Some(disk) => row(
+            &mut table,
             "Disk",
-            &format!(
-                "{} free of {} · {}",
+            Cell::new(format!(
+                "{} free of {}",
                 gibibytes_text(disk.free),
-                gibibytes_text(disk.total),
-                disk.path
-            )
+                gibibytes_text(disk.total)
+            ))
         ),
-        None => field("Disk", &colors.colorize("yellow", "not readable"))
+        None => row(
+            &mut table,
+            "Disk",
+            Cell::new("not readable").fg(Color::Yellow)
+        )
     }
 
-    field("Kernel", &info.kernel.release);
+    row(&mut table, "Kernel", Cell::new(&info.kernel.release));
 
     match &info.runtime {
-        Some(runtime) => field("Runtime", &runtime.name),
-        None => field("Runtime", &colors.colorize("yellow", "podman not found"))
+        Some(runtime) => row(&mut table, "Runtime", Cell::new(&runtime.name)),
+        None => row(
+            &mut table,
+            "Runtime",
+            Cell::new("podman not found").fg(Color::Yellow)
+        )
     }
+
+    println!("{table}");
 }
 
 /// Print one requirement with its mark and its fix.
@@ -120,18 +159,19 @@ pub fn print_requirements(result: &MachineCheck, colors: &ColorScheme) {
         .filter(|requirement| requirement.state == State::Met)
         .count();
 
-    let heading = if result.ready() {
-        colors.colorize(
-            "green",
-            &format!("Requirements — {met} of {} met", result.requirements.len())
-        )
+    let state = if result.ready() {
+        colors.colorize("green", "✓ all requirements met")
     } else {
         colors.colorize(
             "yellow",
-            &format!("Requirements — {met} of {} met", result.requirements.len())
+            &format!(
+                "! {} of {} requirements unmet",
+                result.requirements.len() - met,
+                result.requirements.len()
+            )
         )
     };
-    println!("{heading}");
+    println!("{state}");
 
     for requirement in &result.requirements {
         print_requirement(requirement, colors, true);
@@ -166,7 +206,7 @@ pub fn print_unmet(result: &MachineCheck, colors: &ColorScheme) -> bool {
     let heading = colors.colorize(
         "yellow",
         &format!(
-            "Needs attention — {} of {} requirements unmet",
+            "! {} of {} requirements unmet",
             unmet.len(),
             result.requirements.len()
         )

@@ -164,7 +164,8 @@ fn init_lists_the_machine_requirements() {
         text(&output)
     );
     assert!(holds(&output, "podman"), "{}", text(&output));
-    assert!(holds(&output, "Requirements —"), "{}", text(&output));
+    assert!(holds(&output, "requirements unmet"), "{}", text(&output));
+    assert!(holds(&output, "Processor"), "{}", text(&output));
 }
 
 #[test]
@@ -345,10 +346,11 @@ fn the_system_command_reports_the_machine_and_the_requirements() {
     let sandbox = Sandbox::new("system");
     let output = sandbox.run(&["system"]);
 
-    assert!(holds(&output, "Machine —"), "{}", text(&output));
+    assert!(holds(&output, "Machine"), "{}", text(&output));
     assert!(holds(&output, "Processor"), "{}", text(&output));
     assert!(holds(&output, "Memory"), "{}", text(&output));
-    assert!(holds(&output, "Requirements —"), "{}", text(&output));
+    assert!(holds(&output, "requirements unmet"), "{}", text(&output));
+    assert!(holds(&output, "Processor"), "{}", text(&output));
 }
 
 #[test]

@@ -301,6 +301,12 @@ pub fn load_cache() -> Option<UpstreamRegistry> {
     serde_json::from_str(&content).ok()
 }
 
+/// Whether a registry cache file exists at all.
+#[must_use]
+pub fn cache_exists() -> bool {
+    cache_path().is_file()
+}
+
 /// Whether the cached answer is still fresh.
 #[must_use]
 pub fn cache_is_fresh() -> bool {

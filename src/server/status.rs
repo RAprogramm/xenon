@@ -466,7 +466,6 @@ impl StatusOutput {
         }
 
         table.add_row(vec![Cell::new("Update"), self.update_cell()]);
-        table.add_row(vec![Cell::new("Checked"), Self::checked_cell()]);
         table.add_row(vec![Cell::new("Web search"), self.search_cell()]);
 
         println!("{table}");
@@ -591,31 +590,32 @@ impl StatusOutput {
     }
 
     /// The state of the engine image against the upstream registry.
+    ///
+    /// One row: the verdict from the update check plus the time of the last
+    /// check. The verdict is green when up to date, yellow otherwise.
     fn update_cell(&self) -> Cell {
-        self.update_hint.as_ref().map_or_else(
-            || Cell::new("up to date").fg(Color::Green),
-            |hint| Cell::new(hint.clone()).fg(Color::Yellow)
-        )
-    }
+        let checked = crate::registry::upstream::load_cache().map_or_else(
+            || "never checked".to_string(),
+            |cache| {
+                let minutes = std::time::SystemTime::now()
+                    .duration_since(std::time::UNIX_EPOCH)
+                    .map_or(0, |now| now.as_secs().saturating_sub(cache.fetched_at) / 60);
+                match minutes {
+                    0 => "checked just now".to_string(),
+                    1 => "checked 1 minute ago".to_string(),
+                    2..=59 => format!("checked {minutes} minutes ago"),
+                    60 => "checked 1 hour ago".to_string(),
+                    61..=1439 => format!("checked {} hours ago", minutes / 60),
+                    1440 => "checked 1 day ago".to_string(),
+                    _ => format!("checked {} days ago", minutes / 1440)
+                }
+            }
+        );
 
-    /// When the upstream registry was checked last.
-    fn checked_cell() -> Cell {
-        let elapsed = crate::registry::upstream::load_cache().map_or(0, |cache| {
-            std::time::SystemTime::now()
-                .duration_since(std::time::UNIX_EPOCH)
-                .map_or(0, |now| now.as_secs().saturating_sub(cache.fetched_at))
-        });
-        let minutes = elapsed / 60;
-        let line = match minutes {
-            0 => "just now".to_string(),
-            1 => "1 minute ago".to_string(),
-            2..=59 => format!("{minutes} minutes ago"),
-            60 => "1 hour ago".to_string(),
-            61..=1439 => format!("{} hours ago", minutes / 60),
-            1440 => "1 day ago".to_string(),
-            _ => format!("{} days ago", minutes / 1440)
-        };
-        Cell::new(line).fg(Color::DarkGrey)
+        self.update_hint.as_ref().map_or_else(
+            || Cell::new(format!("up to date · {checked}")).fg(Color::Green),
+            |hint| Cell::new(format!("{hint} · {checked}")).fg(Color::Yellow)
+        )
     }
 
     /// The state of the local web search service.
@@ -648,21 +648,22 @@ impl StatusOutput {
             }
             match self.last_used {
                 Some(last) => crate::cli::output::hint(&format!(
-                    "The server is ready. Load the last-used model: `hfs model use {last}`"
+                    "Next: load the last-used model — `hfs model use {last}` · \
+                     the report — `hfs model status`, the table — `hfs model list`"
                 )),
                 None => crate::cli::output::hint(
-                    "The server is ready. Load a model: `hfs model use qwen4-35b` — the list: \
-                     `hfs model use`"
+                    "Next: load a model — `hfs model use <model>` · \
+                     the report — `hfs model status`, the table — `hfs model list`"
                 )
             }
             return;
         }
         if self.container_status.contains("NPU-only") {
-            crate::cli::output::hint("Next: load the big model — `hfs model use qwen4-35b`");
+            crate::cli::output::hint("Next: load the big model — `hfs model use <model>`");
             return;
         }
         if self.model.is_none() {
-            crate::cli::output::hint("Next: load a model — `hfs model use qwen4-35b`");
+            crate::cli::output::hint("Next: load a model — `hfs model use <model>`");
             crate::cli::output::hint("Or serve the NPU models alone — `hfs npu serve`");
         }
     }

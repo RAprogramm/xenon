@@ -32,11 +32,6 @@ pub async fn status(config: &Config, _args: StatusArgs) -> AppResult<()> {
 
     let status = server_status(config).await?;
     status.print(&colors);
-
-    println!();
-    crate::cli::output::hint(
-        "Next: the models — `hfs model status`, the table — `hfs model list`, load one — `hfs model use qwen4-35b`"
-    );
     Ok(())
 }
 

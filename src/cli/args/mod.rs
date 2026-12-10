@@ -7,7 +7,10 @@ pub mod models;
 pub mod server;
 pub mod tools;
 
-use clap::{Parser, Subcommand, ValueEnum};
+use clap::{
+    Parser, Subcommand, ValueEnum,
+    builder::styling::{AnsiColor, Effects, Styles}
+};
 pub use models::{GroupBy, ModelFilter, ModelsCmd, SortBy};
 pub use server::{AutostartAction, EngineArgs, NpuCommand, StatusArgs};
 pub use tools::{DevCmd, HooksAction, IntegrationsCmd, OpencodeAction, SearchCommand};
@@ -15,6 +18,7 @@ pub use tools::{DevCmd, HooksAction, IntegrationsCmd, OpencodeAction, SearchComm
 #[derive(Parser, Debug)]
 #[command(
     name = "hfs",
+    styles = CLI_STYLES,
     version,
     about = "Halogen Flash — manage Qwen3.8-Flash-Next server and models on AMD Strix Halo",
     long_about = "Complete management for Halogen Flash Server and its models.\n\nValidated on AMD Ryzen AI Max+ 395 (128 GB) with Radeon 8060S GPU + Ryzen AI NPU.\n\nDefault command (no args) shows server status."
@@ -24,6 +28,16 @@ pub struct Cli {
     #[command(subcommand)]
     pub command: Option<Commands>
 }
+
+/// The palette of the help and the errors: cargo-grade, brand green.
+const CLI_STYLES: Styles = Styles::styled()
+    .header(AnsiColor::Green.on_default().effects(Effects::BOLD))
+    .usage(AnsiColor::Green.on_default().effects(Effects::BOLD))
+    .literal(AnsiColor::Cyan.on_default().effects(Effects::BOLD))
+    .placeholder(AnsiColor::Cyan.on_default())
+    .error(AnsiColor::Red.on_default().effects(Effects::BOLD))
+    .valid(AnsiColor::Green.on_default().effects(Effects::BOLD))
+    .invalid(AnsiColor::Yellow.on_default().effects(Effects::BOLD));
 
 /// Every command the binary understands.
 #[derive(Subcommand, Debug, Clone)]

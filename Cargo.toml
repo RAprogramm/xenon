@@ -18,7 +18,7 @@ name = "hfs"
 path = "src/main.rs"
 
 [dependencies]
-clap = { version = "4", features = ["derive", "env", "wrap_help"] }
+clap = { version = "4", features = ["derive", "env", "wrap_help", "unstable-styles"] }
 comfy-table = "8"
 
 serde = { version = "1", features = ["derive"] }
