@@ -107,13 +107,18 @@ async fn run_hf_child(
     let mut stderr = child.stderr.take().ok_or_else(|| AppError::Generic {
         message: "the download process has no error stream".to_string()
     })?;
+    let stderr_progress = progress.clone();
     let stderr_task = tokio::spawn(async move {
         let mut collected = String::new();
         let mut buffer = [0_u8; 8192];
         loop {
             match stderr.read(&mut buffer).await {
                 Ok(0) | Err(_) => break,
-                Ok(count) => collected.push_str(&String::from_utf8_lossy(&buffer[..count]))
+                Ok(count) => {
+                    let text = String::from_utf8_lossy(&buffer[..count]);
+                    report_progress(&text, stderr_progress.as_ref());
+                    collected.push_str(&text);
+                }
             }
         }
         collected
@@ -125,11 +130,7 @@ async fn run_hf_child(
     tokio::spawn(async move {
         let mut lines = BufReader::new(stdout).lines();
         while let Ok(Some(line)) = lines.next_line().await {
-            if let Some((current, total)) = parse_hf_progress(&line)
-                && let Some(callback) = &progress
-            {
-                callback(current, total);
-            }
+            report_progress(&line, progress.as_ref());
         }
     });
 
@@ -319,18 +320,25 @@ async fn download_with_curl(
     Ok(DownloadResult::Success)
 }
 
+/// Report every progress update present in a stream fragment.
+fn report_progress(text: &str, progress: Option<&ProgressCallback>) {
+    if let Some(callback) = progress {
+        for piece in text.split(['\r', '\n']) {
+            if let Some((current, total)) = parse_hf_progress(piece) {
+                callback(current, total);
+            }
+        }
+    }
+}
+
 fn parse_hf_progress(line: &str) -> Option<(u64, u64)> {
     if line.contains('%') && line.contains('/') {
-        let parts: Vec<&str> = line.split('|').collect();
-        if parts.len() >= 3 {
-            let progress_part = parts[1].trim();
-            if let Some((current_str, total_str)) = progress_part.split_once('/') {
-                let current = parse_size(current_str.trim());
-                let total = parse_size(total_str.split_whitespace().next().unwrap_or(""));
-                if current > 0 && total > 0 {
-                    return Some((current, total));
-                }
-            }
+        let progress_part = line.split('|').find(|part| part.contains('/'))?.trim();
+        let (current_str, total_str) = progress_part.split_once('/')?;
+        let current = parse_size(current_str.trim());
+        let total = parse_size(total_str.split_whitespace().next().unwrap_or(""));
+        if current > 0 && total > 0 {
+            return Some((current, total));
         }
     }
     None
@@ -469,6 +477,25 @@ mod tests {
         assert_eq!(parse_size("500M"), 500 * 1024_u64.pow(2));
         assert_eq!(parse_size("1024K"), 1024 * 1024);
         assert_eq!(parse_size("1000"), 1000);
+    }
+
+    #[test]
+    fn test_parse_hf_progress_from_tqdm_line() {
+        let line = "Downloading data:  34%|███▍      | 35.0M/103M [00:12<00:25, 2.83MB/s]";
+
+        assert_eq!(
+            parse_hf_progress(line),
+            Some((35 * 1024_u64.pow(2), 103 * 1024_u64.pow(2)))
+        );
+    }
+
+    #[test]
+    fn test_parse_hf_progress_ignores_non_progress_lines() {
+        assert_eq!(
+            parse_hf_progress("Downloading data:  34%|███▍      | no sizes"),
+            None
+        );
+        assert_eq!(parse_hf_progress("a plain log line"), None);
     }
 
     #[tokio::test]
