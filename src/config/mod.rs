@@ -388,7 +388,14 @@ impl Config {
     #[must_use]
     pub fn get_bool(&self, key: &str, env_key: &str, default: bool) -> bool {
         if let Ok(val) = std::env::var(env_key) {
-            return matches!(val.as_str(), "1" | "true" | "yes" | "on");
+            let parsed = match val.as_str() {
+                "1" | "true" | "yes" | "on" => Some(true),
+                "0" | "false" | "no" | "off" => Some(false),
+                _ => None
+            };
+            if let Some(parsed) = parsed {
+                return parsed;
+            }
         }
         self.get_field(key)
             .and_then(|v| v.parse().ok())
