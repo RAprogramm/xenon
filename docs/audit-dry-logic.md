@@ -79,12 +79,12 @@ They are listed once each in the sections below.
 
 ### Logic
 
-- [ ] **CFG-L01** `config/search.rs:341` (high) — `cmd_status` checks search configuration against a fresh `Config::default()`; its `_config` argument is unused, so "pointed" always reports "no". **Verified.** Fix: `is_search_configured(_config)`.
-- [ ] **CFG-L02** `config/search.rs:489` (high) — `cmd_test` repeats the mistake; `hfs search test` always fails with "not pointed at the service". **Verified.** Fix: pass the real `config` argument.
+- [x] **CFG-L01** `config/search.rs:341` (high) — `cmd_status` checks search configuration against a fresh `Config::default()`; its `_config` argument is unused, so "pointed" always reports "no". **Verified.** Fix: `is_search_configured(_config)`.
+- [x] **CFG-L02** `config/search.rs:489` (high) — `cmd_test` repeats the mistake; `hfs search test` always fails with "not pointed at the service". **Verified.** Fix: pass the real `config` argument.
 - [ ] **CFG-L03** `config/search.rs:649-651` vs `177-179` (medium) — `get_search_port` skips 8730/8731 with one `if`, `build_search_url` with `while`; for `PORT=8729` the URL says 8732 while the container listens on 8731. Fix: one shared function with `while` semantics and an overflow guard for 65535.
 - [ ] **CFG-L04** `config/search.rs:78-82` (medium) — `_search_port` is computed with a third divergent skip rule and never used. Fix: delete the computation.
 - [ ] **CFG-L05** `config/loader.rs:157` (medium) — `load_config_ignoring_unknown_keys` never applies environment precedence, so `hfs config list/get` shows file values even when env overrides are active. Fix: apply the same `lookup(key)` as `load_config_with_env`.
-- [ ] **CFG-L06** `config/mod.rs:390-392` (medium) — `get_bool` treats any present env value as authoritative: `TRUE`, `2`, and typos all become `false` instead of falling back to the file value. Fix: short-circuit only on known bool forms.
+- [x] **CFG-L06** `config/mod.rs:390-392` (medium) — `get_bool` treats any present env value as authoritative: `TRUE`, `2`, and typos all become `false` instead of falling back to the file value. Fix: short-circuit only on known bool forms.
 - [ ] **CFG-L07** `config/mod.rs:324` (low) — `from_environment` discards parse errors with `let _ =`, so `HALOGEN_PORT=abc` is silently dropped while the same value in a file is a hard error. Fix: collect and return the first error, or warn consistently.
 - [ ] **CFG-L08** `config/fields/network.rs:23-29` (medium) — `halogen_api_port`, `halogen_web_search_url`, `halogen_api_key_file`, `halogen_port`, `halogen_bind`, `halogen_engine`, `halogen_access_log` are written but never read; `validate_for_start` only checks the aliases, so `HALOGEN_BIND`/`HALOGEN_PORT` alone parse fine yet the server fails with "PORT not set". Fix: map them to the alias fields or remove the dead keys.
 - [ ] **CFG-L09** `config/search.rs:155-160` (medium) — `is_search_configured` only inspects `halogen_extra_env` and ignores the dedicated `HALOGEN_WEB_SEARCH_URL` parsed into `halogen_web_search_url`. Fix: check both.
@@ -112,7 +112,7 @@ They are listed once each in the sections below.
 ### Logic
 
 - [ ] **CLI-L01** `cli/handlers/server.rs:22` + `cli/args/server.rs:11-17` (high) — `--detailed` and `--watch` are parsed but the handler ignores the whole struct; both flags are silent no-ops. **Verified.** Fix: implement them or remove the fields.
-- [ ] **CLI-L02** `cli/handlers/config.rs:36-41` (high) — `hfs config list` prints `HALOGEN_API_KEY` in plaintext; `masked()` exists but is only applied in `get`/`set`. **Verified.** Fix: apply masking in `list()`.
+- [x] **CLI-L02** `cli/handlers/config.rs:36-41` (high) — `hfs config list` prints `HALOGEN_API_KEY` in plaintext; `masked()` exists but is only applied in `get`/`set`. **Verified.** Fix: apply masking in `list()`.
 - [ ] **CLI-L03** `cli/main.rs:121-142` (medium) — the `needs_config` exemption list omits read-only commands (`log`, `stop`, `completions`, `config get/list/path`, `search status`), so a fresh machine gets a written config and generated API key just to read help or logs. Fix: extend the exemption list.
 - [ ] **CLI-L04** `cli/args/mod.rs:196-199` vs `166-167` (medium) — `hfs completions nushell` works but `nu` does not; for `completions install` the reverse holds. `detect_shell` maps `nushell → nu`, acknowledging an alias the parser rejects. Fix: one name set with aliases on both variants.
 - [ ] **CLI-L05** `completions/mod.rs:27,73-97,217-231` + `cli/args/mod.rs:177-186,218-230` (medium) — six parallel hand-written shell lists (`SHELLS`, install match, detect match, `ShellKind::as_str`, `CompletionsAction::shell`, subcommand variants) can drift. Fix: make `ShellKind` the single source of truth and generate the rest.
@@ -143,13 +143,13 @@ They are listed once each in the sections below.
 
 ### Logic
 
-- [ ] **REG-L01** `registry/container.rs:293-301` (high) — the kv8 × `COMPOSABLE_CONTEXT` conflict check reads the env vector, but the dedicated `halogen_composable_context` field is never pushed into that vector, so the check is unreachable on the main path and the setting never reaches the container. **Verified.** Fix: check the config field too and push it into the env.
+- [x] **REG-L01** `registry/container.rs:293-301` (high) — the kv8 × `COMPOSABLE_CONTEXT` conflict check reads the env vector, but the dedicated `halogen_composable_context` field is never pushed into that vector, so the check is unreachable on the main path and the setting never reaches the container. **Verified.** Fix: check the config field too and push it into the env.
 - [ ] **REG-L02** `registry/upstream.rs:402` (medium) — `tags.first()` is treated as newest although registry list order is not guaranteed; the code elsewhere uses `version_key` for ordering. Fix: pass the computed newest stable tag, or `None`.
 - [ ] **REG-L03** `registry/upstream.rs:411` (medium) — a partial registry (some models failed) is cached with `fetched_at = now` and trusted for 24 h. Fix: do not update `fetched_at` when any model failed; merge successful entries with the previous cache.
 - [ ] **REG-L04** `registry/upstream.rs:43,267` (medium) — `EMBEDDED_SNAPSHOT` points at an empty committed snapshot (`"tags": [], "models": {}, fetched_at: 0`) so the offline fallback always returns an empty registry; parse failures are swallowed into an empty registry. Fix: commit a real snapshot and report parse errors.
 - [ ] **REG-L05** `registry/container.rs:356` (medium) — when neither env override nor default image exists, an empty string is used as the image argument instead of an error. Fix: return `ConfigInvalid`, as sibling constructors do.
-- [ ] **REG-L06** `registry/npu.rs:386` (medium) — priority inverted: hardcoded `/dev/accel/accel0` wins over `HALOGEN_NPU_DEVICE`. Fix: `NpuDevice::from_env().or_else(NpuDevice::detect)`.
-- [ ] **REG-L07** `registry/npu.rs:367` (medium) — `npu_ready` ignores the env override and disagrees with `npu_device_for_container`; it also has no callers. Fix: use the shared resolver or delete it.
+- [x] **REG-L06** `registry/npu.rs:386` (medium) — priority inverted: hardcoded `/dev/accel/accel0` wins over `HALOGEN_NPU_DEVICE`. Fix: `NpuDevice::from_env().or_else(NpuDevice::detect)`.
+- [x] **REG-L07** `registry/npu.rs:367` (medium) — `npu_ready` ignores the env override and disagrees with `npu_device_for_container`; it also has no callers. Fix: use the shared resolver or delete it.
 - [ ] **REG-L08** `registry/npu.rs:304-310` vs `257-265` (medium) — `files_to_fetch` selects by size only while `check_models` also checks sha256; a right-size wrong-hash file is reported "wrong" but is not fetched. Fix: feed check results into the fetch list or hash in `files_to_fetch`.
 - [ ] **REG-L09** `registry/npu.rs:227` (medium) — directory size is computed with non-recursive `read_dir`; subdirectories contribute ~4 KiB instead of their content. Fix: recursive traversal.
 - [ ] **REG-L10** `registry/npu.rs:138-146` (low) — manifest parsing pushes a duplicate id into `order` when a model id repeats, silently drops files with unknown ids, and converts non-numeric sizes to 0. Fix: push to `order` only on first insert; reject or warn on the rest.
@@ -162,7 +162,7 @@ They are listed once each in the sections below.
 
 ### DRY
 
-- [ ] **WGT-D01** `weights/progress.rs:12` (medium) — `const GIB: f64 = 1_073_741_824.0` re-implements `weights::gibibytes`, and does it incorrectly (see WGT-L01). Fix: delete the constant and call the shared helper.
+- [x] **WGT-D01** `weights/progress.rs:12` (medium) — `const GIB: f64 = 1_073_741_824.0` re-implements `weights::gibibytes`, and does it incorrectly (see WGT-L01). Fix: delete the constant and call the shared helper.
 - [ ] **WGT-D02** `weights/downloader.rs:100-246` (high) — `download_with_hf_cli`, `download_with_uvx_hf`, and `download_with_podman_hf` are the same ~45-line spawn/drain/wait/error body three times. Fix: one `run_hf_child(cmd, progress, on_fail)`; each method only builds its command.
 - [ ] **WGT-D03** `weights/downloader.rs:372-410`, `models/table.rs:153-190`, `config/images.rs:277` (medium) — three human-size parsers; the first two have already diverged in unit tables (downloader knows GB/MB/KB/G/M/K, the table only KiB). **Verified.** Fix: one `parse_human_size` in a shared module.
 - [ ] **WGT-D04** `weights/hf_api.rs:99-117` vs `182-198` (medium) — the tree JSON walk is duplicated and the copies diverge: only the network path validates a 64-char hex sha256. Fix: one `parse_tree_json` with one validation policy.
@@ -173,8 +173,8 @@ They are listed once each in the sections below.
 
 ### Logic
 
-- [ ] **WGT-L01** `weights/progress.rs:58` (high) — `f64::from(u32::try_from(current).unwrap_or(u32::MAX)) / GIB` clamps every byte count through u32, so a 48-62 GiB download displays "4.0 GiB" once it passes 4 GiB. Fix: `crate::weights::gibibytes(current)`.
-- [ ] **WGT-L02** `weights/progress.rs:44` (medium) — the pipe throttle skips on `percent < previous - 9`, false for any increasing percentage, so every update prints. Fix: skip while `percent < previous + 10`.
+- [x] **WGT-L01** `weights/progress.rs:58` (high) — `f64::from(u32::try_from(current).unwrap_or(u32::MAX)) / GIB` clamps every byte count through u32, so a 48-62 GiB download displays "4.0 GiB" once it passes 4 GiB. Fix: `crate::weights::gibibytes(current)`.
+- [x] **WGT-L02** `weights/progress.rs:44` (medium) — the pipe throttle skips on `percent < previous - 9`, false for any increasing percentage, so every update prints. Fix: skip while `percent < previous + 10`.
 - [ ] **WGT-L03** `weights/downloader.rs:117` (high) — stdout and stderr are piped, but stderr is read only after `wait()` and stdout only when a progress callback exists; a child filling the 64 KiB pipe buffer blocks forever. Fix: drain both pipes concurrently with `wait()`.
 - [ ] **WGT-L04** `weights/downloader.rs:124` (medium) — progress is parsed from stdout, but `hf download`/tqdm writes progress bars to stderr. Fix: drain and parse stderr.
 - [ ] **WGT-L05** `weights/downloader.rs:358` (medium) — `parse_hf_progress` indexes `parts[1]` of a `|`-split tqdm line, which is the bar segment; `cur/tot` is in another part. Fix: find the segment containing `/`.
@@ -212,12 +212,12 @@ They are listed once each in the sections below.
 
 ### Logic
 
-- [ ] **NPU-L01** `npu/host.rs:36` (high) — `host_check` builds `Config::default()` instead of using the loaded config, so `npu_device_for_container` always returns `None` and the device is always reported missing. Fix: pass the real `&Config` from `execute_npu`.
+- [x] **NPU-L01** `npu/host.rs:36` (high) — `host_check` builds `Config::default()` instead of using the loaded config, so `npu_device_for_container` always returns `None` and the device is always reported missing. Fix: pass the real `&Config` from `execute_npu`.
 - [ ] **NPU-L02** `npu/host.rs:283` (medium) — `patch_grubby` extracts the kernel from the args line instead of the preceding `kernel=` entry, so `--update-kernel` receives an args string or `None`. Fix: capture the path from the `kernel=` line.
 - [ ] **NPU-L03** `npu/host.rs:373` (medium) — `patch_grub` strips the parameter but only writes if `GRUB_CMDLINE_LINUX_DEFAULT="` exists; otherwise it still returns `Ok(true)` and host install reports success with nothing changed. Fix: always write modified content and report `Ok(true)` only after a write.
 - [ ] **NPU-L04** `npu/manifest.rs:72` (medium) — the disk-cache branch requires `cached_digest` from the in-memory field, which is `None` in a fresh process; cache files are written every load but never read. Fix: read the digest from `cache_image_path` on disk.
-- [ ] **NPU-L05** `npu/check_fetch.rs:179-201` (high) — on resume, a 200 response (Range ignored) is accepted and the full body is appended to the existing `.part`, producing a corrupt file of `resume_from + total` bytes. Fix: require 206 when resuming; on 200 truncate and rewrite.
-- [ ] **NPU-L06** `npu/check_fetch.rs:205-214` (medium) — on wrong size the corrupt `.part` is left on disk (only the checksum path deletes it), so the next run resumes from the corrupt base. Fix: delete `.part` on any size/status failure.
+- [x] **NPU-L05** `npu/check_fetch.rs:179-201` (high) — on resume, a 200 response (Range ignored) is accepted and the full body is appended to the existing `.part`, producing a corrupt file of `resume_from + total` bytes. Fix: require 206 when resuming; on 200 truncate and rewrite.
+- [x] **NPU-L06** `npu/check_fetch.rs:205-214` (medium) — on wrong size the corrupt `.part` is left on disk (only the checksum path deletes it), so the next run resumes from the corrupt base. Fix: delete `.part` on any size/status failure.
 - [ ] **NPU-L07** `npu/check_fetch.rs:110` (medium) — `files_to_fetch` selects by size only while `check_models` flags right-size/wrong-hash files as "wrong"; check reports N wrong, fetch finds no tasks and returns success. Fix: hash existing right-size files or reuse the check results.
 - [ ] **NPU-L08** `npu/check_fetch.rs:200` (medium) — `response.bytes()` buffers the entire multi-GiB file in RAM and the 120 s client timeout covers the whole body read. Fix: stream with `response.chunk()` and use an idle timeout.
 - [ ] **NPU-L09** `npu/check_fetch.rs:139` (low) — `if !success` is unreachable because `check_npu_models(...)?` errors first; no retry ever happens. Fix: drop the flag or retry failed tasks.
@@ -282,12 +282,12 @@ They are listed once each in the sections below.
 ### Logic
 
 - [ ] **SRV-L01** `server/npu_serve.rs:36,127-130` (high) — when a checkpointless server already runs, `ensure_port_free` prints "already running" and returns `Ok(())`, then `serve()` force-removes that same container and starts a replacement. Fix: return an outcome and stop in the already-running branch.
-- [ ] **SRV-L02** `server/npu_serve.rs:175` (high) — `deadline = now + 300s` compared via `deadline.elapsed() >= 300s` fires at 600 s while the error says 5 minutes. Fix: `Instant::now() >= deadline` (or `start.elapsed()`).
+- [x] **SRV-L02** `server/npu_serve.rs:175` (high) — `deadline = now + 300s` compared via `deadline.elapsed() >= 300s` fires at 600 s while the error says 5 minutes. Fix: `Instant::now() >= deadline` (or `start.elapsed()`).
 - [ ] **SRV-L03** `server/npu_serve.rs:156` (medium) — search service is started immediately after spawning, before the container is up, and its failure is swallowed; `run.rs:479-490` waits up to 60 s first. Fix: share the wait-then-start helper.
 - [ ] **SRV-L04** `server/use_cmd.rs:230,143-145` (high) — `prepare_switch`'s "already running (no changes)" path returns only from `prepare_switch`; the caller still marks last-used, prints "Starting…", and spawns a start that force-restarts a healthy server (registry) or dies with "container already exists" (Qwen) while the parent reports success. Fix: return an outcome and stop in the already-running branch.
 - [ ] **SRV-L05** `server/use_cmd.rs:220-227` (high) — `Qwen`, `Qwen27B`, and `Qwen4_35B` share the `halogen-flash` container, but the "already running" check never compares `running_model_key()` with `target`: switching between them is misdetected as a no-op and the wrong model is recorded as last-used. Fix: compare the resolved running key and fall through to restart when it differs.
 - [ ] **SRV-L06** `server/use_cmd.rs:239` (medium) — "target container running but not answering yet" matches no branch, so a duplicate start is spawned; a loading registry server gets force-restarted. Fix: add an explicit branch that waits or stops before starting.
-- [ ] **SRV-L07** `server/use_cmd.rs:347` (medium) — `deadline = now + 300s` compared against `ready_timeout` makes the loop wait `300 + ready_timeout` seconds and report the wrong number; the env var cannot shorten the wait below 300 s. Fix: compare `started.elapsed()` with `ready_timeout`.
+- [x] **SRV-L07** `server/use_cmd.rs:347` (medium) — `deadline = now + 300s` compared against `ready_timeout` makes the loop wait `300 + ready_timeout` seconds and report the wrong number; the env var cannot shorten the wait below 300 s. Fix: compare `started.elapsed()` with `ready_timeout`.
 - [ ] **SRV-L08** `server/use_cmd.rs:104` (medium) — zero prefix matches produce "`foo` is ambiguous:  — name the model in full" with an empty list. Fix: an explicit `0 =>` arm with an "unknown model" error.
 - [ ] **SRV-L09** `server/run.rs:352` (medium) — the pre-start status probe builds its report from `Config::default()`, querying port 8731 with no API key; a custom port/key yields wrong status or an unrelated health-check error. Fix: thread the real `config` through.
 - [ ] **SRV-L10** `server/run.rs:184-188` (medium) — `check_start_preflight` is reached only for `ModelKey::Qwen` because registry models return earlier, so the memory checks for Inkling/Flint/Qwen27B/Qwen4_35B are dead in production. Fix: call preflight before the dispatch.
@@ -305,4 +305,16 @@ They are listed once each in the sections below.
 
 | ID | Commit | Date |
 |---|---|---|
-| _(none yet)_ | | |
+| CFG-L01, CFG-L02 | `8740b50` | 2026-12-10 |
+| WGT-L01, WGT-D01 | `c85c766` | 2026-12-10 |
+| WGT-L02 | `600e51a` | 2026-12-10 |
+| NPU-L05 | `1b57c36` | 2026-12-10 |
+| NPU-L01 | `7c843c9` | 2026-12-10 |
+| CLI-L02 | `f1f3cdd` | 2026-12-10 |
+| SRV-L02 | `244107e` | 2026-12-10 |
+| SRV-L07 | `00f69d0` | 2026-12-10 |
+| REG-L06 | `248d9c7` | 2026-12-10 |
+| REG-L07 | `702dabd` | 2026-12-10 |
+| CFG-L06 | `6798ca9` | 2026-12-10 |
+| REG-L01 | `7efefd9` | 2026-12-10 |
+| NPU-L06 | `eb327b8` | 2026-12-10 |
