@@ -138,18 +138,6 @@ pub const CONFIG_ALLOWED_KEYS: &[&str] = &[
     "CHECKPOINT_SHA256",
     "VISION_SHA256",
     "HALOGEN_IMAGE",
-    "HALOGEN_MODEL_ID",
-    "HALOGEN_CHECKPOINT",
-    "HALOGEN_API_KEY",
-    "HALOGEN_CTX",
-    "HALOGEN_KV_SLOTS",
-    "HALOGEN_KV_POOL_POSITIONS",
-    "HALOGEN_KV8",
-    "HALOGEN_VISION_TOWER",
-    "HALOGEN_REASONING_EFFORT",
-    "HALOGEN_NPU_MODELS",
-    "HALOGEN_NPU_DEVICE",
-    "HALOGEN_NPU_HOST_FLOOR_GIB",
     "HALOGEN_EXTRA_ENV",
     "HALOGEN_INKLING_IMAGE",
     "HALOGEN_FLINT_IMAGE",
@@ -465,6 +453,14 @@ mod tests {
     use tempfile::NamedTempFile;
 
     use super::*;
+
+    #[test]
+    fn test_allowed_keys_are_unique() {
+        let mut seen = std::collections::HashSet::new();
+        for key in CONFIG_ALLOWED_KEYS {
+            assert!(seen.insert(*key), "duplicate key: {key}");
+        }
+    }
 
     #[test]
     fn test_load_valid_config() {
