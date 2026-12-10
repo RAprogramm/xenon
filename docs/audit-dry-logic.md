@@ -170,7 +170,7 @@ They are listed once each in the sections below.
 - [ ] **WGT-D04** `weights/hf_api.rs:99-117` vs `182-198` (medium) — the tree JSON walk is duplicated and the copies diverge: only the network path validates a 64-char hex sha256. Fix: one `parse_tree_json` with one validation policy.
 - [ ] **WGT-D05** `weights/hf_api.rs:52`, `weights/downloader.rs:284,334,458` (medium) — repo id and tree URL literals duplicated while `weights/mod.rs:30-34` already exports constants, and `HfApi::resolve_url` exists. Fix: initialize `HfApi::new()` from the constants and use the resolver.
 - [ ] **WGT-D06** `weights/integrity.rs:161` (high) — a second public `weights_fresh` with the same signature as `weights/checker.rs:259`; `mod.rs:16` re-exports only the checker version, so this one is dead and uses a different verification policy (full hashing vs size-only). **Verified.** Fix: delete it and fold `verify_all_weights` into the checker path.
-- [ ] **WGT-D07** `weights/quant.rs:12-128` (high) — the whole `Quant`/`QuantFiles` API is an unused parallel of the string-based twins in `weights/mod.rs:154,223,253`; `models/commands.rs:291-300` adds a third hardcoded size table. Fix: delete the dead API and route size estimates through `quant_download_gib`.
+- [x] **WGT-D07** `weights/quant.rs:12-128` (high) — the whole `Quant`/`QuantFiles` API is an unused parallel of the string-based twins in `weights/mod.rs:154,223,253`; `models/commands.rs:291-300` adds a third hardcoded size table. Fix: delete the dead API and route size estimates through `quant_download_gib`. Commit: `0fee34f`.
 - [ ] **WGT-D08** `weights/mod.rs:147,170,227,263,243-244` (medium) — overlay/MTP filenames spelled as literals although the constants exist in `quant.rs` and are re-exported here. Fix: use the constants.
 
 ### Logic
@@ -339,6 +339,7 @@ They are listed once each in the sections below.
 | SET-L06 | `451259e` | 2026-12-10 |
 | CFG-D01 | `a5a5be3` | 2026-12-10 |
 | ENV-01 | `4d6b6e5` | 2026-12-10 |
+| WGT-D07 | `0fee34f` | 2026-12-10 |
 | CFG-D01 | `a5a5be3` | 2026-12-10 |
 | SET-L06 | `451259e` | 2026-12-10 |
 | NPU-L03 | `6485dd3` | 2026-12-10 |
