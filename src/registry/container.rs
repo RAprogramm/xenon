@@ -206,6 +206,21 @@ impl ContainerSpec {
         if let Some(value) = &config.halogen_reasoning_effort {
             env.push(("HALOGEN_REASONING_EFFORT".to_string(), value.clone()));
         }
+        if config.halogen_composable_context == Some(true) {
+            env.push(("HALOGEN_COMPOSABLE_CONTEXT".to_string(), "1".to_string()));
+            if let Some(value) = config.halogen_composable_context_floor {
+                env.push((
+                    "HALOGEN_COMPOSABLE_CONTEXT_FLOOR".to_string(),
+                    value.to_string()
+                ));
+            }
+            if let Some(value) = config.halogen_composable_context_bytes {
+                env.push((
+                    "HALOGEN_COMPOSABLE_CONTEXT_BYTES".to_string(),
+                    value.to_string()
+                ));
+            }
+        }
         if let Some(value) = &config.hf_token {
             env.push(("HF_TOKEN".to_string(), value.clone()));
         }
@@ -553,6 +568,34 @@ impl ContainerSpec {
 mod tests {
     use super::*;
     use crate::config::Config;
+
+    #[test]
+    fn test_main_model_env_forwards_composable_context() {
+        let mut config = Config {
+            halogen_composable_context: Some(true),
+            halogen_composable_context_floor: Some(8),
+            halogen_composable_context_bytes: Some(4096),
+            ..Config::default()
+        };
+
+        let env = ContainerSpec::main_model_env(&config, false);
+        assert!(
+            env.iter()
+                .any(|(k, v)| k == "HALOGEN_COMPOSABLE_CONTEXT" && v == "1")
+        );
+        assert!(
+            env.iter()
+                .any(|(k, v)| k == "HALOGEN_COMPOSABLE_CONTEXT_FLOOR" && v == "8")
+        );
+        assert!(
+            env.iter()
+                .any(|(k, v)| k == "HALOGEN_COMPOSABLE_CONTEXT_BYTES" && v == "4096")
+        );
+
+        config.halogen_composable_context = None;
+        let env = ContainerSpec::main_model_env(&config, false);
+        assert!(!env.iter().any(|(k, _)| k == "HALOGEN_COMPOSABLE_CONTEXT"));
+    }
 
     #[test]
     fn test_publish_args_localhost() {
