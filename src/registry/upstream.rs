@@ -389,10 +389,7 @@ pub async fn refresh() -> AppResult<UpstreamRegistry> {
         return Ok(cached);
     }
 
-    let client = reqwest::Client::builder()
-        .timeout(std::time::Duration::from_secs(30))
-        .user_agent("halogen-flash-registry/1.0")
-        .build()?;
+    let client = http_client()?;
 
     let tags = fetch_image_tags(&client).await?;
     let version = fetch_image_version(&client, tags.first().map(String::as_str)).await?;
@@ -453,10 +450,7 @@ pub async fn refresh() -> AppResult<UpstreamRegistry> {
 ///
 /// Returns an error when the operation fails.
 pub async fn fetch_catalog() -> AppResult<Vec<String>> {
-    let client = reqwest::Client::builder()
-        .timeout(std::time::Duration::from_secs(30))
-        .user_agent("halogen-flash-registry/1.0")
-        .build()?;
+    let client = http_client()?;
 
     let response = client
         .get(format!("{HF_API}?author=peonist-ai"))
@@ -613,12 +607,17 @@ async fn fetch_image_tags(client: &reqwest::Client) -> AppResult<Vec<String>> {
     Ok(tags)
 }
 
-/// Read the anonymous token the registry hands out.
-async fn fetch_registry_token(client: &reqwest::Client) -> AppResult<String> {
-    let url = format!(
-        "https://{IMAGE_HOST}/token?service={IMAGE_HOST}&scope=repository:{IMAGE_REPO_PATH}:pull"
-    );
-    let payload: serde_json::Value = client.get(&url).send().await?.json().await?;
+/// Create the HTTP client used for registry requests.
+fn http_client() -> AppResult<reqwest::Client> {
+    reqwest::Client::builder()
+        .timeout(std::time::Duration::from_secs(30))
+        .user_agent("halogen-flash-registry/1.0")
+        .build()
+        .map_err(AppError::from)
+}
+
+/// Extract a token from a JSON payload.
+fn extract_token(payload: &serde_json::Value) -> AppResult<String> {
     payload
         .get("token")
         .and_then(|value| value.as_str())
@@ -626,6 +625,15 @@ async fn fetch_registry_token(client: &reqwest::Client) -> AppResult<String> {
         .ok_or_else(|| AppError::NetworkError {
             message: "the registry handed out no token".to_string()
         })
+}
+
+/// Read the anonymous token the registry hands out.
+async fn fetch_registry_token(client: &reqwest::Client) -> AppResult<String> {
+    let url = format!(
+        "https://{IMAGE_HOST}/token?service={IMAGE_HOST}&scope=repository:{IMAGE_REPO_PATH}:pull"
+    );
+    let payload: serde_json::Value = client.get(&url).send().await?.json().await?;
+    extract_token(&payload)
 }
 
 /// Read the version one image tag carries.
@@ -773,10 +781,7 @@ application/vnd.docker.distribution.manifest.v2+json";
 /// Returns an error when the operation fails.
 pub async fn resolve_image_version(image: &str) -> AppResult<String> {
     let (host, repo, tag) = split_image_reference(image)?;
-    let client = reqwest::Client::builder()
-        .timeout(std::time::Duration::from_secs(30))
-        .user_agent("halogen-flash-registry/1.0")
-        .build()?;
+    let client = http_client()?;
 
     let accept = "application/vnd.oci.image.index.v1+json, \
 application/vnd.oci.image.manifest.v1+json, \
@@ -889,13 +894,7 @@ async fn fetch_challenge_token(
 
     let url = format!("{realm}?service={service}&scope={scope}");
     let payload: serde_json::Value = client.get(&url).send().await?.json().await?;
-    payload
-        .get("token")
-        .and_then(|value| value.as_str())
-        .map(String::from)
-        .ok_or_else(|| AppError::NetworkError {
-            message: "the registry handed out no token".to_string()
-        })
+    extract_token(&payload)
 }
 
 /// One value out of a `WWW-Authenticate` header.
