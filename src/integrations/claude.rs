@@ -121,7 +121,7 @@ pub fn write_claude_config(config: &Config, repo_root: Option<&Path>) -> AppResu
                 .to_string()
     })?;
 
-    let base_url = format!("http://127.0.0.1:{port}");
+    let base_url = format!("http://{}:{port}", config.client_host());
     let mut data = read_settings(&path)?;
 
     let mut environment = Map::new();

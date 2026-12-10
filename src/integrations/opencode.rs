@@ -233,7 +233,7 @@ pub fn sync_opencode_config(
         });
     }
 
-    let base_url = format!("http://127.0.0.1:{port}/v1");
+    let base_url = format!("http://{}:{port}/v1", config.client_host());
     let api_key = config.get_string("HALOGEN_API_KEY", "HALOGEN_API_KEY", "");
 
     let data = read_settings(&path)?;

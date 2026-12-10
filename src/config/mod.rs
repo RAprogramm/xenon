@@ -372,6 +372,18 @@ impl Config {
         self.get_field(key).unwrap_or_else(|| default.to_string())
     }
 
+    /// The host local clients use to reach the server.
+    ///
+    /// A wildcard bind address is mapped to loopback; a configured address is
+    /// kept as it is.
+    #[must_use]
+    pub fn client_host(&self) -> String {
+        match self.bind_host.as_deref() {
+            None | Some("" | "0.0.0.0" | "::") => "127.0.0.1".to_string(),
+            Some(host) => host.to_string()
+        }
+    }
+
     /// Get a bool setting with precedence.
     #[must_use]
     pub fn get_bool(&self, key: &str, env_key: &str, default: bool) -> bool {
@@ -453,6 +465,16 @@ mod tests {
     use tempfile::NamedTempFile;
 
     use super::*;
+
+    #[test]
+    fn test_client_host_maps_wildcards_to_loopback() {
+        let mut config = Config::default();
+        assert_eq!(config.client_host(), "127.0.0.1");
+        config.bind_host = Some("0.0.0.0".to_string());
+        assert_eq!(config.client_host(), "127.0.0.1");
+        config.bind_host = Some("192.168.1.5".to_string());
+        assert_eq!(config.client_host(), "192.168.1.5");
+    }
 
     #[test]
     fn test_allowed_keys_are_unique() {
