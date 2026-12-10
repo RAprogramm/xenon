@@ -295,7 +295,7 @@ They are listed once each in the sections below.
 - [ ] **SRV-L08** `server/use_cmd.rs:104` (medium) — zero prefix matches produce "`foo` is ambiguous:  — name the model in full" with an empty list. Fix: an explicit `0 =>` arm with an "unknown model" error.
 - [x] **SRV-L09** `server/run.rs:352` (medium) — the pre-start status probe builds its report from `Config::default()`, querying port 8731 with no API key; a custom port/key yields wrong status or an unrelated health-check error. Fix: thread the real `config` through.
 - [ ] **SRV-L10** `server/run.rs:184-188` (medium) — `check_start_preflight` is reached only for `ModelKey::Qwen` because registry models return earlier, so the memory checks for Inkling/Flint/Qwen27B/Qwen4_35B are dead in production. Fix: call preflight before the dispatch.
-- [ ] **SRV-L11** `server/use_cmd.rs:299`, `server/npu_serve.rs:128-130` (low) — `podman rm -f` failures are swallowed with `let _ = ...status()`, surfacing later as a confusing pull/run error. Fix: check status and return `PodmanError`.
+- [x] **SRV-L11** `server/use_cmd.rs:299`, `server/npu_serve.rs:128-130` (low) — `podman rm -f` failures are swallowed with `let _ = ...status()`, surfacing later as a confusing pull/run error. Fix: check status and return `PodmanError`. Commit: `cbd946f`.
 - [ ] **SRV-L12** `server/run.rs:31` (low) — `RunOptions::explicit_model` is written and defaulted but never read anywhere. Fix: remove the field or implement its promised behavior.
 - [ ] **SRV-L13** `server/run.rs:497` (low) — the signal-handler `Mutex<Option<u32>>` is never cleared after `child.wait()`, so a late signal can hit a reused PID; the forwarded `kill` result is swallowed. Fix: clear the guard and report kill failures.
 - [ ] **SRV-L14** `server/status.rs:436` (low) — `is_running()` treats the empty string (container disappeared between probe and status query) as running, showing an empty green cell and failing with a network error. Fix: treat empty as not running, or use a typed status.
@@ -343,6 +343,7 @@ They are listed once each in the sections below.
 | REG-D03 | `64bbbe8` | 2026-12-10 |
 | CFG-L08 | `685b0b7` | 2026-12-10 |
 | SET-L05 | `ee29653` | 2026-12-10 |
+| SRV-L11 | `cbd946f` | 2026-12-10 |
 | CFG-D01 | `a5a5be3` | 2026-12-10 |
 | SET-L06 | `451259e` | 2026-12-10 |
 | NPU-L03 | `6485dd3` | 2026-12-10 |
