@@ -163,7 +163,7 @@ They are listed once each in the sections below.
 ### DRY
 
 - [x] **WGT-D01** `weights/progress.rs:12` (medium) — `const GIB: f64 = 1_073_741_824.0` re-implements `weights::gibibytes`, and does it incorrectly (see WGT-L01). Fix: delete the constant and call the shared helper.
-- [ ] **WGT-D02** `weights/downloader.rs:100-246` (high) — `download_with_hf_cli`, `download_with_uvx_hf`, and `download_with_podman_hf` are the same ~45-line spawn/drain/wait/error body three times. Fix: one `run_hf_child(cmd, progress, on_fail)`; each method only builds its command.
+- [x] **WGT-D02** `weights/downloader.rs:100-246` (high) — `download_with_hf_cli`, `download_with_uvx_hf`, and `download_with_podman_hf` are the same ~45-line spawn/drain/wait/error body three times. Fix: one `run_hf_child(cmd, progress, on_fail)`; each method only builds its command.
 - [ ] **WGT-D03** `weights/downloader.rs:372-410`, `models/table.rs:153-190`, `config/images.rs:277` (medium) — three human-size parsers; the first two have already diverged in unit tables (downloader knows GB/MB/KB/G/M/K, the table only KiB). **Verified.** Fix: one `parse_human_size` in a shared module.
 - [ ] **WGT-D04** `weights/hf_api.rs:99-117` vs `182-198` (medium) — the tree JSON walk is duplicated and the copies diverge: only the network path validates a 64-char hex sha256. Fix: one `parse_tree_json` with one validation policy.
 - [ ] **WGT-D05** `weights/hf_api.rs:52`, `weights/downloader.rs:284,334,458` (medium) — repo id and tree URL literals duplicated while `weights/mod.rs:30-34` already exports constants, and `HfApi::resolve_url` exists. Fix: initialize `HfApi::new()` from the constants and use the resolver.
@@ -175,10 +175,10 @@ They are listed once each in the sections below.
 
 - [x] **WGT-L01** `weights/progress.rs:58` (high) — `f64::from(u32::try_from(current).unwrap_or(u32::MAX)) / GIB` clamps every byte count through u32, so a 48-62 GiB download displays "4.0 GiB" once it passes 4 GiB. Fix: `crate::weights::gibibytes(current)`.
 - [x] **WGT-L02** `weights/progress.rs:44` (medium) — the pipe throttle skips on `percent < previous - 9`, false for any increasing percentage, so every update prints. Fix: skip while `percent < previous + 10`.
-- [ ] **WGT-L03** `weights/downloader.rs:117` (high) — stdout and stderr are piped, but stderr is read only after `wait()` and stdout only when a progress callback exists; a child filling the 64 KiB pipe buffer blocks forever. Fix: drain both pipes concurrently with `wait()`.
-- [ ] **WGT-L04** `weights/downloader.rs:124` (medium) — progress is parsed from stdout, but `hf download`/tqdm writes progress bars to stderr. Fix: drain and parse stderr.
-- [ ] **WGT-L05** `weights/downloader.rs:358` (medium) — `parse_hf_progress` indexes `parts[1]` of a `|`-split tqdm line, which is the bar segment; `cur/tot` is in another part. Fix: find the segment containing `/`.
-- [ ] **WGT-L06** `weights/downloader.rs:430-434` (medium) — a hash-mismatched existing file is kept and resumed with `curl -C -`; a corrupt prefix can never produce a valid file. Fix: delete the file before re-downloading.
+- [x] **WGT-L03** `weights/downloader.rs:117` (high) — stdout and stderr are piped, but stderr is read only after `wait()` and stdout only when a progress callback exists; a child filling the 64 KiB pipe buffer blocks forever. Fix: drain both pipes concurrently with `wait()`.
+- [x] **WGT-L04** `weights/downloader.rs:124` (medium) — progress is parsed from stdout, but `hf download`/tqdm writes progress bars to stderr. Fix: drain and parse stderr.
+- [x] **WGT-L05** `weights/downloader.rs:358` (medium) — `parse_hf_progress` indexes `parts[1]` of a `|`-split tqdm line, which is the bar segment; `cur/tot` is in another part. Fix: find the segment containing `/`.
+- [x] **WGT-L06** `weights/downloader.rs:430-434` (medium) — a hash-mismatched existing file is kept and resumed with `curl -C -`; a corrupt prefix can never produce a valid file. Fix: delete the file before re-downloading.
 - [ ] **WGT-L07** `weights/mod.rs:141` (low) — `quant_floor_gib` has no arm for `VISION_FILE`, so the "below floor" check in `checker.rs:209-215` can never trigger for the vision sidecar. Fix: add a floor arm or mark floor-less files explicitly.
 - [ ] **WGT-L08** `weights/checker.rs:133` (low) — the mode parameter is `_mode`; `CheckMode::Remote` without a remote table silently downgrades to a local-floor check. Fix: honor the mode or remove the parameter.
 - [ ] **WGT-L09** `weights/checker.rs:259` (low) — the live `weights_fresh` twin; see WGT-D06.
@@ -258,7 +258,7 @@ They are listed once each in the sections below.
 - [ ] **SET-L10** `integrations/install.rs:167` (low) — `status()` rebuilds settings paths inline and ignores `CLAUDE_SETTINGS`/`OPENCODE_CONFIG` overrides. Fix: call the `settings_path()` helpers.
 - [ ] **SET-L11** `integrations/hook.rs:92` (low) — returning `current_exe()` whenever it succeeds makes the `target/release`, `target/debug`, and PATH fallbacks unreachable. Fix: pick one policy and delete the dead branches.
 - [ ] **SET-L12** `system/check.rs:253` vs `system/machine.rs:372` (medium, **groups**) — the check accepts `iommu=pt` but `machine::kernel()` only captures parameters starting with `iommu.passthrough`, so such a machine is always reported as missing; preflight accepts a third form (`iommu=passthrough`). Fix: one capture list shared by all three sites.
-- [ ] **SET-L13** `dev/ci.rs:109-116` (medium) — `git add` and `git commit` results are discarded, so a failed commit is reported as made and `bump_version` announces success with nothing committed. Fix: check both statuses.
+- [x] **SET-L13** `dev/ci.rs:109-116` (medium) — `git add` and `git commit` results are discarded, so a failed commit is reported as made and `bump_version` announces success with nothing committed. Fix: check both statuses.
 - [ ] **SET-L14** `dev/release.rs:140` (medium) — a non-object `plugin.json` silently skips the version insert, the file is rewritten, and success is reported. Fix: error when the manifest is not an object.
 - [ ] **SET-L15** `dev/release.rs:48` (low) — `Bump::parse` accepts any string with two dots as an exact version without numeric validation. Fix: validate three `u64` components.
 - [ ] **SET-L16** `dev/changelog.rs:58` (low) — `matches_history` only checks tracked modifications; an untracked CHANGELOG.md passes the gate. Fix: also require the path to be tracked.
@@ -281,15 +281,15 @@ They are listed once each in the sections below.
 
 ### Logic
 
-- [ ] **SRV-L01** `server/npu_serve.rs:36,127-130` (high) — when a checkpointless server already runs, `ensure_port_free` prints "already running" and returns `Ok(())`, then `serve()` force-removes that same container and starts a replacement. Fix: return an outcome and stop in the already-running branch.
+- [x] **SRV-L01** `server/npu_serve.rs:36,127-130` (high) — when a checkpointless server already runs, `ensure_port_free` prints "already running" and returns `Ok(())`, then `serve()` force-removes that same container and starts a replacement. Fix: return an outcome and stop in the already-running branch.
 - [x] **SRV-L02** `server/npu_serve.rs:175` (high) — `deadline = now + 300s` compared via `deadline.elapsed() >= 300s` fires at 600 s while the error says 5 minutes. Fix: `Instant::now() >= deadline` (or `start.elapsed()`).
 - [ ] **SRV-L03** `server/npu_serve.rs:156` (medium) — search service is started immediately after spawning, before the container is up, and its failure is swallowed; `run.rs:479-490` waits up to 60 s first. Fix: share the wait-then-start helper.
-- [ ] **SRV-L04** `server/use_cmd.rs:230,143-145` (high) — `prepare_switch`'s "already running (no changes)" path returns only from `prepare_switch`; the caller still marks last-used, prints "Starting…", and spawns a start that force-restarts a healthy server (registry) or dies with "container already exists" (Qwen) while the parent reports success. Fix: return an outcome and stop in the already-running branch.
-- [ ] **SRV-L05** `server/use_cmd.rs:220-227` (high) — `Qwen`, `Qwen27B`, and `Qwen4_35B` share the `halogen-flash` container, but the "already running" check never compares `running_model_key()` with `target`: switching between them is misdetected as a no-op and the wrong model is recorded as last-used. Fix: compare the resolved running key and fall through to restart when it differs.
-- [ ] **SRV-L06** `server/use_cmd.rs:239` (medium) — "target container running but not answering yet" matches no branch, so a duplicate start is spawned; a loading registry server gets force-restarted. Fix: add an explicit branch that waits or stops before starting.
+- [x] **SRV-L04** `server/use_cmd.rs:230,143-145` (high) — `prepare_switch`'s "already running (no changes)" path returns only from `prepare_switch`; the caller still marks last-used, prints "Starting…", and spawns a start that force-restarts a healthy server (registry) or dies with "container already exists" (Qwen) while the parent reports success. Fix: return an outcome and stop in the already-running branch.
+- [x] **SRV-L05** `server/use_cmd.rs:220-227` (high) — `Qwen`, `Qwen27B`, and `Qwen4_35B` share the `halogen-flash` container, but the "already running" check never compares `running_model_key()` with `target`: switching between them is misdetected as a no-op and the wrong model is recorded as last-used. Fix: compare the resolved running key and fall through to restart when it differs.
+- [x] **SRV-L06** `server/use_cmd.rs:239` (medium) — "target container running but not answering yet" matches no branch, so a duplicate start is spawned; a loading registry server gets force-restarted. Fix: add an explicit branch that waits or stops before starting.
 - [x] **SRV-L07** `server/use_cmd.rs:347` (medium) — `deadline = now + 300s` compared against `ready_timeout` makes the loop wait `300 + ready_timeout` seconds and report the wrong number; the env var cannot shorten the wait below 300 s. Fix: compare `started.elapsed()` with `ready_timeout`.
 - [ ] **SRV-L08** `server/use_cmd.rs:104` (medium) — zero prefix matches produce "`foo` is ambiguous:  — name the model in full" with an empty list. Fix: an explicit `0 =>` arm with an "unknown model" error.
-- [ ] **SRV-L09** `server/run.rs:352` (medium) — the pre-start status probe builds its report from `Config::default()`, querying port 8731 with no API key; a custom port/key yields wrong status or an unrelated health-check error. Fix: thread the real `config` through.
+- [x] **SRV-L09** `server/run.rs:352` (medium) — the pre-start status probe builds its report from `Config::default()`, querying port 8731 with no API key; a custom port/key yields wrong status or an unrelated health-check error. Fix: thread the real `config` through.
 - [ ] **SRV-L10** `server/run.rs:184-188` (medium) — `check_start_preflight` is reached only for `ModelKey::Qwen` because registry models return earlier, so the memory checks for Inkling/Flint/Qwen27B/Qwen4_35B are dead in production. Fix: call preflight before the dispatch.
 - [ ] **SRV-L11** `server/use_cmd.rs:299`, `server/npu_serve.rs:128-130` (low) — `podman rm -f` failures are swallowed with `let _ = ...status()`, surfacing later as a confusing pull/run error. Fix: check status and return `PodmanError`.
 - [ ] **SRV-L12** `server/run.rs:31` (low) — `RunOptions::explicit_model` is written and defaulted but never read anywhere. Fix: remove the field or implement its promised behavior.
@@ -318,3 +318,10 @@ They are listed once each in the sections below.
 | CFG-L06 | `6798ca9` | 2026-12-10 |
 | REG-L01 | `7efefd9` | 2026-12-10 |
 | NPU-L06 | `eb327b8` | 2026-12-10 |
+| WGT-L03, WGT-D02 | `df0941a` | 2026-12-10 |
+| WGT-L04, WGT-L05 | `967e33f` | 2026-12-10 |
+| SRV-L01 | `7359e23` | 2026-12-10 |
+| SRV-L04, SRV-L05, SRV-L06 | `3f7346b` | 2026-12-10 |
+| SET-L13 | `3c00bb4` | 2026-12-10 |
+| SRV-L09 | `1e61a64` | 2026-12-10 |
+| WGT-L06 | `9ab0815` | 2026-12-10 |
