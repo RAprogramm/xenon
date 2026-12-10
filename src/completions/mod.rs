@@ -51,85 +51,182 @@ pub fn print(shell: &str) -> AppResult<()> {
 
 /// Install the completion for one shell.
 ///
-/// Bash and Fish read plain files from known folders, so the script lands
-/// there. The other shells wire the completion through the profile, so the
-/// exact lines to add print instead.
+/// Without a shell the default one is detected from `$SHELL`. The file lands
+/// where the shell reads it: bash and fish into their completion folders,
+/// nushell into the vendor autoload folder that loads at every start. When a
+/// shell needs a profile change, the exact lines are added to the profile —
+/// marked and idempotent, never twice.
 ///
 /// # Arguments
 ///
-/// * `shell` — the name of the shell the completion is installed for.
+/// * `shell` — the shell the completion is installed for.
 ///
 /// # Errors
 ///
-/// Returns an error when the script cannot be written.
+/// Returns an error when the script cannot be written or the profile cannot
+/// be read.
 pub fn install(shell: &str) -> AppResult<()> {
-    match shell {
-        "bash" => {
-            let dir = dirs::data_dir()
-                .ok_or_else(|| AppError::Generic {
-                    message: "XDG data directory is not set".to_string()
-                })?
-                .join("bash-completion/completions");
-            std::fs::create_dir_all(&dir)?;
-            let file = dir.join("hfs");
-            write_script(shell, &mut std::fs::File::create(&file)?)?;
-            ok(&format!("The completion is in {}.", file.display()));
-            Ok(())
-        }
-        "fish" => {
-            let dir = dirs::config_dir()
-                .ok_or_else(|| AppError::Generic {
-                    message: "XDG config directory is not set".to_string()
-                })?
-                .join("fish/completions");
-            std::fs::create_dir_all(&dir)?;
-            let file = dir.join("hfs.fish");
-            write_script(shell, &mut std::fs::File::create(&file)?)?;
-            ok(&format!("The completion is in {}.", file.display()));
-            Ok(())
-        }
-        "nu" => {
-            let config = dirs::config_dir()
-                .ok_or_else(|| AppError::Generic {
-                    message: "XDG config directory is not set".to_string()
-                })?
-                .join("nushell");
-            if config.is_dir() {
-                let file = config.join("hfs-completions.nu");
-                write_script(shell, &mut std::fs::File::create(&file)?)?;
-                ok(&format!(
-                    "The completion is in {}. Add `source {}` to config.nu.",
-                    file.display(),
-                    file.display()
-                ));
-            } else {
-                ok(
-                    "Save the output of `hfs completions nu` and add `source <file>` to config.nu."
-                );
-            }
-            Ok(())
-        }
-        "zsh" => {
-            ok(
-                "Run: mkdir -p ~/.zfunc && hfs completions zsh > ~/.zfunc/_hfs, then add \
-                `fpath=(~/.zfunc $fpath)` and `autoload -Uz compinit && compinit` to ~/.zshrc."
-            );
-            Ok(())
-        }
+    let home = dirs::home_dir().ok_or_else(|| AppError::Generic {
+        message: "the home directory is not set".to_string()
+    })?;
+
+    let report = match shell {
+        "bash" => install_bash(&home)?,
+        "zsh" => install_zsh(&home)?,
+        "fish" => install_fish(&home)?,
+        "nu" => install_nu(&home)?,
         "powershell" => {
-            ok(
+            crate::cli::output::hint(
                 "Add the output of `hfs completions powershell | Out-String | Invoke-Expression` \
                 to $PROFILE."
             );
-            Ok(())
+            String::new()
         }
         "elvish" => {
-            ok("Add `eval (E:COMPLETE=elvish hfs | slurp)` to rc.elv.");
-            Ok(())
+            crate::cli::output::hint("Add `eval (E:COMPLETE=elvish hfs | slurp)` to rc.elv.");
+            String::new()
         }
-        other => Err(AppError::InvalidArgument {
-            details: format!(
-                "unknown shell `{other}`, expected one of: {}",
+        other => {
+            return Err(AppError::InvalidArgument {
+                details: format!(
+                    "unknown shell `{other}`, expected one of: {}",
+                    SHELLS.join(", ")
+                )
+            });
+        }
+    };
+
+    if !report.is_empty() {
+        ok(&report);
+    }
+    Ok(())
+}
+
+/// The bash installation: the user completion folder, the profile fallback.
+fn install_bash(home: &std::path::Path) -> AppResult<String> {
+    let dir = home.join(".local/share/bash-completion/completions");
+    std::fs::create_dir_all(&dir)?;
+    let file = dir.join("hfs");
+    write_script("bash", &mut std::fs::File::create(&file)?)?;
+
+    if std::path::Path::new("/usr/share/bash-completion/bash_completion").exists()
+        || std::path::Path::new("/etc/profile.d/bash_completion.sh").exists()
+    {
+        return Ok(format!(
+            "The completion is in {}. bash-completion loads it on the first TAB — open a new \
+             shell.",
+            file.display()
+        ));
+    }
+
+    let bashrc = home.join(".bashrc");
+    let line = format!(
+        "\n# hfs completions (added by hfs)\n[ -f {file} ] && source {file}\n",
+        file = file.display()
+    );
+    append_profile_line(&bashrc, "hfs completions (added by hfs)", &line)?;
+    Ok(format!(
+        "The completion is in {file} and ~/.bashrc sources it — open a new shell or run \
+         `source {file}` now.",
+        file = file.display()
+    ))
+}
+
+/// The zsh installation: the fpath folder plus the compinit lines.
+fn install_zsh(home: &std::path::Path) -> AppResult<String> {
+    let dir = home.join(".zfunc");
+    std::fs::create_dir_all(&dir)?;
+    let file = dir.join("_hfs");
+    write_script("zsh", &mut std::fs::File::create(&file)?)?;
+
+    let zshrc = home.join(".zshrc");
+    let lines = format!(
+        "\n# hfs completions (added by hfs)\nfpath=({dir} $fpath)\nautoload -Uz compinit \
+         && compinit\n",
+        dir = dir.display()
+    );
+    append_profile_line(&zshrc, "hfs completions (added by hfs)", &lines)?;
+    Ok(format!(
+        "The completion is in {file}, ~/.zshrc carries the fpath and compinit lines — open a \
+         new shell.",
+        file = file.display()
+    ))
+}
+
+/// The fish installation: the completions folder fish autoloads.
+fn install_fish(home: &std::path::Path) -> AppResult<String> {
+    let dir = home.join(".config/fish/completions");
+    std::fs::create_dir_all(&dir)?;
+    let file = dir.join("hfs.fish");
+    write_script("fish", &mut std::fs::File::create(&file)?)?;
+    Ok(format!(
+        "The completion is in {file}. fish loads it on the next start.",
+        file = file.display()
+    ))
+}
+
+/// The nushell installation: the vendor autoload folder.
+///
+/// Nushell 0.95+ sources every file in `$nu.data-dir/vendor/autoload` at
+/// startup, so no config.nu edit is needed.
+fn install_nu(home: &std::path::Path) -> AppResult<String> {
+    let data = std::env::var("XDG_DATA_HOME").map_or_else(
+        |_| home.join(".local/share"),
+        std::path::PathBuf::from
+    );
+    let dir = data.join("nushell/vendor/autoload");
+    std::fs::create_dir_all(&dir)?;
+    let file = dir.join("hfs-completions.nu");
+    write_script("nu", &mut std::fs::File::create(&file)?)?;
+    Ok(format!(
+        "The completion is in {file}. Nushell 0.95+ loads it at every start.",
+        file = file.display()
+    ))
+}
+
+/// Append the lines to a profile file once.
+///
+/// The marker keeps the edit idempotent: when the file already carries it,
+/// nothing is written.
+///
+/// # Errors
+///
+/// Returns an error when the file cannot be read or written.
+fn append_profile_line(path: &std::path::Path, marker: &str, lines: &str) -> AppResult<()> {
+    use std::io::Write as _;
+
+    let current = std::fs::read_to_string(path).unwrap_or_default();
+    if current.contains(marker) {
+        return Ok(());
+    }
+    let mut file = std::fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(path)?;
+    file.write_all(lines.as_bytes())?;
+    Ok(())
+}
+
+/// The shell the `$SHELL` variable names.
+///
+/// # Errors
+///
+/// Returns an error when the variable is missing or names an unsupported
+/// shell.
+pub fn detect_shell() -> AppResult<String> {
+    let shell = std::env::var("SHELL").unwrap_or_default();
+    let name = shell.rsplit('/').next().unwrap_or_default();
+    match name {
+        "bash" | "zsh" | "fish" | "nu" | "nushell" => Ok(if name == "nushell" {
+            "nu".to_string()
+        } else {
+            name.to_string()
+        }),
+        "pwsh" => Ok("powershell".to_string()),
+        "elvish" => Ok("elvish".to_string()),
+        _ => Err(AppError::Generic {
+            message: format!(
+                "cannot detect the shell from `$SHELL` ({shell}). Name one: {}",
                 SHELLS.join(", ")
             )
         })

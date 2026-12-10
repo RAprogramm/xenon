@@ -62,10 +62,13 @@ pub async fn run(cli: Cli) -> AppResult<()> {
         Commands::Completions(action) => match action {
             crate::cli::args::CompletionsAction::Install {
                 shell
-            } => crate::completions::install(shell.as_str()),
-            other => other
-                .shell()
-                .map_or(Ok(()), crate::completions::print)
+            } => {
+                let detected = shell.map_or_else(crate::completions::detect_shell, |kind| {
+                    Ok(kind.as_str().to_string())
+                })?;
+                crate::completions::install(&detected)
+            }
+            other => other.shell().map_or(Ok(()), crate::completions::print)
         },
         Commands::Integrations(integrations_cmd) => {
             handlers::integrations::run(&config, integrations_cmd)

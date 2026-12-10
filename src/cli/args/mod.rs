@@ -181,9 +181,10 @@ pub enum CompletionsAction {
     Zsh,
     /// Write the completion where the shell reads it.
     Install {
-        /// The shell the completion is installed for.
+        /// The shell the completion is installed for. Detected from $SHELL
+        /// when missing.
         #[arg(value_enum)]
-        shell: ShellKind
+        shell: Option<ShellKind>
     }
 }
 
