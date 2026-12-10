@@ -25,16 +25,21 @@ const MAIN_CONTAINER: &str = "halogen-flash";
 
 /// Report what holds the port a checkpointless server needs.
 ///
+/// # Returns
+///
+/// `true` when a checkpointless server already serves the port and must be
+/// left alone.
+///
 /// # Errors
 ///
 /// Returns an error when a full model holds the port.
-fn ensure_port_free(config: &Config) -> AppResult<()> {
+fn ensure_port_free(config: &Config) -> AppResult<bool> {
     let port = config.get::<u16>("PORT", "PORT", 8731);
 
     if container_running(MAIN_CONTAINER) {
         if server_without_checkpoint(MAIN_CONTAINER) {
             info("The server runs without a checkpoint already. Run `hfs status` to see it.");
-            return Ok(());
+            return Ok(true);
         }
         return Err(AppError::Generic {
             message: format!("A full model runs and holds port {port}. Run `hfs stop` first.")
@@ -53,7 +58,7 @@ fn ensure_port_free(config: &Config) -> AppResult<()> {
         }
     }
 
-    Ok(())
+    Ok(false)
 }
 
 /// Check the NPU side the start needs: device, manifest, host memory.
@@ -120,7 +125,9 @@ pub async fn serve(config: &Config, npu_ids: Option<String>) -> AppResult<()> {
         None => None
     };
 
-    ensure_port_free(config)?;
+    if ensure_port_free(config)? {
+        return Ok(());
+    }
     let image = configured_image(config)?;
 
     search_down()?;
