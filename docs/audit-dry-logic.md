@@ -88,7 +88,7 @@ They are listed once each in the sections below.
 - [ ] **CFG-L05** `config/loader.rs:157` (medium) — `load_config_ignoring_unknown_keys` never applies environment precedence, so `hfs config list/get` shows file values even when env overrides are active. Fix: apply the same `lookup(key)` as `load_config_with_env`.
 - [x] **CFG-L06** `config/mod.rs:390-392` (medium) — `get_bool` treats any present env value as authoritative: `TRUE`, `2`, and typos all become `false` instead of falling back to the file value. Fix: short-circuit only on known bool forms.
 - [ ] **CFG-L07** `config/mod.rs:324` (low) — `from_environment` discards parse errors with `let _ =`, so `HALOGEN_PORT=abc` is silently dropped while the same value in a file is a hard error. Fix: collect and return the first error, or warn consistently.
-- [ ] **CFG-L08** `config/fields/network.rs:23-29` (medium) — `halogen_api_port`, `halogen_web_search_url`, `halogen_api_key_file`, `halogen_port`, `halogen_bind`, `halogen_engine`, `halogen_access_log` are written but never read; `validate_for_start` only checks the aliases, so `HALOGEN_BIND`/`HALOGEN_PORT` alone parse fine yet the server fails with "PORT not set". Fix: map them to the alias fields or remove the dead keys.
+- [x] **CFG-L08** `config/fields/network.rs:23-29` (medium) — `halogen_api_port`, `halogen_web_search_url`, `halogen_api_key_file`, `halogen_port`, `halogen_bind`, `halogen_engine`, `halogen_access_log` are written but never read; `validate_for_start` only checks the aliases, so `HALOGEN_BIND`/`HALOGEN_PORT` alone parse fine yet the server fails with "PORT not set". Fix: map them to the alias fields or remove the dead keys. Commit: `685b0b7`.
 - [ ] **CFG-L09** `config/search.rs:155-160` (medium) — `is_search_configured` only inspects `halogen_extra_env` and ignores the dedicated `HALOGEN_WEB_SEARCH_URL` parsed into `halogen_web_search_url`. Fix: check both.
 - [ ] **CFG-L10** `config/images.rs:114-121` (medium) — `resolve_moving_tag`'s success branch is unreachable because `image_version_upstream` always returns `Err("Upstream version check not implemented")`. Fix: implement the lookup via `registry/upstream.rs` or delete the wrapper.
 - [ ] **CFG-L11** `config/search.rs:596-597` vs `17` (low) — `is_search_supported` hardcodes `21` while `MIN_SEARCH_VERSION = "0.21.0"` is never used. Fix: parse the constant into parts and compare against it.
@@ -341,6 +341,7 @@ They are listed once each in the sections below.
 | ENV-01 | `4d6b6e5` | 2026-12-10 |
 | WGT-D07 | `0fee34f` | 2026-12-10 |
 | REG-D03 | `64bbbe8` | 2026-12-10 |
+| CFG-L08 | `685b0b7` | 2026-12-10 |
 | CFG-D01 | `a5a5be3` | 2026-12-10 |
 | SET-L06 | `451259e` | 2026-12-10 |
 | NPU-L03 | `6485dd3` | 2026-12-10 |
