@@ -317,15 +317,12 @@ pub fn load_cache() -> Option<UpstreamRegistry> {
 /// The verdict text for the status rows and the hints.
 #[must_use]
 pub fn engine_update_available(config: &crate::config::Config) -> Option<String> {
-    if !cache_is_fresh() {
-        return Some("not checked yet — run `hfs update`".to_string());
-    }
-
+    let cached = fresh_cache()?;
     let image = config.halogen_image.as_deref()?;
     let current = crate::config::images::image_version_local(image)
         .ok()
         .or_else(|| crate::config::images::image_version(image).ok())?;
-    let latest = crate::registry::upstream::current().latest_stable_version()?;
+    let latest = cached.latest_stable_version()?;
 
     (crate::config::images::version_compare(&latest, &current) > 0)
         .then(|| format!("{latest} available — run `hfs upgrade --engine` to update"))
@@ -337,13 +334,21 @@ pub fn cache_exists() -> bool {
     cache_path().is_file()
 }
 
+/// Whether the cached answer is still fresh, and the cached registry if it is.
+#[must_use]
+pub fn fresh_cache() -> Option<UpstreamRegistry> {
+    let registry = load_cache()?;
+    if now_secs().saturating_sub(registry.fetched_at) <= CACHE_TTL_SECS {
+        Some(registry)
+    } else {
+        None
+    }
+}
+
 /// Whether the cached answer is still fresh.
 #[must_use]
 pub fn cache_is_fresh() -> bool {
-    let Some(registry) = load_cache() else {
-        return false;
-    };
-    now_secs().saturating_sub(registry.fetched_at) <= CACHE_TTL_SECS
+    fresh_cache().is_some()
 }
 
 /// Write the answer to the cache.
@@ -382,9 +387,7 @@ fn now_secs() -> u64 {
 ///
 /// Returns an error when the operation fails.
 pub async fn refresh() -> AppResult<UpstreamRegistry> {
-    if cache_is_fresh()
-        && let Some(cached) = load_cache()
-    {
+    if let Some(cached) = fresh_cache() {
         store(cached.clone());
         return Ok(cached);
     }
