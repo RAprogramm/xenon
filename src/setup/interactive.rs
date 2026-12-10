@@ -42,11 +42,11 @@ pub fn run_interactive_config(config: &mut Config, lowvram: bool) -> AppResult<(
     let colors = crate::cli::output::scheme();
     println!("{}", colors.colorize("bold", "Configuration"));
 
-    prompt_network(config)?;
+    let bind_host = prompt_network(config)?;
 
     prompt_port(config)?;
 
-    prompt_api_key(config)?;
+    prompt_api_key(config, &bind_host)?;
 
     prompt_weights_dir(config)?;
 
@@ -74,7 +74,7 @@ fn explain(lines: &[&str]) {
     }
 }
 
-fn prompt_network(config: &mut Config) -> AppResult<()> {
+fn prompt_network(config: &mut Config) -> AppResult<String> {
     explain(&[
         "1) 127.0.0.1 — local only (default, recommended)",
         "2) 0.0.0.0  — all interfaces (requires an API key)",
@@ -103,7 +103,7 @@ fn prompt_network(config: &mut Config) -> AppResult<()> {
 
     config.bind_host = Some(bind_host.clone());
     ok(&format!("The server listens on {bind_host}"));
-    Ok(())
+    Ok(bind_host)
 }
 
 fn prompt_port(config: &mut Config) -> AppResult<()> {
@@ -121,7 +121,7 @@ fn prompt_port(config: &mut Config) -> AppResult<()> {
     Ok(())
 }
 
-fn prompt_api_key(config: &mut Config) -> AppResult<()> {
+fn prompt_api_key(config: &mut Config, bind_host: &str) -> AppResult<()> {
     if config
         .halogen_api_key
         .as_deref()
@@ -131,13 +131,23 @@ fn prompt_api_key(config: &mut Config) -> AppResult<()> {
         return Ok(());
     }
 
+    let requires_key = bind_host == "0.0.0.0";
+
     explain(&[
         "The server can ask for an API key on the API port.",
         "Clients send it as 'Authorization: Bearer <key>' or 'x-api-key: <key>'.",
         "/health stays open; every other route answers 401 without a key."
     ]);
 
-    if ask_yes_no("Generate an API key?", true)? {
+    if requires_key {
+        warn("Binding to 0.0.0.0 requires an API key.");
+        let key = generate_api_key()?;
+        config.halogen_api_key = Some(key.clone());
+        ok(&format!(
+            "The API key is ready: {}",
+            crate::cli::output::mask_secret(&key)
+        ));
+    } else if ask_yes_no("Generate an API key?", true)? {
         let key = generate_api_key()?;
         config.halogen_api_key = Some(key.clone());
         ok(&format!(
