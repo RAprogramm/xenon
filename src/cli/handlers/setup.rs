@@ -137,7 +137,7 @@ pub async fn update(config: &Config) -> AppResult<()> {
         .load_style(presets::UTF8_FULL_CONDENSED)
         .set_content_arrangement(ContentArrangement::Dynamic);
 
-    let engine_row = engine_update(config, &registry).map_or_else(
+    let engine_row = crate::registry::upstream::engine_update_available(config).map_or_else(
         || Cell::new("up to date").fg(Color::Green),
         |latest| {
             Cell::new(format!("{latest} available — run `hfs upgrade --engine`")).fg(Color::Yellow)
@@ -197,20 +197,6 @@ pub async fn update(config: &Config) -> AppResult<()> {
         "Next: apply what is new — `hfs upgrade`, or a scope — `hfs upgrade --engine --yes`"
     );
     Ok(())
-}
-
-/// The engine version the upstream registry has over the configured image.
-fn engine_update(
-    config: &Config,
-    registry: &crate::registry::upstream::UpstreamRegistry
-) -> Option<String> {
-    let image = config.halogen_image.as_deref()?;
-    let current = crate::config::images::image_version_local(image)
-        .ok()
-        .or_else(|| crate::config::images::image_version(image).ok())?;
-    let latest = registry.latest_stable_version()?;
-
-    (crate::config::images::version_compare(&latest, &current) > 0).then_some(latest)
 }
 
 /// Apply the updates the update command found.

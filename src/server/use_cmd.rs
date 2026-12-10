@@ -150,7 +150,7 @@ async fn start_target(config: &Config, target: ModelKey, options: &UseOptions) -
         Some(&target.to_string())
     );
 
-    print_start_update_hints(target);
+    print_start_update_hints(config, target);
 
     info(&format!(
         "Starting {target}... waiting for it to answer (a cold start may take a few minutes)."
@@ -401,26 +401,20 @@ async fn server_first_model(port: u16, api_key: &str) -> AppResult<Option<String
         .map(String::from))
 }
 
-fn print_start_update_hints(model: ModelKey) {
-    if let Some(ref image) = crate::registry::models::ModelRegistry::from_key(model).image
-        && let Ok(local_v) = crate::config::images::image_version_local(image)
-        && let Ok(upstream_v) = crate::config::images::image_version_upstream(image)
-        && local_v != upstream_v
-    {
-        info(&format!(
-            "Update available: image {image} (local v{local_v}, upstream v{upstream_v}). Run: hfs upgrade --engine"
-        ));
+fn print_start_update_hints(config: &Config, model: ModelKey) {
+    if let Some(verdict) = crate::registry::upstream::engine_update_available(config) {
+        info(&verdict);
     }
 
-    if model == ModelKey::Qwen
-        && let Ok(Some(freshness)) = crate::weights::weights_fresh(
-            &crate::registry::model_dir(model, &Config::default()),
-            false,
-            &crate::weights::selected_checkpoint(&Config::default())
-        )
+    let freshness = crate::weights::weights_fresh(
+        &crate::registry::model_dir(model, config),
+        config.get_bool("HALOGEN_VISION_TOWER", "HALOGEN_VISION_TOWER", false),
+        &crate::weights::selected_checkpoint(config)
+    );
+    if let Ok(Some(freshness)) = freshness
         && freshness == "changed"
     {
-        info("Update available: qwen weights changed upstream. Run: hfs upgrade --models");
+        info("The model files changed upstream. Run: `hfs upgrade --models`");
     }
 }
 

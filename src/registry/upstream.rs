@@ -301,6 +301,40 @@ pub fn load_cache() -> Option<UpstreamRegistry> {
     serde_json::from_str(&content).ok()
 }
 
+/// The engine update the upstream registry carries over the configured
+/// image.
+///
+/// The cache must be fresh: a stale cache would answer from old data. The
+/// verdict is `Some(text)` when an update is available, and `None` when the
+/// image is current, the cache is stale, or the versions cannot be read.
+///
+/// # Arguments
+///
+/// * `config` — the configuration the image reference comes from.
+///
+/// # Returns
+///
+/// The verdict text for the status rows and the hints.
+#[must_use]
+pub fn engine_update_available(
+    config: &crate::config::Config
+) -> Option<String> {
+    if !cache_is_fresh() {
+        return Some("not checked yet — run `hfs update`".to_string());
+    }
+
+    let image = config.halogen_image.as_deref()?;
+    let current = crate::config::images::image_version_local(image)
+        .ok()
+        .or_else(|| crate::config::images::image_version(image).ok())?;
+    let latest = crate::registry::upstream::current()
+        .latest_stable_version()?;
+
+    (crate::config::images::version_compare(&latest, &current) > 0).then(|| {
+        format!("{latest} available — run `hfs upgrade --engine` to update")
+    })
+}
+
 /// Whether a registry cache file exists at all.
 #[must_use]
 pub fn cache_exists() -> bool {

@@ -434,7 +434,7 @@ fn print_connection_info(
         eprintln!(
             "  ! Anyone who can reach {display_host} can use this server: it answers without a key."
         );
-        eprintln!("  Run `hfs refresh` to add one.");
+        eprintln!("  Run `hfs upgrade --models` to add one.");
     }
 
     eprintln!();

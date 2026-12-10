@@ -250,23 +250,12 @@ pub async fn server_status(config: &Config) -> AppResult<StatusOutput> {
     Ok(output)
 }
 
-/// The image update the upstream registry has over the configured image.
+/// The image update the upstream registry carries over the configured image.
 ///
-/// The check reads the local registry cache only: a status never waits on the
-/// network. `hfs refresh` refreshes the cache and the image.
+/// The single source of the verdict lives in the registry; the status only
+/// renders it.
 fn image_update_hint(config: &Config) -> Option<String> {
-    if !crate::registry::upstream::cache_is_fresh() {
-        return Some("unknown — run `hfs refresh` to check".to_string());
-    }
-
-    let image = config.halogen_image.as_deref()?;
-    let current = crate::config::images::image_version_local(image)
-        .ok()
-        .or_else(|| crate::config::images::image_version(image).ok())?;
-    let latest = crate::registry::upstream::current().latest_stable_version()?;
-
-    (crate::config::images::version_compare(&latest, &current) > 0)
-        .then(|| format!("{latest} available — run `hfs upgrade --engine` to update"))
+    crate::registry::upstream::engine_update_available(config)
 }
 
 fn container_status(name: &str) -> AppResult<String> {

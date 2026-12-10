@@ -321,7 +321,7 @@ pub async fn cmd_status(_config: &crate::config::Config) -> AppResult<()> {
             ),
             None => field("Halogen Flash", "not running")
         }
-        crate::cli::output::info("Update it: `hfs refresh --image latest`");
+        crate::cli::output::info("Update it: `hfs upgrade --engine --yes`");
         return Ok(());
     }
 
@@ -375,7 +375,7 @@ pub async fn cmd_install(config: &crate::config::Config) -> AppResult<()> {
         let shown = ver.unwrap_or_else(|| "unknown".to_string());
         return Err(AppError::SearchNotSupported {
             reason: format!(
-                "Halogen Flash v{shown} doesn't know about search yet. Update: `hfs refresh --image latest`"
+                "Halogen Flash v{shown} doesn't know about search yet. Update: `hfs upgrade --engine --yes`"
             )
         });
     }
