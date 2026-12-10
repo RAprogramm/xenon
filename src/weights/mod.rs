@@ -8,6 +8,7 @@ pub mod checker;
 pub mod downloader;
 pub mod hf_api;
 pub mod integrity;
+pub mod progress;
 pub mod quant;
 
 use std::path::{Path, PathBuf};

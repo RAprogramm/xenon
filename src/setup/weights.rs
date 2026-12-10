@@ -40,12 +40,14 @@ pub async fn download_weights_step(config: &Config, _lowvram: bool) -> AppResult
 
     let vision = config.get_bool("HALOGEN_VISION_TOWER", "HALOGEN_VISION_TOWER", false);
 
+    let checkpoint = selected_checkpoint(config);
+    let progress = crate::weights::progress::reporter(&checkpoint);
     match download_weights(
         models_dir,
         config.halogen_image.as_deref(),
         vision,
         &checkpoint,
-        None
+        progress
     )
     .await?
     {

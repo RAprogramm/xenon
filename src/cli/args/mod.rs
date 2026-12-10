@@ -101,11 +101,19 @@ pub enum Commands {
     },
 
     /// Show the latest log output.
-    Log,
+    Log {
+        /// Filter the noise and color the lines by meaning.
+        #[arg(long)]
+        pretty: bool
+    },
 
     /// Print the shell completion, or install it where the shell reads it.
     #[command(subcommand)]
     Completions(CompletionsAction),
+
+    /// Show and change the settings.
+    #[command(subcommand)]
+    Config(ConfigCmd),
 
     /// Manage the integrations with the surrounding tools.
     #[command(subcommand)]
@@ -206,6 +214,27 @@ impl CompletionsAction {
             } => None
         }
     }
+}
+
+/// The settings commands.
+#[derive(Debug, Clone, Subcommand)]
+pub enum ConfigCmd {
+    /// List the settings with their values and the file they live in.
+    List,
+    /// Show one setting.
+    Get {
+        /// The setting key, for example PORT.
+        key: String
+    },
+    /// Set one setting.
+    Set {
+        /// The setting key, for example PORT.
+        key:   String,
+        /// The value to write.
+        value: String
+    },
+    /// Show the file the settings live in.
+    Path
 }
 
 impl Cli {

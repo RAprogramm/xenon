@@ -107,6 +107,33 @@ pub fn get_bool(field: &Option<bool>) -> Option<String> {
     field.as_ref().map(ToString::to_string)
 }
 
+/// Every setting key the field groups know.
+#[must_use]
+pub fn all_keys() -> Vec<&'static str> {
+    let mut keys = Vec::new();
+    for group in [
+        crate::config::fields::core::CoreFields::keys,
+        crate::config::fields::alias::AliasFields::keys,
+        crate::config::fields::network::NetworkFields::keys,
+        crate::config::fields::model::ModelFields::keys,
+        crate::config::fields::policy::PolicyFields::keys,
+        crate::config::fields::thinking::ThinkingFields::keys,
+        crate::config::fields::image::ImageFields::keys,
+        crate::config::fields::context::ContextFields::keys,
+        crate::config::fields::cache::CacheFields::keys,
+        crate::config::fields::speed::SpeedFields::keys,
+        crate::config::fields::npu::NpuFields::keys,
+        crate::config::fields::disk::DiskFields::keys
+    ] {
+        for key in group() {
+            if !keys.contains(key) {
+                keys.push(key);
+            }
+        }
+    }
+    keys
+}
+
 /// Try to set a key in all field groups.
 ///
 /// # Errors

@@ -3,6 +3,7 @@
 
 //! The command handlers, one module per group of commands.
 
+pub mod config;
 pub mod dev;
 pub mod integrations;
 pub mod log;

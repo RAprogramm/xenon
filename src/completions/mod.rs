@@ -170,10 +170,8 @@ fn install_fish(home: &std::path::Path) -> AppResult<String> {
 /// Nushell 0.95+ sources every file in `$nu.data-dir/vendor/autoload` at
 /// startup, so no config.nu edit is needed.
 fn install_nu(home: &std::path::Path) -> AppResult<String> {
-    let data = std::env::var("XDG_DATA_HOME").map_or_else(
-        |_| home.join(".local/share"),
-        std::path::PathBuf::from
-    );
+    let data = std::env::var("XDG_DATA_HOME")
+        .map_or_else(|_| home.join(".local/share"), std::path::PathBuf::from);
     let dir = data.join("nushell/vendor/autoload");
     std::fs::create_dir_all(&dir)?;
     let file = dir.join("hfs-completions.nu");

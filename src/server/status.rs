@@ -605,10 +605,15 @@ impl StatusOutput {
                 .duration_since(std::time::UNIX_EPOCH)
                 .map_or(0, |now| now.as_secs().saturating_sub(cache.fetched_at))
         });
-        let line = match elapsed {
-            0..=3599 => format!("{} minutes ago", elapsed / 60 + 1),
-            3600..=86_399 => format!("{} hours ago", elapsed / 3600),
-            _ => format!("{} days ago", elapsed / 86_400)
+        let minutes = elapsed / 60;
+        let line = match minutes {
+            0 => "just now".to_string(),
+            1 => "1 minute ago".to_string(),
+            2..=59 => format!("{minutes} minutes ago"),
+            60 => "1 hour ago".to_string(),
+            61..=1439 => format!("{} hours ago", minutes / 60),
+            1440 => "1 day ago".to_string(),
+            _ => format!("{} days ago", minutes / 1440)
         };
         Cell::new(line).fg(Color::DarkGrey)
     }

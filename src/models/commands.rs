@@ -67,12 +67,13 @@ pub async fn install_model(config: &Config, model: ModelKey, yes: bool) -> AppRe
         let vision = config.get_bool("HALOGEN_VISION_TOWER", "HALOGEN_VISION_TOWER", false);
         let checkpoint = crate::weights::selected_checkpoint(config);
 
+        let progress = crate::weights::progress::reporter(&checkpoint);
         match download_weights(
             &dir,
             config.halogen_image.as_deref(),
             vision,
             &checkpoint,
-            None
+            progress
         )
         .await?
         {

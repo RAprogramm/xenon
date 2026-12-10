@@ -25,7 +25,7 @@ use crate::{
 ///
 /// The function does not panic.
 pub async fn prompt_quant_switch(config: &mut Config, image: &str) -> AppResult<()> {
-    use crate::cli::output::{ask_yes_no_strict, info, ok, warn};
+    use crate::cli::output::{info, ok, warn};
 
     let local_v = image_version_local(image);
     let supports_v2 = local_v
@@ -62,14 +62,7 @@ pub async fn prompt_quant_switch(config: &mut Config, image: &str) -> AppResult<
         return Ok(());
     }
 
-    warn("This volume still has the deprecated w4b checkpoint.");
-    warn("v2 is the current quant (since engine 0.15.0) with better quality/size.");
-
-    let download_gib = quant_download_gib(CHECKPOINT_FILE_V2);
-    if !ask_yes_no_strict(
-        &format!("Switch to v2 now? (deletes w4b, downloads ~{download_gib} GiB)"),
-        false
-    )? {
+    if !switch_confirmed()? {
         info("Quant switch declined. Keeping w4b.");
         return Ok(());
     }
@@ -102,12 +95,17 @@ pub async fn prompt_quant_switch(config: &mut Config, image: &str) -> AppResult<
         None
     )?;
 
-    info(&format!(
-        "Downloading v2 checkpoint and ngram (~{download_gib} GiB)..."
-    ));
     let vision = config.get_bool("HALOGEN_VISION_TOWER", "HALOGEN_VISION_TOWER", false);
-
-    match download_weights(models_dir, Some(image), vision, CHECKPOINT_FILE_V2, None).await? {
+    let progress = crate::weights::progress::reporter(CHECKPOINT_FILE_V2);
+    match download_weights(
+        models_dir,
+        Some(image),
+        vision,
+        CHECKPOINT_FILE_V2,
+        progress
+    )
+    .await?
+    {
         crate::weights::downloader::DownloadResult::Success => {
             ok("v2 weights downloaded.");
         }
@@ -137,6 +135,24 @@ pub async fn prompt_quant_switch(config: &mut Config, image: &str) -> AppResult<
     }
 
     Ok(())
+}
+
+/// Whether the caller confirms the w4b to v2 switch.
+///
+/// # Errors
+///
+/// Returns an error when the question cannot be asked.
+fn switch_confirmed() -> AppResult<bool> {
+    use crate::cli::output::{ask_yes_no_strict, warn};
+
+    warn("This volume still has the deprecated w4b checkpoint.");
+    warn("v2 is the current quant (since engine 0.15.0) with better quality/size.");
+
+    let download_gib = quant_download_gib(CHECKPOINT_FILE_V2);
+    ask_yes_no_strict(
+        &format!("Switch to v2 now? (deletes w4b, downloads ~{download_gib} GiB)"),
+        false
+    )
 }
 
 /// Stop the models that run, so the weights on disk can change.

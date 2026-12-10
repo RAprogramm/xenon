@@ -88,13 +88,20 @@ pub fn print_machine(info: &MachineInfo, colors: &ColorScheme) {
 ///
 /// * `requirement` — the requirement to print.
 /// * `colors` — the colors of the terminal.
-fn print_requirement(requirement: &Requirement, colors: &ColorScheme) {
+/// * `with_found` — whether the found value prints. The machine block above
+///   already shows it, so the brief form prints the name and the fix only.
+fn print_requirement(requirement: &Requirement, colors: &ColorScheme, with_found: bool) {
     let mark = match requirement.state {
         State::Met => colors.colorize("green", "✓"),
         State::Warning => colors.colorize("yellow", "!"),
         State::Missing => colors.colorize("red", "✗")
     };
-    println!("  {mark} {:<18}{}", requirement.name, requirement.found);
+    let found = if with_found {
+        format!(" {}", requirement.found)
+    } else {
+        String::new()
+    };
+    println!("  {mark} {:<18}{found}", requirement.name);
     if let Some(fix) = &requirement.fix {
         println!("      {}", colors.colorize("dim", fix));
     }
@@ -127,7 +134,7 @@ pub fn print_requirements(result: &MachineCheck, colors: &ColorScheme) {
     println!("{heading}");
 
     for requirement in &result.requirements {
-        print_requirement(requirement, colors);
+        print_requirement(requirement, colors, true);
     }
 }
 
@@ -167,7 +174,7 @@ pub fn print_unmet(result: &MachineCheck, colors: &ColorScheme) -> bool {
     println!("{heading}");
 
     for requirement in unmet {
-        print_requirement(requirement, colors);
+        print_requirement(requirement, colors, true);
     }
 
     true

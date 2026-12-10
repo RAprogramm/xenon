@@ -178,12 +178,18 @@ pub fn heading(colors: &ColorScheme, title: &str) {
 
 /// Print a labeled value with the labels aligned.
 ///
+/// The label is dim, the value keeps the colors the caller gave it.
+///
 /// # Arguments
 ///
 /// * `label` — the name of the value.
 /// * `value` — the value itself.
 pub fn field(label: &str, value: &str) {
-    println!("  {label:<LABEL_WIDTH$}  {value}");
+    let colors = scheme();
+    println!(
+        "  {}  {value}",
+        colors.colorize("dim", &format!("{label:<LABEL_WIDTH$}"))
+    );
 }
 
 /// Print a labeled value with the label in bold.

@@ -58,7 +58,9 @@ pub async fn run(cli: Cli) -> AppResult<()> {
             )
             .await
         }
-        Commands::Log => handlers::log::show(),
+        Commands::Log {
+            pretty
+        } => handlers::log::show(pretty),
         Commands::Completions(action) => match action {
             crate::cli::args::CompletionsAction::Install {
                 shell
@@ -69,6 +71,20 @@ pub async fn run(cli: Cli) -> AppResult<()> {
                 crate::completions::install(&detected)
             }
             other => other.shell().map_or(Ok(()), crate::completions::print)
+        },
+        Commands::Config(config_cmd) => match config_cmd {
+            crate::cli::args::ConfigCmd::List => handlers::config::list(),
+            crate::cli::args::ConfigCmd::Get {
+                key
+            } => handlers::config::get(&key),
+            crate::cli::args::ConfigCmd::Set {
+                key,
+                value
+            } => handlers::config::set(&mut config, &key, &value),
+            crate::cli::args::ConfigCmd::Path => {
+                handlers::config::path();
+                Ok(())
+            }
         },
         Commands::Integrations(integrations_cmd) => {
             handlers::integrations::run(&config, integrations_cmd)
