@@ -12,11 +12,13 @@ marked **verified** were additionally checked by hand after the reviewers return
 
 ## Environment constraints
 
-The target machine has **no systemd** and **no device groups**. Items that assume
-either must degrade gracefully: `NPU-D06`, `NPU-L12` (`systemctl --user` in
-`src/npu/autostart.rs`) and device-access checks in `SET-D02`. A missing systemd
-must be reported as "autostart unavailable", not as an error; device access must be
-decided from file permissions, not from group names.
+The target machine has **no GRUB** and boots through **systemd-boot**; systemd is
+present. GRUB-specific fixes (`NPU-L03`, `SET-D04`, `SET-L01`, `REG-L02`) do not
+apply on this machine. The systemd-boot paths (`patch_systemd_boot` in
+`src/npu/host.rs` and `apply_kernel_params` in `src/setup/preflight.rs`) are the
+ones that matter and were not covered by the original audit. An earlier version
+of this document incorrectly claimed there was no systemd and no device groups;
+that claim was withdrawn on 2026-12-10 after the user corrected it.
 
 ## How to use this checklist
 
@@ -208,7 +210,7 @@ They are listed once each in the sections below.
 - [ ] **NPU-D03** `npu/manifest.rs:97-134` vs `models/table.rs:583-642` (medium) — the podman-inspect + `podman run cat /opt/halogen/npu/models.txt` + cache-file flow is duplicated with divergent error handling and cache-dir derivation. Fix: keep one manifest loader.
 - [ ] **NPU-D04** `npu/check_fetch.rs:24-33` vs `88-97`, plus `npu/mod.rs:81` and `npu/host.rs:55` (medium) — the "config ids → split → trim → filter" block is copied four times. Fix: one `configured_npu_ids(config)`.
 - [ ] **NPU-D05** `npu/mod.rs:87-97` vs `npu/check_fetch.rs:53-63` (low) — the per-model result line is duplicated with different widths (28 vs 26). Fix: one `print_model_check_results(results, colors, width)`.
-- [ ] **NPU-D06** `npu/autostart.rs:84-87` vs `17-22` (low, **systemd**) — the unit directory derivation is duplicated. Fix: one `unit_dir()`; honor the environment constraint (no systemd) by skipping autostart with a clear message.
+- [ ] **NPU-D06** `npu/autostart.rs:84-87` vs `17-22` (low, systemd) — the unit directory derivation is duplicated. Fix: one `unit_dir()`. Systemd is present on the target machine; the autostart path applies.
 
 ### Logic
 
@@ -224,6 +226,8 @@ They are listed once each in the sections below.
 - [ ] **NPU-L10** `npu/mod.rs:81` (low) — with no `HALOGEN_NPU_MODELS`, `ids` is `""`, `"".split(',')` yields `[""]`, so `!model_ids.is_empty()` is true and the fallible "On disk" block runs with an empty configuration. Fix: filter empty ids via the shared helper.
 - [ ] **NPU-L11** `npu/probe.rs:219` (low) — `make_probe_call` never checks HTTP status, so a 4xx/5xx body is returned as a successful answer with a timing. Fix: check `status().is_success()`.
 - [ ] **NPU-L12** `npu/autostart.rs:122-134` (low, **systemd**) — `systemctl --user enable/start` statuses are never checked, so success is announced even if both commands fail. Fix: check status; honor the environment constraint by detecting a missing systemd first.
+
+- [x] **ENV-01** (logic, high) — `patch_systemd_boot` crashed on unreadable `/boot/loader/entries/` and `apply_kernel_params` skipped entry files while reporting success. Fixed: both now gracefully handle permission errors and patch entry files when readable. Commit: `4d6b6e5`.
 
 ## setup + integrations + system + dev
 
@@ -331,6 +335,10 @@ They are listed once each in the sections below.
 | SET-L03 | `8343ec7` | 2026-12-10 |
 | CLI-L01 | `2a0d046` | 2026-12-10 |
 | REG-L03 | `4b42f29` | 2026-12-10 |
+| NPU-L03 | `6485dd3` | 2026-12-10 |
+| SET-L06 | `451259e` | 2026-12-10 |
+| CFG-D01 | `a5a5be3` | 2026-12-10 |
+| ENV-01 | `4d6b6e5` | 2026-12-10 |
 | CFG-D01 | `a5a5be3` | 2026-12-10 |
 | SET-L06 | `451259e` | 2026-12-10 |
 | NPU-L03 | `6485dd3` | 2026-12-10 |
