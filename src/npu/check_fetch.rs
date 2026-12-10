@@ -216,6 +216,7 @@ async fn fetch_one(task: &crate::registry::npu::FetchTask) -> AppResult<bool> {
             meta.len(),
             task.size
         );
+        tokio::fs::remove_file(&part_path).await.ok();
         return Ok(false);
     }
 
