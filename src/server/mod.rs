@@ -29,6 +29,19 @@ pub use crate::{
 /// Grace period for model stop (seconds).
 pub const HFS_GRACE: u32 = 60;
 
+/// The folder every start log lands in.
+///
+/// # Returns
+///
+/// The state directory of the user with the `halogen-flash/logs` suffix.
+#[must_use]
+pub fn log_dir() -> std::path::PathBuf {
+    dirs::state_dir()
+        .or_else(|| dirs::home_dir().map(|home| home.join(".local/state")))
+        .unwrap_or_else(|| std::path::PathBuf::from(".local/state"))
+        .join("halogen-flash/logs")
+}
+
 /// Stop a model container with grace period.
 ///
 /// # Errors
@@ -197,7 +210,7 @@ pub async fn served_sidecars(config: &Config) -> AppResult<Vec<String>> {
     let port = config.get::<u16>("PORT", "PORT", 8731);
     let api_key = config.halogen_api_key.clone().unwrap_or_default();
 
-    if !server_answers(port, &api_key).await? {
+    if !server_answers(port, &api_key).await.unwrap_or(false) {
         return Ok(Vec::new());
     }
 

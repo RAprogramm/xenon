@@ -7,17 +7,34 @@ use crate::{cli::args::StatusArgs, config::Config, error::AppResult, server::ser
 
 /// Show the server status.
 ///
-/// The report is about the server alone: what runs, which model, how fast,
-/// what is stale. The machine and its requirements have their own command,
-/// `hfs system`.
+/// The report is about the machine and the engine: what the machine is,
+/// whether the server runs, which version, when the updates were checked
+/// last. The models have their own report, `hfs model status`.
+///
+/// # Arguments
+///
+/// * `config` — the loaded configuration.
+/// * `_args` — the status flags.
 ///
 /// # Errors
 ///
 /// Returns an error when the server status cannot be read.
 pub async fn status(config: &Config, _args: StatusArgs) -> AppResult<()> {
     let colors = crate::cli::output::init_colors();
+
+    let machine = crate::system::machine::detect(config.models_dir.as_deref());
+    crate::system::report::print_machine(&machine, &colors);
+    println!();
+    let check = crate::system::check::check(&machine);
+    if crate::system::report::print_unmet(&check, &colors) {
+        println!();
+    }
+
     let status = server_status(config).await?;
     status.print(&colors);
+
+    println!();
+    crate::cli::output::info("The models: `hfs model status`, the table: `hfs model list`");
     Ok(())
 }
 
@@ -28,32 +45,4 @@ pub async fn status(config: &Config, _args: StatusArgs) -> AppResult<()> {
 /// Returns an error when the server cannot be stopped.
 pub async fn stop(_config: &Config) -> AppResult<()> {
     crate::server::stop_server().await
-}
-
-/// Restart the running or last used model.
-///
-/// The model comes back detached: the command stops it, starts it again in
-/// the background, and waits until it answers.
-///
-/// # Errors
-///
-/// Returns an error when the server cannot be stopped or started again.
-pub async fn restart(config: &Config) -> AppResult<()> {
-    let running = crate::server::running_model_key()?;
-    let last = crate::server::last_used_model();
-
-    let model = running.or(last);
-
-    crate::server::stop_server().await?;
-
-    crate::server::use_model(
-        config,
-        crate::server::UseOptions {
-            model,
-            force: false,
-            detach: false,
-            engine: crate::server::EngineOptions::default()
-        }
-    )
-    .await
 }

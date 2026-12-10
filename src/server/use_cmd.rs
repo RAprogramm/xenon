@@ -9,7 +9,7 @@ use crate::{
     cli::output::info,
     config::Config,
     error::{AppError, AppResult},
-    registry::{MODEL_KEYS, models::ModelKey},
+    registry::models::ModelKey,
     server::{
         container_running, detached_alive, model_stop_name, running_model_key,
         server_without_checkpoint, set_last_used_model, stop_model
@@ -28,23 +28,65 @@ pub struct EngineOptions {
 /// Options for use command.
 #[derive(Debug, Clone, Default)]
 pub struct UseOptions {
-    pub model:  Option<ModelKey>,
+    /// The model to start: a key, or the number of the picker table.
+    pub model:  Option<String>,
     pub force:  bool,
     pub detach: bool,
     pub engine: EngineOptions
 }
 
+/// The models that are on disk, in the registry order.
+fn installed_models(config: &Config) -> Vec<ModelKey> {
+    crate::registry::MODEL_KEYS
+        .iter()
+        .copied()
+        .filter(|key| crate::registry::model_installed(*key, config))
+        .collect()
+}
+
 /// Use/switch to a model.
+///
+/// Without a model the last used one starts when it is on disk; a terminal
+/// gets the picker, a script gets the table and the hints.
 ///
 /// # Errors
 ///
 /// Returns an error when the operation fails.
 pub async fn use_model(config: &Config, options: UseOptions) -> AppResult<()> {
-    let Some(target) = options.model else {
-        show_current_and_models(config).await?;
-        return Ok(());
+    let target = if let Some(spec) = options.model.as_deref() {
+        resolve_model(config, spec)?
+    } else {
+        if let Some(running) = running_model_key()? {
+            info(&format!(
+                "{} is already running. Restart it: `hfs model use --force`",
+                running.label()
+            ));
+            return Ok(());
+        }
+
+        let last = crate::server::last_used_model()
+            .filter(|key| crate::registry::model_installed(*key, config));
+        if let Some(last) = last {
+            last
+        } else {
+            show_current_and_models(config).await?;
+            match pick_interactively(config)? {
+                Some(picked) => picked,
+                None => return Ok(())
+            }
+        }
     };
 
+    start_target(config, target, &options).await
+}
+
+/// Start one model: detached runner when asked, the spawn-and-wait flow
+/// otherwise.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
+async fn start_target(config: &Config, target: ModelKey, options: &UseOptions) -> AppResult<()> {
     if options.detach {
         return crate::server::run_model(
             config,
@@ -82,6 +124,73 @@ pub async fn use_model(config: &Config, options: UseOptions) -> AppResult<()> {
     let log_file = start_log_file(target)?;
     let pid = spawn_start(target, options.engine, &log_file)?;
     wait_for_answer(target, &registry, port, &api_key, pid, &log_file).await
+}
+
+/// The model a bare `model use` names.
+///
+/// A number picks the row of the picker table, a key parses directly,
+/// anything else is an error that shows the table.
+///
+/// # Errors
+///
+/// Returns an error when the spec names no known model.
+fn resolve_model(config: &Config, spec: &str) -> AppResult<ModelKey> {
+    if let Ok(key) = spec.parse::<ModelKey>() {
+        return Ok(key);
+    }
+
+    if let Ok(number) = spec.parse::<usize>()
+        && number > 0
+    {
+        let installed = installed_models(config);
+        if let Some(key) = installed.get(number - 1) {
+            return Ok(*key);
+        }
+    }
+
+    Err(AppError::Generic {
+        message: format!(
+            "`{spec}` names no model. Use a key (see `hfs model list`) or the number of the \
+             picker table."
+        )
+    })
+}
+
+/// The model a terminal picks by hand.
+///
+/// Prints the installed models with numbers and reads the choice. A script
+/// without a terminal gets `None`.
+///
+/// # Errors
+///
+/// Returns an error when the choice cannot be read.
+fn pick_interactively(config: &Config) -> AppResult<Option<ModelKey>> {
+    use std::io::Write as _;
+
+    if !atty::is(atty::Stream::Stdin) {
+        return Ok(None);
+    }
+
+    let installed = installed_models(config);
+    if installed.is_empty() {
+        return Ok(None);
+    }
+
+    println!();
+    for (index, key) in installed.iter().enumerate() {
+        println!("{:>3}) {key} — {}", index + 1, key.label());
+    }
+    print!("Number or name: ");
+    std::io::stdout().flush()?;
+
+    let mut line = String::new();
+    std::io::stdin().read_line(&mut line)?;
+    let choice = line.trim();
+    if choice.is_empty() {
+        return Ok(None);
+    }
+
+    Ok(Some(resolve_model(config, choice)?))
 }
 
 /// Report the model that is not installed yet.
@@ -181,7 +290,7 @@ async fn prepare_switch(
 ///
 /// Returns an error when the log file cannot be created.
 fn start_log_file(target: ModelKey) -> AppResult<PathBuf> {
-    let directory = log_dir();
+    let directory = crate::server::log_dir();
     std::fs::create_dir_all(&directory)?;
     Ok(directory.join(format!(
         "start-{}-{}.log",
@@ -287,7 +396,8 @@ async fn wait_for_answer(
 async fn show_current_and_models(config: &Config) -> AppResult<()> {
     use crate::cli::output::{field, heading, scheme};
 
-    heading(scheme(), "Models — the ones this machine knows");
+    let colors = scheme();
+    heading(colors, "Models — the ones this machine knows");
 
     let running = running_model_key()?;
     field(
@@ -304,150 +414,20 @@ async fn show_current_and_models(config: &Config) -> AppResult<()> {
     );
 
     println!();
-    print_models_table(config, "all")?;
-    print_npu_models_table(config, "all").await?;
+    crate::models::table::print_models_table(
+        config,
+        crate::cli::args::ModelFilter::All,
+        crate::cli::args::GroupBy::Type,
+        crate::cli::args::SortBy::Name,
+        false,
+        false,
+        colors
+    )
+    .await?;
     println!();
-    crate::cli::output::info("Start a model: `hfs model use <model>`");
-    crate::cli::output::info("The NPU models: `hfs npu list`, `hfs npu status`, `hfs npu fetch`");
+    crate::cli::output::info("Start a model: `hfs model use` — or with a name, or a number");
+    crate::cli::output::info("The NPU models: `hfs npu list`, `hfs npu status`, `hfs npu check`");
     crate::cli::output::info("The catalog: `hfs model list` — `hfs model --help` has the rest");
-
-    Ok(())
-}
-
-fn print_models_table(config: &Config, filter: &str) -> AppResult<()> {
-    let current = running_model_key()?.unwrap_or(ModelKey::Qwen);
-    let last = crate::server::last_used_model();
-
-    println!(
-        "{:<10} {:<10} {:<9} {:<10} {:<8} NOTES",
-        "MODEL", "INSTALLED", "RUNNING", "LAST_USED", "SIZE"
-    );
-
-    for key in MODEL_KEYS {
-        let registry = crate::registry::models::ModelRegistry::from_key(*key);
-        let dir = crate::registry::model_dir(*key, config);
-        let installed = dir.exists() && dir.read_dir().is_ok_and(|mut d| d.next().is_some());
-        let running = current == *key;
-        let last_used = last.as_ref() == Some(key);
-
-        let show = match filter {
-            "installed" => installed,
-            "available" | "not-installed" => !installed,
-            "running" => running,
-            _ => true
-        };
-
-        if !show {
-            continue;
-        }
-
-        let size = if installed {
-            crate::registry::model_size_human(key, config)
-        } else {
-            "-".to_string()
-        };
-
-        let mut notes = registry.label.to_string();
-        if let Some(img) = &registry.image {
-            let note = format!(" · image={img}");
-            notes.push_str(&note);
-        } else {
-            notes.push_str(" · image=config");
-        }
-        if !installed {
-            let note = format!(
-                " · path={}",
-                dir.strip_prefix(dirs::home_dir().unwrap_or_default())
-                    .unwrap_or(&dir)
-                    .display()
-            );
-            notes.push_str(&note);
-        }
-
-        println!(
-            "{:<10} {:<10} {:<9} {:<10} {:<8} {}",
-            key,
-            if installed { "yes" } else { "no" },
-            if running { "yes" } else { "no" },
-            if last_used { "yes" } else { "no" },
-            size,
-            notes
-        );
-    }
-
-    Ok(())
-}
-
-async fn print_npu_models_table(config: &Config, filter: &str) -> AppResult<()> {
-    let npu_dir = crate::registry::npu::npu_dir();
-    let configured = crate::registry::npu::npu_models(config).unwrap_or_default();
-    let loaded = crate::server::served_sidecars(config).await?;
-
-    let mut names = Vec::new();
-    for name in configured.split(',') {
-        let name = name.trim();
-        if !name.is_empty() {
-            names.push(name.to_string());
-        }
-    }
-
-    if npu_dir.exists() {
-        for entry in std::fs::read_dir(&npu_dir)? {
-            let entry = entry?;
-            if entry.file_type()?.is_dir() {
-                let name = entry.file_name().to_string_lossy().to_string();
-                if !names.contains(&name) {
-                    names.push(name);
-                }
-            }
-        }
-    }
-
-    if names.is_empty() {
-        return Ok(());
-    }
-
-    println!();
-    println!("NPU models:");
-    println!(
-        "{:<28} {:<10} {:<8} {:<11} {:<8} PATH",
-        "MODEL", "INSTALLED", "SERVED", "CONFIGURED", "SIZE"
-    );
-
-    for name in names {
-        let path = npu_dir.join(&name);
-        let installed = path.exists() && path.read_dir().is_ok_and(|mut d| d.next().is_some());
-        let loaded = loaded.contains(&name);
-        let is_configured = configured.split(',').any(|s| s.trim() == name);
-        let size = if installed {
-            crate::registry::model_size_human(&ModelKey::Qwen, config)
-        } else {
-            "-".to_string()
-        };
-
-        let show = match filter {
-            "installed" => installed,
-            "available" | "not-installed" => !installed,
-            "running" => loaded,
-            _ => true
-        };
-
-        if !show {
-            continue;
-        }
-
-        println!(
-            "{:<28} {:<10} {:<8} {:<11} {:<8} {}",
-            name,
-            if installed { "yes" } else { "no" },
-            if loaded { "yes" } else { "no" },
-            if is_configured { "yes" } else { "no" },
-            size,
-            path.strip_prefix(dirs::home_dir().unwrap_or_default())
-                .unwrap_or(&path)
-                .display()
-        );
-    }
 
     Ok(())
 }
@@ -499,7 +479,7 @@ fn print_start_update_hints(model: ModelKey) {
         && local_v != upstream_v
     {
         info(&format!(
-            "Update available: image {image} (local v{local_v}, upstream v{upstream_v}). Run: hfs refresh"
+            "Update available: image {image} (local v{local_v}, upstream v{upstream_v}). Run: hfs upgrade --engine"
         ));
     }
 
@@ -511,15 +491,8 @@ fn print_start_update_hints(model: ModelKey) {
         )
         && freshness == "changed"
     {
-        info("Update available: qwen weights changed upstream. Run: hfs refresh --verify");
+        info("Update available: qwen weights changed upstream. Run: hfs upgrade --models");
     }
-}
-
-fn log_dir() -> PathBuf {
-    dirs::state_dir()
-        .or_else(|| dirs::home_dir().map(|home| home.join(".local/state")))
-        .unwrap_or_else(|| PathBuf::from(".local/state"))
-        .join("halogen-flash/logs")
 }
 
 fn read_log_tail(path: &Path, lines: usize) -> String {

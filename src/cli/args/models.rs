@@ -64,18 +64,32 @@ pub enum ModelsCmd {
     /// the model table shows up so one can be picked.
     #[command(alias = "switch", alias = "change")]
     Use {
-        /// The model key or the number from the list.
+        /// The model key, or the number of the picker table.
         #[arg(add = crate::completions::installed_model_completer())]
-        model: Option<ModelKey>,
+        model: Option<String>,
 
         /// Restart the model even when it already runs.
         #[arg(long)]
         force: bool,
 
+        /// Run this process as the detached runner.
+        #[arg(long, hide = true)]
+        detach: bool,
+
         /// The engine options of this start.
         #[command(flatten)]
         engine: EngineArgs
     },
+
+    /// Restart the running or last used model.
+    ///
+    /// Without one the picker shows up, the same as `use` does.
+    #[command(alias = "reload")]
+    Restart,
+
+    /// Report the models: what runs, what was used last, the files, the NPU
+    /// sidecars.
+    Status,
 
     /// Show what is known about a model.
     #[command(alias = "info", alias = "show")]

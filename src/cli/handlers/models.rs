@@ -38,12 +38,14 @@ pub async fn run(config: &Config, cmd: ModelsCmd, colors: &ColorScheme) -> AppRe
         ModelsCmd::Use {
             model,
             force,
+            detach,
             engine
         } => {
             switch_model(
                 config,
                 model,
                 force,
+                detach,
                 crate::server::EngineOptions {
                     log:     engine.log,
                     lowvram: engine.lowvram
@@ -51,6 +53,18 @@ pub async fn run(config: &Config, cmd: ModelsCmd, colors: &ColorScheme) -> AppRe
             )
             .await
         }
+        ModelsCmd::Restart => {
+            crate::server::stop_server().await?;
+            switch_model(
+                config,
+                None,
+                true,
+                false,
+                crate::server::EngineOptions::default()
+            )
+            .await
+        }
+        ModelsCmd::Status => crate::models::status::show(config).await,
         ModelsCmd::Detail {
             model
         } => detail_model(config, model).await

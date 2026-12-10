@@ -37,10 +37,6 @@ pub enum Commands {
     /// Stop the server.
     Stop,
 
-    /// Restart the running or last used model.
-    #[command(alias = "reload")]
-    Restart,
-
     /// Manage the models: list, install, remove, switch.
     #[command(subcommand, name = "model", alias = "models")]
     Model(ModelsCmd),

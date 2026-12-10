@@ -271,10 +271,7 @@ async fn server_answers(port: u16, api_key: &str) -> AppResult<bool> {
 }
 
 fn new_start_log(prefix: &str) -> PathBuf {
-    let dir = dirs::state_dir()
-        .or_else(|| dirs::home_dir().map(|home| home.join(".local/state")))
-        .unwrap_or_else(|| PathBuf::from(".local/state"))
-        .join("halogen-flash/logs");
+    let dir = crate::server::log_dir();
     std::fs::create_dir_all(&dir).ok();
     dir.join(format!(
         "{}-{}.log",

@@ -218,9 +218,14 @@ fn bare_server_status(port: u16, status: &str) -> StatusOutput {
 pub async fn server_status(config: &Config) -> AppResult<StatusOutput> {
     let port = config.get::<u16>("PORT", "PORT", 8731);
     let api_key = config.halogen_api_key.clone().unwrap_or_default();
+    let installed_version = config
+        .halogen_image
+        .as_deref()
+        .and_then(|image| crate::config::images::image_version_local(image).ok());
 
     let Some(key) = running_model_key()? else {
         let mut output = stopped_status(port);
+        output.version = installed_version;
         output.update_hint = image_update_hint(config);
         return Ok(output);
     };
@@ -235,6 +240,7 @@ pub async fn server_status(config: &Config) -> AppResult<StatusOutput> {
         } else {
             npu_only_status(key, &status, port, sidecars)
         };
+        output.version = installed_version;
         output.update_hint = image_update_hint(config);
         return Ok(output);
     }
@@ -457,47 +463,29 @@ impl StatusOutput {
                 Cell::new("not running").fg(Color::Yellow)
             },
         ]);
-        table.add_row(vec![Cell::new("Model"), self.model_cell()]);
         table.add_row(vec![Cell::new("Version"), self.version_cell()]);
 
-        if running && self.model.is_some() && !self.container_status.contains("NPU-only") {
+        if running {
             self.push_context_row(&mut table);
             self.push_chats_row(&mut table);
             self.push_rates_rows(&mut table);
             self.push_kv_cache_row(&mut table);
         }
 
-        table.add_row(vec![Cell::new("NPU models"), self.npu_cell()]);
-        table.add_row(vec![Cell::new("Model files"), self.weights_cell()]);
         table.add_row(vec![Cell::new("Update"), self.update_cell()]);
+        table.add_row(vec![Cell::new("Checked"), Self::checked_cell()]);
         table.add_row(vec![Cell::new("Web search"), self.search_cell()]);
 
         println!("{table}");
         self.print_next_step();
     }
 
-    /// The state of the model the server serves.
-    fn model_cell(&self) -> Cell {
-        if let Some(model) = self.model {
-            if self.container_status.contains("NPU-only") {
-                return Cell::new("the NPU sidecars alone").fg(Color::Yellow);
-            }
-            return Cell::new(format!("{model} — {}", model.label())).fg(Color::Green);
-        }
-        if self.is_running() {
-            return Cell::new("none loaded").fg(Color::Yellow);
-        }
-        let text = self.last_used.map_or_else(
-            || "none — nothing chosen yet".to_string(),
-            |last| format!("none — last used: {last}")
-        );
-        Cell::new(text).fg(Color::DarkGrey)
-    }
-
     /// The engine version and the port it answers on.
     fn version_cell(&self) -> Cell {
         if !self.is_running() {
-            return Cell::new(format!("port {}", self.port)).fg(Color::DarkGrey);
+            let installed = self.version.clone().map(|version| format!("v{version} · "));
+            let prefix = installed.unwrap_or_default();
+            return Cell::new(format!("{prefix}port {}", self.port)).fg(Color::DarkGrey);
         }
         let version = self
             .version
@@ -594,38 +582,27 @@ impl StatusOutput {
         table.add_row(vec![Cell::new("KV cache"), cell]);
     }
 
-    /// The state of the NPU sidecar models.
-    fn npu_cell(&self) -> Cell {
-        if self.npu_wanted_but_no_device {
-            return Cell::new("named in the configuration, the machine has no device yet")
-                .fg(Color::Yellow);
-        }
-        if self.npu_sidecars.is_empty() {
-            return Cell::new("none").fg(Color::DarkGrey);
-        }
-        Cell::new(self.npu_sidecars.join(", ")).fg(Color::Green)
-    }
-
-    /// The state of the downloaded model files.
-    fn weights_cell(&self) -> Cell {
-        match self.weights_freshness.as_deref() {
-            Some("current") => {
-                Cell::new("current — the same as the listing on Hugging Face").fg(Color::Green)
-            }
-            Some("changed") => Cell::new(
-                "the listing on Hugging Face changed — run `hfs upgrade --models` to repair"
-            )
-            .fg(Color::Yellow),
-            _ => Cell::new("—").fg(Color::DarkGrey)
-        }
-    }
-
     /// The state of the engine image against the upstream registry.
     fn update_cell(&self) -> Cell {
         self.update_hint.as_ref().map_or_else(
             || Cell::new("up to date").fg(Color::Green),
             |hint| Cell::new(hint.clone()).fg(Color::Yellow)
         )
+    }
+
+    /// When the upstream registry was checked last.
+    fn checked_cell() -> Cell {
+        let elapsed = crate::registry::upstream::load_cache().map_or(0, |cache| {
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map_or(0, |now| now.as_secs().saturating_sub(cache.fetched_at))
+        });
+        let line = match elapsed {
+            0..=3599 => format!("{} minutes ago", elapsed / 60 + 1),
+            3600..=86_399 => format!("{} hours ago", elapsed / 3600),
+            _ => format!("{} days ago", elapsed / 86_400)
+        };
+        Cell::new(line).fg(Color::DarkGrey)
     }
 
     /// The state of the local web search service.

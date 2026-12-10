@@ -137,7 +137,7 @@ fn prepare_container(
     let mut spec = ContainerSpec::for_main_model(config, kv8_on, npu_models, npu_device)?;
 
     let log_file = if options.log {
-        let log_dir = log_dir();
+        let log_dir = crate::server::log_dir();
         std::fs::create_dir_all(&log_dir)?;
         let log_file = log_dir.join(format!(
             "run-{}.log",
@@ -461,13 +461,6 @@ fn get_first_local_ip() -> Option<String> {
     ips.split_whitespace()
         .next()
         .map(std::string::ToString::to_string)
-}
-
-/// Log directory for start logs.
-fn log_dir() -> PathBuf {
-    dirs::state_dir()
-        .unwrap_or_else(|| dirs::home_dir().unwrap_or_default().join(".local/state"))
-        .join("halogen-flash/logs")
 }
 
 /// Start search service in background.

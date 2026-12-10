@@ -162,8 +162,9 @@ pub async fn remove_model(config: &Config, model: ModelKey, yes: bool) -> AppRes
 /// start, or the model is unknown.
 pub async fn switch_model(
     config: &Config,
-    model: Option<ModelKey>,
+    model: Option<String>,
     force: bool,
+    detach: bool,
     engine: crate::server::EngineOptions
 ) -> AppResult<()> {
     use_model(
@@ -171,7 +172,7 @@ pub async fn switch_model(
         UseOptions {
             model,
             force,
-            detach: false,
+            detach,
             engine
         }
     )

@@ -5,20 +5,13 @@
 
 use crate::error::AppResult;
 
-/// The folder the start logs live in.
-fn log_dir() -> std::path::PathBuf {
-    dirs::state_dir()
-        .unwrap_or_else(|| dirs::home_dir().unwrap_or_default().join(".local/state"))
-        .join("hfs/logs")
-}
-
 /// Show the tail of the newest log file.
 ///
 /// # Errors
 ///
 /// Returns an error when the log folder or the newest log file cannot be read.
 pub fn show() -> AppResult<()> {
-    let directory = log_dir();
+    let directory = crate::server::log_dir();
     if !directory.exists() {
         println!("Log — nothing has been written yet");
         println!("The logs live in: {}", directory.display());
