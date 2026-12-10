@@ -306,6 +306,24 @@ pub fn apply_kernel_params() -> AppResult<()> {
             );
             std::fs::copy(cmdline_path, &backup)?;
             std::fs::write(cmdline_path, content)?;
+
+            let entries_dir = "/boot/loader/entries";
+            if std::path::Path::new(entries_dir).exists()
+                && let Ok(entries) = std::fs::read_dir(entries_dir)
+            {
+                for entry in entries.flatten() {
+                    let path = entry.path();
+                    if path.extension() != Some(std::ffi::OsStr::new("conf")) {
+                        continue;
+                    }
+                    if let Ok(mut ec) = std::fs::read_to_string(&path)
+                        && ec.contains("amd_iommu=off")
+                    {
+                        ec = ec.replace("amd_iommu=off", "iommu.passthrough=1");
+                        let _ = std::fs::write(&path, ec);
+                    }
+                }
+            }
             ok("systemd-boot cmdline updated.");
         } else {
             warn("No known bootloader config found. Add kernel parameters manually.");

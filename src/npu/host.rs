@@ -321,28 +321,26 @@ fn patch_systemd_boot() -> AppResult<bool> {
     println!("  amd_iommu=off replaced with {IOMMU_ARGUMENT} in /etc/kernel/cmdline");
 
     let entries_dir = "/boot/loader/entries";
-    if !std::path::Path::new(entries_dir).exists() {
-        return Ok(true);
-    }
-
-    for entry in std::fs::read_dir(entries_dir)? {
-        let entry = entry?;
-        let path = entry.path();
-        if path.extension() != Some(std::ffi::OsStr::new("conf")) {
-            continue;
+    if std::path::Path::new(entries_dir).exists()
+        && let Ok(entries) = std::fs::read_dir(entries_dir)
+    {
+        for entry in entries.flatten() {
+            let path = entry.path();
+            if path.extension() != Some(std::ffi::OsStr::new("conf")) {
+                continue;
+            }
+            if let Ok(content) = std::fs::read_to_string(&path)
+                && content.contains("amd_iommu=off")
+            {
+                let new_content = content.replace("amd_iommu=off", IOMMU_ARGUMENT);
+                if std::fs::write(&path, new_content).is_ok() {
+                    let name = path
+                        .file_name()
+                        .map_or_else(String::new, |n| n.to_string_lossy().to_string());
+                    println!("  patched {name}");
+                }
+            }
         }
-
-        let content = std::fs::read_to_string(&path)?;
-        if !content.contains("amd_iommu=off") {
-            continue;
-        }
-
-        let new_content = content.replace("amd_iommu=off", IOMMU_ARGUMENT);
-        std::fs::write(&path, new_content)?;
-        let name = path
-            .file_name()
-            .map_or_else(String::new, |name| name.to_string_lossy().to_string());
-        println!("  patched {name}");
     }
 
     Ok(true)
