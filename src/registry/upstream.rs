@@ -399,12 +399,14 @@ pub async fn refresh() -> AppResult<UpstreamRegistry> {
     let env = fetch_image_env(&client, tags.first().map(String::as_str)).await?;
 
     let mut models = BTreeMap::new();
+    let mut incomplete = false;
     for (key, label, page) in MODEL_PAGES {
         match fetch_model(&client, key, label, page, &tags).await {
             Ok(model) => {
                 models.insert((*key).to_string(), model);
             }
             Err(error) => {
+                incomplete = true;
                 crate::cli::output::warn(&format!(
                     "The catalog has no entry for {key} right now: {error}"
                 ));
@@ -412,8 +414,20 @@ pub async fn refresh() -> AppResult<UpstreamRegistry> {
         }
     }
 
+    let previous = load_cache();
+    if incomplete && let Some(cached) = &previous {
+        for (key, model) in &cached.models {
+            models.entry(key.clone()).or_insert_with(|| model.clone());
+        }
+    }
+    let fetched_at = if incomplete {
+        previous.map_or(0, |cached| cached.fetched_at)
+    } else {
+        now_secs()
+    };
+
     let registry = UpstreamRegistry {
-        fetched_at: now_secs(),
+        fetched_at,
         image: UpstreamImage {
             repository: IMAGE_REPOSITORY.to_string(),
             tags,
