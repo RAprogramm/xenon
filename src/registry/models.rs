@@ -198,18 +198,7 @@ pub const MODEL_KEYS: &[ModelKey] = &[
 /// Check if a string is a valid model key.
 #[must_use]
 pub fn is_model_key(s: &str) -> bool {
-    matches!(
-        s.to_lowercase().as_str(),
-        "qwen3.8"
-            | "inkling"
-            | "flint"
-            | "qwen27b"
-            | "qwen-27b"
-            | "27b"
-            | "qwen4-35b"
-            | "qwen4"
-            | "35b"
-    )
+    ModelKey::from_str(s).is_ok()
 }
 
 /// Model registry entry with all metadata.
