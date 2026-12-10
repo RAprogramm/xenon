@@ -140,7 +140,9 @@ async fn start_target(config: &Config, target: ModelKey, options: &UseOptions) -
     let port = server_port(config)?;
     let api_key = config.halogen_api_key.clone().unwrap_or_default();
 
-    prepare_switch(&registry, target, port, &api_key, options.force).await?;
+    if prepare_switch(&registry, target, port, &api_key, options.force).await? {
+        return Ok(());
+    }
 
     set_last_used_model(target)?;
 
@@ -205,6 +207,10 @@ fn server_port(config: &Config) -> AppResult<u16> {
 
 /// Stop what runs now, so the target model can take the port.
 ///
+/// # Returns
+///
+/// `true` when the target already serves the port and no start is needed.
+///
 /// # Errors
 ///
 /// Returns an error when the operation fails.
@@ -214,27 +220,42 @@ async fn prepare_switch(
     port: u16,
     api_key: &str,
     force: bool
-) -> AppResult<()> {
+) -> AppResult<bool> {
     let container = registry.container.clone();
 
-    if !force && container_running(&container) {
-        if server_without_checkpoint(&container) {
-            info(&format!(
-                "The server runs without a checkpoint. Stopping it and starting {}...",
-                registry.label
-            ));
-            stop_model(&container)?;
-        } else if server_answers(port, api_key).await? {
-            set_last_used_model(target)?;
+    if container_running(&container) {
+        let checkpointless = server_without_checkpoint(&container);
+        let running = if checkpointless {
+            None
+        } else {
+            running_model_key()?
+        };
+        if !checkpointless
+            && !force
+            && running == Some(target)
+            && server_answers(port, api_key).await?
+        {
             info(&format!(
                 "{} is already running (no changes).",
                 registry.label
             ));
             info(&format!("Restart it: hfs model use {target} --force"));
-            return Ok(());
+            return Ok(true);
         }
-    } else if force && container_running(&container) {
-        info(&format!("Restarting {}...", registry.label));
+        if checkpointless {
+            info(&format!(
+                "The server runs without a checkpoint. Stopping it and starting {}...",
+                registry.label
+            ));
+        } else if force {
+            info(&format!("Restarting {}...", registry.label));
+        } else if let Some(key) = running {
+            info(&format!(
+                "Stopping {} — {} needs its port...",
+                model_stop_name(&container, &key.label().to_string()),
+                registry.label
+            ));
+        }
         stop_model(&container)?;
     } else if let Some(running) = running_model_key()?
         && running != target
@@ -249,7 +270,7 @@ async fn prepare_switch(
         stop_model(running_container)?;
     }
 
-    Ok(())
+    Ok(false)
 }
 
 /// The log file the background start writes to.
