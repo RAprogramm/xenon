@@ -21,10 +21,14 @@ const IOMMU_ARGUMENT: &str = "iommu.passthrough=1";
 
 /// Check host gates for NPU.
 ///
+/// # Arguments
+///
+/// * `config` — the loaded configuration holding the NPU device and model ids.
+///
 /// # Errors
 ///
 /// Returns an error when the operation fails.
-pub async fn host_check() -> AppResult<()> {
+pub async fn host_check(config: &Config) -> AppResult<()> {
     use crate::cli::output::{field, scheme};
     let colors = scheme();
 
@@ -33,7 +37,7 @@ pub async fn host_check() -> AppResult<()> {
 
     field("IOMMU", &iommu_status()?);
 
-    match npu_device_for_container(&Config::default()) {
+    match npu_device_for_container(config) {
         Some(device) => field("Device", &colors.colorize("green", &device)),
         None => field(
             "Device",
@@ -46,11 +50,11 @@ pub async fn host_check() -> AppResult<()> {
 
     println!();
 
-    let ids = npu_models(&Config::default()).unwrap_or_default();
+    let ids = npu_models(config).unwrap_or_default();
     if ids.is_empty() {
         println!("HALOGEN_NPU_MODELS names no NPU model yet.");
     } else {
-        let manifest = load_manifest(&Config::default()).await.ok();
+        let manifest = load_manifest(config).await.ok();
         let total_gib = manifest.as_ref().map_or(0, |manifest| {
             let model_ids: Vec<String> = ids.split(',').map(|s| s.trim().to_string()).collect();
             manifest.total_pinned_gib(&model_ids, &npu_dir())

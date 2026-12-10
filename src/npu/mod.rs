@@ -39,7 +39,7 @@ pub async fn execute_npu(config: &Config, cmd: NpuCommand) -> AppResult<()> {
             ids
         } => fetch_npu_models(config, &ids).await,
         NpuCommand::Probe => probe_npu_models(config).await,
-        NpuCommand::HostCheck => host_check().await,
+        NpuCommand::HostCheck => host_check(config).await,
         NpuCommand::HostInstall => host_install().await,
         NpuCommand::Serve => crate::server::npu_serve::serve_npu(config).await,
         NpuCommand::Autostart {
