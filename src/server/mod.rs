@@ -216,17 +216,20 @@ pub async fn served_sidecars(config: &Config) -> AppResult<Vec<String>> {
 
     let client = crate::http::client_with_timeout(std::time::Duration::from_secs(5))?;
     let url = format!("http://127.0.0.1:{port}/v1/models");
-    let json: serde_json::Value = crate::http::get_json(&client, &url, &api_key).await?;
+    let Ok(json) = crate::http::get_json::<serde_json::Value>(&client, &url, &api_key).await
+    else {
+        return Ok(Vec::new());
+    };
 
     let health_url = format!("http://127.0.0.1:{port}/health");
-    let main_model = crate::http::get_json::<serde_json::Value>(&client, &health_url, &api_key)
-        .await
-        .ok()
-        .and_then(|json| {
-            json.get("model")
-                .and_then(serde_json::Value::as_str)
-                .map(String::from)
-        });
+    let Ok(health) =
+        crate::http::get_json::<serde_json::Value>(&client, &health_url, &api_key).await
+    else {
+        return Ok(Vec::new());
+    };
+    let Some(main_model) = health.get("model").and_then(serde_json::Value::as_str) else {
+        return Ok(Vec::new());
+    };
 
     let mut sidecars = Vec::new();
     if let Some(data) = json.get("data").and_then(serde_json::Value::as_array) {
@@ -234,7 +237,7 @@ pub async fn served_sidecars(config: &Config) -> AppResult<Vec<String>> {
             if let Some(id) = model.get("id").and_then(serde_json::Value::as_str) {
                 let configured = crate::registry::npu::npu_models(config)
                     .is_some_and(|named| named.contains(id));
-                if main_model.as_deref() != Some(id) || configured {
+                if main_model != id || configured {
                     sidecars.push(id.to_string());
                 }
             }
