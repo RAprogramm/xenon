@@ -106,7 +106,7 @@ They are listed once each in the sections below.
 
 - [ ] **CLI-D01** `cli/output.rs:327-346,362-384` (medium) — `ask_yes_no` and `ask_yes_no_strict` are ~20-line near-identical prompt loops differing only in EOF handling. Fix: one inner loop with a `strict` parameter.
 - [ ] **CLI-D02** `cli/handlers/system.rs:14-18`, `cli/handlers/server.rs:25-31`, `cli/handlers/setup.rs:28-36` (medium) — "detect machine → check → print report" is copy-pasted in three handlers. Fix: one shared `print_machine_report` helper.
-- [ ] **CLI-D03** `cli/handlers/config.rs:36-41` (low) — the labeled-value line re-implements `output::field()` with a hardcoded width of 28. Fix: add a width-aware `field_w`.
+- [x] **CLI-D03** `cli/handlers/config.rs:36-41` (low) — the labeled-value line re-implements `output::field()` with a hardcoded width of 28. Fix: add a width-aware `field_w`. Commit: `31a0012`.
 - [ ] **CLI-D04** `cli/handlers/config.rs:91-106` (low) — `source_path()`/`load()` re-implement `main.rs::load_config_for_cmd` and re-read a config that `run()` already holds. Fix: one `config::source_path()` and thread the loaded config through.
 - [x] **CLI-D05** `cli/handlers/config.rs:109-115` vs `cli/output.rs:398-406` (low) — two divergent secret maskings: `masked()` shows head 4 + `…`, `mask_secret()` shows head 4 + `...` + tail 4. Fix: one masking implementation. Commit: `56567cd`.
 - [ ] **CLI-D06** `cli/main.rs:22`, `cli/handlers/server.rs:23`, `cli/handlers/system.rs:14` (low) — three `init_colors()` calls although `output::scheme()` exists. Fix: use `scheme()` everywhere and drop the unused binding.
@@ -361,3 +361,4 @@ They are listed once each in the sections below.
 | NPU-L03 | `6485dd3` | 2026-12-10 |
 | CLI-D05 | `56567cd` | 2026-12-10 |
 | CLI-L07 | `56567cd` | 2026-12-10 |
+| CLI-D03 | `31a0012` | 2026-12-10 |
