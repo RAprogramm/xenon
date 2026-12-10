@@ -93,9 +93,9 @@ They are listed once each in the sections below.
 - [x] **CFG-L10** `config/images.rs:114-121` (medium) — `resolve_moving_tag`'s success branch is unreachable because `image_version_upstream` always returns `Err("Upstream version check not implemented")`. Fix: implement the lookup via `registry/upstream.rs` or delete the wrapper. Commit: `babc68c`.
 - [x] **CFG-L11** `config/search.rs:596-597` vs `17` (low) — `is_search_supported` hardcodes `21` while `MIN_SEARCH_VERSION = "0.21.0"` is never used. Fix: parse the constant into parts and compare against it. Commit: `babc68c`.
 - [x] **CFG-L12** `config/search.rs:367-371` vs `385` (medium) — `cmd_install` accepts a machine fallback in its existence check but then loads the local file unconditionally, failing with `ConfigNotFound` when only the fallback exists. Fix: load from whichever path exists. Commit: `babc68c`.
-- [ ] **CFG-L13** `config/images.rs:276-284` (low) — decimal suffixes are mapped to binary multipliers (`GB` → 1_073_741_824), overcounting a true decimal GB by 7.4%. Fix: confirm podman's base; use 10⁹/10⁶/10³ for decimal rows if it is decimal.
-- [ ] **CFG-L14** `config/images.rs:240-244,268-272` (low) — `podman image inspect --format {{.Size}}` is parsed with `.unwrap_or(0)`, silently reporting 0 bytes freed. Fix: map parse failure to an error.
-- [ ] **CFG-L15** `config/state.rs:67` (low) — `write_state` is documented as "(atomic, with backup)" but creates no backup. Fix: implement the backup or correct the doc.
+- [x] **CFG-L13** `config/images.rs:276-284` (low) — decimal suffixes are mapped to binary multipliers (`GB` → 1_073_741_824), overcounting a true decimal GB by 7.4%. Fix: confirm podman's base; use 10⁹/10⁶/10³ for decimal rows if it is decimal. Commit: `6a36a57`.
+- [x] **CFG-L14** `config/images.rs:240-244,268-272` (low) — `podman image inspect --format {{.Size}}` is parsed with `.unwrap_or(0)`, silently reporting 0 bytes freed. Fix: map parse failure to an error. Commit: `6a36a57`.
+- [x] **CFG-L15** `config/state.rs:67` (low) — `write_state` is documented as "(atomic, with backup)" but creates no backup. Fix: implement the backup or correct the doc. Commit: `6a36a57`.
 - [x] **CFG-L16** `config/loader.rs:54-56,114-116,202-204` (low) — every `read_to_string` failure (permissions, directory, invalid UTF-8) is flattened into `ConfigNotFound`. Fix: map `ErrorKind::NotFound` only, propagate the rest as I/O errors. Commit: `4267bea`.
 - [x] **CFG-L17** `config/mod.rs:379-383` vs `loader.rs:98` (low) — empty env values override the file in the loader but count as unset in `get_string`. Fix: filter empty env values in the loader lookup. Commit: `4267bea`.
 - [x] **CFG-L18** `config/search.rs:175-182` vs `386-388` (low) — `build_search_url` always returns `Some`, making its `Option` and the `ok_or_else` branch dead. Fix: return `String` and drop the branch. Commit: `babc68c`.
@@ -345,6 +345,9 @@ They are listed once each in the sections below.
 | CFG-L09 | `babc68c` | 2026-12-10 |
 | CFG-L10 | `babc68c` | 2026-12-10 |
 | CFG-L11 | `babc68c` | 2026-12-10 |
+| CFG-L13 | `6a36a57` | 2026-12-10 |
+| CFG-L14 | `6a36a57` | 2026-12-10 |
+| CFG-L15 | `6a36a57` | 2026-12-10 |
 | CFG-L12 | `babc68c` | 2026-12-10 |
 | CFG-L18 | `babc68c` | 2026-12-10 |
 | CFG-D05 | `4267bea` | 2026-12-10 |
