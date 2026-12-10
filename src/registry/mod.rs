@@ -99,7 +99,8 @@ pub fn dir_size_human(dir: &std::path::Path) -> String {
 /// # Returns
 ///
 /// The size in whole gibibytes.
-const fn gibibytes(bytes: u64) -> u64 {
+#[must_use]
+pub const fn gibibytes(bytes: u64) -> u64 {
     const BYTES_IN_GIB: u64 = 1024 * 1024 * 1024;
     bytes / BYTES_IN_GIB
 }

@@ -9,16 +9,12 @@
 
 use crate::{
     cli::output::ColorScheme,
+    registry::gibibytes,
     system::{
         check::{MachineCheck, Requirement, State},
         machine::MachineInfo
     }
 };
-
-/// The gigabytes of a number of bytes.
-const fn gibibytes(bytes: u64) -> u64 {
-    bytes / (1024 * 1024 * 1024)
-}
 
 /// The gibibytes of a number of bytes, for the user to read.
 fn gibibytes_text(bytes: u64) -> String {
