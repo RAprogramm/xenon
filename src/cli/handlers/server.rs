@@ -22,13 +22,13 @@ use crate::{cli::args::StatusArgs, config::Config, error::AppResult, server::ser
 ///
 /// Returns an error when the server status cannot be read.
 pub async fn status(config: &Config, args: StatusArgs) -> AppResult<()> {
-    let colors = crate::cli::output::init_colors();
+    let colors = crate::cli::output::scheme();
 
     let machine = crate::system::machine::detect(config.models_dir.as_deref());
-    crate::system::report::print_machine(&machine, &colors);
+    crate::system::report::print_machine(&machine, colors);
     println!();
     let check = crate::system::check::check(&machine);
-    if crate::system::report::print_unmet(&check, &colors) {
+    if crate::system::report::print_unmet(&check, colors) {
         println!();
     }
 
@@ -39,7 +39,7 @@ pub async fn status(config: &Config, args: StatusArgs) -> AppResult<()> {
             std::io::stdout().flush()?;
         }
         let status = server_status(config).await?;
-        status.print(&colors, args.detailed);
+        status.print(colors, args.detailed);
         let Some(seconds) = interval else {
             return Ok(());
         };

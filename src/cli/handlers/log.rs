@@ -57,7 +57,10 @@ fn newest_log() -> AppResult<Option<(std::path::PathBuf, String)>> {
     }
 
     let entries = std::fs::read_dir(&directory)?;
-    let mut files: Vec<_> = entries.filter_map(Result::ok).collect();
+    let mut files: Vec<_> = entries
+        .filter_map(Result::ok)
+        .filter(|entry| entry.file_type().is_ok_and(|ft| ft.is_file()))
+        .collect();
     files.sort_by_key(|entry| entry.metadata().and_then(|meta| meta.modified()).ok());
 
     let Some(last) = files.last() else {

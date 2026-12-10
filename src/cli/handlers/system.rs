@@ -11,11 +11,11 @@ use crate::{config::Config, error::AppResult};
 ///
 /// Returns an error when the machine cannot be read.
 pub fn system(config: &Config) -> AppResult<()> {
-    let colors = crate::cli::output::init_colors();
+    let colors = crate::cli::output::scheme();
     let info = crate::system::machine::detect(config.models_dir.as_deref());
     let result = crate::system::check::check(&info);
 
-    crate::system::report::print_system(&info, &result, &colors);
+    crate::system::report::print_system(&info, &result, colors);
 
     crate::cli::output::hint(
         "Next: set the machine up — `hfs init --yes`, the server — `hfs status`"
