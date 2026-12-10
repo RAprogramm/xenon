@@ -141,7 +141,7 @@ They are listed once each in the sections below.
 - [x] **REG-D13** `registry/models.rs:200-213` vs `154-159` (medium) — `is_model_key` duplicates the alias list from `FromStr`; a new alias must be added twice. Fix: `ModelKey::from_str(s).is_ok()`. Commit: `c465361`.
 - [x] **REG-D14** `registry/mod.rs:160-185` (medium) — `podman ps` is spawned on every iteration of a loop over up to five model keys. Fix: fetch names once and match against them. Commit: `9eaf218`.
 - [x] **REG-D15** `registry/models.rs:248` (low) — `by_key` is an unused alias of `from_key`. Fix: delete it. Commit: `afb7720`.
-- [ ] **REG-D16** `registry/npu.rs:405` (high) — `sha256_file` is a byte-for-byte copy of `hash.rs::verify_file_sha256` (same 1 MiB buffer loop). Fix: call the shared hash helper.
+- [x] **REG-D16** `registry/npu.rs:405` (high) — `sha256_file` is a byte-for-byte copy of `hash.rs::verify_file_sha256` (same 1 MiB buffer loop). Fix: call the shared hash helper. Commit: `f383589`.
 
 ### Logic
 
@@ -351,6 +351,7 @@ They are listed once each in the sections below.
 | REG-D14 | `9eaf218` | 2026-12-10 |
 | REG-D12 | `ce942fb` | 2026-12-10 |
 | CFG-D04 | `1d2743a` | 2026-12-10 |
+| REG-D16 | `f383589` | 2026-12-10 |
 | CFG-L08 | `685b0b7` | 2026-12-10 |
 | CFG-L09 | `babc68c` | 2026-12-10 |
 | CFG-L10 | `babc68c` | 2026-12-10 |
