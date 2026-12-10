@@ -108,7 +108,7 @@ They are listed once each in the sections below.
 - [ ] **CLI-D02** `cli/handlers/system.rs:14-18`, `cli/handlers/server.rs:25-31`, `cli/handlers/setup.rs:28-36` (medium) — "detect machine → check → print report" is copy-pasted in three handlers. Fix: one shared `print_machine_report` helper.
 - [ ] **CLI-D03** `cli/handlers/config.rs:36-41` (low) — the labeled-value line re-implements `output::field()` with a hardcoded width of 28. Fix: add a width-aware `field_w`.
 - [ ] **CLI-D04** `cli/handlers/config.rs:91-106` (low) — `source_path()`/`load()` re-implement `main.rs::load_config_for_cmd` and re-read a config that `run()` already holds. Fix: one `config::source_path()` and thread the loaded config through.
-- [ ] **CLI-D05** `cli/handlers/config.rs:109-115` vs `cli/output.rs:398-406` (low) — two divergent secret maskings: `masked()` shows head 4 + `…`, `mask_secret()` shows head 4 + `...` + tail 4. Fix: one masking implementation.
+- [x] **CLI-D05** `cli/handlers/config.rs:109-115` vs `cli/output.rs:398-406` (low) — two divergent secret maskings: `masked()` shows head 4 + `…`, `mask_secret()` shows head 4 + `...` + tail 4. Fix: one masking implementation. Commit: `56567cd`.
 - [ ] **CLI-D06** `cli/main.rs:22`, `cli/handlers/server.rs:23`, `cli/handlers/system.rs:14` (low) — three `init_colors()` calls although `output::scheme()` exists. Fix: use `scheme()` everywhere and drop the unused binding.
 
 ### Logic
@@ -119,7 +119,7 @@ They are listed once each in the sections below.
 - [ ] **CLI-L04** `cli/args/mod.rs:196-199` vs `166-167` (medium) — `hfs completions nushell` works but `nu` does not; for `completions install` the reverse holds. `detect_shell` maps `nushell → nu`, acknowledging an alias the parser rejects. Fix: one name set with aliases on both variants.
 - [ ] **CLI-L05** `completions/mod.rs:27,73-97,217-231` + `cli/args/mod.rs:177-186,218-230` (medium) — six parallel hand-written shell lists (`SHELLS`, install match, detect match, `ShellKind::as_str`, `CompletionsAction::shell`, subcommand variants) can drift. Fix: make `ShellKind` the single source of truth and generate the rest.
 - [ ] **CLI-L06** `cli/main.rs:180-189` (medium) — the warning blames unknown keys on a path that never fails that way; the fallback is `Config::default()`, silently dropping env configuration. Fix: use `Config::from_environment()` and describe the actual error.
-- [ ] **CLI-L07** `cli/output.rs:388,400` (low) — doc says "shorter than 8 characters" but the condition is `len() <= 8`. Fix: align code and doc.
+- [x] **CLI-L07** `cli/output.rs:388,400` (low) — doc says "shorter than 8 characters" but the condition is `len() <= 8`. Fix: align code and doc. Commit: `56567cd`.
 - [ ] **CLI-L08** `cli/handlers/log.rs:59-67` (low) — `newest_log` considers directories too; a subdirectory with the newest mtime is selected and `read_to_string` fails with "Is a directory". Fix: filter to files before sorting.
 
 ## registry
@@ -359,3 +359,5 @@ They are listed once each in the sections below.
 | CFG-D01 | `a5a5be3` | 2026-12-10 |
 | SET-L06 | `451259e` | 2026-12-10 |
 | NPU-L03 | `6485dd3` | 2026-12-10 |
+| CLI-D05 | `56567cd` | 2026-12-10 |
+| CLI-L07 | `56567cd` | 2026-12-10 |
