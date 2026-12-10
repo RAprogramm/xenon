@@ -316,7 +316,7 @@ async fn wait_for_answer(
     pid: u32,
     log_file: &Path
 ) -> AppResult<()> {
-    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(300);
+    let started = std::time::Instant::now();
     let ready_timeout = std::env::var("READY_TIMEOUT")
         .unwrap_or_else(|_| "300".to_string())
         .parse()
@@ -344,7 +344,7 @@ async fn wait_for_answer(
             });
         }
 
-        if deadline.elapsed().as_secs() >= ready_timeout {
+        if started.elapsed().as_secs() >= ready_timeout {
             let log_tail = read_log_tail(log_file, 12);
             return Err(AppError::Generic {
                 message: format!(
