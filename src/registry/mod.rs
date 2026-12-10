@@ -152,12 +152,25 @@ fn resolve_shared_container_model() -> ModelKey {
 /// Get the currently running model key.
 ///
 /// # Errors
+/// Get the names of all running containers.
+fn running_container_names() -> AppResult<Vec<String>> {
+    let output = std::process::Command::new("podman")
+        .args(["ps", "--format", "{{.Names}}"])
+        .output()?;
+    let names = String::from_utf8_lossy(&output.stdout);
+    Ok(names.split_whitespace().map(str::to_string).collect())
+}
+
+/// Returns the model key of the running model, if any.
+///
+/// # Errors
 ///
 /// Returns an error when the operation fails.
 pub fn running_model_key() -> AppResult<Option<ModelKey>> {
+    let running = running_container_names()?;
     for key in MODEL_KEYS {
         let container = key.container_name();
-        if container_is_running(container)? {
+        if running.iter().any(|c| c == container) {
             if container == "halogen-flash" {
                 return Ok(Some(resolve_shared_container_model()));
             }
@@ -171,15 +184,6 @@ pub fn running_model_key() -> AppResult<Option<ModelKey>> {
 #[must_use]
 pub fn server_running() -> bool {
     running_model_key().unwrap_or(None).is_some()
-}
-
-/// Check if a container is running.
-fn container_is_running(name: &str) -> AppResult<bool> {
-    let output = std::process::Command::new("podman")
-        .args(["ps", "--format", "{{.Names}}"])
-        .output()?;
-    let names = String::from_utf8_lossy(&output.stdout);
-    Ok(names.split_whitespace().any(|n| n == name))
 }
 
 #[cfg(test)]
