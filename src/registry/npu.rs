@@ -383,8 +383,8 @@ pub fn npu_device_for_container(config: &crate::config::Config) -> Option<String
     if !npu_wanted(config) {
         return None;
     }
-    NpuDevice::detect()
-        .or_else(NpuDevice::from_env)
+    NpuDevice::from_env()
+        .or_else(NpuDevice::detect)
         .map(|device| device.path.to_string_lossy().to_string())
 }
 
