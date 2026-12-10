@@ -424,7 +424,7 @@ fn main_model_displays(
             let size = if installed {
                 model_size_human(&key, config)
             } else {
-                estimate_download_size_from_checkpoint(default_checkpoint)
+                crate::models::commands::estimate_download_size(key, config)
             };
 
             let description = get_quant_info_for_checkpoint(default_checkpoint);
@@ -464,7 +464,7 @@ fn preview_model_displays(
             let size = if installed {
                 model_size_human(&key, config)
             } else {
-                estimate_download_size(key)
+                crate::models::commands::estimate_download_size(key, config)
             };
 
             let description = String::new();
@@ -573,32 +573,6 @@ fn get_quant_info_for_checkpoint(checkpoint: &str) -> String {
         "ht4".to_string()
     } else {
         "quant".to_string()
-    }
-}
-
-fn estimate_download_size_from_checkpoint(checkpoint: &str) -> String {
-    if checkpoint.contains("v2") {
-        "110 GiB".to_string()
-    } else if checkpoint.contains("ht43") {
-        "102 GiB".to_string()
-    } else if checkpoint.contains("w4b") {
-        "118 GiB".to_string()
-    } else if checkpoint.contains("27b") {
-        "13 GiB".to_string()
-    } else if checkpoint.contains("35b") {
-        "18 GiB".to_string()
-    } else {
-        "? GiB".to_string()
-    }
-}
-
-fn estimate_download_size(key: ModelKey) -> String {
-    match key {
-        ModelKey::Qwen => "110 GiB".to_string(),
-        ModelKey::Qwen27B => "13 GiB".to_string(),
-        ModelKey::Qwen4_35B => "18 GiB".to_string(),
-        ModelKey::Inkling => "19 GiB".to_string(),
-        ModelKey::Flint => "25 GiB".to_string()
     }
 }
 

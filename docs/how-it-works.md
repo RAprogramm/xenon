@@ -38,11 +38,11 @@ One image serves one checkpoint. The current one is
 `qwen38-flash-next-v2.hgn` (62 GiB) with its lookup table
 `qwen38-flash-next-ngram.hgn` (48 GiB) beside it — about 110 GiB together,
 plus a tokenizer. `HALOGEN_CHECKPOINT` names the file the engine loads, and
-setup writes the v2 path into `config.env`. `hfs setup --lowvram` writes
+setup writes the v2 path into `config.env`. `hfs init --lowvram` writes
 the smaller `qwen38-flash-next-ht43.hgn` (54 GiB, same lookup table, about
 102 GiB together) and turns on the 8-bit KV cache. The 0.14 quant,
 `qwen38-flash-next-w4b.hgn` with its 2.4 GiB quality sidecar, is deprecated
-upstream since engine 0.16.2; `hfs refresh` offers to replace it with v2 on a
+upstream since engine 0.16.2; `hfs upgrade --models` offers to replace it with v2 on a
 volume that still holds it.
 
 Weights come from Hugging Face on the container's first start
@@ -50,11 +50,11 @@ Weights come from Hugging Face on the container's first start
 variable set and the volume writable, later starts re-fetch nothing except a
 stale sidecar; unset, the container opens no outbound connections.
 
-`hfs setup` and `hfs model use` also offer the fetch on the host side, running the
+`hfs init` and `hfs model use` also offer the fetch on the host side, running the
 image's bundled `hf`. A completed setup leaves the weights in place, so the
 container starts serving instead of downloading.
 
-## What hfs setup does
+## What hfs init does
 
 1. **sudo** — required to install anything. The binary never configures it; a
    missing `sudo` stops setup with the commands to set it up.
@@ -80,7 +80,8 @@ container starts serving instead of downloading.
    directory (preserved across re-runs).
 8. **Checkpoint state** — queries the HF repo for the checkpoint's current
    sha256 and, when a checkpoint is already on disk, judges completeness by
-   size. `hfs refresh --verify` hashes an existing file on request.
+   size. `hfs upgrade --models` hashes the files on disk against the repo's
+   live hashes.
 9. **Legacy quant** — a volume holding the deprecated w4b files gets one
    prompt to delete them. Without v2 on the volume that is what frees the
    room the download needs. With v2 already installed the two coexist, and
@@ -104,15 +105,15 @@ container starts serving instead of downloading.
     Claude Code/OpenCode integrations (server config, plugin/command install,
     OpenCode provider/model sync).
 
-**`--lowvram`:** `hfs setup --lowvram` sets up the low VRAM model (ht43)
+**`--lowvram`:** `hfs init --lowvram` sets up the low VRAM model (ht43)
 with the 8-bit KV cache. `hfs model use --lowvram` forces the 8-bit KV cache for
 one start without changing the model.
 
-**Ctrl-C is safe**: hfs setup traps it and says where things stand. Before the
+**Ctrl-C is safe**: hfs init traps it and says where things stand. Before the
 config is written, the only change is any bootloader edit you approved — run
-`hfs setup` again to complete setup. After it is written, the message says the
+`hfs init` again to complete setup. After it is written, the message says the
 config was saved. An interrupted weights download resumes when you re-run
-`hfs setup` or `hfs model use`.
+`hfs init` or `hfs model use`.
 
 ## config.env reference
 
@@ -120,7 +121,7 @@ config was saved. An interrupted weights download resumes when you re-run
 **data, not code** — they are never evaluated, so a config file can't inject
 commands. The loader (`the config loader`) only accepts the keys listed in
 `CONFIG_ALLOWED_KEYS` and refuses anything else. Full-line `#` comments and
-blank lines are allowed. `hfs setup` creates the file owner-only (mode 0600)
+blank lines are allowed. `hfs init` creates the file owner-only (mode 0600)
 because it can hold `HF_TOKEN`.
 
 **Where the file lives.** The machine-level file at
@@ -156,19 +157,19 @@ HALOGEN_VISION_TOWER=1
 
 | Variable | Default | Meaning |
 |---|---|---|
-| `BIND_HOST` | `127.0.0.1` | The host address the API port is published on. `127.0.0.1` publishes on loopback only; `0.0.0.0` publishes on every interface; any other address this machine holds — a Tailscale address, for example — publishes on that address alone. Anything past loopback is reachable by others on that network, which is what the API key is for — setup offers one on every binding. Any IPv4 address is accepted; a host name or an IPv6 address is not. `hfs setup` writes only `127.0.0.1` or `0.0.0.0`, so a re-run replaces a hand-written address. |
+| `BIND_HOST` | `127.0.0.1` | The host address the API port is published on. `127.0.0.1` publishes on loopback only; `0.0.0.0` publishes on every interface; any other address this machine holds — a Tailscale address, for example — publishes on that address alone. Anything past loopback is reachable by others on that network, which is what the API key is for — setup offers one on every binding. Any IPv4 address is accepted; a host name or an IPv6 address is not. `hfs init` writes only `127.0.0.1` or `0.0.0.0`, so a re-run replaces a hand-written address. |
 | `PORT` | `8731` | Host port; mapped to the container's fixed API port 8731 (`-p 127.0.0.1:$PORT:8731`). The default matches the image's own API port, so host and container agree on one number. |
-| `MODELS_DIR` | `~/models/halogen-models` | Where the weights (~110 GiB) live and download into; mounted at `/models` in the container. hfs setup preserves it across re-runs. |
-| `CHECKPOINT_SHA256` | *(written by setup)* | The sha256 the HF repo currently lists for the checkpoint, queried live at every setup run. hfs refresh re-queries and compares — a difference means upstream shipped a new version (or your file is damaged). Offline setups leave it commented. |
+| `MODELS_DIR` | `~/models/halogen-models` | Where the weights (~110 GiB) live and download into; mounted at `/models` in the container. hfs init preserves it across re-runs. |
+| `CHECKPOINT_SHA256` | *(written by setup)* | The sha256 the HF repo currently lists for the checkpoint, queried live at every setup run. hfs upgrade --models re-queries and compares — a difference means upstream shipped a new version (or your file is damaged). Offline setups leave it commented. |
 | `VISION_SHA256` | *(written by setup, vision only)* | Same idea for the vision sidecar. |
-| `HALOGEN_IMAGE` | set by setup | The image (and tag) hfs model use starts. A pinned tag; `hfs refresh` resolves a moving tag to its number and updates it. |
-| `HALOGEN_CHECKPOINT` | `/models/qwen38-flash-next-v2.hgn` | The checkpoint the engine loads, as a path inside the container's `/models` volume. hfs setup writes the v2 path, or the ht43 path with `--lowvram`. The binary reads the base name to decide which files to check and which to leave out of a download, so a v2 volume never pulls w4b. Unset, the engine picks its own default. |
-| `HALOGEN_API_KEY` | *(setup offers one; unset = no key)* | Require an API key on the API port. Clients send it as `Authorization: Bearer <key>` (OpenAI-shaped clients) or `x-api-key: <key>` (Anthropic-shaped ones). `/health` stays open; every other route answers 401 without the key. Several keys may be comma-separated. **Set but empty refuses to start**, so `hfs model use` drops an empty value rather than forwarding it. hfs setup generates `hl-gn-` plus 24 hex characters and asks before replacing an existing key on a re-run. `HALOGEN_API_KEY_FILE` is the alternative that reads the key from a mounted file so it stays out of the container's environment; set that one *or* `HALOGEN_API_KEY`, not both. |
+| `HALOGEN_IMAGE` | set by setup | The image (and tag) hfs model use starts. A pinned tag; `hfs upgrade` resolves a moving tag to its number and updates it. |
+| `HALOGEN_CHECKPOINT` | `/models/qwen38-flash-next-v2.hgn` | The checkpoint the engine loads, as a path inside the container's `/models` volume. hfs init writes the v2 path, or the ht43 path with `--lowvram`. The binary reads the base name to decide which files to check and which to leave out of a download, so a v2 volume never pulls w4b. Unset, the engine picks its own default. |
+| `HALOGEN_API_KEY` | *(setup offers one; unset = no key)* | Require an API key on the API port. Clients send it as `Authorization: Bearer <key>` (OpenAI-shaped clients) or `x-api-key: <key>` (Anthropic-shaped ones). `/health` stays open; every other route answers 401 without the key. Several keys may be comma-separated. **Set but empty refuses to start**, so `hfs model use` drops an empty value rather than forwarding it. hfs init generates `hl-gn-` plus 24 hex characters and asks before replacing an existing key on a re-run. `HALOGEN_API_KEY_FILE` is the alternative that reads the key from a mounted file so it stays out of the container's environment; set that one *or* `HALOGEN_API_KEY`, not both. |
 | `HALOGEN_KV_SLOTS` | `4` | Conversations generating at once. Each stream runs at its own speed; past 8 total throughput stops growing. |
-| `HALOGEN_KV8` | *(unset = off)* | The 8-bit KV cache: the attention cache's keys and values are kept in 8 bits instead of 16, which nearly halves its memory for a decode cost of about 1–2%. `hfs setup --lowvram` writes `1`; `hfs model use --lowvram` forces it on for one start whatever the config says. Needs Halogen Flash 0.18.9 or newer. |
+| `HALOGEN_KV8` | *(unset = off)* | The 8-bit KV cache: the attention cache's keys and values are kept in 8 bits instead of 16, which nearly halves its memory for a decode cost of about 1–2%. `hfs init --lowvram` writes `1`; `hfs model use --lowvram` forces it on for one start whatever the config says. Needs Halogen Flash 0.18.9 or newer. |
 | `HALOGEN_KV_POOL_POSITIONS` | *(unset = the image's default)* | Advanced: the KV pool's size in positions — one pool shared by all slots. Unset uses the image's own sizing. |
 | `HALOGEN_VISION_TOWER` | *(unset = off)* | `1` loads the vision sidecar beside the checkpoint and enables image input on `/v1/chat/completions` and `/v1/responses`. |
-| `HALOGEN_REASONING_EFFORT` | *(unset = the model's own `xhigh`, recommended by the model card)* | Reasoning effort for a request that names none: `minimal`, `low`, `medium`, `high` or `xhigh`. hfs setup leaves it commented in config.env; uncomment it (e.g. `medium` to think less) or override per start (`HALOGEN_REASONING_EFFORT=medium hfs model use`). A request that sends `reasoning_effort` wins; `/health` reports the effective default. |
+| `HALOGEN_REASONING_EFFORT` | *(unset = the model's own `xhigh`, recommended by the model card)* | Reasoning effort for a request that names none: `minimal`, `low`, `medium`, `high` or `xhigh`. hfs init leaves it commented in config.env; uncomment it (e.g. `medium` to think less) or override per start (`HALOGEN_REASONING_EFFORT=medium hfs model use`). A request that sends `reasoning_effort` wins; `/health` reports the effective default. |
 | `HALOGEN_CTX` | *(unset = 262144)* | Advanced: the most context ONE request may use. The native context is the default; there is normally no reason to set this. |
 | `HALOGEN_MODEL_ID` | *(unset)* | Advanced: the model id at `/v1/models`. A label; useful to run two stacks on one host. |
 | `HALOGEN_EXTRA_ENV` | *(unset)* | Advanced: space-separated `KEY=value` pairs passed as extra `-e` arguments, for any `HALOGEN_*` variable this repo does not name (e.g. `HALOGEN_TEMPERATURE=1.0 HALOGEN_TOP_P=0.95 HALOGEN_TOP_K=20` for the model card's sampling settings). |
@@ -232,7 +233,7 @@ The command line this repo recommends (validated on a 128 GiB machine):
 | `ttm.pages_limit=31457280` | Max 4 KiB pages the GPU can pin — the 120 GiB GTT ceiling. **A size, not a constant; tuned to a 128 GiB machine.** |
 | `amdgpu.gttsize=122880` | GTT size in MiB (120 GiB), set to match the pages_limit ceiling. |
 
-All of these **require a reboot** — they're read once at boot. `hfs setup` checks
+All of these **require a reboot** — they're read once at boot. `hfs init` checks
 your values and offers to add what is missing: it backs up the bootloader file
 it edits, confirms the params landed, and reports a failure rather than a
 success when they did not. It never reboots; that stays with you. Verify after
@@ -266,7 +267,7 @@ this deployment does not use, and it skips the files of the quant generation
 this deployment does not run — so switching to v2 never pulls w4b's 118 GiB
 along with it.
 
-`hfs setup` offers the download after it writes the config; `hfs model use` offers it
+`hfs init` offers the download after it writes the config; `hfs model use` offers it
 when its pre-flight finds a file missing or the wrong size. Both resume from
 `<MODELS_DIR>/.cache/huggingface/`. Set `HF_TOKEN` for higher rate limits.
 
@@ -275,16 +276,16 @@ when its pre-flight finds a file missing or the wrong size. Both resume from
 The checkpoint is ~62 GiB and the single most expensive thing on disk, so
 every layer of this repo checks it:
 
-1. **Live remote hash** (setup and refresh): the repo's tree API
+1. **Live remote hash** (setup and upgrade): the repo's tree API
    (`huggingface.co/api/models/…/tree/main`) lists the sha256 of every LFS
-   file. `hfs setup` writes the *current* checkpoint hash into config.env as
+   file. `hfs init` writes the *current* checkpoint hash into config.env as
    `CHECKPOINT_SHA256` — re-running setup always re-queries, so the pin never
-   goes stale when the creators ship a new version. `hfs refresh` re-queries
-   and compares three ways:
+   goes stale when the creators ship a new version. `hfs upgrade --models`
+   re-queries and compares three ways:
    - **remote ≠ config's pin** → upstream shipped a new version. Hashing the
      local file (a few minutes) tells a stale pin from a stale disk: if the
      local file *is* the new version, config.env is re-pinned and nothing is
-     downloaded; if it is not, hfs refresh offers to stop the server and
+     downloaded; if it is not, hfs upgrade --models offers to stop the server and
      delete **only** the files of the quant this deployment runs; the
      vision sidecar and the tokenizer are left alone, and the current
      ones are re-downloaded (resumable).
@@ -293,26 +294,26 @@ every layer of this repo checks it:
      live hash.
 2. **Size check** (setup and `hfs model use`): the tree API lists each file's byte
    size, so a truncated or partial file is caught without any hashing.
-   `hfs setup` compares against the live listing on every run; `hfs model use`
+   `hfs init` compares against the live listing on every run; `hfs model use`
    consults it when its local size pass flags a problem. Both offer to
    re-download what fails. With the repo unreachable, the checkpoint is judged
    against its 55 GiB floor.
-3. **Offline fallback**: with the repo unreachable, hfs refresh falls back to
-   config's pinned hash, or a hash it recorded once into
+3. **Offline fallback**: with the repo unreachable, hfs upgrade --models
+   falls back to config's pinned hash, or a hash it recorded once into
    `<MODELS_DIR>/checkpoint.sha256`, or the size check alone.
 
 `VISION_SHA256` works the same way for the vision sidecar (0.84 GiB), which
 the engine **never downloads itself** — the container's entrypoint refuses
 to start with `HALOGEN_VISION_TOWER=1` and no sidecar file beside the
-checkpoint. hfs setup offers to fetch and verify it when you enable vision;
-hfs refresh repairs or updates it if it goes missing or stale.
+checkpoint. hfs init offers to fetch and verify it when you enable vision;
+hfs upgrade --models repairs or updates it if it goes missing or stale.
 
-All network steps are best-effort: offline never blocks setup or refresh, and
-the checkpoint is hashed only when you ask for it (`hfs refresh --verify`).
+All network steps are best-effort: offline never blocks setup or upgrade, and
+the checkpoint is hashed only when you ask for it (`hfs upgrade --models`).
 
 ## Container updates
 
-After `git pull`, `hfs refresh`:
+After `git pull`, run `hfs update`, then `hfs upgrade`:
 
 1. Turns a `latest` pin into the exact version it points at and writes that
    version to `config.env`, so every message names a number. Then compares the
@@ -320,10 +321,10 @@ After `git pull`, `hfs refresh`:
    an equal one is confirmed, and an older one asks **Upgrade to v0.20.7?** —
    yes takes it, no stays put. The prompt accepts only yes or no; a typed
    version is rejected and the question repeats. Another version is set with
-   `hfs refresh --image 0.16.2`, which expands a bare tag such as `0.20.7` or
-   `:latest` to a full reference. Naming a version older than the one in use
-   asks **Downgrade to v0.16.2?** first, and the default is no. `config.env` is
-   backed up to `backups/` first
+   `hfs upgrade --engine --image 0.16.2`, which expands a bare tag such as
+   `0.20.7` or `:latest` to a full reference. Naming a version older than
+   the one in use asks **Downgrade to v0.16.2?** first, and the default is
+   no. `config.env` is backed up to `backups/` first
 2. Offers to `podman pull` the image (the default is yes when the version
    changed)
 3. **Quant switch** — when the pinned image is 0.15.0 or newer and the volume
@@ -349,13 +350,14 @@ After `git pull`, `hfs refresh`:
    `HALOGEN_API_KEY` in `config.env`, one prompt offers to generate a key and
    write it into the Engine section. A key that already exists is reported and
    left alone: rotating it would 401 every client and agent configured with
-   the old value, which a refresh never does on its own. Rotate by running
-   `hfs setup` or editing `config.env`.
+   the old value, which an upgrade never does on its own. Rotate by running
+   `hfs init` or editing `config.env`.
 5. Re-checks the checkpoint and the vision sidecar against the repo
    (Weights integrity above)
 
-An update is `git pull`, `hfs refresh`, `hfs model use`: `hfs model use` pulls the image
-when it is missing. Weights are never re-fetched for a new tag.
+An update is `git pull`, `hfs update`, `hfs upgrade`, `hfs model use`:
+`hfs model use` pulls the image when it is missing. Weights are never
+re-fetched for a new tag.
 
 ## How the repository works
 

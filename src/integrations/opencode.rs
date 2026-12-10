@@ -229,7 +229,7 @@ pub fn sync_opencode_config(
     let port = config.get::<u16>("PORT", "PORT", 0);
     if port == 0 {
         return Err(AppError::Generic {
-            message: "Halogen Flash is not configured yet. Run `hfs setup` first.".to_string()
+            message: "Halogen Flash is not configured yet. Run `hfs init` first.".to_string()
         });
     }
 

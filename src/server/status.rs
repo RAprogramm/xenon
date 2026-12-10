@@ -612,10 +612,10 @@ impl StatusOutput {
             Some("current") => {
                 Cell::new("current — the same as the listing on Hugging Face").fg(Color::Green)
             }
-            Some("changed") => {
-                Cell::new("the listing on Hugging Face changed — run `hfs setup` to repair")
-                    .fg(Color::Yellow)
-            }
+            Some("changed") => Cell::new(
+                "the listing on Hugging Face changed — run `hfs upgrade --models` to repair"
+            )
+            .fg(Color::Yellow),
             _ => Cell::new("—").fg(Color::DarkGrey)
         }
     }

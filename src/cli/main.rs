@@ -33,14 +33,32 @@ pub async fn run(cli: Cli) -> AppResult<()> {
         Commands::Npu(npu_cmd) => crate::npu::execute_npu(&config, npu_cmd).await,
         Commands::Search(search_cmd) => handlers::search::run(&config, search_cmd).await,
         Commands::System => handlers::system::system(&config),
-        Commands::Init => handlers::setup::init(&config),
-        Commands::Setup {
-            lowvram
-        } => handlers::setup::setup(&mut config, lowvram).await,
-        Commands::Refresh {
+        Commands::Init {
+            lowvram,
+            yes
+        } => handlers::setup::init(&config, lowvram, yes).await,
+        Commands::Update => handlers::setup::update(&config).await,
+        Commands::Upgrade {
+            engine,
+            models,
+            npu,
             image,
-            verify
-        } => handlers::setup::refresh(&mut config, image, verify).await,
+            yes
+        } => {
+            handlers::setup::upgrade(
+                &mut config,
+                crate::refresh::UpgradeOptions {
+                    scopes: crate::refresh::UpgradeScopes {
+                        engine,
+                        models,
+                        npu
+                    },
+                    image_override: image,
+                    yes
+                }
+            )
+            .await
+        }
         Commands::Log => handlers::log::show(),
         Commands::Completions {
             shell,
@@ -80,14 +98,13 @@ fn load_config_for_cmd(cmd: &Commands) -> AppResult<Config> {
     let local = std::path::PathBuf::from("config.env");
     let fallback = config_fallback_path();
 
-    if matches!(cmd, Commands::Setup { .. }) {
+    if matches!(cmd, Commands::Init { .. }) {
         return Ok(load_config_for_setup(&local, &fallback));
     }
 
     let needs_config = !matches!(
         cmd,
-        Commands::Init
-            | Commands::Hook { .. }
+        Commands::Hook { .. }
             | Commands::Dev(_)
             | Commands::System
             | Commands::Integrations(crate::cli::args::IntegrationsCmd::Status)

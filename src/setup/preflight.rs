@@ -46,7 +46,7 @@ fn check_tools() -> AppResult<()> {
         } else {
             return Err(AppError::Generic {
                 message: format!(
-                    "Missing required tool: {tool} ({purpose}). Install it and run `hfs setup` again."
+                    "Missing required tool: {tool} ({purpose}). Install it and run `hfs init` again."
                 )
             });
         }

@@ -7,10 +7,20 @@ use crate::{config::Config, error::AppResult};
 
 /// Check the machine and report what is missing.
 ///
+/// When the settings or the model files are missing, the bootstrap runs: the
+/// configuration, the engine image, the weights, the integrations.
+///
+/// # Arguments
+///
+/// * `config` — the loaded configuration.
+/// * `lowvram` — bootstrap with the smaller ht43 checkpoint.
+/// * `yes` — bootstrap without the questions.
+///
 /// # Errors
 ///
-/// Returns an error when the machine state cannot be read.
-pub fn init(config: &Config) -> AppResult<()> {
+/// Returns an error when the machine state cannot be read or the bootstrap
+/// fails.
+pub async fn init(config: &Config, lowvram: bool, yes: bool) -> AppResult<()> {
     use crate::cli::output::{heading, info, ok, scheme, warn};
 
     let colors = scheme();
@@ -36,14 +46,16 @@ pub fn init(config: &Config) -> AppResult<()> {
 
     let local = std::path::PathBuf::from("config.env");
     let fallback = crate::config::config_fallback_path();
-    if local.exists() || fallback.exists() {
+    let configured = local.exists() || fallback.exists();
+    if configured {
         ok("The settings are in place");
     } else {
-        warn("There are no settings yet — run `hfs setup`");
+        warn("There are no settings yet");
     }
 
     let qwen_dir = crate::registry::model_dir(crate::registry::models::ModelKey::Qwen, config);
-    if qwen_dir.exists() {
+    let weights_ready = qwen_dir.exists();
+    if weights_ready {
         ok(&format!("Qwen3.8-Flash-Next is in {}", qwen_dir.display()));
     } else {
         warn("Qwen3.8-Flash-Next is not here yet");
@@ -63,36 +75,173 @@ pub fn init(config: &Config) -> AppResult<()> {
     if crate::server::setup_running() {
         println!();
         warn("The setup runs in the background right now.");
+        return Ok(());
+    }
+
+    if !configured || !weights_ready {
+        println!();
+        bootstrap(config, lowvram, yes).await?;
     }
 
     Ok(())
 }
 
-/// Run the interactive setup.
+/// Run the bootstrap when the caller agrees to it.
 ///
 /// # Errors
 ///
-/// Returns an error when the setup cannot complete.
-pub async fn setup(config: &mut Config, lowvram: bool) -> AppResult<()> {
-    let options = crate::setup::SetupOptions {
-        lowvram
-    };
-    crate::setup::run_setup(config, options).await
+/// Returns an error when the bootstrap fails.
+async fn bootstrap(config: &Config, lowvram: bool, yes: bool) -> AppResult<()> {
+    use crate::cli::output::{ask_yes_no, info};
+
+    let interactive = atty::is(atty::Stream::Stdin);
+    let proceeds = yes || (interactive && ask_yes_no("Set the machine up now?", true)?);
+    if !proceeds {
+        info("Run `hfs init` any time to set the machine up.");
+        return Ok(());
+    }
+
+    let mut owned = config.clone();
+    crate::setup::run_setup(
+        &mut owned,
+        crate::setup::SetupOptions {
+            lowvram
+        }
+    )
+    .await
 }
 
-/// Refresh the images, the weights, and the configuration.
+/// Check the engine, the models, and the NPU sidecars for updates.
+///
+/// The upstream registry cache is refreshed; the report reads it and states
+/// what is new. Nothing is downloaded or replaced.
 ///
 /// # Errors
 ///
-/// Returns an error when the refresh cannot complete.
-pub async fn refresh(
-    config: &mut Config,
-    image_override: Option<String>,
-    verify: bool
-) -> AppResult<()> {
-    let options = crate::refresh::RefreshOptions {
-        image_override,
-        verify
+/// Returns an error when the registry cannot be reached.
+pub async fn update(config: &Config) -> AppResult<()> {
+    use comfy_table::{Cell, Color, ContentArrangement, Table, presets};
+
+    use crate::cli::output::{field, ok, scheme};
+
+    let colors = scheme();
+    println!(
+        "{}",
+        colors.colorize("bold", "Update — what the upstream has")
+    );
+
+    let registry = crate::registry::upstream::refresh().await?;
+
+    let mut table = Table::new();
+    table
+        .load_style(presets::UTF8_FULL_CONDENSED)
+        .set_content_arrangement(ContentArrangement::Dynamic);
+
+    let engine_row = engine_update(config, &registry).map_or_else(
+        || Cell::new("up to date").fg(Color::Green),
+        |latest| {
+            Cell::new(format!("{latest} available — run `hfs upgrade --engine`")).fg(Color::Yellow)
+        }
+    );
+    table.add_row(vec![Cell::new("Engine"), engine_row]);
+
+    for key in crate::registry::MODEL_KEYS {
+        let installed = crate::registry::model_installed(*key, config);
+        let catalog = registry.model(key.as_str()).is_some();
+        let state = match (installed, catalog) {
+            (true, _) => "installed".to_string(),
+            (false, true) => {
+                format!("available — run `hfs model install {key}`")
+            }
+            (false, false) => "not in the catalog".to_string()
+        };
+        let cell = if installed {
+            Cell::new(state).fg(Color::Green)
+        } else if catalog {
+            Cell::new(state).fg(Color::Yellow)
+        } else {
+            Cell::new(state).fg(Color::DarkGrey)
+        };
+        table.add_row(vec![Cell::new(key.to_string()), cell]);
+    }
+
+    let freshness = crate::weights::weights_fresh(
+        crate::registry::model_dir(crate::registry::models::ModelKey::Qwen, config).as_path(),
+        config.get_bool("HALOGEN_VISION_TOWER", "HALOGEN_VISION_TOWER", false),
+        &crate::weights::selected_checkpoint(config)
+    )?;
+    let files_cell = match freshness.as_deref() {
+        Some("current") => {
+            Cell::new("current — the same as the listing on Hugging Face").fg(Color::Green)
+        }
+        Some("changed") => {
+            Cell::new("changed upstream — run `hfs upgrade --models`").fg(Color::Yellow)
+        }
+        _ => Cell::new("—").fg(Color::DarkGrey)
     };
-    crate::refresh::run_refresh(config, options).await
+    table.add_row(vec![Cell::new("Model files"), files_cell]);
+    println!("{table}");
+
+    let named = crate::registry::npu::npu_models(config).unwrap_or_default();
+    if !named.is_empty() {
+        field(
+            "NPU models",
+            &format!(
+                "{named} — check them: `hfs npu check`, fetch the missing: `hfs upgrade --npu`"
+            )
+        );
+    }
+
+    ok("The registry cache is fresh. Apply what is new: `hfs upgrade`.");
+    Ok(())
+}
+
+/// The engine version the upstream registry has over the configured image.
+fn engine_update(
+    config: &Config,
+    registry: &crate::registry::upstream::UpstreamRegistry
+) -> Option<String> {
+    let image = config.halogen_image.as_deref()?;
+    let current = crate::config::images::image_version_local(image)
+        .ok()
+        .or_else(|| crate::config::images::image_version(image).ok())?;
+    let latest = registry.latest_stable_version()?;
+
+    (crate::config::images::version_compare(&latest, &current) > 0).then_some(latest)
+}
+
+/// Apply the updates the update command found.
+///
+/// # Arguments
+///
+/// * `config` — the loaded configuration; the engine scope may rewrite it.
+/// * `options` — the scopes and the behavior of the upgrade.
+///
+/// # Errors
+///
+/// Returns an error when an update step fails.
+pub async fn upgrade(
+    config: &mut Config,
+    options: crate::refresh::UpgradeOptions
+) -> AppResult<()> {
+    use crate::cli::output::{ok, scheme};
+
+    let everything = !options.scopes.engine && !options.scopes.models && !options.scopes.npu;
+    let colors = scheme();
+    println!("{}", colors.colorize("bold", "Upgrade"));
+
+    if options.scopes.engine || everything {
+        let image_override = options.image_override.clone();
+        crate::refresh::upgrade_engine(config, image_override, options.yes).await?;
+    }
+    if options.scopes.models || everything {
+        let image = config.halogen_image.clone().unwrap_or_default();
+        crate::refresh::upgrade_models(config, &image, options.yes).await?;
+    }
+    if options.scopes.npu || everything {
+        crate::refresh::upgrade_npu(config, options.yes).await?;
+    }
+
+    ok("The upgrade is done.");
+    Ok(())
 }

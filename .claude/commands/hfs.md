@@ -17,7 +17,8 @@ Act on "$ARGUMENTS":
 - `installed`: run `hfs model list --filter installed` and present its lines.
 - `delete <model>`: run `hfs model remove <model>` and present its lines; never add `--yes` yourself — the user types it.
 - `init`: run `hfs init` and present its lines.
-- `setup`: run `hfs setup` for interactive first-time setup.
-- `refresh`: run `hfs refresh` after git pull to update images/weights.
+- `init` or `setup`: run `hfs init` for the first-time setup; it checks the machine and bootstraps the configuration, the image, and the weights.
+- `update`: run `hfs update` to check the engine, the models, and the NPU sidecars for updates; it changes nothing.
+- `upgrade` or `refresh`: run `hfs upgrade` to apply what `hfs update` found.
 - `log`: run `hfs log` to show the latest log output.
 - `help` or anything unknown: list the commands above with one line each.

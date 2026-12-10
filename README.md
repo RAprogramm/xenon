@@ -35,8 +35,8 @@ This repo is a single Rust binary, `hfs`, for running **Qwen3.8-Flash-Next** —
 |---|---|
 | AMD Strix Halo, 128 GB RAM | 96 GB variant: see [README-96GB.md](README-96GB.md) |
 | 130 GiB free disk | ~110 GiB of weights, resumable download |
-| `podman`, a Rust toolchain | `hfs setup` checks both and says what is missing |
-| Kernel 7.0+ | `hfs setup` refuses to continue on an older running kernel |
+| `podman`, a Rust toolchain | `hfs init` checks both and says what is missing |
+| Kernel 7.0+ | `hfs init` refuses to continue on an older running kernel |
 
 `hfs system` reads the machine at the moment of the call: the processor, the memory, the graphics, the accelerator, the disk, the kernel and the runtime — then says whether the machine meets what Halogen Flash needs, and how to fix it when it does not. The same report opens `hfs status` and `hfs init`, and the start checks the machine before the server comes up.
 
@@ -46,7 +46,7 @@ This repo is a single Rust binary, `hfs`, for running **Qwen3.8-Flash-Next** —
 git clone https://github.com/RAprogramm/fork-Qwen3.8-Halogen-Flash-Strix-Halo
 cd fork-Qwen3.8-Halogen-Flash-Strix-Halo
 cargo build --release
-hfs setup        # asks a few questions, downloads the weights
+hfs init         # checks the machine, asks a few questions, downloads the weights
 hfs model use    # starts the server with the model
 ```
 
@@ -56,9 +56,9 @@ Stop with `hfs stop`. `hfs model use` runs the server detached and waits until i
 
 ```bash
 git pull
-hfs refresh                # image + weights + integrity, guided
-hfs refresh --image 0.21.0 # pin a specific Halogen Flash version
-hfs refresh --image latest # follow the newest release
+hfs update                 # what the upstream has: engine, models, NPU sidecars
+hfs upgrade                # apply it: pull the image, fetch the changed files
+hfs upgrade --engine --image 0.22.4 --yes   # one scope, pinned, no questions
 ```
 
 ---
@@ -69,7 +69,7 @@ The upstream [claudejaune/Qwen3.8-Halogen-Flash-Strix-Halo](https://github.com/c
 
 | Area | What was added |
 |---|---|
-| **NPU sidecar** | `hfs npu`: serve the small NPU models **alone** (server answers with no big checkpoint, the coder model moves in later), `host-check`/`host-install` for the IOMMU + fabric-clock gates, `autostart` at login, `probe` for live timings, `list`/`check`/`fetch`/`update` against the image's own manifest, and NPU manifest checks during `hfs refresh` |
+| **NPU sidecar** | `hfs npu`: serve the small NPU models **alone** (server answers with no big checkpoint, the coder model moves in later), `host-check`/`host-install` for the IOMMU + fabric-clock gates, `autostart` at login, `probe` for live timings, `list`/`check`/`fetch`/`update` against the image's own manifest, and NPU manifest checks during `hfs upgrade` |
 | **One server, one port, one name** | the checkpoint is a *slot* in one container: `hfs npu serve` fills it with the small models, `hfs model use` takes the port back for the big model — no more port wars |
 | **Model registry** | several models (`qwen`, `inkling`, `flint`) from one registry: `hfs model use`, `install`, `remove`, `list` share one source and last-used model state |
 | **Plugin + integrations** | `/hfs` commands for Claude Code and OpenCode run the local binary (no model request needed), with setup-time integration checks/config sync |
@@ -77,7 +77,7 @@ The upstream [claudejaune/Qwen3.8-Halogen-Flash-Strix-Halo](https://github.com/c
 | **Settings that outlive updates** | the configuration and the search settings live in a machine-level folder, so a plugin update never loses them; the first run writes the file there |
 | **Diagnostics** | `hfs status` with live metrics (tok/s, KV cache, slots), `hfs log` to follow the model, start logs pruned to the newest ten |
 | **Machine report** | `hfs system` reads the hardware and the kernel at the moment of the call and checks them against what Halogen Flash needs; the same report opens `hfs status` and `hfs init`, and the start checks it before the server comes up |
-| **Quant migrations** | guided v2 / ht43 / legacy w4b handling in `hfs setup` and `hfs refresh` |
+| **Quant migrations** | guided v2 / ht43 / legacy w4b handling in `hfs init` and `hfs upgrade --models` |
 | **Repo hygiene** | one `hfs dev check` (formatting, clippy, tests, docs, release build), `pre-commit` + `pre-push` hooks linked to the binary, CI, changelog generated from history |
 
 ---
@@ -144,7 +144,7 @@ The `/hfs` surface, generated from the plugin's command files (`hfs dev readme` 
 
 <!-- commands:end -->
 
-Direct CLI beyond the commands above: `hfs setup` (onboarding), `hfs refresh` (update after `git pull`), `hfs start` (the server alone, without a model), `hfs model use --lowvram`, `hfs completions <shell>` (shell completion), `hfs dev check` (all repo checks).
+Direct CLI beyond the commands above: `hfs init` (onboarding), `hfs update` (check what is new), `hfs upgrade` (apply it; `setup` and `refresh` still work as aliases), `hfs start` (the server alone, without a model), `hfs model use --lowvram`, `hfs completions <shell>` (shell completion), `hfs dev check` (all repo checks).
 
 ### Shell completion
 
@@ -243,7 +243,7 @@ Same quant, nothing to download. Run `hfs model use` without the flag to switch 
 Halogen Flash also offers a smaller quant called `ht43`. It's ~8.4 GB smaller than the full-size `v2` one. Expect a (very slight) intelligence/quality loss.
 
 ```bash
-hfs setup --lowvram   # selects ht43 + 8-bit KV cache, offers the download
+hfs init --lowvram   # selects ht43 + 8-bit KV cache, offers the download
 hfs model use
 ```
 

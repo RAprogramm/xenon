@@ -35,7 +35,7 @@ pub async fn install_model(config: &Config, model: ModelKey, yes: bool) -> AppRe
         info(&format!(
             "Install {} ({})?",
             registry.label,
-            estimate_download_size(model)
+            estimate_download_size(model, config)
         ));
         if !ask_yes_no("Proceed?", true)? {
             return Ok(());
@@ -226,7 +226,7 @@ pub async fn detail_model(config: &Config, model: ModelKey) -> AppResult<()> {
         let size = crate::registry::model_size_human(&model, config);
         field("Size", &colors.colorize("green", &size));
     } else {
-        field("Download size", &estimate_download_size(model));
+        field("Download size", &estimate_download_size(model, config));
     }
 
     field(
@@ -263,9 +263,34 @@ fn format_context(ctx: u64) -> String {
     }
 }
 
-fn estimate_download_size(model: ModelKey) -> String {
+/// The download size a model needs.
+///
+/// The registry cache that `hfs update` fills comes first; the built-in
+/// estimate answers when the cache is missing or carries no entry.
+///
+/// # Arguments
+///
+/// * `model` — the model the size is estimated for.
+/// * `config` — the configuration the checkpoint choice comes from.
+///
+/// # Returns
+///
+/// The size in gibibytes, as text.
+#[must_use]
+pub fn estimate_download_size(model: ModelKey, config: &Config) -> String {
+    let registry = crate::registry::upstream::current();
+    if let Some(entry) = registry.model(model.as_str()) {
+        let gib = crate::weights::gibibytes(entry.total_bytes());
+        if gib > 0.0 {
+            return format!("{gib:.0} GiB");
+        }
+    }
+
     match model {
-        ModelKey::Qwen => "110 GiB (v2) / 102 GiB (ht43)".to_string(),
+        ModelKey::Qwen if crate::weights::selected_checkpoint(config).contains("ht43") => {
+            "102 GiB".to_string()
+        }
+        ModelKey::Qwen => "110 GiB".to_string(),
         ModelKey::Qwen27B => "13 GiB".to_string(),
         ModelKey::Qwen4_35B => "18 GiB".to_string(),
         ModelKey::Inkling => "19 GiB".to_string(),

@@ -366,7 +366,7 @@ pub async fn cmd_install(config: &crate::config::Config) -> AppResult<()> {
     let fallback = crate::config::config_fallback_path();
     if !local.exists() && !fallback.exists() {
         return Err(AppError::ConfigNotFound {
-            path: "config.env (run `hfs setup` first)".to_string()
+            path: "config.env (run `hfs init` first)".to_string()
         });
     }
 

@@ -5,7 +5,16 @@
 
 use crate::error::{AppError, AppResult};
 
-/// Pull image if not present.
+/// Pull the image.
+///
+/// A pinned tag with a numeric version is skipped when the image is on disk
+/// already: a pinned tag never changes under its name. A moving tag, such as
+/// `latest`, pulls every time — podman checks the remote manifest and stops
+/// on its own when the layers are the ones on disk.
+///
+/// # Arguments
+///
+/// * `image` — the image reference to pull.
 ///
 /// # Errors
 ///
@@ -13,7 +22,9 @@ use crate::error::{AppError, AppResult};
 pub async fn pull_image(image: &str) -> AppResult<()> {
     use crate::cli::output::{info, ok};
 
-    if image_exists(image).await? {
+    let tag = image.split(':').next_back().unwrap_or("");
+    let pinned = tag.chars().next().is_some_and(|c| c.is_ascii_digit());
+    if pinned && image_exists(image).await? {
         ok(&format!("Image already present: {image}"));
         return Ok(());
     }

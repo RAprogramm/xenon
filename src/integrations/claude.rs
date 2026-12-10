@@ -109,7 +109,7 @@ pub fn write_claude_config(config: &Config, repo_root: Option<&Path>) -> AppResu
     let api_key = config.get_string("HALOGEN_API_KEY", "HALOGEN_API_KEY", "");
     if port == 0 || api_key.is_empty() {
         return Err(AppError::Generic {
-            message: "Halogen Flash is not configured on this machine yet. Run `hfs setup` first."
+            message: "Halogen Flash is not configured on this machine yet. Run `hfs init` first."
                 .to_string()
         });
     }

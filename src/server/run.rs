@@ -86,7 +86,7 @@ async fn offer_weights_download(
 
     if !atty::is(atty::Stream::Stdin) {
         warn("This is not a terminal, so the download is not offered.");
-        warn("The server fetches a missing model file on start; a corrupt one needs `hfs setup`.");
+        warn("The server fetches a missing model file on start; a corrupt one needs `hfs init`.");
         return Ok(download_gib);
     }
 

@@ -12,7 +12,7 @@ These instructions use the experimental `strix-halo-96gb` branch. Setup detects 
 
 - AMD Strix Halo with 96 GB RAM
 - 120 GiB free disk minimum
-- `podman`, Kernel 7.0 or newer (hfs setup offers it on Ubuntu; elsewhere it names the fix)
+- `podman`, Kernel 7.0 or newer (hfs init offers it on Ubuntu; elsewhere it names the fix)
 - Arch Linux specific: `sudo` installed and configured (missing in minimal install)
 
 ### Switch to the 96 GB branch
@@ -26,7 +26,7 @@ git switch strix-halo-96gb
 ### Set up and run
 
 ```bash
-hfs setup
+hfs init
 ```
 
 Setup prints `Machine: 96 GB Strix Halo` and `Model: 96 GB model (ht43)`. It asks you questions, configures your system accordingly, and downloads the weights (~102 GiB; resumes if interrupted). Once configured, just run the server:
@@ -37,7 +37,7 @@ hfs model use
 
 To stop the server, run `hfs stop`.
 
-### What hfs setup asks you
+### What hfs init asks you
 
 - Network binding: `localhost` (default) or all interfaces (0.0.0.0). `config.env` also takes a single address, such as a Tailscale IP, to publish on that interface only.
 - The port to run it on
@@ -52,7 +52,8 @@ From inside the repo, run:
 
 ```bash
 git pull
-hfs refresh
+hfs update
+hfs upgrade
 ```
 
 Offers to stop the server and guides you through the rest of the process.
@@ -63,14 +64,14 @@ To update to a specific Halogen Flash version (e.g., to try versions newer than 
 
 ```bash
 git pull
-hfs refresh --image 0.18.17
+hfs upgrade --engine --image 0.18.17
 ```
 
 You can also pull the latest Halogen Flash version offered by upstream:
 
 ```bash
 git pull
-hfs refresh --image latest
+hfs upgrade --engine
 ```
 
 ### To return to the main branch
@@ -111,7 +112,7 @@ git switch strix-halo-96gb
 ### セットアップと実行
 
 ```bash
-hfs setup
+hfs init
 ```
 
 セットアップは `Machine: 96 GB Strix Halo` と `Model: 96 GB model (ht43)` を表示します。いくつかの質問をし、システムを設定し、モデル（約 102 GiB。中断しても再開できます）をダウンロードします。設定が完了したら、サーバーを起動します。
@@ -122,7 +123,7 @@ hfs model use
 
 サーバーを停止するには、`hfs stop` を実行します。
 
-### hfs setup が尋ねる内容
+### hfs init が尋ねる内容
 
 - ネットワークバインディング: `localhost`（既定）またはすべてのインターフェース（0.0.0.0）。`config.env` では Tailscale の IP など単一のアドレスを指定すると、そのインターフェースのみに公開できます。
 - 使用するポート
@@ -137,7 +138,8 @@ hfs model use
 
 ```bash
 git pull
-hfs refresh
+hfs update
+hfs upgrade
 ```
 
 サーバーを停止するかどうかを確認し、残りの手順を案内します。
@@ -148,14 +150,14 @@ hfs refresh
 
 ```bash
 git pull
-hfs refresh --image 0.18.17
+hfs upgrade --engine --image 0.18.17
 ```
 
 上流が提供する最新の Halogen Flash バージョンを取得することもできます。
 
 ```bash
 git pull
-hfs refresh --image latest
+hfs upgrade --engine
 ```
 
 ### メインブランチに戻る

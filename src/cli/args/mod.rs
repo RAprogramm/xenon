@@ -57,25 +57,51 @@ pub enum Commands {
     System,
 
     /// Check this machine and set up Halogen Flash when it is missing.
-    Init,
-
-    /// Run the interactive first-time setup.
-    Setup {
+    ///
+    /// The machine report comes first; when the settings or the model files
+    /// are missing, the bootstrap runs: the configuration, the engine image,
+    /// the weights, the integrations.
+    #[command(alias = "setup")]
+    Init {
         /// Use the smaller ht43 checkpoint instead of v2.
         #[arg(long)]
-        lowvram: bool
+        lowvram: bool,
+
+        /// Bootstrap without the questions.
+        #[arg(long)]
+        yes: bool
     },
 
-    /// Refresh after a repository update.
-    #[command(alias = "update")]
-    Refresh {
+    /// Check the engine, the models, and the NPU sidecars for updates.
+    ///
+    /// The command refreshes the upstream registry cache and reports what is
+    /// new. Nothing is downloaded or replaced.
+    Update,
+
+    /// Apply the updates the update command found.
+    ///
+    /// Without a scope flag every part comes up to date.
+    #[command(alias = "refresh")]
+    Upgrade {
+        /// Update the engine image only.
+        #[arg(long)]
+        engine: bool,
+
+        /// Update the model files only.
+        #[arg(long)]
+        models: bool,
+
+        /// Fetch the missing NPU models only.
+        #[arg(long)]
+        npu: bool,
+
         /// Pull a specific image tag instead of the configured one.
         #[arg(long, value_name = "TAG")]
         image: Option<String>,
 
-        /// Re-verify the downloaded weights.
+        /// Apply without the questions.
         #[arg(long)]
-        verify: bool
+        yes: bool
     },
 
     /// Show the latest log output.
