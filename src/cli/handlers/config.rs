@@ -34,7 +34,10 @@ pub fn list() -> AppResult<()> {
     println!();
 
     for key in fields::all_keys() {
-        let value = fields::try_get_all(&config, key).unwrap_or_else(|| "—".to_string());
+        let value = masked(
+            key,
+            &fields::try_get_all(&config, key).unwrap_or_else(|| "—".to_string())
+        );
         println!(
             "  {}  {value}",
             colors.colorize("dim", &format!("{key:<28}"))
@@ -112,4 +115,16 @@ fn masked(key: &str, value: &str) -> String {
         return format!("{shown}…");
     }
     value.to_string()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_masked_hides_secrets_only() {
+        assert_eq!(masked("HALOGEN_API_KEY", "secret-value"), "secr…");
+        assert_eq!(masked("HALOGEN_API_KEY", ""), "");
+        assert_eq!(masked("HALOGEN_MODEL_ID", "visible-value"), "visible-value");
+    }
 }
