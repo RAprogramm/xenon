@@ -259,7 +259,7 @@ They are listed once each in the sections below.
 - [x] **SET-L04** `setup/interactive.rs:227` (low) — the `u32::try_from(slots)` error branch is unreachable because `slots` is already range-checked to 1..=64. Fix: collapse to one conversion before the range check. One u32 conversion ahead of the range check; the error branch is reachable now. Commit: `a32b979`.
 - [x] **SET-L05** `setup/interactive.rs:80` (low) — option 2 claims "requires an API key" but nothing enforces it; 0.0.0.0 + declined key stores an empty key with only a warning. Fix: require the key or explicit confirmation. Commit: `ee29653`.
 - [x] **SET-L06** `integrations/claude.rs:124` and `opencode.rs:236` (medium) — base URL hardcodes `127.0.0.1` and ignores `config.bind_host`, so a custom bind address yields settings pointing at a dead address. Fix: map `0.0.0.0`/unset to loopback, otherwise use the configured host.
-- [ ] **SET-L07** `integrations/claude.rs:143` (low) — `HALOGEN_REPO_DIR` is inserted only when `repo_root` is `Some`, so a stale path from a previous install is never removed. Fix: remove the entry when `None`.
+- [x] **SET-L07** `integrations/claude.rs:143` (low) — `HALOGEN_REPO_DIR` is inserted only when `repo_root` is `Some`, so a stale path from a previous install is never removed. Fix: remove the entry when `None`. The entry is removed when nothing is recorded, and the removal is reported. Commit: `b68c85a`.
 - [x] **SET-L08** `integrations/opencode.rs:270` (medium) — `sync_opencode_config` always rewrites settings and rebuilds the provider skeleton even when nothing changed, discarding user edits; `Remove` also prints success when it found nothing. Fix: skip writes when unchanged, report "not present" accurately Commit: `5d01146`.
 - [ ] **SET-L09** `integrations/install.rs:203-212` (low) — both `claude` invocations discard their output, so a failed install still prints success. Fix: check exit status and warn on failure.
 - [ ] **SET-L10** `integrations/install.rs:167` (low) — `status()` rebuilds settings paths inline and ignores `CLAUDE_SETTINGS`/`OPENCODE_CONFIG` overrides. Fix: call the `settings_path()` helpers.
@@ -460,3 +460,4 @@ They are listed once each in the sections below.
 | SET-D13 | `b09895b` | 2026-12-12 |
 | SET-D14 | `49577df` | 2026-12-12 |
 | SET-L04 | `a32b979` | 2026-12-12 |
+| SET-L07 | `b68c85a` | 2026-12-12 |
