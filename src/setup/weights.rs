@@ -17,17 +17,7 @@ use crate::{
 pub async fn download_weights_step(config: &Config, _lowvram: bool) -> AppResult<()> {
     use crate::cli::output::{info, ok, warn};
 
-    let models_dir = config
-        .models_dir
-        .as_ref()
-        .ok_or_else(|| AppError::ConfigInvalid {
-            path:   config
-                .source_path
-                .as_ref()
-                .map_or_default(|p| p.display().to_string()),
-            reason: "MODELS_DIR not set".to_string()
-        })?;
-
+    let models_dir = config.configured_models_dir()?;
     let checkpoint = selected_checkpoint(config);
     let download_gib = quant_download_gib(&checkpoint);
 
@@ -36,14 +26,13 @@ pub async fn download_weights_step(config: &Config, _lowvram: bool) -> AppResult
     ));
     info("This is resumable — you can interrupt and re-run setup to continue.");
 
-    std::fs::create_dir_all(models_dir)?;
+    std::fs::create_dir_all(&models_dir)?;
 
     let vision = config.get_bool("HALOGEN_VISION_TOWER", "HALOGEN_VISION_TOWER", false);
 
-    let checkpoint = selected_checkpoint(config);
     let progress = crate::weights::progress::reporter(&checkpoint);
     match download_weights(
-        models_dir,
+        &models_dir,
         config.halogen_image.as_deref(),
         vision,
         &checkpoint,
@@ -83,20 +72,11 @@ fn verify_downloaded_weights(config: &Config) -> AppResult<()> {
         weights::weights_check_auto
     };
 
-    let models_dir = config
-        .models_dir
-        .as_ref()
-        .ok_or_else(|| AppError::ConfigInvalid {
-            path:   config
-                .source_path
-                .as_ref()
-                .map_or_default(|source| source.display().to_string()),
-            reason: "MODELS_DIR not set".to_string()
-        })?;
+    let models_dir = config.configured_models_dir()?;
     let vision = config.get_bool("HALOGEN_VISION_TOWER", "HALOGEN_VISION_TOWER", false);
     let checkpoint = selected_checkpoint(config);
 
-    let check = weights_check_auto(models_dir, vision, &checkpoint)?;
+    let check = weights_check_auto(&models_dir, vision, &checkpoint)?;
 
     if check.has_errors {
         warn("Some weights failed verification. The engine may fail to start.");

@@ -307,6 +307,21 @@ impl Config {
         })
     }
 
+    /// The weights folder the configuration names.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the configuration holds no folder.
+    pub fn configured_models_dir(&self) -> AppResult<PathBuf> {
+        self.models_dir.clone().ok_or_else(|| AppError::ConfigInvalid {
+            path:   self
+                .source_path
+                .as_ref()
+                .map_or_default(|p| p.display().to_string()),
+            reason: "MODELS_DIR not set".to_string()
+        })
+    }
+
     /// Validate required fields for server start.
     ///
     /// # Errors
