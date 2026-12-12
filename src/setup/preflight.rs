@@ -262,17 +262,23 @@ pub fn apply_kernel_params() -> AppResult<()> {
 
         content = content.replace("amd_iommu=off", "");
 
-        if let Some(pos) = content.find("GRUB_CMDLINE_LINUX_DEFAULT=\"") {
-            let insert_pos = pos + "GRUB_CMDLINE_LINUX_DEFAULT=\"".len();
-            if !content[insert_pos..].contains(PARAM_IOMMU) {
-                content.insert_str(insert_pos, &format!("{PARAM_IOMMU} "));
-            }
+        let key = "GRUB_CMDLINE_LINUX_DEFAULT=\"";
+        let Some(found) = content.find(key) else {
+            return Err(AppError::Generic {
+                message: format!(
+                    "{cmdline_path} carries no GRUB_CMDLINE_LINUX_DEFAULT line — add \
+                     {PARAM_IOMMU}, {PARAM_TTM}, and {PARAM_GTT_SIZE} to the kernel command \
+                     line by hand."
+                )
+            });
+        };
+        let insert_pos = found + key.len();
+
+        if !content[insert_pos..].contains(PARAM_IOMMU) {
+            content.insert_str(insert_pos, &format!("{PARAM_IOMMU} "));
         }
 
-        if !content.contains("ttm.pages_limit=")
-            && let Some(pos) = content.find("GRUB_CMDLINE_LINUX_DEFAULT=\"")
-        {
-            let insert_pos = pos + "GRUB_CMDLINE_LINUX_DEFAULT=\"".len();
+        if !content.contains("ttm.pages_limit=") {
             content.insert_str(insert_pos, &format!("{PARAM_TTM} {PARAM_GTT_SIZE} "));
         }
 
