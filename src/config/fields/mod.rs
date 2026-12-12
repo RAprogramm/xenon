@@ -107,31 +107,90 @@ pub fn get_bool(field: &Option<bool>) -> Option<String> {
     field.as_ref().map(ToString::to_string)
 }
 
+/// One group of settings: the keys it owns and how it reads and writes them.
+struct Group {
+    /// The keys the group owns.
+    keys: fn() -> &'static [&'static str],
+    /// Writes one key of the group.
+    set:  fn(&mut Config, &str, &str, &str) -> AppResult<bool>,
+    /// Reads one key of the group.
+    get:  fn(&Config, &str) -> Option<String>
+}
+
+/// Every group of settings, in the order the settings are read.
+///
+/// A key belongs to exactly one group; the test over the groups keeps it so.
+const GROUPS: [Group; 12] = [
+    Group {
+        keys: core::CoreFields::keys,
+        set:  core::CoreFields::set,
+        get:  core::CoreFields::get
+    },
+    Group {
+        keys: alias::AliasFields::keys,
+        set:  alias::AliasFields::set,
+        get:  alias::AliasFields::get
+    },
+    Group {
+        keys: network::NetworkFields::keys,
+        set:  network::NetworkFields::set,
+        get:  network::NetworkFields::get
+    },
+    Group {
+        keys: model::ModelFields::keys,
+        set:  model::ModelFields::set,
+        get:  model::ModelFields::get
+    },
+    Group {
+        keys: policy::PolicyFields::keys,
+        set:  policy::PolicyFields::set,
+        get:  policy::PolicyFields::get
+    },
+    Group {
+        keys: thinking::ThinkingFields::keys,
+        set:  thinking::ThinkingFields::set,
+        get:  thinking::ThinkingFields::get
+    },
+    Group {
+        keys: image::ImageFields::keys,
+        set:  image::ImageFields::set,
+        get:  image::ImageFields::get
+    },
+    Group {
+        keys: context::ContextFields::keys,
+        set:  context::ContextFields::set,
+        get:  context::ContextFields::get
+    },
+    Group {
+        keys: cache::CacheFields::keys,
+        set:  cache::CacheFields::set,
+        get:  cache::CacheFields::get
+    },
+    Group {
+        keys: speed::SpeedFields::keys,
+        set:  speed::SpeedFields::set,
+        get:  speed::SpeedFields::get
+    },
+    Group {
+        keys: npu::NpuFields::keys,
+        set:  npu::NpuFields::set,
+        get:  npu::NpuFields::get
+    },
+    Group {
+        keys: disk::DiskFields::keys,
+        set:  disk::DiskFields::set,
+        get:  disk::DiskFields::get
+    }
+];
+
 /// Every setting key the field groups know.
 #[must_use]
 pub fn all_keys() -> Vec<&'static str> {
-    let mut keys = Vec::new();
-    for group in [
-        crate::config::fields::core::CoreFields::keys,
-        crate::config::fields::alias::AliasFields::keys,
-        crate::config::fields::network::NetworkFields::keys,
-        crate::config::fields::model::ModelFields::keys,
-        crate::config::fields::policy::PolicyFields::keys,
-        crate::config::fields::thinking::ThinkingFields::keys,
-        crate::config::fields::image::ImageFields::keys,
-        crate::config::fields::context::ContextFields::keys,
-        crate::config::fields::cache::CacheFields::keys,
-        crate::config::fields::speed::SpeedFields::keys,
-        crate::config::fields::npu::NpuFields::keys,
-        crate::config::fields::disk::DiskFields::keys
-    ] {
-        for key in group() {
-            if !keys.contains(key) {
-                keys.push(key);
-            }
-        }
-    }
-    keys
+    GROUPS
+        .iter()
+        .flat_map(|group| (group.keys)())
+        .copied()
+        .collect()
 }
 
 /// Try to set a key in all field groups.
@@ -140,83 +199,43 @@ pub fn all_keys() -> Vec<&'static str> {
 ///
 /// Returns an error when the value does not fit the key.
 pub fn try_set_all(config: &mut Config, key: &str, value: &str, path: &str) -> AppResult<bool> {
-    if crate::config::fields::core::CoreFields::set(config, key, value, path)? {
-        return Ok(true);
+    for group in GROUPS {
+        if (group.set)(config, key, value, path)? {
+            return Ok(true);
+        }
     }
-    if crate::config::fields::alias::AliasFields::set(config, key, value, path)? {
-        return Ok(true);
-    }
-    if crate::config::fields::network::NetworkFields::set(config, key, value, path)? {
-        return Ok(true);
-    }
-    if crate::config::fields::model::ModelFields::set(config, key, value, path)? {
-        return Ok(true);
-    }
-    if crate::config::fields::policy::PolicyFields::set(config, key, value, path)? {
-        return Ok(true);
-    }
-    if crate::config::fields::thinking::ThinkingFields::set(config, key, value, path)? {
-        return Ok(true);
-    }
-    if crate::config::fields::image::ImageFields::set(config, key, value, path)? {
-        return Ok(true);
-    }
-    if crate::config::fields::context::ContextFields::set(config, key, value, path)? {
-        return Ok(true);
-    }
-    if crate::config::fields::cache::CacheFields::set(config, key, value, path)? {
-        return Ok(true);
-    }
-    if crate::config::fields::speed::SpeedFields::set(config, key, value, path)? {
-        return Ok(true);
-    }
-    if crate::config::fields::npu::NpuFields::set(config, key, value, path)? {
-        return Ok(true);
-    }
-    if crate::config::fields::disk::DiskFields::set(config, key, value, path)? {
-        return Ok(true);
-    }
+
     Ok(false)
 }
 
 /// Try to get a key from all field groups.
 #[must_use]
 pub fn try_get_all(config: &Config, key: &str) -> Option<String> {
-    if let Some(v) = crate::config::fields::core::CoreFields::get(config, key) {
-        return Some(v);
+    GROUPS.iter().find_map(|group| (group.get)(config, key))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::GROUPS;
+
+    #[test]
+    fn every_key_has_one_owner() {
+        let mut owned: Vec<&str> = Vec::new();
+        let mut shared: Vec<&str> = Vec::new();
+
+        for keys in GROUPS.iter().map(|group| (group.keys)()) {
+            for key in keys {
+                if owned.contains(key) && !shared.contains(key) {
+                    shared.push(key);
+                }
+                owned.push(key);
+            }
+        }
+
+        assert!(
+            shared.is_empty(),
+            "keys handled by two groups: {}",
+            shared.join(", ")
+        );
     }
-    if let Some(v) = crate::config::fields::alias::AliasFields::get(config, key) {
-        return Some(v);
-    }
-    if let Some(v) = crate::config::fields::network::NetworkFields::get(config, key) {
-        return Some(v);
-    }
-    if let Some(v) = crate::config::fields::model::ModelFields::get(config, key) {
-        return Some(v);
-    }
-    if let Some(v) = crate::config::fields::policy::PolicyFields::get(config, key) {
-        return Some(v);
-    }
-    if let Some(v) = crate::config::fields::thinking::ThinkingFields::get(config, key) {
-        return Some(v);
-    }
-    if let Some(v) = crate::config::fields::image::ImageFields::get(config, key) {
-        return Some(v);
-    }
-    if let Some(v) = crate::config::fields::context::ContextFields::get(config, key) {
-        return Some(v);
-    }
-    if let Some(v) = crate::config::fields::cache::CacheFields::get(config, key) {
-        return Some(v);
-    }
-    if let Some(v) = crate::config::fields::speed::SpeedFields::get(config, key) {
-        return Some(v);
-    }
-    if let Some(v) = crate::config::fields::npu::NpuFields::get(config, key) {
-        return Some(v);
-    }
-    if let Some(v) = crate::config::fields::disk::DiskFields::get(config, key) {
-        return Some(v);
-    }
-    None
 }

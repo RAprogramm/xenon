@@ -119,8 +119,8 @@ config was saved. An interrupted weights download resumes when you re-run
 
 `config.env` is a plain `KEY=value` data file that `hfs model use` reads. Values are
 **data, not code** — they are never evaluated, so a config file can't inject
-commands. The loader (`the config loader`) only accepts the keys listed in
-`CONFIG_ALLOWED_KEYS` and refuses anything else. Full-line `#` comments and
+commands. The loader (`the config loader`) only accepts the keys the field
+groups own and refuses anything else. Full-line `#` comments and
 blank lines are allowed. `hfs init` creates the file owner-only (mode 0600)
 because it can hold `HF_TOKEN`.
 

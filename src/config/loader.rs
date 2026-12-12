@@ -10,7 +10,10 @@ use std::{
 };
 
 use crate::{
-    config::{CONFIG_ALLOWED_KEYS, Config, fields::try_set_all},
+    config::{
+        Config,
+        fields::{all_keys, try_set_all}
+    },
     error::{AppError, AppResult}
 };
 
@@ -107,7 +110,7 @@ where
         }
     })?;
 
-    let allowed: HashSet<&str> = CONFIG_ALLOWED_KEYS.iter().copied().collect();
+    let allowed: HashSet<&str> = all_keys().into_iter().collect();
     let path_text = path.display().to_string();
 
     let mut config = Config {

@@ -25,124 +25,6 @@ use crate::{
     error::{AppError, AppResult}
 };
 
-/// All allowed keys in config.env — strict whitelist matching server's
-/// FLAGS.md. Unknown keys are rejected at load time.
-pub const CONFIG_ALLOWED_KEYS: &[&str] = &[
-    "HALOGEN_API_PORT",
-    "HALOGEN_API_KEY",
-    "HALOGEN_WEB_SEARCH_URL",
-    "HALOGEN_API_KEY_FILE",
-    "HALOGEN_PORT",
-    "HALOGEN_BIND",
-    "HALOGEN_ENGINE",
-    "HALOGEN_ACCESS_LOG",
-    "HALOGEN_CHECKPOINT",
-    "HALOGEN_DOWNLOAD",
-    "HALOGEN_MTP_DEPTH",
-    "HALOGEN_MTP_GATE_P",
-    "HALOGEN_SAMPLED_DEPTH",
-    "HALOGEN_SAMPLED_GATE",
-    "HALOGEN_MTP_HEAD",
-    "HALOGEN_GGUF_CACHE",
-    "HALOGEN_GGUF_THREADS",
-    "HALOGEN_CK_OVERLAY",
-    "HALOGEN_TOKENIZER",
-    "HALOGEN_MODEL_ID",
-    "HALOGEN_QWEN_HF_URL",
-    "HALOGEN_EOS_GUARD",
-    "HALOGEN_ANSWER_GUARD",
-    "HALOGEN_TEMPLATE_UNCHECKED",
-    "HALOGEN_MAX_TOKENS_CAP",
-    "HALOGEN_KEEPALIVE_TIMEOUT",
-    "HALOGEN_SSE_KEEPALIVE_S",
-    "HALOGEN_RETRY_GRACE_S",
-    "HALOGEN_QUEUE_TIMEOUT",
-    "HALOGEN_MAX_TOKENS_DEFAULT",
-    "HALOGEN_TEMPERATURE",
-    "HALOGEN_TOP_P",
-    "HALOGEN_TOP_K",
-    "HALOGEN_MIN_P",
-    "HALOGEN_PRESENCE_PENALTY",
-    "HALOGEN_FREQUENCY_PENALTY",
-    "HALOGEN_REPETITION_PENALTY",
-    "HALOGEN_REASONING_EFFORT",
-    "HALOGEN_ENABLE_THINKING",
-    "HALOGEN_MAX_THINKING_TOKENS",
-    "HALOGEN_THINKING_BUDGET_MESSAGE",
-    "HALOGEN_THINKING_ANSWER_ROOM",
-    "HALOGEN_DRAFTER_DEFAULT",
-    "HALOGEN_SPEC_GROUP",
-    "HALOGEN_PLD",
-    "HALOGEN_SPEC_ADAPT",
-    "HALOGEN_GRAMMAR",
-    "HALOGEN_STRICT_TOOLS",
-    "HALOGEN_TOKENIZER_NATIVE",
-    "HALOGEN_CHAT_TEMPLATE",
-    "HALOGEN_TEMPLATE_CHECK",
-    "HALOGEN_CLIENT_MARKERS",
-    "HALOGEN_VISION_TOWER",
-    "HALOGEN_VISION_MAX_PIXELS",
-    "HALOGEN_KV_SLOTS",
-    "HALOGEN_KV_POOL_POSITIONS",
-    "HALOGEN_KV_POOL_FIT",
-    "HALOGEN_POOL_GROW",
-    "HALOGEN_KV8",
-    "HALOGEN_DN_STATE",
-    "HALOGEN_OOM_SCORE_ADJ",
-    "HALOGEN_HOST_RESERVE_GIB",
-    "HALOGEN_CTX",
-    "HALOGEN_ADMIT_CHUNK",
-    "HALOGEN_ADMIT_TICKS",
-    "HALOGEN_ADMIT_SPLICE_MS",
-    "HALOGEN_ADMIT_SPLICE_FOR",
-    "HALOGEN_ADMIT_NEST",
-    "HALOGEN_ADMIT_NEST_MAX",
-    "HALOGEN_CACHE_ENTRIES",
-    "HALOGEN_CACHE_EVICT",
-    "HALOGEN_CACHE_LEAD",
-    "HALOGEN_CACHE_BRANCHES",
-    "HALOGEN_CACHE_SNAP3",
-    "HALOGEN_CACHE_FULL",
-    "HALOGEN_MAX_TOK",
-    "HALOGEN_CACHE_INPLACE",
-    "HALOGEN_CACHE_FILE",
-    "HALOGEN_CACHE_STAGE",
-    "HALOGEN_ROPE_YARN",
-    "HALOGEN_INDEXER_BUDGET",
-    "HALOGEN_CONC_MODE",
-    "HALOGEN_MATMUL_TUNING_FILE",
-    "HALOGEN_COMPOSABLE_CONTEXT",
-    "HALOGEN_COMPOSABLE_CONTEXT_FLOOR",
-    "HALOGEN_COMPOSABLE_CONTEXT_BYTES",
-    "HALOGEN_NPU_MODELS",
-    "HALOGEN_NPU_DEVICE",
-    "HALOGEN_NPU_HOST_FLOOR_GIB",
-    "HALOGEN_NPU_DEC_RESUME",
-    "HALOGEN_NPU_DEC_ENTRIES",
-    "HALOGEN_NPU_SPLICE",
-    "HALOGEN_GUARD_STREAMS",
-    "HALOGEN_GUARD_LAG",
-    "HALOGEN_GUARD_FINAL_S",
-    "HALOGEN_GUARD_FLAG",
-    "HALOGEN_CACHE_DIR",
-    "HALOGEN_CACHE_DISK_GIB",
-    "HALOGEN_CACHE_PRUNE_OLD",
-    "HALOGEN_RECORD_DIR",
-    "HALOGEN_RECORD_GIB",
-    "HALOGEN_RECORD_DAYS",
-    "HALOGEN_RECORD_TEXT",
-    "HALOGEN_RECORD_APIS",
-    "BIND_HOST",
-    "PORT",
-    "MODELS_DIR",
-    "CHECKPOINT_SHA256",
-    "VISION_SHA256",
-    "HALOGEN_IMAGE",
-    "HALOGEN_EXTRA_ENV",
-    "HALOGEN_INKLING_IMAGE",
-    "HALOGEN_FLINT_IMAGE",
-    "HF_TOKEN"
-];
 
 /// Configuration loaded from config.env with environment variable overrides.
 ///
@@ -309,7 +191,7 @@ impl Config {
     /// Returns the first error from setting a field.
     pub fn from_environment() -> AppResult<Self> {
         let mut config = Self::default();
-        for key in CONFIG_ALLOWED_KEYS {
+        for key in fields::all_keys() {
             let Ok(value) = std::env::var(key) else {
                 continue;
             };
@@ -456,7 +338,7 @@ impl Config {
     /// Get the allowed keys as a `HashSet` for validation.
     #[must_use]
     pub fn allowed_keys() -> HashSet<&'static str> {
-        CONFIG_ALLOWED_KEYS.iter().copied().collect()
+        fields::all_keys().into_iter().collect()
     }
 }
 
@@ -490,8 +372,8 @@ mod tests {
     #[test]
     fn test_allowed_keys_are_unique() {
         let mut seen = std::collections::HashSet::new();
-        for key in CONFIG_ALLOWED_KEYS {
-            assert!(seen.insert(*key), "duplicate key: {key}");
+        for key in fields::all_keys() {
+            assert!(seen.insert(key), "duplicate key: {key}");
         }
     }
 

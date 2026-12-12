@@ -38,7 +38,6 @@ impl CoreFields {
             "HALOGEN_EXTRA_ENV",
             "HALOGEN_INKLING_IMAGE",
             "HALOGEN_FLINT_IMAGE",
-            "HALOGEN_QWEN_HF_URL",
             "HF_TOKEN"
         ]
     }
@@ -90,7 +89,6 @@ impl CoreFields {
             "HALOGEN_EXTRA_ENV" => Ok(set_string(&mut config.halogen_extra_env, value)),
             "HALOGEN_INKLING_IMAGE" => Ok(set_string(&mut config.halogen_inkling_image, value)),
             "HALOGEN_FLINT_IMAGE" => Ok(set_string(&mut config.halogen_flint_image, value)),
-            "HALOGEN_QWEN_HF_URL" => Ok(set_string(&mut config.halogen_qwen_hf_url, value)),
             "HF_TOKEN" => Ok(set_string(&mut config.hf_token, value)),
             _ => Ok(false)
         }
@@ -118,7 +116,6 @@ impl CoreFields {
             "HALOGEN_EXTRA_ENV" => get_string(&config.halogen_extra_env),
             "HALOGEN_INKLING_IMAGE" => get_string(&config.halogen_inkling_image),
             "HALOGEN_FLINT_IMAGE" => get_string(&config.halogen_flint_image),
-            "HALOGEN_QWEN_HF_URL" => get_string(&config.halogen_qwen_hf_url),
             "HF_TOKEN" => get_string(&config.hf_token),
             _ => None
         }
