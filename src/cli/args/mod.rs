@@ -163,7 +163,7 @@ pub enum ShellKind {
     /// The friendly interactive shell.
     Fish,
     /// The Nushell.
-    #[value(name = "nu")]
+    #[value(name = "nu", alias = "nushell")]
     Nushell,
     /// PowerShell.
     Powershell,
@@ -196,6 +196,7 @@ pub enum CompletionsAction {
     /// Print the fish registration script.
     Fish,
     /// Print the nushell completion module.
+    #[command(alias = "nu")]
     Nushell,
     /// Print the powershell registration script.
     Powershell,
