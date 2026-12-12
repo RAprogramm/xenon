@@ -262,20 +262,8 @@ impl NpuManifest {
                     let dest = npu_dir.join(id).join(&file.path);
                     if !dest.exists() {
                         missing += 1;
-                    } else if let Ok(meta) = dest.metadata() {
-                        if meta.len() == file.size {
-                            if let Ok(hash) = sha256_file(&dest) {
-                                if hash == file.sha256 {
-                                    good += 1;
-                                } else {
-                                    wrong += 1;
-                                }
-                            } else {
-                                wrong += 1;
-                            }
-                        } else {
-                            wrong += 1;
-                        }
+                    } else if file_matches(&dest, file) {
+                        good += 1;
                     } else {
                         wrong += 1;
                     }
@@ -311,15 +299,7 @@ impl NpuManifest {
             if let Some(model) = self.models.get(id) {
                 for file in &model.files {
                     let dest = npu_dir.join(id).join(&file.path);
-                    let needs_fetch = if !dest.exists() {
-                        true
-                    } else if let Ok(meta) = dest.metadata() {
-                        meta.len() != file.size
-                    } else {
-                        true
-                    };
-
-                    if needs_fetch {
+                    if !file_matches(&dest, file) {
                         tasks.push(FetchTask {
                             model_id: id.clone(),
                             repo: model.repo.clone(),
@@ -409,6 +389,22 @@ pub fn host_memory_gib() -> Option<u64> {
 /// SHA256 of a file.
 fn sha256_file(path: &Path) -> AppResult<String> {
     crate::hash::verify_file_sha256(path)
+}
+
+/// Whether the file on disk is the one the manifest describes.
+///
+/// # Arguments
+///
+/// * `dest` — where the file sits on disk.
+/// * `file` — the manifest entry the file is checked against.
+///
+/// # Returns
+///
+/// `true` when the file is present with the manifest size and checksum.
+fn file_matches(dest: &Path, file: &NpuModelFile) -> bool {
+    dest.metadata().is_ok_and(|meta| {
+        meta.len() == file.size && sha256_file(dest).is_ok_and(|hash| hash == file.sha256)
+    })
 }
 
 /// Task types for probe command.
