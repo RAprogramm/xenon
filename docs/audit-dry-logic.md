@@ -240,7 +240,7 @@ They are listed once each in the sections below.
 - [ ] **SET-D05** `setup/weights.rs:20-29,86-95,31,43` (low) — `models_dir` extraction duplicated and `selected_checkpoint` computed twice in one function. Fix: one `models_dir(config)` helper and compute the checkpoint once.
 - [x] **SET-D06** `integrations/claude.rs:39-76` vs `integrations/opencode.rs:40-77` (high) — `settings_path`, `read_settings`, `write_settings`, and `backup_settings` are near-verbatim copies, differing only in path/env name and error text. Fix: one shared JSON-file module parameterized by tool name. Commit: `b9c8d2e`.
 - [ ] **SET-D07** `integrations/opencode.rs:156` (low) — fallback context limits duplicate the values in `known_models()`. Fix: name defaults as constants used in both places.
-- [ ] **SET-D08** `integrations/install.rs:184` (medium) — third hand-rolled PATH search next to `dev::have` and `dev/git_cliff::find_on_path`. Fix: one shared `which()`.
+- [x] **SET-D08** `integrations/install.rs:184` (medium) — third hand-rolled PATH search next to `dev::have` and `dev/git_cliff::find_on_path`. Fix: one shared `which()`. Commit: `b09895b`.
 - [ ] **SET-D09** `integrations/hook.rs:69` (low) — `repo_root` pointer path rebuilt inline instead of using `install.rs::repo_pointer()`. Fix: expose and reuse it.
 - [ ] **SET-D10** `system/report.rs:167,208-212` (low) — the "N of M requirements unmet" heading built twice. Fix: one `unmet_heading(result, colors)`.
 - [ ] **SET-D11** `system/report.rs:19` vs `system/check.rs:100` (low) — `gibibytes()` exists but `check.rs` inlines the division. Fix: make it `pub(crate)` and use it in both checks.
@@ -394,3 +394,4 @@ They are listed once each in the sections below.
 | WGT-D03, MDL-D04 | `ab1c405` | 2026-12-12 |
 | SET-D01 | `f38b4c6` | 2026-12-12 |
 | SET-D03 | `e395287` | 2026-12-12 |
+| SET-D08 | `b09895b` | 2026-12-12 |
