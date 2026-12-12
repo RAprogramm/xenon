@@ -215,7 +215,7 @@ They are listed once each in the sections below.
 ### Logic
 
 - [x] **NPU-L01** `npu/host.rs:36` (high) — `host_check` builds `Config::default()` instead of using the loaded config, so `npu_device_for_container` always returns `None` and the device is always reported missing. Fix: pass the real `&Config` from `execute_npu`.
-- [ ] **NPU-L02** `npu/host.rs:283` (medium) — `patch_grubby` extracts the kernel from the args line instead of the preceding `kernel=` entry, so `--update-kernel` receives an args string or `None`. Fix: capture the path from the `kernel=` line.
+- [x] **NPU-L02** `npu/host.rs:283` (medium) — `patch_grubby` extracts the kernel from the args line instead of the preceding `kernel=` entry, so `--update-kernel` receives an args string or `None`. Fix: capture the path from the `kernel=` line. Commit: `6111fe7`.
 - [x] **NPU-L03** `npu/host.rs:373` (medium) — `patch_grub` strips the parameter but only writes if `GRUB_CMDLINE_LINUX_DEFAULT="` exists; otherwise it still returns `Ok(true)` and host install reports success with nothing changed. Fix: always write modified content and report `Ok(true)` only after a write.
 - [x] **NPU-L04** `npu/manifest.rs:72` (medium) — the disk-cache branch requires `cached_digest` from the in-memory field, which is `None` in a fresh process; cache files are written every load but never read. Fix: read the digest from `cache_image_path` on disk. Commit: `7632c61`.
 - [x] **NPU-L05** `npu/check_fetch.rs:179-201` (high) — on resume, a 200 response (Range ignored) is accepted and the full body is appended to the existing `.part`, producing a corrupt file of `resume_from + total` bytes. Fix: require 206 when resuming; on 200 truncate and rewrite.
@@ -415,3 +415,4 @@ They are listed once each in the sections below.
 | SET-D02 | `096dcb6` | 2026-12-12 |
 | MDL-D03 | `46ec03c` | 2026-12-12 |
 | NPU-D03, NPU-L04 | `7632c61` | 2026-12-12 |
+| NPU-L02 | `6111fe7` | 2026-12-12 |
