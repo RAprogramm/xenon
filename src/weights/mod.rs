@@ -189,7 +189,7 @@ pub fn quant_floor_gib(file: &str) -> u64 {
         CHECKPOINT_FILE_V2 => 55,
         CHECKPOINT_FILE_HT43 => 50,
         NGRAM_FILE => 42,
-        "qwen38-flash-next-w4b.overlay.hgn" => 2,
+        LEGACY_OVERLAY_FILE => 2,
         _ => 0
     }
 }
@@ -212,7 +212,7 @@ pub fn quant_expected_gib(file: &str) -> u64 {
         CHECKPOINT_FILE_V2 => 62,
         CHECKPOINT_FILE_HT43 => 54,
         NGRAM_FILE => 48,
-        "qwen38-flash-next-w4b.overlay.hgn" => 3,
+        LEGACY_OVERLAY_FILE => 3,
         VISION_FILE => 1,
         _ => 0
     }
@@ -269,7 +269,7 @@ fn quant_files_for_checkpoint(checkpoint: &str) -> Vec<String> {
     if checkpoint == CHECKPOINT_FILE_LEGACY {
         vec![
             CHECKPOINT_FILE_LEGACY.to_string(),
-            "qwen38-flash-next-w4b.overlay.hgn".to_string(),
+            LEGACY_OVERLAY_FILE.to_string(),
         ]
     } else if checkpoint == CHECKPOINT_FILE_HT43 {
         vec![CHECKPOINT_FILE_HT43.to_string(), NGRAM_FILE.to_string()]
@@ -284,10 +284,7 @@ fn quant_files_for_checkpoint(checkpoint: &str) -> Vec<String> {
 /// model files the server reads.
 #[must_use]
 pub fn hf_download_excludes(vision: bool, checkpoint: &str) -> Vec<String> {
-    let mut excludes = vec![
-        "qwen38-flash-next-w4b.overlay-speed.hgn".to_string(),
-        "qwen38-flash-next-mtp.hgn".to_string(),
-    ];
+    let mut excludes = vec![SPEED_OVERLAY_FILE.to_string(), MTP_FILE.to_string()];
     excludes.extend(other_quant_files_for_checkpoint(checkpoint));
     if !vision {
         excludes.push(VISION_FILE.to_string());
@@ -305,14 +302,14 @@ fn other_quant_files_for_checkpoint(checkpoint: &str) -> Vec<String> {
     } else if checkpoint == CHECKPOINT_FILE_HT43 {
         vec![
             CHECKPOINT_FILE_LEGACY.to_string(),
-            "qwen38-flash-next-w4b.overlay.hgn".to_string(),
+            LEGACY_OVERLAY_FILE.to_string(),
             CHECKPOINT_FILE_V2.to_string(),
         ]
     } else {
         vec![
             CHECKPOINT_FILE_HT43.to_string(),
             CHECKPOINT_FILE_LEGACY.to_string(),
-            "qwen38-flash-next-w4b.overlay.hgn".to_string(),
+            LEGACY_OVERLAY_FILE.to_string(),
         ]
     }
 }
