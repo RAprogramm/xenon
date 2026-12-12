@@ -233,9 +233,9 @@ They are listed once each in the sections below.
 
 ### DRY
 
-- [ ] **SET-D01** `setup/preflight.rs:137` (medium) — hand-rolled kernel release parsing duplicates `system/check.rs::kernel_version` and hardcodes the minimum. Fix: share the parser and `MINIMUM_KERNEL`.
+- [x] **SET-D01** `setup/preflight.rs:137` (medium) — hand-rolled kernel release parsing duplicates `system/check.rs::kernel_version` and hardcodes the minimum. Fix: share the parser and `MINIMUM_KERNEL`. Commit: `f38b4c6`.
 - [ ] **SET-D02** `setup/preflight.rs:86` (medium, **groups**) — `/dev/kfd` + `/dev/dri/render*` probing duplicates `system/check.rs::access_requirement`. Fix: one `device_access()` deciding from file permissions; do not rely on group names.
-- [ ] **SET-D03** `setup/preflight.rs:181,270` and `system/check.rs:269` (medium) — kernel parameter strings (`ttm.pages_limit=31457280`, `amdgpu.gttsize=122880`, `iommu.passthrough=1`) repeated as literals. Fix: one constant per parameter used in messages and inserts.
+- [x] **SET-D03** `setup/preflight.rs:181,270` and `system/check.rs:269` (medium) — kernel parameter strings (`ttm.pages_limit=31457280`, `amdgpu.gttsize=122880`, `iommu.passthrough=1`) repeated as literals. Fix: one constant per parameter used in messages and inserts. Commit: `e395287`.
 - [ ] **SET-D04** `setup/preflight.rs:274-279,302-307` (low) — timestamped-backup + write block duplicated between GRUB and systemd-boot branches. Fix: one `backup_and_write(path, content)`.
 - [ ] **SET-D05** `setup/weights.rs:20-29,86-95,31,43` (low) — `models_dir` extraction duplicated and `selected_checkpoint` computed twice in one function. Fix: one `models_dir(config)` helper and compute the checkpoint once.
 - [x] **SET-D06** `integrations/claude.rs:39-76` vs `integrations/opencode.rs:40-77` (high) — `settings_path`, `read_settings`, `write_settings`, and `backup_settings` are near-verbatim copies, differing only in path/env name and error text. Fix: one shared JSON-file module parameterized by tool name. Commit: `b9c8d2e`.
@@ -392,3 +392,5 @@ They are listed once each in the sections below.
 | WGT-D04 | `b2e72b1` | 2026-12-12 |
 | WGT-D05 | `fdcf53e` | 2026-12-12 |
 | WGT-D03, MDL-D04 | `ab1c405` | 2026-12-12 |
+| SET-D01 | `f38b4c6` | 2026-12-12 |
+| SET-D03 | `e395287` | 2026-12-12 |
