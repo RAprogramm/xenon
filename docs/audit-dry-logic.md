@@ -42,14 +42,14 @@ Fix: <what changed and why it now behaves correctly>
 | Group | DRY | Logic | Total |
 |---|---:|---:|---:|
 | `config` + core (`error`, `http`, `hash`) | 11 | 18 | 29 |
-| `cli` + `completions` | 6 | 8 | 14 |
+| `cli` + `completions` | 6 | 9 | 15 |
 | `registry` | 16 | 14 | 30 |
 | `weights` | 8 | 9 | 17 |
 | `models` | 4 | 5 | 9 |
 | `npu` | 6 | 12 | 18 |
 | `setup` + `integrations` + `system` + `dev` | 14 | 16 | 30 |
 | `server` | 11 | 17 | 28 |
-| **Total** | **76** | **99** | **175** |
+| **Total** | **76** | **100** | **176** |
 
 The manual cross-module pass confirmed these diverged duplicates: `size_number_and_unit`
 (`weights/downloader.rs:372` vs `models/table.rs:153`, different unit tables),
@@ -121,6 +121,7 @@ They are listed once each in the sections below.
 - [x] **CLI-L06** `cli/main.rs:180-189` (medium) — the warning blames unknown keys on a path that never fails that way; the fallback is `Config::default()`, silently dropping env configuration. Fix: use `Config::from_environment()` and describe the actual error. Commit: `684bc74`.
 - [x] **CLI-L07** `cli/output.rs:388,400` (low) — doc says "shorter than 8 characters" but the condition is `len() <= 8`. Fix: align code and doc. Commit: `56567cd`.
 - [x] **CLI-L08** `cli/handlers/log.rs:59-67` (low) — `newest_log` considers directories too; a subdirectory with the newest mtime is selected and `read_to_string` fails with "Is a directory". Fix: filter to files before sorting. Commit: `d2aae58`.
+- [x] **CLI-L09** `cli/handlers/setup.rs:139-144` (low) — the engine row wrapped the verdict text in a second "available — run `hfs upgrade --engine`" sentence, so the advice printed twice. Fix: print the verdict the registry gives. Commit: `b1e2f72`.
 
 ## registry
 
@@ -158,7 +159,7 @@ They are listed once each in the sections below.
 - [x] **REG-L11** `registry/container.rs:90` (low) — `BIND_HOST=localhost` and `::1` are rejected because `hostname -I` only lists IPv4 addresses. Fix: allow loopback names explicitly or resolve the name. The published port brackets an IPv6 address, which is the form podman takes. Commit: `1f95a57`.
 - [x] **REG-L12** `registry/mod.rs:24-46` (low) — `MODELS_DIR` is honored only for Qwen; other models always mount `~/models/halogen/...`. Fix: apply the override to all keys or rename the key. The override now places the other models next to the folder it names, which keeps the default layout as it was. Commit: `f0a3308`.
 - [x] **REG-L13** `registry/mod.rs:175` (low) — a podman error in `server_running` silently becomes "not running". Fix: distinguish the error from a negative result, at least by logging. A `podman ps` that exits with a failure is an error now, not an empty list. Commit: `29c9f18`.
-- [ ] **REG-L14** `registry/upstream.rs:308` (low) — `engine_update_available` docs say `None` when the cache is stale, but the code returns `Some("not checked yet — run hfs update")`; callers treat `Some` as a hint. Fix: correct the doc or the status representation.
+- [x] **REG-L14** `registry/upstream.rs:308` (low) — `engine_update_available` docs say `None` when the cache is stale, but the code returns `Some("not checked yet — run hfs update")`; callers treat `Some` as a hint. Fix: correct the doc or the status representation. The representation went: `EngineUpdate` names the three answers, so a stale cache no longer prints "up to date". Commit: `b1e2f72`.
 
 ## weights
 
@@ -444,3 +445,4 @@ They are listed once each in the sections below.
 | REG-L11 | `1f95a57` | 2026-12-12 |
 | REG-L12 | `f0a3308` | 2026-12-12 |
 | REG-L13 | `29c9f18` | 2026-12-12 |
+| REG-L14, CLI-L09 | `b1e2f72` | 2026-12-12 |
