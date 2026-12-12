@@ -7,7 +7,7 @@
 use std::path::{Path, PathBuf};
 
 use crate::{
-    config::set_private_permissions,
+    config::{base_config_dir, set_private_permissions},
     error::{AppError, AppResult}
 };
 
@@ -17,10 +17,7 @@ const ALLOWED_STATE_KEYS: &[&str] = &["LAST_MODEL"];
 /// Get the state file path.
 #[must_use]
 pub fn state_file_path() -> PathBuf {
-    dirs::config_dir()
-        .unwrap_or_else(|| PathBuf::from("~/.config"))
-        .join("halogen-flash")
-        .join(STATE_FILE_NAME)
+    base_config_dir().join(STATE_FILE_NAME)
 }
 
 /// Read a state setting.

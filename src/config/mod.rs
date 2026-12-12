@@ -357,13 +357,18 @@ impl Config {
     }
 }
 
-/// Machine-level config fallback path.
+/// The directory that holds the machine-level files of this tool.
 #[must_use]
-pub fn config_fallback_path() -> PathBuf {
+pub fn base_config_dir() -> PathBuf {
     dirs::config_dir()
         .unwrap_or_else(|| PathBuf::from("~/.config"))
         .join("halogen-flash")
-        .join("config.env")
+}
+
+/// Machine-level config fallback path.
+#[must_use]
+pub fn config_fallback_path() -> PathBuf {
+    base_config_dir().join("config.env")
 }
 
 /// Restrict a path to its owner: 0o700 for a directory, 0o600 for a file.
@@ -393,6 +398,14 @@ mod tests {
     use tempfile::NamedTempFile;
 
     use super::*;
+
+    #[test]
+    fn the_machine_files_share_one_directory() {
+        let base = base_config_dir();
+
+        assert_eq!(base.file_name().unwrap(), "halogen-flash");
+        assert_eq!(config_fallback_path(), base.join("config.env"));
+    }
 
     #[cfg(unix)]
     #[test]

@@ -8,7 +8,7 @@ use std::path::{Path, PathBuf};
 use tokio::process::Command;
 
 use crate::{
-    config::set_private_permissions,
+    config::{base_config_dir, set_private_permissions},
     error::{AppError, AppResult}
 };
 
@@ -22,19 +22,13 @@ const MIN_SEARCH_VERSION: &str = "0.21.0";
 /// Get the search settings directory (machine-level).
 #[must_use]
 pub fn search_dir() -> PathBuf {
-    dirs::config_dir()
-        .unwrap_or_else(|| PathBuf::from("~/.config"))
-        .join("halogen-flash")
-        .join(SEARCH_DIR_NAME)
+    base_config_dir().join(SEARCH_DIR_NAME)
 }
 
 /// Get the search secret file path.
 #[must_use]
 pub fn search_secret_path() -> PathBuf {
-    dirs::config_dir()
-        .unwrap_or_else(|| PathBuf::from("~/.config"))
-        .join("halogen-flash")
-        .join(SECRET_FILE)
+    base_config_dir().join(SECRET_FILE)
 }
 
 /// Get the search container name.

@@ -6,18 +6,14 @@
 
 use std::path::PathBuf;
 
-use crate::error::{AppError, AppResult};
-
-/// The repository root that holds the machine-level configuration.
-fn config_root() -> PathBuf {
-    dirs::config_dir()
-        .unwrap_or_else(|| PathBuf::from(".config"))
-        .join("halogen-flash")
-}
+use crate::{
+    config::base_config_dir,
+    error::{AppError, AppResult}
+};
 
 /// The pointer file that records the repository root for the hook.
 fn repo_pointer() -> PathBuf {
-    config_root().join("repo_root")
+    base_config_dir().join("repo_root")
 }
 
 /// The repository the commands run from.
@@ -32,7 +28,7 @@ fn repository_root() -> PathBuf {
 /// Returns an error when the operation fails.
 pub fn write_repo_pointer() -> AppResult<PathBuf> {
     let pointer = repo_pointer();
-    std::fs::create_dir_all(config_root())?;
+    std::fs::create_dir_all(base_config_dir())?;
     std::fs::write(&pointer, format!("{}\n", repository_root().display()))?;
     crate::cli::output::info(&format!("The repository path is in {}.", pointer.display()));
     Ok(pointer)
