@@ -115,7 +115,7 @@ They are listed once each in the sections below.
 
 - [x] **CLI-L01** `cli/handlers/server.rs:22` + `cli/args/server.rs:11-17` (high) — `--detailed` and `--watch` are parsed but the handler ignores the whole struct; both flags are silent no-ops. **Verified.** Fix: implement them or remove the fields.
 - [x] **CLI-L02** `cli/handlers/config.rs:36-41` (high) — `hfs config list` prints `HALOGEN_API_KEY` in plaintext; `masked()` exists but is only applied in `get`/`set`. **Verified.** Fix: apply masking in `list()`.
-- [ ] **CLI-L03** `cli/main.rs:121-142` (medium) — the `needs_config` exemption list omits read-only commands (`log`, `stop`, `completions`, `config get/list/path`, `search status`), so a fresh machine gets a written config and generated API key just to read help or logs. Fix: extend the exemption list.
+- [x] **CLI-L03** `cli/main.rs:121-142` (medium) — the `needs_config` exemption list omits read-only commands (`log`, `stop`, `completions`, `config get/list/path`, `search status`), so a fresh machine gets a written config and generated API key just to read help or logs. Fix: extend the exemption list. Commit: `1885dab`.
 - [ ] **CLI-L04** `cli/args/mod.rs:196-199` vs `166-167` (medium) — `hfs completions nushell` works but `nu` does not; for `completions install` the reverse holds. `detect_shell` maps `nushell → nu`, acknowledging an alias the parser rejects. Fix: one name set with aliases on both variants.
 - [ ] **CLI-L05** `completions/mod.rs:27,73-97,217-231` + `cli/args/mod.rs:177-186,218-230` (medium) — six parallel hand-written shell lists (`SHELLS`, install match, detect match, `ShellKind::as_str`, `CompletionsAction::shell`, subcommand variants) can drift. Fix: make `ShellKind` the single source of truth and generate the rest.
 - [x] **CLI-L06** `cli/main.rs:180-189` (medium) — the warning blames unknown keys on a path that never fails that way; the fallback is `Config::default()`, silently dropping env configuration. Fix: use `Config::from_environment()` and describe the actual error. Commit: `684bc74`.
@@ -409,3 +409,4 @@ They are listed once each in the sections below.
 | CLI-L06 | `684bc74` | 2026-12-12 |
 | CFG-D11, CFG-L05 | `112f3cd` | 2026-12-12 |
 | SET-L01 | `23e18f3` | 2026-12-12 |
+| CLI-L03 | `1885dab` | 2026-12-12 |
