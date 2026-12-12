@@ -5,7 +5,7 @@
 
 use crate::{
     cli::{
-        args::{Cli, Commands, ModelsCmd, NpuCommand},
+        args::{Cli, Commands, ConfigCmd, IntegrationsCmd, ModelsCmd, NpuCommand, SearchCommand},
         handlers,
         output::init_colors
     },
@@ -123,7 +123,12 @@ fn load_config_for_cmd(cmd: &Commands) -> AppResult<Config> {
         Commands::Hook { .. }
             | Commands::Dev(_)
             | Commands::System
-            | Commands::Integrations(crate::cli::args::IntegrationsCmd::Status)
+            | Commands::Stop
+            | Commands::Log { .. }
+            | Commands::Completions(_)
+            | Commands::Config(ConfigCmd::List | ConfigCmd::Path | ConfigCmd::Get { .. })
+            | Commands::Search(SearchCommand::Status)
+            | Commands::Integrations(IntegrationsCmd::Status)
             | Commands::Model(ModelsCmd::List { .. })
             | Commands::Npu(NpuCommand::List | NpuCommand::HostCheck | NpuCommand::HostInstall)
     );
