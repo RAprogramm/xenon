@@ -273,7 +273,7 @@ They are listed once each in the sections below.
 
 - [x] **SRV-D01** `server/npu_serve.rs:260`, `server/use_cmd.rs:364`, `server/mod.rs:187` (high) — three `server_answers` definitions; the local copies shadow the canonical `http::get_ok`-based one and have already diverged in error semantics. Fix: keep the `mod.rs` version, delete the others. Commit: `1bbcf4e`.
 - [ ] **SRV-D02** `server/npu_serve.rs:238` vs `server/run.rs:324` (medium) — `pull_image_if_missing` and its inline `podman image exists` probe duplicated, including the same error construction. **Verified.** Fix: one helper in `podman.rs` with a parameterized progress message.
-- [ ] **SRV-D03** `server/npu_serve.rs:274`, `server/run.rs:139-151`, `server/use_cmd.rs:260-268` (medium) — timestamped log-file creation copied three times with different ad-hoc prefixes. Fix: one `new_log_file(prefix)`.
+- [x] **SRV-D03** `server/npu_serve.rs:274`, `server/run.rs:139-151`, `server/use_cmd.rs:260-268` (medium) — timestamped log-file creation copied three times with different ad-hoc prefixes. Fix: one `new_log_file(prefix)`. Commit: `96c0a7d`.
 - [ ] **SRV-D04** `server/npu_serve.rs:32,160`, `status.rs:219`, `run.rs:371`, `use_cmd.rs:193`, `mod.rs:210` (low) — `config.get::<u16>("PORT", "PORT", 8731)` and the api-key fallback repeated six times. Fix: `Config::server_port()` / `api_key_or_empty()` and a shared default constant.
 - [ ] **SRV-D05** `server/npu_serve.rs:162-185` vs `use_cmd.rs:319-361` (low) — spawn-then-poll answer loops duplicated with the same broken deadline arithmetic (SRV-L02, SRV-L07). Fix: one `wait_until_answers`.
 - [ ] **SRV-D06** `server/use_cmd.rs:380`, `status.rs:287,344-352` (medium) — URL + client builder + Bearer header block duplicated three times although `http.rs:48-56` provides `get`. Fix: route through `http` helpers.
@@ -386,3 +386,4 @@ They are listed once each in the sections below.
 | SET-D06 | `b9c8d2e` | 2026-12-12 |
 | CFG-D06, CFG-L03, CFG-L04 | `10d0f45`, `6cc875f` | 2026-12-12 |
 | CLI-D01 | `30bd31f` | 2026-12-12 |
+| SRV-D03 | `96c0a7d` | 2026-12-12 |
