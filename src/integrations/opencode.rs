@@ -6,13 +6,14 @@
 //! The provider is written under the `hfs` key, and the installed models are
 //! listed under it. Unrelated provider and model entries stay untouched.
 
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
 use serde_json::{Map, Value};
 
 use crate::{
     config::Config,
-    error::{AppError, AppResult}
+    error::{AppError, AppResult},
+    integrations::settings::{backup_settings, read_settings, write_settings}
 };
 
 /// The settings file `OpenCode` reads.
@@ -33,55 +34,6 @@ fn known_models() -> Vec<(&'static str, &'static str, u64, u64)> {
         ("inkling", "Inkling (Halogen)", 524_288, 32_768),
         ("flint", "Flint (Halogen)", 131_072, 32_768),
     ]
-}
-
-/// Read the `OpenCode` configuration, or an empty document when it does not
-/// exist.
-fn read_settings(path: &Path) -> AppResult<Value> {
-    if !path.exists() {
-        return Ok(Value::Object(Map::new()));
-    }
-
-    let content = std::fs::read_to_string(path)?;
-    serde_json::from_str(&content).map_err(|error| AppError::Generic {
-        message: format!("cannot read {}: {error}", path.display())
-    })
-}
-
-/// Write the `OpenCode` configuration atomically with private permissions.
-fn write_settings(path: &Path, data: &Value) -> AppResult<()> {
-    let directory = path.parent().unwrap_or_else(|| Path::new("."));
-    std::fs::create_dir_all(directory)?;
-
-    let temporary = path.with_extension("tmp");
-    let content = serde_json::to_string_pretty(data).map_err(|error| AppError::Generic {
-        message: format!("cannot serialize OpenCode configuration: {error}")
-    })?;
-
-    std::fs::write(&temporary, format!("{content}\n"))?;
-
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        std::fs::set_permissions(&temporary, std::fs::Permissions::from_mode(0o600))?;
-    }
-
-    std::fs::rename(&temporary, path)?;
-    Ok(())
-}
-
-/// Copy the `OpenCode` configuration to a private backup.
-fn backup_settings(path: &Path) -> AppResult<PathBuf> {
-    let backup = path.with_extension("json.bak");
-    std::fs::copy(path, &backup)?;
-
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        std::fs::set_permissions(&backup, std::fs::Permissions::from_mode(0o600))?;
-    }
-
-    Ok(backup)
 }
 
 /// What the command should do with the provider entry.

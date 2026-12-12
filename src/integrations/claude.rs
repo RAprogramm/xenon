@@ -13,7 +13,8 @@ use serde_json::{Map, Value};
 
 use crate::{
     config::Config,
-    error::{AppError, AppResult}
+    error::{AppError, AppResult},
+    integrations::settings::{backup_settings, read_settings, write_settings}
 };
 
 /// The settings file Claude Code reads.
@@ -33,57 +34,6 @@ fn server_model(config: &Config) -> Option<String> {
         .halogen_model_id
         .clone()
         .filter(|model| !model.is_empty())
-}
-
-/// Read the settings file, or an empty document when it does not exist.
-fn read_settings(path: &Path) -> AppResult<Value> {
-    if !path.exists() {
-        return Ok(Value::Object(Map::new()));
-    }
-
-    let content = std::fs::read_to_string(path)?;
-    serde_json::from_str(&content).map_err(|_| AppError::Generic {
-        message: format!(
-            "{} is not valid JSON. Fix it first; nothing was changed.",
-            path.display()
-        )
-    })
-}
-
-/// Write the settings file atomically with private permissions.
-fn write_settings(path: &Path, data: &Value) -> AppResult<()> {
-    let directory = path.parent().unwrap_or_else(|| Path::new("."));
-    std::fs::create_dir_all(directory)?;
-
-    let temporary = path.with_extension("tmp");
-    let content = serde_json::to_string_pretty(data).map_err(|error| AppError::Generic {
-        message: format!("cannot serialize Claude Code settings: {error}")
-    })?;
-
-    std::fs::write(&temporary, format!("{content}\n"))?;
-
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        std::fs::set_permissions(&temporary, std::fs::Permissions::from_mode(0o600))?;
-    }
-
-    std::fs::rename(&temporary, path)?;
-    Ok(())
-}
-
-/// Copy the settings file to a private backup.
-fn backup_settings(path: &Path) -> AppResult<PathBuf> {
-    let backup = path.with_extension("json.bak");
-    std::fs::copy(path, &backup)?;
-
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        std::fs::set_permissions(&backup, std::fs::Permissions::from_mode(0o600))?;
-    }
-
-    Ok(backup)
 }
 
 /// Write the Halogen Flash entries into Claude Code settings.

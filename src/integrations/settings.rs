@@ -1,0 +1,73 @@
+// SPDX-FileCopyrightText: 2026 RAprogramm <andrey.rozanov.vl@gmail.com>
+// SPDX-License-Identifier: MIT
+
+//! Shared JSON settings access for the tool integrations.
+
+use std::path::{Path, PathBuf};
+
+use serde_json::{Map, Value};
+
+use crate::error::{AppError, AppResult};
+
+/// Read the settings file, or an empty document when it does not exist.
+///
+/// # Errors
+///
+/// Returns an error when the file cannot be read or is not valid JSON.
+pub fn read_settings(path: &Path) -> AppResult<Value> {
+    if !path.exists() {
+        return Ok(Value::Object(Map::new()));
+    }
+
+    let content = std::fs::read_to_string(path)?;
+    serde_json::from_str(&content).map_err(|_| AppError::Generic {
+        message: format!(
+            "{} is not valid JSON. Fix it first; nothing was changed.",
+            path.display()
+        )
+    })
+}
+
+/// Write the settings file atomically with private permissions.
+///
+/// # Errors
+///
+/// Returns an error when the file cannot be written.
+pub fn write_settings(path: &Path, data: &Value) -> AppResult<()> {
+    let directory = path.parent().unwrap_or_else(|| Path::new("."));
+    std::fs::create_dir_all(directory)?;
+
+    let temporary = path.with_extension("tmp");
+    let content = serde_json::to_string_pretty(data).map_err(|error| AppError::Generic {
+        message: format!("cannot serialize the settings: {error}")
+    })?;
+
+    std::fs::write(&temporary, format!("{content}\n"))?;
+
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(&temporary, std::fs::Permissions::from_mode(0o600))?;
+    }
+
+    std::fs::rename(&temporary, path)?;
+    Ok(())
+}
+
+/// Copy the settings file to a private backup.
+///
+/// # Errors
+///
+/// Returns an error when the copy fails.
+pub fn backup_settings(path: &Path) -> AppResult<PathBuf> {
+    let backup = path.with_extension("json.bak");
+    std::fs::copy(path, &backup)?;
+
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(&backup, std::fs::Permissions::from_mode(0o600))?;
+    }
+
+    Ok(backup)
+}
