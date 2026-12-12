@@ -383,7 +383,8 @@ impl ContainerSpec {
     ///
     /// # Errors
     ///
-    /// Returns an error when the folder of the weights is missing.
+    /// Returns an error when the folder of the weights is missing or the
+    /// configuration names no image.
     pub fn for_registry_model(key: ModelKey, config: &Config) -> AppResult<Self> {
         let registry = crate::registry::models::ModelRegistry::from_key(key);
         let publish = PublishArgs::from_config(config)?;
@@ -396,10 +397,13 @@ impl ContainerSpec {
             });
         }
 
-        let image = std::env::var(registry.key.env_image_override())
+        let image = match std::env::var(registry.key.env_image_override())
             .ok()
             .or(registry.image)
-            .unwrap_or_else(|| config.halogen_image.clone().unwrap_or_default());
+        {
+            Some(image) => image,
+            None => Self::image_or_error(config)?,
+        };
 
         let mut env = Vec::new();
 
