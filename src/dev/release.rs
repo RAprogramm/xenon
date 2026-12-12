@@ -45,12 +45,18 @@ impl Bump {
             "patch" => Ok(Self::Patch),
             "minor" => Ok(Self::Minor),
             "major" => Ok(Self::Major),
-            exact if exact.matches('.').count() == 2 => Ok(Self::Exact(exact.to_string())),
+            exact if is_exact_version(exact) => Ok(Self::Exact(exact.to_string())),
             _ => Err(AppError::Generic {
                 message: format!("Unknown bump: {value}. Use patch, minor, major, or x.y.z.")
             })
         }
     }
+}
+
+/// Whether the text names an exact version: three numbers split by dots.
+fn is_exact_version(value: &str) -> bool {
+    let parts: Vec<&str> = value.split('.').collect();
+    parts.len() == 3 && parts.iter().all(|part| part.parse::<u64>().is_ok())
 }
 
 /// The plugin manifest path.
@@ -204,7 +210,7 @@ pub fn run(bump: &Bump, skip_checks: bool) -> AppResult<bool> {
 
 #[cfg(test)]
 mod tests {
-    use super::insert_version;
+    use super::{Bump, insert_version};
     use serde_json::json;
 
     #[test]
@@ -218,5 +224,17 @@ mod tests {
     fn a_manifest_that_is_not_an_object_is_refused() {
         let mut manifest = json!([]);
         assert!(insert_version(&mut manifest, "1.2.3").is_err());
+    }
+
+    #[test]
+    fn three_numbers_make_an_exact_version() {
+        assert!(matches!(Bump::parse("1.2.3"), Ok(Bump::Exact(text)) if text == "1.2.3"));
+    }
+
+    #[test]
+    fn a_version_that_is_not_three_numbers_is_refused() {
+        for value in ["1.2.x", "a.b.c", "1.2", "1.2.3.4", "1..3", ""] {
+            assert!(Bump::parse(value).is_err(), "{value} is not a version");
+        }
     }
 }
