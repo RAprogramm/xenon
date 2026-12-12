@@ -6,7 +6,10 @@
 
 use std::path::{Path, PathBuf};
 
-use crate::error::{AppError, AppResult};
+use crate::{
+    config::set_private_permissions,
+    error::{AppError, AppResult}
+};
 
 const STATE_FILE_NAME: &str = "state.env";
 const ALLOWED_STATE_KEYS: &[&str] = &["LAST_MODEL"];
@@ -92,7 +95,7 @@ pub fn write_state(key: &str, value: &str) -> AppResult<()> {
         .to_path_buf();
 
     std::fs::create_dir_all(&dir)?;
-    set_permissions(&dir)?;
+    set_private_permissions(&dir)?;
 
     let tmp_path = dir.join(format!(
         ".{}.tmp.{}",
@@ -108,7 +111,7 @@ pub fn write_state(key: &str, value: &str) -> AppResult<()> {
     let content = state_content(existing, key, value);
 
     std::fs::write(&tmp_path, content)?;
-    set_permissions(&tmp_path)?;
+    set_private_permissions(&tmp_path)?;
     std::fs::rename(tmp_path, path)?;
     Ok(())
 }
@@ -126,22 +129,6 @@ pub fn last_used_model() -> Option<String> {
 /// Returns an error when the operation fails.
 pub fn set_last_used_model(model: &str) -> AppResult<()> {
     write_state("LAST_MODEL", model)
-}
-
-fn set_permissions(path: &Path) -> AppResult<()> {
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        let mut perms = std::fs::metadata(path)?.permissions();
-        perms.set_mode(0o600);
-        std::fs::set_permissions(path, perms)?;
-        if path.is_dir() {
-            let mut dir_perms = std::fs::metadata(path)?.permissions();
-            dir_perms.set_mode(0o700);
-            std::fs::set_permissions(path, dir_perms)?;
-        }
-    }
-    Ok(())
 }
 
 #[cfg(test)]

@@ -7,7 +7,10 @@ use std::path::{Path, PathBuf};
 
 use tokio::process::Command;
 
-use crate::error::{AppError, AppResult};
+use crate::{
+    config::set_private_permissions,
+    error::{AppError, AppResult}
+};
 
 const SEARCH_DIR_NAME: &str = "search";
 const SETTINGS_FILE: &str = "settings.yml";
@@ -62,14 +65,14 @@ pub fn write_search_settings() -> AppResult<()> {
     let secret_path = search_secret_path();
 
     std::fs::create_dir_all(&dir)?;
-    set_permissions(&dir)?;
+    set_private_permissions(&dir)?;
 
     let secret = if secret_path.exists() {
         std::fs::read_to_string(&secret_path)?.trim().to_string()
     } else {
         let secret = generate_secret()?;
         std::fs::write(&secret_path, &secret)?;
-        set_permissions(&secret_path)?;
+        set_private_permissions(&secret_path)?;
         secret
     };
 
@@ -89,10 +92,10 @@ search:
 
     let settings_path = dir.join(SETTINGS_FILE);
     std::fs::write(&settings_path, settings)?;
-    set_permissions(&settings_path)?;
+    set_private_permissions(&settings_path)?;
 
     if let Some(parent) = secret_path.parent() {
-        set_permissions(parent)?;
+        set_private_permissions(parent)?;
     }
 
     Ok(())
@@ -253,21 +256,6 @@ pub async fn stop_search_container() -> AppResult<()> {
         });
     }
 
-    Ok(())
-}
-
-fn set_permissions(path: &Path) -> AppResult<()> {
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        let mut perms = std::fs::metadata(path)?.permissions();
-        if path.is_dir() {
-            perms.set_mode(0o700);
-        } else {
-            perms.set_mode(0o600);
-        }
-        std::fs::set_permissions(path, perms)?;
-    }
     Ok(())
 }
 

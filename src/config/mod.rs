@@ -366,6 +366,26 @@ pub fn config_fallback_path() -> PathBuf {
         .join("config.env")
 }
 
+/// Restrict a path to its owner: 0o700 for a directory, 0o600 for a file.
+///
+/// # Arguments
+///
+/// * `path` — the file or the directory to restrict.
+///
+/// # Errors
+///
+/// Returns an error when the permissions cannot be read or set.
+pub(crate) fn set_private_permissions(path: &Path) -> AppResult<()> {
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let mut perms = std::fs::metadata(path)?.permissions();
+        perms.set_mode(if path.is_dir() { 0o700 } else { 0o600 });
+        std::fs::set_permissions(path, perms)?;
+    }
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use std::io::Write;
@@ -373,6 +393,24 @@ mod tests {
     use tempfile::NamedTempFile;
 
     use super::*;
+
+    #[cfg(unix)]
+    #[test]
+    fn a_private_path_keeps_only_its_owner() {
+        use std::os::unix::fs::PermissionsExt;
+
+        let temp = tempfile::TempDir::new().unwrap();
+        let dir = temp.path();
+        let file = dir.join("state.env");
+        std::fs::write(&file, "LAST_MODEL=qwen3.8\n").unwrap();
+
+        set_private_permissions(&file).unwrap();
+        set_private_permissions(dir).unwrap();
+
+        let mode = |path: &Path| std::fs::metadata(path).unwrap().permissions().mode() & 0o777;
+        assert_eq!(mode(&file), 0o600);
+        assert_eq!(mode(dir), 0o700);
+    }
 
     #[test]
     fn test_client_host_maps_wildcards_to_loopback() {
