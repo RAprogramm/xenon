@@ -26,22 +26,32 @@ fn home_relative(rel: impl AsRef<std::path::Path>) -> std::path::PathBuf {
 }
 
 /// Get the model directory for a given model key.
+///
+/// `MODELS_DIR` names the folder of the main model, the one the container
+/// mounts at `/models`. Every other model keeps a folder of its own next to
+/// it, so one setting moves the weights of all of them. Without the setting
+/// every folder sits under the home directory.
 #[must_use]
 pub fn model_dir(key: ModelKey, config: &Config) -> PathBuf {
-    match key {
-        ModelKey::Qwen => {
-            let dir = config.get_string("MODELS_DIR", "MODELS_DIR", "");
-            if dir.is_empty() {
-                home_relative("models/halogen/qwen")
-            } else {
-                PathBuf::from(dir)
-            }
-        }
-        ModelKey::Inkling => home_relative("models/halogen/inkling"),
-        ModelKey::Flint => home_relative("models/halogen/flint"),
-        ModelKey::Qwen27B => home_relative("models/halogen/qwen27b"),
-        ModelKey::Qwen4_35B => home_relative("models/halogen/qwen4-35b")
+    let named = config.get_string("MODELS_DIR", "MODELS_DIR", "");
+
+    if key == ModelKey::Qwen {
+        return if named.is_empty() {
+            home_relative("models/halogen/qwen")
+        } else {
+            PathBuf::from(named)
+        };
     }
+
+    let named_path = PathBuf::from(&named);
+    if let Some(parent) = named_path
+        .parent()
+        .filter(|parent| !parent.as_os_str().is_empty())
+    {
+        return parent.join(key.as_str());
+    }
+
+    home_relative(format!("models/halogen/{}", key.as_str()))
 }
 
 /// Check if a model is installed (directory exists and non-empty).
@@ -197,6 +207,27 @@ mod tests {
         let config = Config::default();
         let dir = model_dir(ModelKey::Qwen, &config);
         assert!(dir.to_string_lossy().contains("models/halogen/qwen"));
+    }
+
+    #[test]
+    fn models_dir_moves_every_model_with_it() {
+        let config = Config {
+            models_dir: Some("/big/disk/weights/qwen".into()),
+            ..Config::default()
+        };
+
+        assert_eq!(
+            model_dir(ModelKey::Qwen, &config).display().to_string(),
+            "/big/disk/weights/qwen"
+        );
+        assert_eq!(
+            model_dir(ModelKey::Inkling, &config).display().to_string(),
+            "/big/disk/weights/inkling"
+        );
+        assert_eq!(
+            model_dir(ModelKey::Qwen27B, &config).display().to_string(),
+            "/big/disk/weights/qwen27b"
+        );
     }
 
     #[test]
