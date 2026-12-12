@@ -271,7 +271,7 @@ They are listed once each in the sections below.
 
 ### DRY
 
-- [ ] **SRV-D01** `server/npu_serve.rs:260`, `server/use_cmd.rs:364`, `server/mod.rs:187` (high) — three `server_answers` definitions; the local copies shadow the canonical `http::get_ok`-based one and have already diverged in error semantics. Fix: keep the `mod.rs` version, delete the others.
+- [x] **SRV-D01** `server/npu_serve.rs:260`, `server/use_cmd.rs:364`, `server/mod.rs:187` (high) — three `server_answers` definitions; the local copies shadow the canonical `http::get_ok`-based one and have already diverged in error semantics. Fix: keep the `mod.rs` version, delete the others. Commit: `1bbcf4e`.
 - [ ] **SRV-D02** `server/npu_serve.rs:238` vs `server/run.rs:324` (medium) — `pull_image_if_missing` and its inline `podman image exists` probe duplicated, including the same error construction. **Verified.** Fix: one helper in `podman.rs` with a parameterized progress message.
 - [ ] **SRV-D03** `server/npu_serve.rs:274`, `server/run.rs:139-151`, `server/use_cmd.rs:260-268` (medium) — timestamped log-file creation copied three times with different ad-hoc prefixes. Fix: one `new_log_file(prefix)`.
 - [ ] **SRV-D04** `server/npu_serve.rs:32,160`, `status.rs:219`, `run.rs:371`, `use_cmd.rs:193`, `mod.rs:210` (low) — `config.get::<u16>("PORT", "PORT", 8731)` and the api-key fallback repeated six times. Fix: `Config::server_port()` / `api_key_or_empty()` and a shared default constant.
@@ -381,3 +381,4 @@ They are listed once each in the sections below.
 | CLI-L08 | `d2aae58` | 2026-12-10 |
 | REG-D07, REG-D08, REG-D09, REG-D10 | `06636c7` | 2026-12-12 |
 | REG-D12 | `79938f5` | 2026-12-12 |
+| SRV-D01 | `1bbcf4e` | 2026-12-12 |
