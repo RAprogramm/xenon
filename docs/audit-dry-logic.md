@@ -261,7 +261,7 @@ They are listed once each in the sections below.
 - [ ] **SET-L09** `integrations/install.rs:203-212` (low) — both `claude` invocations discard their output, so a failed install still prints success. Fix: check exit status and warn on failure.
 - [ ] **SET-L10** `integrations/install.rs:167` (low) — `status()` rebuilds settings paths inline and ignores `CLAUDE_SETTINGS`/`OPENCODE_CONFIG` overrides. Fix: call the `settings_path()` helpers.
 - [ ] **SET-L11** `integrations/hook.rs:92` (low) — returning `current_exe()` whenever it succeeds makes the `target/release`, `target/debug`, and PATH fallbacks unreachable. Fix: pick one policy and delete the dead branches.
-- [ ] **SET-L12** `system/check.rs:253` vs `system/machine.rs:372` (medium, **groups**) — the check accepts `iommu=pt` but `machine::kernel()` only captures parameters starting with `iommu.passthrough`, so such a machine is always reported as missing; preflight accepts a third form (`iommu=passthrough`). Fix: one capture list shared by all three sites.
+- [x] **SET-L12** `system/check.rs:253` vs `system/machine.rs:372` (medium, **groups**) — the check accepts `iommu=pt` but `machine::kernel()` only captures parameters starting with `iommu.passthrough`, so such a machine is always reported as missing; preflight accepts a third form (`iommu=passthrough`). Fix: one capture list shared by all three sites. Commit: `9b19092`.
 - [x] **SET-L13** `dev/ci.rs:109-116` (medium) — `git add` and `git commit` results are discarded, so a failed commit is reported as made and `bump_version` announces success with nothing committed. Fix: check both statuses.
 - [ ] **SET-L14** `dev/release.rs:140` (medium) — a non-object `plugin.json` silently skips the version insert, the file is rewritten, and success is reported. Fix: error when the manifest is not an object.
 - [ ] **SET-L15** `dev/release.rs:48` (low) — `Bump::parse` accepts any string with two dots as an exact version without numeric validation. Fix: validate three `u64` components.
@@ -416,3 +416,4 @@ They are listed once each in the sections below.
 | MDL-D03 | `46ec03c` | 2026-12-12 |
 | NPU-D03, NPU-L04 | `7632c61` | 2026-12-12 |
 | NPU-L02 | `6111fe7` | 2026-12-12 |
+| SET-L12 | `9b19092` | 2026-12-12 |
