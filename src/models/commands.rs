@@ -80,13 +80,18 @@ pub async fn install_model(config: &Config, model: ModelKey, yes: bool) -> AppRe
             crate::weights::downloader::DownloadResult::Success => {
                 ok("The model files are downloaded.");
             }
-            crate::weights::downloader::DownloadResult::Failed(e) => {
+            crate::weights::downloader::DownloadResult::Failed(e)
+            | crate::weights::downloader::DownloadResult::FailedUvx(e) => {
                 return Err(AppError::DownloadFailed {
                     file:   "model files".to_string(),
                     reason: e
                 });
             }
-            _ => {}
+            crate::weights::downloader::DownloadResult::NoTool => {
+                return Err(AppError::Generic {
+                    message: "No download tool found. Install hf, uvx, podman, or curl.".to_string()
+                });
+            }
         }
     }
 
