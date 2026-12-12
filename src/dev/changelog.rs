@@ -55,5 +55,12 @@ pub fn run() -> AppResult<bool> {
 pub fn matches_history() -> AppResult<bool> {
     run()?;
 
+    let (tracked, _) = crate::dev::git_output(&["ls-files", "--error-unmatch", "CHANGELOG.md"])?;
+    if !tracked {
+        return Err(crate::error::AppError::Generic {
+            message: "CHANGELOG.md is not in the repository — add it to git.".to_string()
+        });
+    }
+
     crate::dev::git(&["diff", "--exit-code", "CHANGELOG.md"])
 }
