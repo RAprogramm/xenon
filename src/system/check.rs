@@ -51,7 +51,6 @@ const MINIMUM_MEMORY_GIB: u64 = 32;
 /// The memory the machine needs to run the big model.
 const LARGE_MODEL_MEMORY_GIB: u64 = 96;
 
-/// The smallest kernel the engine runs on.
 /// The kernel the wrapper needs, major and minor.
 pub const MINIMUM_KERNEL: (u32, u32) = (7, 0);
 
