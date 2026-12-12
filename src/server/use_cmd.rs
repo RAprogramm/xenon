@@ -102,6 +102,9 @@ pub fn resolve_model(spec: &str) -> AppResult<ModelKey> {
         .collect();
     match matches.len() {
         1 => Ok(matches[0]),
+        0 => Err(AppError::ModelNotFound {
+            key: spec.to_string()
+        }),
         _ => Err(AppError::Generic {
             message: format!(
                 "`{spec}` is ambiguous: {} — name the model in full",
@@ -427,5 +430,20 @@ mod tests {
         let opts = UseOptions::default();
         assert!(opts.model.is_none());
         assert!(!opts.force);
+    }
+
+    #[test]
+    fn a_spec_naming_no_model_is_not_found() {
+        let error = resolve_model("zzz").expect_err("no key starts with zzz");
+        assert!(matches!(error, AppError::ModelNotFound { .. }));
+        assert_eq!(error.to_string(), "model not found in registry: zzz");
+    }
+
+    #[test]
+    fn an_ambiguous_spec_names_the_matches() {
+        let error = resolve_model("qwen").expect_err("several keys start with qwen");
+        let message = error.to_string();
+        assert!(message.contains("is ambiguous"), "{message}");
+        assert!(message.contains("qwen27b"), "{message}");
     }
 }
