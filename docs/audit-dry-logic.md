@@ -137,7 +137,7 @@ They are listed once each in the sections below.
 - [x] **REG-D09** `registry/container.rs:198-219,369-380,430-441` (medium) — API key and `halogen_extra_env` splitting copied into three constructors. Fix: one `push_common_env`. Commit: `06636c7`.
 - [x] **REG-D10** `registry/container.rs:309-315` vs `476-482` (low) — `ConfigInvalid { "HALOGEN_IMAGE not set" }` construction copied. Fix: one `image_or_error(config)`. Commit: `06636c7`.
 - [x] **REG-D11** `registry/mod.rs:27-44` and `registry/npu.rs:441-457` (medium) — `home_dir().unwrap_or_else(|| PathBuf::from("/")).join(...)` repeated eight times. Fix: one `home_relative(rel)` helper. Commit: `0041aa5`.
-- [x] **REG-D12** `registry/mod.rs:104-107`, `registry/npu.rs:237`, `system/check.rs:100`, `system/report.rs:19` (medium) — byte-to-GiB conversion and `1024³` re-implemented four times although `crate::weights::gibibytes` is public. Fix: one shared `gibibytes()`. Commit: `ce942fb`.
+- [x] **REG-D12** `registry/mod.rs:104-107`, `registry/npu.rs:237`, `system/check.rs:100`, `system/report.rs:19` (medium) — byte-to-GiB conversion and `1024³` re-implemented four times although `crate::weights::gibibytes` is public. Fix: one shared `gibibytes()`. Commits: `ce942fb`, `79938f5`.
 - [x] **REG-D13** `registry/models.rs:200-213` vs `154-159` (medium) — `is_model_key` duplicates the alias list from `FromStr`; a new alias must be added twice. Fix: `ModelKey::from_str(s).is_ok()`. Commit: `c465361`.
 - [x] **REG-D14** `registry/mod.rs:160-185` (medium) — `podman ps` is spawned on every iteration of a loop over up to five model keys. Fix: fetch names once and match against them. Commit: `9eaf218`.
 - [x] **REG-D15** `registry/models.rs:248` (low) — `by_key` is an unused alias of `from_key`. Fix: delete it. Commit: `afb7720`.
@@ -380,3 +380,4 @@ They are listed once each in the sections below.
 | CLI-D06 | `d2aae58` | 2026-12-10 |
 | CLI-L08 | `d2aae58` | 2026-12-10 |
 | REG-D07, REG-D08, REG-D09, REG-D10 | `06636c7` | 2026-12-12 |
+| REG-D12 | `79938f5` | 2026-12-12 |
