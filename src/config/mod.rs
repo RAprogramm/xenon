@@ -25,7 +25,6 @@ use crate::{
     error::{AppError, AppResult}
 };
 
-
 /// Configuration loaded from config.env with environment variable overrides.
 ///
 /// The fields follow FLAGS.md. The groups are networking, model and tokenizer,
@@ -296,13 +295,15 @@ impl Config {
     ///
     /// Returns an error when the configuration holds no image.
     pub fn configured_image(&self) -> AppResult<String> {
-        self.halogen_image.clone().ok_or_else(|| AppError::ConfigInvalid {
-            path:   self
-                .source_path
-                .as_ref()
-                .map_or_default(|p| p.display().to_string()),
-            reason: "HALOGEN_IMAGE not set".to_string()
-        })
+        self.halogen_image
+            .clone()
+            .ok_or_else(|| AppError::ConfigInvalid {
+                path:   self
+                    .source_path
+                    .as_ref()
+                    .map_or_default(|p| p.display().to_string()),
+                reason: "HALOGEN_IMAGE not set".to_string()
+            })
     }
 
     /// The weights folder the configuration names.
@@ -311,13 +312,15 @@ impl Config {
     ///
     /// Returns an error when the configuration holds no folder.
     pub fn configured_models_dir(&self) -> AppResult<PathBuf> {
-        self.models_dir.clone().ok_or_else(|| AppError::ConfigInvalid {
-            path:   self
-                .source_path
-                .as_ref()
-                .map_or_default(|p| p.display().to_string()),
-            reason: "MODELS_DIR not set".to_string()
-        })
+        self.models_dir
+            .clone()
+            .ok_or_else(|| AppError::ConfigInvalid {
+                path:   self
+                    .source_path
+                    .as_ref()
+                    .map_or_default(|p| p.display().to_string()),
+                reason: "MODELS_DIR not set".to_string()
+            })
     }
 
     /// Validate required fields for server start.

@@ -223,7 +223,7 @@ async fn make_probe_call(
         let text = String::from_utf8_lossy(&body);
         let snippet: String = text.chars().take(120).collect();
         return Err(AppError::Generic {
-            message: format!("the server answered {status}: {snippet}"),
+            message: format!("the server answered {status}: {snippet}")
         });
     }
     Ok(body.to_vec())

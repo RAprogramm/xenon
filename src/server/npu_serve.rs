@@ -184,5 +184,3 @@ pub async fn start_server_only(config: &Config) -> AppResult<()> {
     crate::server::run::check_machine(config)?;
     serve(config, None).await
 }
-
-

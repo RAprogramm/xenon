@@ -171,7 +171,7 @@ impl NpuManifest {
                     });
                     if let Some(model) = models.get_mut(model_id) {
                         model.files.push(NpuModelFile {
-                            path:   parts[2].to_string(),
+                            path: parts[2].to_string(),
                             size,
                             sha256: parts[4].to_string()
                         });

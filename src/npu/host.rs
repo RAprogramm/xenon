@@ -56,9 +56,9 @@ pub async fn host_check(config: &Config) -> AppResult<()> {
         println!("HALOGEN_NPU_MODELS names no NPU model yet.");
     } else {
         let manifest = load_manifest(config).await.ok();
-        let total_gib = manifest
-            .as_ref()
-            .map_or(0, |manifest| manifest.total_pinned_gib(&model_ids, &npu_dir()));
+        let total_gib = manifest.as_ref().map_or(0, |manifest| {
+            manifest.total_pinned_gib(&model_ids, &npu_dir())
+        });
         println!(
             "HALOGEN_NPU_MODELS names: {} ({total_gib} GiB of host memory, on top of the big model)",
             model_ids.join(", ")
@@ -142,8 +142,8 @@ fn print_firmware() {
 ///
 /// # Arguments
 ///
-/// * `name` — the file inside the card's `device` folder, `pp_dpm_fclk` for
-///   the fabric clock.
+/// * `name` — the file inside the card's `device` folder, `pp_dpm_fclk` for the
+///   fabric clock.
 ///
 /// # Returns
 ///
@@ -481,7 +481,10 @@ fn patch_cmdline_file(path: &str) -> AppResult<()> {
     );
     std::fs::copy(path, &backup)?;
 
-    content = content.replace(&format!(" {PARAM_IOMMU_OFF} "), &format!(" {IOMMU_ARGUMENT} "));
+    content = content.replace(
+        &format!(" {PARAM_IOMMU_OFF} "),
+        &format!(" {IOMMU_ARGUMENT} ")
+    );
     content = content.replace(PARAM_IOMMU_OFF, IOMMU_ARGUMENT);
 
     if !content.contains(IOMMU_ARGUMENT) {

@@ -355,8 +355,8 @@ mod tests {
 
     #[test]
     fn every_model_has_a_catalog_entry() {
-        let registry = crate::registry::upstream::embedded()
-            .expect("the embedded snapshot parses");
+        let registry =
+            crate::registry::upstream::embedded().expect("the embedded snapshot parses");
         for key in MODEL_KEYS {
             assert!(
                 registry.model(key.upstream_key()).is_some(),

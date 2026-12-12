@@ -36,27 +36,27 @@ fn fmt_num(n: u64) -> String {
 /// Status output structure.
 #[derive(Debug, Clone)]
 pub struct StatusOutput {
-    pub model:                    Option<ModelKey>,
-    pub container_status:         String,
-    pub version:                  Option<String>,
-    pub port:                     u16,
-    pub last_used:                Option<ModelKey>,
-    pub context:                  Option<u64>,
-    pub vision:                   Option<bool>,
-    pub slots:                    Option<u32>,
-    pub in_flight:                Option<u32>,
-    pub queued:                   Option<u32>,
-    pub decode_tok_s:             Option<f64>,
-    pub prompt_tok_s:             Option<f64>,
-    pub prompt_tokens_total:      Option<u64>,
-    pub generated_tokens_total:   Option<u64>,
-    pub kv_cache_type:            Option<String>,
-    pub kv_pool_positions:        Option<u64>,
-    pub kv_used_positions:        Option<u64>,
-    pub npu_sidecars:             Vec<String>,
-    pub weights_freshness:        Option<String>,
-    pub update_hint:              Option<String>,
-    pub search_status:            SearchStatus
+    pub model:                  Option<ModelKey>,
+    pub container_status:       String,
+    pub version:                Option<String>,
+    pub port:                   u16,
+    pub last_used:              Option<ModelKey>,
+    pub context:                Option<u64>,
+    pub vision:                 Option<bool>,
+    pub slots:                  Option<u32>,
+    pub in_flight:              Option<u32>,
+    pub queued:                 Option<u32>,
+    pub decode_tok_s:           Option<f64>,
+    pub prompt_tok_s:           Option<f64>,
+    pub prompt_tokens_total:    Option<u64>,
+    pub generated_tokens_total: Option<u64>,
+    pub kv_cache_type:          Option<String>,
+    pub kv_pool_positions:      Option<u64>,
+    pub kv_used_positions:      Option<u64>,
+    pub npu_sidecars:           Vec<String>,
+    pub weights_freshness:      Option<String>,
+    pub update_hint:            Option<String>,
+    pub search_status:          SearchStatus
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -77,27 +77,27 @@ impl StatusOutput {
     /// * `port` — the port the server answers on.
     fn idle(port: u16) -> Self {
         Self {
-            model:                  None,
-            container_status:       String::new(),
-            version:                None,
+            model: None,
+            container_status: String::new(),
+            version: None,
             port,
-            last_used:              last_used_model(),
-            context:                None,
-            vision:                 None,
-            slots:                  None,
-            in_flight:              None,
-            queued:                 None,
-            decode_tok_s:           None,
-            prompt_tok_s:           None,
-            prompt_tokens_total:    None,
+            last_used: last_used_model(),
+            context: None,
+            vision: None,
+            slots: None,
+            in_flight: None,
+            queued: None,
+            decode_tok_s: None,
+            prompt_tok_s: None,
+            prompt_tokens_total: None,
             generated_tokens_total: None,
-            kv_cache_type:          None,
-            kv_pool_positions:      None,
-            kv_used_positions:      None,
-            npu_sidecars:           Vec::new(),
-            weights_freshness:      None,
-            update_hint:            None,
-            search_status:          search_status()
+            kv_cache_type: None,
+            kv_pool_positions: None,
+            kv_used_positions: None,
+            npu_sidecars: Vec::new(),
+            weights_freshness: None,
+            update_hint: None,
+            search_status: search_status()
         }
     }
 }
@@ -171,11 +171,7 @@ fn stopped_status(port: u16) -> StatusOutput {
 /// * `config` — the configuration the update hint comes from.
 /// * `port` — the port the server would answer on.
 /// * `installed_version` — the version the local image carries.
-fn stopped_report(
-    config: &Config,
-    port: u16,
-    installed_version: Option<String>
-) -> StatusOutput {
+fn stopped_report(config: &Config, port: u16, installed_version: Option<String>) -> StatusOutput {
     let mut output = stopped_status(port);
     output.version = installed_version;
     output.update_hint = image_update_hint(config);

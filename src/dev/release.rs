@@ -210,8 +210,9 @@ pub fn run(bump: &Bump, skip_checks: bool) -> AppResult<bool> {
 
 #[cfg(test)]
 mod tests {
-    use super::{Bump, insert_version};
     use serde_json::json;
+
+    use super::{Bump, insert_version};
 
     #[test]
     fn the_version_lands_in_the_manifest_object() {

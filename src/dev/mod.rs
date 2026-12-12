@@ -98,7 +98,7 @@ pub fn git_output(arguments: &[&str]) -> AppResult<(bool, String)> {
 
     Ok((
         output.status.success(),
-        String::from_utf8_lossy(&output.stdout).to_string(),
+        String::from_utf8_lossy(&output.stdout).to_string()
     ))
 }
 

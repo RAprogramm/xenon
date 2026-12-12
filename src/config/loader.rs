@@ -56,7 +56,10 @@ enum LineProblem<'a> {
 /// # Returns
 ///
 /// The key and the value, or the problem that stopped the line.
-fn parse_line<'a>(line: &'a str, allowed: &HashSet<&str>) -> Result<(&'a str, &'a str), LineProblem<'a>> {
+fn parse_line<'a>(
+    line: &'a str,
+    allowed: &HashSet<&str>
+) -> Result<(&'a str, &'a str), LineProblem<'a>> {
     let Some((key, value)) = line.split_once('=') else {
         return Err(LineProblem::NotAnAssignment);
     };
@@ -176,7 +179,7 @@ where
                 LinePolicy::Fail => return Err(error),
                 LinePolicy::Skip => crate::cli::output::warn(&format!(
                     "Line {line_num} of config.env holds a value this key does not take — it was left out: {error}"
-                )),
+                ))
             }
         }
     }

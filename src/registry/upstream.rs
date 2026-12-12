@@ -303,7 +303,7 @@ fn initial_registry() -> UpstreamRegistry {
 /// Returns an error when the embedded snapshot does not parse.
 pub fn embedded() -> AppResult<UpstreamRegistry> {
     serde_json::from_str(EMBEDDED_SNAPSHOT).map_err(|error| AppError::Generic {
-        message: format!("the embedded upstream snapshot does not parse: {error}"),
+        message: format!("the embedded upstream snapshot does not parse: {error}")
     })
 }
 

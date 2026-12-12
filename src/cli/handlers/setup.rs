@@ -3,11 +3,7 @@
 
 //! The commands that prepare and refresh the machine.
 
-use crate::{
-    config::Config,
-    error::AppResult,
-    registry::upstream::EngineUpdate
-};
+use crate::{config::Config, error::AppResult, registry::upstream::EngineUpdate};
 
 /// Check the machine and report what is missing.
 ///
@@ -143,7 +139,7 @@ pub async fn update(config: &Config) -> AppResult<()> {
     let engine_row = match crate::registry::upstream::engine_update(config) {
         EngineUpdate::Current => Cell::new("up to date").fg(Color::Green),
         EngineUpdate::Available(verdict) => Cell::new(verdict).fg(Color::Yellow),
-        EngineUpdate::NotChecked => Cell::new("not checked — run `hfs update`").fg(Color::DarkGrey),
+        EngineUpdate::NotChecked => Cell::new("not checked — run `hfs update`").fg(Color::DarkGrey)
     };
     table.add_row(vec![Cell::new("Engine"), engine_row]);
 

@@ -90,7 +90,8 @@ pub async fn install_model(config: &Config, model: ModelKey, yes: bool) -> AppRe
             }
             crate::weights::downloader::DownloadResult::NoTool => {
                 return Err(AppError::Generic {
-                    message: "No download tool found. Install hf, uvx, podman, or curl.".to_string()
+                    message: "No download tool found. Install hf, uvx, podman, or curl."
+                        .to_string()
                 });
             }
         }
@@ -237,10 +238,7 @@ pub async fn detail_model(config: &Config, model: ModelKey) -> AppResult<()> {
         field("Download size", &estimate_download_size(model, config));
     }
 
-    field(
-        "Source",
-        &format!("huggingface.co/{}", model.source_repo())
-    );
+    field("Source", &format!("huggingface.co/{}", model.source_repo()));
 
     if model == ModelKey::Qwen {
         println!();

@@ -42,14 +42,16 @@ fn known_models() -> Vec<(&'static str, &'static str, u64, u64)> {
     [
         ("qwen", ModelKey::Qwen, "Qwen3.8-Flash-Next (Halogen)"),
         ("inkling", ModelKey::Inkling, "Inkling (Halogen)"),
-        ("flint", ModelKey::Flint, "Flint (Halogen)"),
+        ("flint", ModelKey::Flint, "Flint (Halogen)")
     ]
     .into_iter()
     .map(|(id, key, name)| {
         (
             id,
             name,
-            ModelRegistry::from_key(key).context.unwrap_or(DEFAULT_CONTEXT),
+            ModelRegistry::from_key(key)
+                .context
+                .unwrap_or(DEFAULT_CONTEXT),
             DEFAULT_OUTPUT
         )
     })

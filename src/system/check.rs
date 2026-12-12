@@ -309,7 +309,7 @@ fn parameters_requirement(info: &MachineInfo) -> Requirement {
             state: State::Warning,
             fix: Some(format!(
                 "{PARAM_IOMMU_OFF} hides the accelerator from its driver; remove it from the kernel command line and reboot"
-            )),
+            ))
         };
     }
 

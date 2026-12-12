@@ -36,7 +36,10 @@ pub fn write_repo_pointer() -> AppResult<PathBuf> {
 
 /// The command file `OpenCode` reads for every project.
 fn opencode_command_path() -> PathBuf {
-    base_config_dir().join("opencode").join("commands").join("hfs.md")
+    base_config_dir()
+        .join("opencode")
+        .join("commands")
+        .join("hfs.md")
 }
 
 /// Install the `OpenCode` command as a symlink to the repository command file.
@@ -182,7 +185,12 @@ pub fn install_claude_plugin() -> AppResult<()> {
     }
 
     let repository = repository_root();
-    let marketplace = run_claude(&["plugin", "marketplace", "add", &repository.display().to_string()]);
+    let marketplace = run_claude(&[
+        "plugin",
+        "marketplace",
+        "add",
+        &repository.display().to_string()
+    ]);
 
     let plugin_id =
         std::env::var("HFS_PLUGIN_ID").unwrap_or_else(|_| "hfs@RAprogramm".to_string());
@@ -221,10 +229,7 @@ fn run_claude(args: &[&str]) -> bool {
             false
         }
         Err(error) => {
-            crate::cli::output::warn(&format!(
-                "`claude {}` did not run: {error}",
-                args.join(" ")
-            ));
+            crate::cli::output::warn(&format!("`claude {}` did not run: {error}", args.join(" ")));
             false
         }
     }

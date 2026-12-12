@@ -9,13 +9,13 @@ pub mod status;
 pub mod stop;
 pub mod use_cmd;
 
+use std::time::{Duration, Instant};
+
 pub use npu_serve::{serve_npu, start_server_only};
 pub use run::{RunOptions, run_model};
 pub use status::{StatusOutput, server_status};
 pub use stop::stop_server;
 pub use use_cmd::{EngineOptions, UseOptions, use_model};
-
-use std::time::{Duration, Instant};
 
 use crate::{
     config::Config,

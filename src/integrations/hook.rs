@@ -7,11 +7,7 @@
 //! matching `hfs` command, and prints the result as a JSON decision so the
 //! model never sees the prompt. Any other prompt passes through untouched.
 
-use std::{
-    io::Read,
-    path::PathBuf,
-    process::Command
-};
+use std::{io::Read, path::PathBuf, process::Command};
 
 use serde_json::json;
 

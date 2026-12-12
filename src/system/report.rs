@@ -31,9 +31,7 @@ fn gibibytes_text(bytes: u64) -> String {
 ///
 /// The machine facts and the check result, ready for any of the reports.
 #[must_use]
-pub fn detect_and_check(
-    models_dir: Option<&std::path::Path>
-) -> (MachineInfo, MachineCheck) {
+pub fn detect_and_check(models_dir: Option<&std::path::Path>) -> (MachineInfo, MachineCheck) {
     let info = crate::system::machine::detect(models_dir);
     let check = crate::system::check::check(&info);
     (info, check)

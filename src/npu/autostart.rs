@@ -131,7 +131,8 @@ pub async fn autostart_status(_config: &Config) -> AppResult<()> {
 pub async fn autostart_enable(_config: &Config) -> AppResult<()> {
     if !user_systemd_reachable().await {
         return Err(AppError::Generic {
-            message: "This machine has no user systemd, so autostart cannot be set up.".to_string()
+            message: "This machine has no user systemd, so autostart cannot be set up."
+                .to_string()
         });
     }
 

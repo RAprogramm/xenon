@@ -120,21 +120,23 @@ fn check_kernel_version() -> AppResult<()> {
 
     let version_str = String::from_utf8_lossy(&output.stdout).trim().to_string();
 
-    let (major, minor) = crate::system::check::kernel_version(&version_str).ok_or_else(|| {
-        AppError::Generic {
+    let (major, minor) =
+        crate::system::check::kernel_version(&version_str).ok_or_else(|| AppError::Generic {
             message: format!("Could not parse kernel version: {version_str}")
-        }
-    })?;
+        })?;
 
     let minimum = crate::system::check::MINIMUM_KERNEL;
     let minimum_text = format!("{}.{}", minimum.0, minimum.1);
-    let enough =
-        major > minimum.0 || (major == minimum.0 && minor >= minimum.1);
+    let enough = major > minimum.0 || (major == minimum.0 && minor >= minimum.1);
 
     if enough {
-        ok(&format!("Kernel {major}.{minor} — the minimum is {minimum_text}"));
+        ok(&format!(
+            "Kernel {major}.{minor} — the minimum is {minimum_text}"
+        ));
     } else {
-        warn(&format!("Kernel {major}.{minor} — the minimum is {minimum_text}"));
+        warn(&format!(
+            "Kernel {major}.{minor} — the minimum is {minimum_text}"
+        ));
         warn(&format!(
             "Halogen Flash needs kernel {minimum_text} or newer to register the model files \
              read-only."
