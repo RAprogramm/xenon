@@ -39,17 +39,19 @@ Fix: <what changed and why it now behaves correctly>
 
 ## Summary
 
+Every item below is fixed; the fix log names the commit for each.
+
 | Group | DRY | Logic | Total |
 |---|---:|---:|---:|
 | `config` + core (`error`, `http`, `hash`) | 11 | 18 | 29 |
 | `cli` + `completions` | 6 | 9 | 15 |
-| `registry` | 16 | 14 | 30 |
+| `registry` | 16 | 15 | 31 |
 | `weights` | 8 | 9 | 17 |
 | `models` | 4 | 5 | 9 |
 | `npu` | 6 | 13 | 19 |
-| `setup` + `integrations` + `system` + `dev` | 14 | 16 | 30 |
-| `server` | 11 | 17 | 28 |
-| **Total** | **76** | **101** | **177** |
+| `setup` + `integrations` + `system` + `dev` | 14 | 18 | 32 |
+| `server` | 11 | 18 | 29 |
+| **Total** | **76** | **105** | **181** |
 
 The manual cross-module pass confirmed these diverged duplicates: `size_number_and_unit`
 (`weights/downloader.rs:372` vs `models/table.rs:153`, different unit tables),
@@ -160,6 +162,7 @@ They are listed once each in the sections below.
 - [x] **REG-L12** `registry/mod.rs:24-46` (low) — `MODELS_DIR` is honored only for Qwen; other models always mount `~/models/halogen/...`. Fix: apply the override to all keys or rename the key. The override now places the other models next to the folder it names, which keeps the default layout as it was. Commit: `f0a3308`.
 - [x] **REG-L13** `registry/mod.rs:175` (low) — a podman error in `server_running` silently becomes "not running". Fix: distinguish the error from a negative result, at least by logging. A `podman ps` that exits with a failure is an error now, not an empty list. Commit: `29c9f18`.
 - [x] **REG-L14** `registry/upstream.rs:308` (low) — `engine_update_available` docs say `None` when the cache is stale, but the code returns `Some("not checked yet — run hfs update")`; callers treat `Some` as a hint. Fix: correct the doc or the status representation. The representation went: `EngineUpdate` names the three answers, so a stale cache no longer prints "up to date". Commit: `b1e2f72`.
+- [x] **REG-L15** `registry/upstream.rs:79` (low) — `UpstreamModel.context` is parsed from the upstream page and read by nothing, so the container environment and the model table always worked from the built-in default. Fix: read the catalog value and keep the default as a fallback. `ModelRegistry::from_key` now prefers the catalog context, so Inkling reads 1048576 and the Qwen models 262144. Commit: `44d2bc4`.
 
 ## weights
 
@@ -269,6 +272,8 @@ They are listed once each in the sections below.
 - [x] **SET-L14** `dev/release.rs:140` (medium) — a non-object `plugin.json` silently skips the version insert, the file is rewritten, and success is reported. Fix: error when the manifest is not an object Commit: `1c0178f`.
 - [x] **SET-L15** `dev/release.rs:48` (low) — `Bump::parse` accepts any string with two dots as an exact version without numeric validation. Fix: validate three `u64` components. Three u64 parts, checked by is_exact_version; 1.2.x and a.b.c are refused now. Commit: `77d97b5`.
 - [x] **SET-L16** `dev/changelog.rs:58` (low) — `matches_history` only checks tracked modifications; an untracked CHANGELOG.md passes the gate. Fix: also require the path to be tracked. Git ls-files --error-unmatch runs first; an untracked CHANGELOG.md is refused. Commit: `12af79a`.
+- [x] **SET-L17** `system/check.rs:54` (low) — two doc comments sit on `MINIMUM_KERNEL`, and the first describes a minimum the constant does not carry. Fix: keep the accurate line. Commit: `97f3c12`.
+- [x] **SET-L18** `integrations/opencode.rs:39` (medium) — the `OpenCode` limits carry their own context numbers (Inkling 524288, Flint 131072) while the server serves 1048576 and 262144, so the client budgets a window the model does not have. Fix: take the limits from the model registry. The three limits now equal the registry context. Commit: `df5988c`.
 
 ## server
 
@@ -305,6 +310,7 @@ They are listed once each in the sections below.
 - [x] **SRV-L15** `server/status.rs:597` (low) — 61-119 minutes prints "checked 1 hours ago". Fix: singularize 1 hour and 1 day. Checked_ago owns the wording; 60-119 minutes read 1 hour, 1440-2879 read 1 day. Commit: `377b4c3`.
 - [x] **SRV-L16** `server/mod.rs:219` (medium) — `served_sidecars` documents that errors degrade to an empty list, but the second HTTP call propagates its error, failing the whole `hfs status`. Fix: map the fetch failure to an empty list.
 - [x] **SRV-L17** `server/mod.rs:222` (low) — when `/health` fails, `main_model` becomes `None`, so every served id differs from it and the main model is reported as an NPU sidecar. Fix: return an empty sidecar list when health is unreadable.
+- [x] **SRV-L18** `server/status.rs:57,138,160` (low) — `npu_wanted_but_no_device` is computed and stored on `StatusOutput` and never read, so the flag looks like a shown warning and is none. Fix: drop the dead field; the machine report already names a missing accelerator. Commit: `423540c`.
 
 ---
 
@@ -476,3 +482,7 @@ They are listed once each in the sections below.
 | SRV-L12 | `d4d747f` | 2026-12-12 |
 | SRV-L13 | `9d4e32a` | 2026-12-12 |
 | SRV-L14 | `1ac9369` | 2026-12-12 |
+| SET-L17 | `97f3c12` | 2026-12-12 |
+| SRV-L18 | `423540c` | 2026-12-12 |
+| REG-L15 | `44d2bc4` | 2026-12-12 |
+| SET-L18 | `df5988c` | 2026-12-12 |
