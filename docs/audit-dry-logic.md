@@ -104,7 +104,7 @@ They are listed once each in the sections below.
 
 ### DRY
 
-- [ ] **CLI-D01** `cli/output.rs:327-346,362-384` (medium) — `ask_yes_no` and `ask_yes_no_strict` are ~20-line near-identical prompt loops differing only in EOF handling. Fix: one inner loop with a `strict` parameter.
+- [x] **CLI-D01** `cli/output.rs:327-346,362-384` (medium) — `ask_yes_no` and `ask_yes_no_strict` are ~20-line near-identical prompt loops differing only in EOF handling. Fix: one inner loop with a `strict` parameter. Resolved by deleting the strict twin: `ask_yes_no` already rejects anything but y/n. Commit: `30bd31f`.
 - [ ] **CLI-D02** `cli/handlers/system.rs:14-18`, `cli/handlers/server.rs:25-31`, `cli/handlers/setup.rs:28-36` (medium) — "detect machine → check → print report" is copy-pasted in three handlers. Fix: one shared `print_machine_report` helper.
 - [x] **CLI-D03** `cli/handlers/config.rs:36-41` (low) — the labeled-value line re-implements `output::field()` with a hardcoded width of 28. Fix: add a width-aware `field_w`. Commit: `31a0012`.
 - [ ] **CLI-D04** `cli/handlers/config.rs:91-106` (low) — `source_path()`/`load()` re-implement `main.rs::load_config_for_cmd` and re-read a config that `run()` already holds. Fix: one `config::source_path()` and thread the loaded config through.
@@ -385,3 +385,4 @@ They are listed once each in the sections below.
 | WGT-D06, WGT-L09 | `7b54e43`, `d50b6b3` | 2026-12-12 |
 | SET-D06 | `b9c8d2e` | 2026-12-12 |
 | CFG-D06, CFG-L03, CFG-L04 | `10d0f45`, `6cc875f` | 2026-12-12 |
+| CLI-D01 | `30bd31f` | 2026-12-12 |
