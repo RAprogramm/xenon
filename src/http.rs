@@ -18,12 +18,7 @@ pub const DEFAULT_TIMEOUT: Duration = Duration::from_secs(5);
 ///
 /// Returns an error when the client cannot be created.
 pub fn client() -> AppResult<Client> {
-    Client::builder()
-        .timeout(DEFAULT_TIMEOUT)
-        .build()
-        .map_err(|e| AppError::Generic {
-            message: format!("failed to create HTTP client: {e}")
-        })
+    client_with_timeout(DEFAULT_TIMEOUT)
 }
 
 /// Create a new HTTP client with a custom timeout.
