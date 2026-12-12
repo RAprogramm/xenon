@@ -149,7 +149,7 @@ They are listed once each in the sections below.
 - [ ] **REG-L02** `registry/upstream.rs:402` (medium) — `tags.first()` is treated as newest although registry list order is not guaranteed; the code elsewhere uses `version_key` for ordering. Fix: pass the computed newest stable tag, or `None`.
 - [x] **REG-L03** `registry/upstream.rs:411` (medium) — a partial registry (some models failed) is cached with `fetched_at = now` and trusted for 24 h. Fix: do not update `fetched_at` when any model failed; merge successful entries with the previous cache.
 - [ ] **REG-L04** `registry/upstream.rs:43,267` (medium) — `EMBEDDED_SNAPSHOT` points at an empty committed snapshot (`"tags": [], "models": {}, fetched_at: 0`) so the offline fallback always returns an empty registry; parse failures are swallowed into an empty registry. Fix: commit a real snapshot and report parse errors.
-- [ ] **REG-L05** `registry/container.rs:356` (medium) — when neither env override nor default image exists, an empty string is used as the image argument instead of an error. Fix: return `ConfigInvalid`, as sibling constructors do.
+- [x] **REG-L05** `registry/container.rs:356` (medium) — when neither env override nor default image exists, an empty string is used as the image argument instead of an error. Fix: return `ConfigInvalid`, as sibling constructors do. Commit: `da12b38`.
 - [x] **REG-L06** `registry/npu.rs:386` (medium) — priority inverted: hardcoded `/dev/accel/accel0` wins over `HALOGEN_NPU_DEVICE`. Fix: `NpuDevice::from_env().or_else(NpuDevice::detect)`.
 - [x] **REG-L07** `registry/npu.rs:367` (medium) — `npu_ready` ignores the env override and disagrees with `npu_device_for_container`; it also has no callers. Fix: use the shared resolver or delete it.
 - [ ] **REG-L08** `registry/npu.rs:304-310` vs `257-265` (medium) — `files_to_fetch` selects by size only while `check_models` also checks sha256; a right-size wrong-hash file is reported "wrong" but is not fetched. Fix: feed check results into the fetch list or hash in `files_to_fetch`.
@@ -396,3 +396,4 @@ They are listed once each in the sections below.
 | SET-D03 | `e395287` | 2026-12-12 |
 | SET-D08 | `b09895b` | 2026-12-12 |
 | SET-D12 | `c499e3c` | 2026-12-12 |
+| REG-L05 | `da12b38` | 2026-12-12 |
