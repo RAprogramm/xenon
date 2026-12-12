@@ -12,8 +12,7 @@ use crate::{config::Config, error::AppResult};
 /// Returns an error when the machine cannot be read.
 pub fn system(config: &Config) -> AppResult<()> {
     let colors = crate::cli::output::scheme();
-    let info = crate::system::machine::detect(config.models_dir.as_deref());
-    let result = crate::system::check::check(&info);
+    let (info, result) = crate::system::report::detect_and_check(config.models_dir.as_deref());
 
     crate::system::report::print_system(&info, &result, colors);
 

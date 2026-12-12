@@ -24,10 +24,9 @@ use crate::{cli::args::StatusArgs, config::Config, error::AppResult, server::ser
 pub async fn status(config: &Config, args: StatusArgs) -> AppResult<()> {
     let colors = crate::cli::output::scheme();
 
-    let machine = crate::system::machine::detect(config.models_dir.as_deref());
+    let (machine, check) = crate::system::report::detect_and_check(config.models_dir.as_deref());
     crate::system::report::print_machine(&machine, colors);
     println!();
-    let check = crate::system::check::check(&machine);
     if crate::system::report::print_unmet(&check, colors) {
         println!();
     }

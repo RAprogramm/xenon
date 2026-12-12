@@ -25,8 +25,7 @@ pub async fn init(config: &Config, lowvram: bool, yes: bool) -> AppResult<()> {
 
     let colors = scheme();
 
-    let machine = crate::system::machine::detect(config.models_dir.as_deref());
-    let check = crate::system::check::check(&machine);
+    let (machine, check) = crate::system::report::detect_and_check(config.models_dir.as_deref());
 
     heading(colors, "Halogen Flash — the machine");
     println!();
