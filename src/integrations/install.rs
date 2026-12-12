@@ -12,7 +12,7 @@ use crate::{
 };
 
 /// The pointer file that records the repository root for the hook.
-fn repo_pointer() -> PathBuf {
+pub(crate) fn repo_pointer() -> PathBuf {
     base_config_dir().join("repo_root")
 }
 

@@ -66,11 +66,7 @@ fn working_root() -> PathBuf {
         return current;
     }
 
-    let pointer = dirs::config_dir()
-        .unwrap_or_else(|| PathBuf::from(".config"))
-        .join("halogen-flash")
-        .join("repo_root");
-    if let Ok(content) = std::fs::read_to_string(pointer) {
+    if let Ok(content) = std::fs::read_to_string(crate::integrations::install::repo_pointer()) {
         let path = PathBuf::from(content.trim());
         if path.is_dir() {
             return path;
