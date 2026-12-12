@@ -9,7 +9,7 @@ use crate::{
     config::Config,
     error::{AppError, AppResult},
     hash::verify_file_sha256,
-    npu::manifest::load_manifest,
+    npu::{manifest::load_manifest, print_model_check_results},
     registry::npu::npu_dir
 };
 
@@ -52,17 +52,7 @@ pub async fn check_npu_models(config: &Config, ids: &[String]) -> AppResult<()> 
         .filter(|r| r.missing > 0 || r.wrong > 0)
         .collect();
 
-    for result in &results {
-        let state = if result.missing == 0 && result.wrong == 0 {
-            colors.colorize("green", &result.state)
-        } else {
-            colors.colorize("yellow", &result.state)
-        };
-        println!(
-            "  {:<26}  {state}  {}/{} files · {:.1} GiB",
-            result.id, result.good, result.total, result.size_gib
-        );
-    }
+    print_model_check_results(&results, colors, 0);
 
     if !bad.is_empty() {
         let names: Vec<_> = bad.iter().map(|r| r.id.clone()).collect();

@@ -34,6 +34,36 @@ pub fn configured_npu_ids(config: &Config) -> Vec<String> {
         .collect()
 }
 
+/// Print one line per checked model: its state, its files, its size.
+///
+/// # Arguments
+///
+/// * `results` — the check results, in the order they were asked for.
+/// * `colors` — the palette the state is colored with.
+/// * `indent` — the spaces before the model name.
+pub(crate) fn print_model_check_results(
+    results: &[crate::registry::npu::ModelCheckResult],
+    colors: &crate::cli::output::ColorScheme,
+    indent: usize
+) {
+    for result in results {
+        let state = if result.missing == 0 && result.wrong == 0 {
+            colors.colorize("green", &result.state)
+        } else {
+            colors.colorize("yellow", &result.state)
+        };
+        println!(
+            "{:width$}  {:<26}  {state}  {}/{} files · {:.1} GiB",
+            "",
+            result.id,
+            result.good,
+            result.total,
+            result.size_gib,
+            width = indent
+        );
+    }
+}
+
 /// Execute NPU command.
 ///
 /// # Errors
@@ -94,17 +124,7 @@ async fn npu_status(config: &Config) -> AppResult<()> {
         println!("  On disk");
         let manifest = load_manifest(config).await?;
         let results = manifest.check_models(&model_ids, &npu_dir());
-        for result in results {
-            let state = if result.missing == 0 && result.wrong == 0 {
-                colors.colorize("green", &result.state)
-            } else {
-                colors.colorize("yellow", &result.state)
-            };
-            println!(
-                "    {:<28}  {state}  {}/{} files · {:.1} GiB",
-                result.id, result.good, result.total, result.size_gib
-            );
-        }
+        print_model_check_results(&results, colors, 2);
     }
 
     let port = config.get::<u16>("PORT", "PORT", 8731);
