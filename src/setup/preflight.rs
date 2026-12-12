@@ -235,6 +235,28 @@ pub fn grub_rebuild_cmd() -> String {
     }
 }
 
+/// Write new content over a file, keeping a timestamped copy of the old one.
+///
+/// # Arguments
+///
+/// * `path` — the file to replace.
+/// * `content` — the content the file gets.
+///
+/// # Errors
+///
+/// Returns an error when the copy or the write fails.
+fn backup_and_write(path: &str, content: String) -> AppResult<()> {
+    let backup = format!(
+        "{}.bak.{}",
+        path,
+        chrono::Local::now().format("%Y%m%d-%H%M%S")
+    );
+    std::fs::copy(path, &backup)?;
+    std::fs::write(path, content)?;
+
+    Ok(())
+}
+
 /// Apply kernel parameter fixes (requires root).
 ///
 /// # Errors
@@ -272,13 +294,7 @@ pub fn apply_kernel_params() -> AppResult<()> {
             content.insert_str(insert_pos, &format!("{PARAM_TTM} {PARAM_GTT_SIZE} "));
         }
 
-        let backup = format!(
-            "{}.bak.{}",
-            cmdline_path,
-            chrono::Local::now().format("%Y%m%d-%H%M%S")
-        );
-        std::fs::copy(cmdline_path, &backup)?;
-        std::fs::write(cmdline_path, content)?;
+        backup_and_write(cmdline_path, content)?;
 
         let rebuild_cmd = grub_rebuild_cmd();
         let output = Command::new("sh").args(["-c", &rebuild_cmd]).output()?;
@@ -304,13 +320,7 @@ pub fn apply_kernel_params() -> AppResult<()> {
                 content.push(' ');
                 content.push_str(PARAM_GTT_SIZE);
             }
-            let backup = format!(
-                "{}.bak.{}",
-                cmdline_path,
-                chrono::Local::now().format("%Y%m%d-%H%M%S")
-            );
-            std::fs::copy(cmdline_path, &backup)?;
-            std::fs::write(cmdline_path, content)?;
+            backup_and_write(cmdline_path, content)?;
 
             let entries_dir = "/boot/loader/entries";
             if std::path::Path::new(entries_dir).exists()
