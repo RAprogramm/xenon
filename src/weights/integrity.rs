@@ -1,16 +1,11 @@
 // SPDX-FileCopyrightText: 2026 RAprogramm <andrey.rozanov.vl@gmail.com>
 // SPDX-License-Identifier: MIT
 
-//! Weights integrity verification — SHA256, size floors, checkpoint
-//! verification.
+//! Weights integrity verification — SHA256 and checkpoint verification.
 
 use std::path::{Path, PathBuf};
 
-use crate::{
-    error::AppResult,
-    hash::verify_file_sha256,
-    weights::{RemoteFileInfo, VISION_FILE, quant_floor_gib}
-};
+use crate::{error::AppResult, hash::verify_file_sha256};
 
 /// Verify a checkpoint file against its SHA256.
 ///
@@ -20,137 +15,6 @@ use crate::{
 pub fn verify_checkpoint(path: &Path, expected_sha256: &str) -> AppResult<bool> {
     let actual = verify_file_sha256(path)?;
     Ok(actual == expected_sha256)
-}
-
-/// Verify all weights files against remote listing.
-///
-/// # Errors
-///
-/// Returns an error when the operation fails.
-pub fn verify_all_weights(
-    dir: &Path,
-    vision: bool,
-    checkpoint: &str,
-    remote_table: &[RemoteFileInfo]
-) -> AppResult<Vec<VerificationResult>> {
-    let mut results = Vec::new();
-    let remote_map: std::collections::HashMap<_, _> =
-        remote_table.iter().map(|f| (f.path.as_str(), f)).collect();
-
-    let files = crate::weights::quant_files_for_checkpoint(checkpoint);
-    for file in files {
-        let path = dir.join(&file);
-        let result = if let Some(remote) = remote_map.get(file.as_str()) {
-            verify_file_against_remote(&path, remote)?
-        } else {
-            verify_file_local(&path, &file)?
-        };
-        results.push(result);
-    }
-
-    if vision {
-        let path = dir.join(VISION_FILE);
-        let result = if let Some(remote) = remote_map.get(VISION_FILE) {
-            verify_file_against_remote(&path, remote)?
-        } else {
-            verify_file_local(&path, VISION_FILE)?
-        };
-        results.push(result);
-    }
-
-    Ok(results)
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum VerificationResult {
-    Ok {
-        file: String
-    },
-    Missing {
-        file: String
-    },
-    SizeMismatch {
-        file:     String,
-        actual:   u64,
-        expected: u64
-    },
-    ChecksumMismatch {
-        file:     String,
-        actual:   String,
-        expected: String
-    },
-    BelowFloor {
-        file:   String,
-        actual: u64,
-        floor:  u64
-    }
-}
-
-fn verify_file_against_remote(
-    path: &Path,
-    remote: &RemoteFileInfo
-) -> AppResult<VerificationResult> {
-    if !path.exists() {
-        return Ok(VerificationResult::Missing {
-            file: remote.path.clone()
-        });
-    }
-
-    let meta = path.metadata()?;
-    let actual_size = meta.len();
-
-    if actual_size != remote.size {
-        return Ok(VerificationResult::SizeMismatch {
-            file:     remote.path.clone(),
-            actual:   actual_size,
-            expected: remote.size
-        });
-    }
-
-    let actual_sha = verify_file_sha256(path)?;
-    if actual_sha != remote.sha256 {
-        return Ok(VerificationResult::ChecksumMismatch {
-            file:     remote.path.clone(),
-            actual:   actual_sha,
-            expected: remote.sha256.clone()
-        });
-    }
-
-    Ok(VerificationResult::Ok {
-        file: remote.path.clone()
-    })
-}
-
-fn verify_file_local(path: &Path, file: &str) -> AppResult<VerificationResult> {
-    if !path.exists() {
-        return Ok(VerificationResult::Missing {
-            file: file.to_string()
-        });
-    }
-
-    let meta = path.metadata()?;
-    let actual_size = meta.len();
-    let floor = quant_floor_gib(file) * 1024 * 1024 * 1024;
-
-    if actual_size == 0 {
-        return Ok(VerificationResult::BelowFloor {
-            file: file.to_string(),
-            actual: 0,
-            floor
-        });
-    }
-
-    if actual_size < floor {
-        return Ok(VerificationResult::BelowFloor {
-            file: file.to_string(),
-            actual: actual_size,
-            floor
-        });
-    }
-
-    Ok(VerificationResult::Ok {
-        file: file.to_string()
-    })
 }
 
 /// Checkpoint hash file path for offline verification.
@@ -207,7 +71,6 @@ mod tests {
     use tempfile::TempDir;
 
     use super::*;
-    use crate::weights::CHECKPOINT_FILE_V2;
 
     #[test]
     fn test_verify_file_sha256() {
@@ -233,17 +96,6 @@ mod tests {
         let hash = verify_file_sha256(&file).unwrap();
         assert!(verify_checkpoint(&file, &hash).unwrap());
         assert!(!verify_checkpoint(&file, "wrong").unwrap());
-    }
-
-    #[test]
-    fn test_verification_result_local() {
-        let dir = TempDir::new().unwrap();
-        let file = dir.path().join(CHECKPOINT_FILE_V2);
-        let mut f = File::create(&file).unwrap();
-        f.write_all(&vec![0u8; 100 * 1024 * 1024]).unwrap();
-
-        let result = verify_file_local(&file, CHECKPOINT_FILE_V2).unwrap();
-        assert!(matches!(result, VerificationResult::BelowFloor { .. }));
     }
 
     #[test]
