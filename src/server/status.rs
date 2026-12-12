@@ -231,7 +231,7 @@ pub async fn server_status(config: &Config) -> AppResult<StatusOutput> {
 /// The single source of the verdict lives in the registry; the status only
 /// renders it.
 fn image_update_hint(config: &Config) -> Option<String> {
-    crate::registry::upstream::engine_update_available(config)
+    crate::registry::upstream::engine_update(config).available()
 }
 
 fn container_status(name: &str) -> AppResult<String> {

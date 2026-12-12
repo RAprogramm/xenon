@@ -389,7 +389,7 @@ async fn server_first_model(port: u16, api_key: &str) -> AppResult<Option<String
 }
 
 fn print_start_update_hints(config: &Config, model: ModelKey) {
-    if let Some(verdict) = crate::registry::upstream::engine_update_available(config) {
+    if let Some(verdict) = crate::registry::upstream::engine_update(config).available() {
         info(&verdict);
     }
 

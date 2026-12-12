@@ -3,7 +3,11 @@
 
 //! The commands that prepare and refresh the machine.
 
-use crate::{config::Config, error::AppResult};
+use crate::{
+    config::Config,
+    error::AppResult,
+    registry::upstream::EngineUpdate
+};
 
 /// Check the machine and report what is missing.
 ///
@@ -136,12 +140,11 @@ pub async fn update(config: &Config) -> AppResult<()> {
         .load_style(presets::UTF8_FULL_CONDENSED)
         .set_content_arrangement(ContentArrangement::Dynamic);
 
-    let engine_row = crate::registry::upstream::engine_update_available(config).map_or_else(
-        || Cell::new("up to date").fg(Color::Green),
-        |latest| {
-            Cell::new(format!("{latest} available — run `hfs upgrade --engine`")).fg(Color::Yellow)
-        }
-    );
+    let engine_row = match crate::registry::upstream::engine_update(config) {
+        EngineUpdate::Current => Cell::new("up to date").fg(Color::Green),
+        EngineUpdate::Available(verdict) => Cell::new(verdict).fg(Color::Yellow),
+        EngineUpdate::NotChecked => Cell::new("not checked — run `hfs update`").fg(Color::DarkGrey),
+    };
     table.add_row(vec![Cell::new("Engine"), engine_row]);
 
     for key in crate::registry::MODEL_KEYS {
