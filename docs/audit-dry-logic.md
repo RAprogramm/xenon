@@ -224,7 +224,7 @@ They are listed once each in the sections below.
 - [x] **NPU-L08** `npu/check_fetch.rs:200` (medium) — `response.bytes()` buffers the entire multi-GiB file in RAM and the 120 s client timeout covers the whole body read. Fix: stream with `response.chunk()` and use an idle timeout.
 - [ ] **NPU-L09** `npu/check_fetch.rs:139` (low) — `if !success` is unreachable because `check_npu_models(...)?` errors first; no retry ever happens. Fix: drop the flag or retry failed tasks.
 - [x] **NPU-L10** `npu/mod.rs:81` (low) — with no `HALOGEN_NPU_MODELS`, `ids` is `""`, `"".split(',')` yields `[""]`, so `!model_ids.is_empty()` is true and the fallible "On disk" block runs with an empty configuration. Fix: filter empty ids via the shared helper. Commit: `9f1ea5a`.
-- [ ] **NPU-L11** `npu/probe.rs:219` (low) — `make_probe_call` never checks HTTP status, so a 4xx/5xx body is returned as a successful answer with a timing. Fix: check `status().is_success()`.
+- [x] **NPU-L11** `npu/probe.rs:219` (low) — `make_probe_call` never checks HTTP status, so a 4xx/5xx body is returned as a successful answer with a timing. Fix: check `status().is_success()`. Commit: `6f1dee7`.
 - [ ] **NPU-L12** `npu/autostart.rs:122-134` (low, **systemd**) — `systemctl --user enable/start` statuses are never checked, so success is announced even if both commands fail. Fix: check status; honor the environment constraint by detecting a missing systemd first.
 
 - [x] **ENV-01** (logic, high) — `patch_systemd_boot` crashed on unreadable `/boot/loader/entries/` and `apply_kernel_params` skipped entry files while reporting success. Fixed: both now gracefully handle permission errors and patch entry files when readable. Commit: `4d6b6e5`.
@@ -402,3 +402,4 @@ They are listed once each in the sections below.
 | REG-L08 | `282ba34` | 2026-12-12 |
 | NPU-L07 | `282ba34` | 2026-12-12 |
 | NPU-D04, NPU-L10 | `9f1ea5a` | 2026-12-12 |
+| NPU-L11 | `6f1dee7` | 2026-12-12 |
