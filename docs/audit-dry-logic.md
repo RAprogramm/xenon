@@ -77,7 +77,7 @@ They are listed once each in the sections below.
 - [ ] **CFG-D08** `config/mod.rs:447-451`, `config/search.rs:22-25,31-34`, `config/state.rs:17-20` (low) — the `dirs::config_dir().unwrap_or_else(...).join("halogen-flash")` chain is repeated four times. Fix: `pub fn base_config_dir() -> PathBuf`.
 - [ ] **CFG-D09** `http.rs:20-27` vs `34-41` (low) — `client()` duplicates `client_with_timeout` with `DEFAULT_TIMEOUT` pasted in. Fix: `client()` delegates to `client_with_timeout(DEFAULT_TIMEOUT)`.
 - [ ] **CFG-D10** `config/images.rs:84-85,126-127,138-139,152-153,199-200` (low) — tag extraction plus the "starts with digit" test is copy-pasted five times. Fix: `fn numeric_tag(image: &str) -> Option<&str>`.
-- [ ] **CFG-D11** `config/loader.rs:50-104` vs `111-161` (medium) — the two parse loops (trim, comment skip, `split_once('=')`, key validation, whitelist) differ only in error-vs-warn and env lookup. Fix: one loop parameterized by failure policy and optional env lookup.
+- [x] **CFG-D11** `config/loader.rs:50-104` vs `111-161` (medium) — the two parse loops (trim, comment skip, `split_once('=')`, key validation, whitelist) differ only in error-vs-warn and env lookup. Fix: one loop parameterized by failure policy and optional env lookup. Commit: `112f3cd`.
 
 ### Logic
 
@@ -85,7 +85,7 @@ They are listed once each in the sections below.
 - [x] **CFG-L02** `config/search.rs:489` (high) — `cmd_test` repeats the mistake; `hfs search test` always fails with "not pointed at the service". **Verified.** Fix: pass the real `config` argument.
 - [x] **CFG-L03** `config/search.rs:649-651` vs `177-179` (medium) — `get_search_port` skips 8730/8731 with one `if`, `build_search_url` with `while`; for `PORT=8729` the URL says 8732 while the container listens on 8731. Fix: one shared function with `while` semantics and an overflow guard for 65535. Commits: `10d0f45`, `6cc875f`.
 - [x] **CFG-L04** `config/search.rs:78-82` (medium) — `_search_port` is computed with a third divergent skip rule and never used. Fix: delete the computation. Commit: `10d0f45`.
-- [ ] **CFG-L05** `config/loader.rs:157` (medium) — `load_config_ignoring_unknown_keys` never applies environment precedence, so `hfs config list/get` shows file values even when env overrides are active. Fix: apply the same `lookup(key)` as `load_config_with_env`.
+- [x] **CFG-L05** `config/loader.rs:157` (medium) — `load_config_ignoring_unknown_keys` never applies environment precedence, so `hfs config list/get` shows file values even when env overrides are active. Fix: apply the same `lookup(key)` as `load_config_with_env`. Commit: `112f3cd`.
 - [x] **CFG-L06** `config/mod.rs:390-392` (medium) — `get_bool` treats any present env value as authoritative: `TRUE`, `2`, and typos all become `false` instead of falling back to the file value. Fix: short-circuit only on known bool forms.
 - [x] **CFG-L07** `config/mod.rs:324` (low) — `from_environment` discards parse errors with `let _ =`, so `HALOGEN_PORT=abc` is silently dropped while the same value in a file is a hard error. Fix: collect and return the first error, or warn consistently. Commit: `4267bea`.
 - [x] **CFG-L08** `config/fields/network.rs:23-29` (medium) — `halogen_api_port`, `halogen_web_search_url`, `halogen_api_key_file`, `halogen_port`, `halogen_bind`, `halogen_engine`, `halogen_access_log` are written but never read; `validate_for_start` only checks the aliases, so `HALOGEN_BIND`/`HALOGEN_PORT` alone parse fine yet the server fails with "PORT not set". Fix: map them to the alias fields or remove the dead keys. Commit: `685b0b7`.
@@ -407,3 +407,4 @@ They are listed once each in the sections below.
 | WGT-D08 | `0ff66f1` | 2026-12-12 |
 | CLI-D02 | `3566d6b` | 2026-12-12 |
 | CLI-L06 | `684bc74` | 2026-12-12 |
+| CFG-D11, CFG-L05 | `112f3cd` | 2026-12-12 |
