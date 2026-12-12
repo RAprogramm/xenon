@@ -284,16 +284,8 @@ struct HealthResponse {
 
 async fn query_health(port: u16, api_key: &str) -> AppResult<HealthResponse> {
     let url = format!("http://127.0.0.1:{port}/health");
-    let client = reqwest::Client::builder()
-        .timeout(std::time::Duration::from_secs(5))
-        .build()?;
-
-    let mut req = client.get(&url);
-    if !api_key.is_empty() {
-        req = req.header("Authorization", format!("Bearer {api_key}"));
-    }
-
-    let response = req.send().await?;
+    let client = crate::http::client()?;
+    let response = crate::http::get(&client, &url, api_key).await?;
     if !response.status().is_success() {
         return Err(AppError::NetworkError {
             message: format!("Health check failed: {}", response.status())
@@ -341,16 +333,8 @@ struct MetricsResponse {
 
 async fn query_metrics(port: u16, api_key: &str) -> AppResult<MetricsResponse> {
     let url = format!("http://127.0.0.1:{port}/metrics");
-    let client = reqwest::Client::builder()
-        .timeout(std::time::Duration::from_secs(5))
-        .build()?;
-
-    let mut req = client.get(&url);
-    if !api_key.is_empty() {
-        req = req.header("Authorization", format!("Bearer {api_key}"));
-    }
-
-    let response = req.send().await?;
+    let client = crate::http::client()?;
+    let response = crate::http::get(&client, &url, api_key).await?;
     if !response.status().is_success() {
         return Ok(MetricsResponse {
             decode_tok_s:           None,

@@ -369,16 +369,8 @@ async fn wait_for_answer(
 
 async fn server_first_model(port: u16, api_key: &str) -> AppResult<Option<String>> {
     let url = format!("http://127.0.0.1:{port}/v1/models");
-    let client = reqwest::Client::builder()
-        .timeout(std::time::Duration::from_secs(5))
-        .build()?;
-
-    let mut req = client.get(&url);
-    if !api_key.is_empty() {
-        req = req.header("Authorization", format!("Bearer {api_key}"));
-    }
-
-    let response = req.send().await?;
+    let client = crate::http::client()?;
+    let response = crate::http::get(&client, &url, api_key).await?;
     if !response.status().is_success() {
         return Ok(None);
     }
