@@ -14,7 +14,7 @@ use crate::{
     registry::{
         model_dir, model_installed, model_size_human,
         models::{ModelKey, ModelLabel, ModelRegistry},
-        npu::{NpuManifest, npu_dir}
+        npu::npu_dir
     },
     server::{last_used_model, running_model_key}
 };
@@ -472,7 +472,7 @@ fn preview_model_displays(
 
 /// The models the NPU sidecar holds, as the image manifest names them.
 fn npu_model_displays(config: &Config) -> Vec<ModelDisplay> {
-    let Ok(manifest) = load_npu_manifest(config) else {
+    let Ok(manifest) = crate::npu::manifest::load_manifest_sync(config) else {
         return Vec::new();
     };
 
@@ -555,71 +555,6 @@ fn get_quant_info_for_checkpoint(checkpoint: &str) -> String {
     } else {
         "quant".to_string()
     }
-}
-
-fn load_npu_manifest(config: &Config) -> AppResult<NpuManifest> {
-    let image = config
-        .halogen_image
-        .as_ref()
-        .ok_or_else(|| AppError::ConfigInvalid {
-            path:   config
-                .source_path
-                .as_ref()
-                .map_or_default(|p| p.display().to_string()),
-            reason: "HALOGEN_IMAGE not set".to_string()
-        })?;
-
-    let cache_dir = dirs::cache_dir()
-        .unwrap_or_else(|| dirs::home_dir().unwrap_or_default().join(".cache"))
-        .join("halogen-flash");
-    let cache_file = cache_dir.join("npu-manifest.txt");
-    let cache_image_file = cache_dir.join("npu-manifest.image");
-
-    let inspected = std::process::Command::new("podman")
-        .args(["image", "inspect", image, "--format", "{{.Id}}"])
-        .output()?;
-    let image_digest = String::from_utf8_lossy(&inspected.stdout).trim().to_string();
-    if !inspected.status.success() || image_digest.is_empty() {
-        return Err(AppError::Generic {
-            message: format!("the image {image} is not here — run `hfs upgrade --engine`"),
-        });
-    }
-
-    let cached_digest = std::fs::read_to_string(&cache_image_file).unwrap_or_default();
-    if cached_digest == image_digest && cache_file.exists() {
-        let content = std::fs::read_to_string(&cache_file)?;
-        return NpuManifest::parse(&content);
-    }
-
-    let output = std::process::Command::new("podman")
-        .args([
-            "run",
-            "--rm",
-            "--pull=never",
-            "--network",
-            "none",
-            "--entrypoint",
-            "/bin/cat",
-            image,
-            "/opt/halogen/npu/models.txt"
-        ])
-        .output()?;
-
-    if !output.status.success() {
-        return Err(AppError::Generic {
-            message: "Failed to read NPU manifest".to_string()
-        });
-    }
-
-    let content = String::from_utf8_lossy(&output.stdout);
-    let content_str = content.to_string();
-    let manifest = NpuManifest::parse(&content_str)?;
-
-    std::fs::create_dir_all(&cache_dir).ok();
-    std::fs::write(&cache_file, &content_str).ok();
-    std::fs::write(&cache_image_file, &image_digest).ok();
-
-    Ok(manifest)
 }
 
 #[cfg(test)]

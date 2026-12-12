@@ -410,21 +410,28 @@ impl Config {
         try_get_all(self, key)
     }
 
+    /// The engine image the configuration names.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the configuration holds no image.
+    pub fn configured_image(&self) -> AppResult<String> {
+        self.halogen_image.clone().ok_or_else(|| AppError::ConfigInvalid {
+            path:   self
+                .source_path
+                .as_ref()
+                .map_or_default(|p| p.display().to_string()),
+            reason: "HALOGEN_IMAGE not set".to_string()
+        })
+    }
+
     /// Validate required fields for server start.
     ///
     /// # Errors
     ///
     /// Returns an error when the operation fails.
     pub fn validate_for_start(&self) -> AppResult<()> {
-        if self.halogen_image.is_none() {
-            return Err(AppError::ConfigInvalid {
-                path:   self
-                    .source_path
-                    .as_ref()
-                    .map_or_default(|p| p.display().to_string()),
-                reason: "HALOGEN_IMAGE not set".to_string()
-            });
-        }
+        self.configured_image()?;
         if self.port.is_none() {
             return Err(AppError::ConfigInvalid {
                 path:   self

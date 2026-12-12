@@ -15,7 +15,7 @@ use crate::{
     registry::{
         ContainerSpec,
         container::NpuMount,
-        npu::{NpuManifest, host_memory_gib, npu_device_for_container, npu_dir, npu_models}
+        npu::{host_memory_gib, npu_device_for_container, npu_dir, npu_models}
     },
     server::{container_exists, container_running, search_down, server_without_checkpoint}
 };
@@ -72,8 +72,7 @@ fn prepare_npu(config: &Config, ids: &str) -> AppResult<NpuMount> {
         device: "/dev/accel/accel0".to_string()
     })?;
 
-    let image = configured_image(config)?;
-    let manifest = load_npu_manifest(&image)?;
+    let manifest = crate::npu::manifest::load_manifest_sync(config)?;
     let model_ids: Vec<String> = ids.split(',').map(|s| s.trim().to_string()).collect();
     let pinned_gib = manifest.total_pinned_gib(&model_ids, &npu_dir());
     let free_gib = host_memory_gib().unwrap_or(0);
@@ -93,24 +92,6 @@ fn prepare_npu(config: &Config, ids: &str) -> AppResult<NpuMount> {
     })
 }
 
-/// The image the configuration names.
-///
-/// # Errors
-///
-/// Returns an error when the configuration holds no image.
-fn configured_image(config: &Config) -> AppResult<String> {
-    config
-        .halogen_image
-        .clone()
-        .ok_or_else(|| AppError::ConfigInvalid {
-            path:   config
-                .source_path
-                .as_ref()
-                .map_or_default(|p| p.display().to_string()),
-            reason: "HALOGEN_IMAGE not set".to_string()
-        })
-}
-
 /// Start the server without a big checkpoint.
 ///
 /// With NPU model ids the small sidecars come up on the NPU; without them the
@@ -128,7 +109,7 @@ pub async fn serve(config: &Config, npu_ids: Option<String>) -> AppResult<()> {
     if ensure_port_free(config)? {
         return Ok(());
     }
-    let image = configured_image(config)?;
+    let image = config.configured_image()?;
 
     search_down()?;
     if container_exists(MAIN_CONTAINER)
@@ -217,28 +198,4 @@ pub async fn start_server_only(config: &Config) -> AppResult<()> {
     serve(config, None).await
 }
 
-fn load_npu_manifest(image: &str) -> AppResult<NpuManifest> {
-    let output = std::process::Command::new("podman")
-        .args([
-            "run",
-            "--rm",
-            "--pull=never",
-            "--network",
-            "none",
-            "--entrypoint",
-            "/bin/cat",
-            image,
-            "/opt/halogen/npu/models.txt"
-        ])
-        .output()?;
-
-    if !output.status.success() {
-        return Err(AppError::Generic {
-            message: "Failed to read NPU manifest from image".to_string()
-        });
-    }
-
-    let content = String::from_utf8_lossy(&output.stdout);
-    NpuManifest::parse(&content)
-}
 

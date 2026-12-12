@@ -16,10 +16,115 @@ use crate::{
     registry::npu::NpuManifest
 };
 
+/// The file the cached manifest text lives in.
+const MANIFEST_FILE: &str = "npu-manifest.txt";
+
+/// The file the digest of the cached manifest's image lives in.
+const DIGEST_FILE: &str = "npu-manifest.image";
+
+/// The folder the manifest cache lives in.
+fn cache_dir() -> PathBuf {
+    dirs::cache_dir()
+        .or_else(|| dirs::home_dir().map(|home| home.join(".cache")))
+        .unwrap_or_else(|| PathBuf::from(".cache"))
+        .join("halogen-flash")
+}
+
+/// The digest the local image carries.
+///
+/// # Arguments
+///
+/// * `image` — the image reference the configuration names.
+///
+/// # Errors
+///
+/// Returns an error when podman cannot run or the image is not on the
+/// machine.
+fn image_digest(image: &str) -> AppResult<String> {
+    let output = std::process::Command::new("podman")
+        .args(["image", "inspect", image, "--format", "{{.Id}}"])
+        .output()?;
+
+    if !output.status.success() {
+        return Err(AppError::ImageNotFound {
+            reference: image.to_string()
+        });
+    }
+
+    Ok(String::from_utf8_lossy(&output.stdout).trim().to_string())
+}
+
+/// The manifest text the image carries.
+///
+/// # Arguments
+///
+/// * `image` — the image reference the configuration names.
+///
+/// # Errors
+///
+/// Returns an error when podman cannot run or the image holds no manifest.
+fn manifest_text(image: &str) -> AppResult<String> {
+    let output = std::process::Command::new("podman")
+        .args([
+            "run",
+            "--rm",
+            "--pull=never",
+            "--network",
+            "none",
+            "--entrypoint",
+            "/bin/cat",
+            image,
+            "/opt/halogen/npu/models.txt"
+        ])
+        .output()?;
+
+    if !output.status.success() {
+        return Err(AppError::Generic {
+            message: format!("the image {image} carries no NPU manifest")
+        });
+    }
+
+    Ok(String::from_utf8_lossy(&output.stdout).to_string())
+}
+
+/// The manifest of the configured image.
+///
+/// The disk cache answers when the image has not changed since the last
+/// read; a cache that does not parse is replaced by a fresh read.
+///
+/// # Arguments
+///
+/// * `config` — the configuration naming the image.
+///
+/// # Errors
+///
+/// Returns an error when `HALOGEN_IMAGE` is unset, when the image is not on
+/// the machine, or when its manifest cannot be read.
+pub fn load_manifest_sync(config: &Config) -> AppResult<NpuManifest> {
+    let image = config.configured_image()?;
+    let digest = image_digest(&image)?;
+    let dir = cache_dir();
+    let manifest_file = dir.join(MANIFEST_FILE);
+    let digest_file = dir.join(DIGEST_FILE);
+
+    if std::fs::read_to_string(&digest_file).is_ok_and(|cached| cached == digest)
+        && let Ok(content) = std::fs::read_to_string(&manifest_file)
+        && let Ok(manifest) = NpuManifest::parse(&content)
+    {
+        return Ok(manifest);
+    }
+
+    let manifest = NpuManifest::parse(&manifest_text(&image)?)?;
+
+    std::fs::create_dir_all(&dir).ok();
+    std::fs::write(&manifest_file, manifest.to_text()).ok();
+    std::fs::write(&digest_file, &digest).ok();
+
+    Ok(manifest)
+}
+
 /// Manifest cache with image digest tracking.
 pub struct ManifestCache {
-    cache_path:           PathBuf,
-    cache_image_path:     PathBuf,
     manifest:             Arc<Mutex<Option<NpuManifest>>>,
     current_image_digest: Arc<Mutex<Option<String>>>
 }
@@ -27,110 +132,34 @@ pub struct ManifestCache {
 impl ManifestCache {
     #[must_use]
     pub fn new() -> Self {
-        let cache_dir = dirs::cache_dir()
-            .or_else(|| dirs::home_dir().map(|home| home.join(".cache")))
-            .unwrap_or_else(|| PathBuf::from(".cache"))
-            .join("halogen-flash");
-
         Self {
-            cache_path:           cache_dir.join("npu-manifest.txt"),
-            cache_image_path:     cache_dir.join("npu-manifest.image"),
             manifest:             Arc::new(Mutex::new(None)),
             current_image_digest: Arc::new(Mutex::new(None))
         }
     }
 
-    /// Get the manifest, loading from cache or image if needed.
+    /// Get the manifest: from memory when the image is unchanged, from the
+    /// disk cache when only the process is new, from the image otherwise.
     ///
     /// # Errors
     ///
-    /// Returns an error when `HALOGEN_IMAGE` is unset, when the image digest or
-    /// manifest cannot be read, or when the manifest cannot be parsed.
+    /// Returns an error when `HALOGEN_IMAGE` is unset, when the image is not
+    /// on the machine, or when its manifest cannot be read.
     pub async fn get(&self, config: &Config) -> AppResult<NpuManifest> {
-        let image = config
-            .halogen_image
-            .as_ref()
-            .ok_or_else(|| AppError::ConfigInvalid {
-                path:   config
-                    .source_path
-                    .as_ref()
-                    .map_or_default(|p| p.display().to_string()),
-                reason: "HALOGEN_IMAGE not set".to_string()
-            })?;
+        let image = config.configured_image()?;
+        let digest = image_digest(&image)?;
 
-        let image_digest = Self::get_image_digest(image)?;
-
-        let cached_digest = self.current_image_digest.lock().await.clone();
-        let manifest = self.manifest.lock().await.clone();
-
-        if let Some(manifest) = manifest
-            && cached_digest == Some(image_digest.clone())
+        if let Some(manifest) = self.manifest.lock().await.clone()
+            && self.current_image_digest.lock().await.as_deref() == Some(digest.as_str())
         {
             return Ok(manifest);
         }
 
-        if cached_digest == Some(image_digest.clone()) && self.cache_path.exists() {
-            let content = tokio::fs::read_to_string(&self.cache_path).await?;
-            let manifest = NpuManifest::parse(&content)?;
-            *self.manifest.lock().await = Some(manifest.clone());
-            return Ok(manifest);
-        }
-
-        let manifest = Self::read_manifest_from_image(image)?;
+        let manifest = load_manifest_sync(config)?;
         *self.manifest.lock().await = Some(manifest.clone());
-        let image_digest_clone = image_digest.clone();
-        *self.current_image_digest.lock().await = Some(image_digest);
-
-        if let Some(parent) = self.cache_path.parent() {
-            tokio::fs::create_dir_all(parent).await.ok();
-        }
-        tokio::fs::write(&self.cache_path, manifest.to_text())
-            .await
-            .ok();
-        tokio::fs::write(&self.cache_image_path, &image_digest_clone)
-            .await
-            .ok();
+        *self.current_image_digest.lock().await = Some(digest);
 
         Ok(manifest)
-    }
-
-    fn get_image_digest(image: &str) -> AppResult<String> {
-        let output = std::process::Command::new("podman")
-            .args(["image", "inspect", image, "--format", "{{.Id}}"])
-            .output()?;
-
-        if !output.status.success() {
-            return Err(AppError::ImageNotFound {
-                reference: image.to_string()
-            });
-        }
-
-        Ok(String::from_utf8_lossy(&output.stdout).trim().to_string())
-    }
-
-    fn read_manifest_from_image(image: &str) -> AppResult<NpuManifest> {
-        let output = std::process::Command::new("podman")
-            .args([
-                "run",
-                "--rm",
-                "--pull=never",
-                "--network",
-                "none",
-                "--entrypoint",
-                "/bin/cat",
-                image,
-                "/opt/halogen/npu/models.txt"
-            ])
-            .output()?;
-
-        if !output.status.success() {
-            return Err(AppError::Generic {
-                message: "Failed to read NPU manifest from image".to_string()
-            });
-        }
-
-        let content = String::from_utf8_lossy(&output.stdout);
-        NpuManifest::parse(&content)
     }
 }
 
@@ -167,13 +196,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn test_manifest_cache_creation() {
-        let cache = ManifestCache::new();
-        assert!(
-            cache
-                .cache_path
-                .to_string_lossy()
-                .contains("npu-manifest.txt")
-        );
+    fn test_the_cache_folder_is_the_halogen_one() {
+        assert!(cache_dir().to_string_lossy().contains("halogen-flash"));
     }
 }
