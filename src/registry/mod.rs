@@ -160,14 +160,21 @@ fn resolve_shared_container_model() -> ModelKey {
     }
 }
 
-/// Get the currently running model key.
+/// The names of all running containers.
 ///
 /// # Errors
-/// Get the names of all running containers.
+///
+/// Returns an error when podman cannot answer or answers with a failure.
 fn running_container_names() -> AppResult<Vec<String>> {
     let output = std::process::Command::new("podman")
         .args(["ps", "--format", "{{.Names}}"])
         .output()?;
+    if !output.status.success() {
+        return Err(crate::error::AppError::PodmanError {
+            command: "podman ps".to_string(),
+            message: String::from_utf8_lossy(&output.stderr).trim().to_string()
+        });
+    }
     let names = String::from_utf8_lossy(&output.stdout);
     Ok(names.split_whitespace().map(str::to_string).collect())
 }
@@ -192,9 +199,19 @@ pub fn running_model_key() -> AppResult<Option<ModelKey>> {
 }
 
 /// Check if any model is running.
+///
+/// A machine that cannot answer is reported as not running, and says so: the
+/// answer "nothing runs" and the answer "podman did not answer" lead to
+/// different next steps.
 #[must_use]
 pub fn server_running() -> bool {
-    running_model_key().unwrap_or(None).is_some()
+    match running_model_key() {
+        Ok(key) => key.is_some(),
+        Err(error) => {
+            crate::cli::output::warn(&format!("The running model is unknown: {error}"));
+            false
+        }
+    }
 }
 
 #[cfg(test)]
