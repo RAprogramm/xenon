@@ -198,7 +198,7 @@ They are listed once each in the sections below.
 
 - [x] **MDL-L01** `models/commands.rs:89` (low) — `_ => {}` swallows `DownloadResult::FailedUvx` and `NoTool` and still prints "is installed."; `NoTool` is also a dead variant. Fix: match every variant and fail on non-success Commit: `cbebc34`.
 - [x] **MDL-L02** `models/table.rs:75` (low) — `collect_model_displays` runs before the `Remote` early return, so `model list remote` pays for and can fail on local state collection it never uses. Fix: move the `Remote` branch up Commit: `af7cd7c`.
-- [ ] **MDL-L03** `models/table.rs:533` (low) — every NPU sidecar is hardcoded to `key: ModelKey::Qwen, label: ModelLabel::Inkling`, so `--names` repeats `qwen` and mislabels non-Inkling sidecars. Fix: derive name and label from the manifest.
+- [x] **MDL-L03** `models/table.rs:533` (low) — every NPU sidecar is hardcoded to `key: ModelKey::Qwen, label: ModelLabel::Inkling`, so `--names` repeats `qwen` and mislabels non-Inkling sidecars. Fix: the row carries only the name it prints, and the name order follows it Commit: `0d0d1b0`.
 - [x] **MDL-L04** `models/table.rs:601` (medium) — `podman image inspect` status is never checked; an empty digest equals the default-empty cached digest, so a stale `npu-manifest.txt` survives even when the image is gone. Fix: check status and treat an empty digest as a miss. Commit: `cce7307`.
 - [x] **MDL-L05** `registry/models.rs:59` (medium) — the source repository was built from the model key, and the catalog names four of the five models differently, so the shown addresses pointed at repositories that do not exist; the catalog key of the main model (`qwen`) differs from the command-line key (`qwen3.8`), so its entry was never found. Fix: `upstream_key()` names the catalog key and the catalog entry supplies the repository Commit: `b25c8f9`.
 
@@ -434,3 +434,4 @@ They are listed once each in the sections below.
 | MDL-D01 | `1d1582d` | 2026-12-12 |
 | MDL-D02 | `4a2372f` | 2026-12-12 |
 | MDL-L05 | `b25c8f9` | 2026-12-12 |
+| MDL-L03 | `0d0d1b0` | 2026-12-12 |
