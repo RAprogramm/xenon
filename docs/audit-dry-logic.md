@@ -181,7 +181,7 @@ They are listed once each in the sections below.
 - [x] **WGT-L04** `weights/downloader.rs:124` (medium) — progress is parsed from stdout, but `hf download`/tqdm writes progress bars to stderr. Fix: drain and parse stderr.
 - [x] **WGT-L05** `weights/downloader.rs:358` (medium) — `parse_hf_progress` indexes `parts[1]` of a `|`-split tqdm line, which is the bar segment; `cur/tot` is in another part. Fix: find the segment containing `/`.
 - [x] **WGT-L06** `weights/downloader.rs:430-434` (medium) — a hash-mismatched existing file is kept and resumed with `curl -C -`; a corrupt prefix can never produce a valid file. Fix: delete the file before re-downloading.
-- [ ] **WGT-L07** `weights/mod.rs:141` (low) — `quant_floor_gib` has no arm for `VISION_FILE`, so the "below floor" check in `checker.rs:209-215` can never trigger for the vision sidecar. Fix: add a floor arm or mark floor-less files explicitly.
+- [x] **WGT-L07** `weights/mod.rs:141` (low) — `quant_floor_gib` has no arm for `VISION_FILE`, so the "below floor" check in `checker.rs:209-215` can never trigger for the vision sidecar. Fix: add a floor arm or mark floor-less files explicitly Commit: `1530885`.
 - [ ] **WGT-L08** `weights/checker.rs:133` (low) — the mode parameter is `_mode`; `CheckMode::Remote` without a remote table silently downgrades to a local-floor check. Fix: honor the mode or remove the parameter.
 - [x] **WGT-L09** `weights/checker.rs:259` (low) — the live `weights_fresh` twin; see WGT-D06. Fixed with WGT-D06: the twin in `integrity.rs` is gone, one owner left.
 
@@ -429,3 +429,4 @@ They are listed once each in the sections below.
 | SET-D05 | `f467133` | 2026-12-12 |
 | MDL-L02 | `af7cd7c` | 2026-12-12 |
 | MDL-L01 | `cbebc34` | 2026-12-12 |
+| WGT-L07 | `1530885` | 2026-12-12 |
