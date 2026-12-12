@@ -23,8 +23,14 @@ use crate::{
     error::{AppError, AppResult}
 };
 
-/// The shells the completion script exists for.
-pub const SHELLS: &[&str] = &["bash", "elvish", "fish", "nu", "powershell", "zsh"];
+/// The shells the completion script exists for, by name.
+#[must_use]
+pub fn shell_names() -> Vec<&'static str> {
+    crate::cli::args::ShellKind::ALL
+        .iter()
+        .map(crate::cli::args::ShellKind::as_str)
+        .collect()
+}
 
 /// The environment variable the registration and the binary agree on.
 const COMPLETE_VAR: &str = "COMPLETE";
@@ -70,29 +76,30 @@ pub fn install(shell: &str) -> AppResult<()> {
         message: "the home directory is not set".to_string()
     })?;
 
-    let report = match shell {
-        "bash" => install_bash(&home)?,
-        "zsh" => install_zsh(&home)?,
-        "fish" => install_fish(&home)?,
-        "nu" => install_nu(&home)?,
-        "powershell" => {
+    let kind = crate::cli::args::ShellKind::from_env_name(shell).ok_or_else(|| {
+        AppError::InvalidArgument {
+            details: format!(
+                "unknown shell `{shell}`, expected one of: {}",
+                shell_names().join(", ")
+            )
+        }
+    })?;
+
+    let report = match kind {
+        crate::cli::args::ShellKind::Bash => install_bash(&home)?,
+        crate::cli::args::ShellKind::Zsh => install_zsh(&home)?,
+        crate::cli::args::ShellKind::Fish => install_fish(&home)?,
+        crate::cli::args::ShellKind::Nushell => install_nu(&home)?,
+        crate::cli::args::ShellKind::Powershell => {
             crate::cli::output::hint(
                 "Add the output of `hfs completions powershell | Out-String | Invoke-Expression` \
                 to $PROFILE."
             );
             String::new()
         }
-        "elvish" => {
+        crate::cli::args::ShellKind::Elvish => {
             crate::cli::output::hint("Add `eval (E:COMPLETE=elvish hfs | slurp)` to rc.elv.");
             String::new()
-        }
-        other => {
-            return Err(AppError::InvalidArgument {
-                details: format!(
-                    "unknown shell `{other}`, expected one of: {}",
-                    SHELLS.join(", ")
-                )
-            });
         }
     };
 
@@ -214,21 +221,17 @@ fn append_profile_line(path: &std::path::Path, marker: &str, lines: &str) -> App
 pub fn detect_shell() -> AppResult<String> {
     let shell = std::env::var("SHELL").unwrap_or_default();
     let name = shell.rsplit('/').next().unwrap_or_default();
-    match name {
-        "bash" | "zsh" | "fish" | "nu" | "nushell" => Ok(if name == "nushell" {
-            "nu".to_string()
-        } else {
-            name.to_string()
-        }),
-        "pwsh" => Ok("powershell".to_string()),
-        "elvish" => Ok("elvish".to_string()),
-        _ => Err(AppError::Generic {
-            message: format!(
-                "cannot detect the shell from `$SHELL` ({shell}). Name one: {}",
-                SHELLS.join(", ")
-            )
-        })
-    }
+    crate::cli::args::ShellKind::from_env_name(name).map_or_else(
+        || {
+            Err(AppError::Generic {
+                message: format!(
+                    "cannot detect the shell from `$SHELL` ({shell}). Name one: {}",
+                    shell_names().join(", ")
+                )
+            })
+        },
+        |kind| Ok(kind.as_str().to_string())
+    )
 }
 
 /// Write the completion script for one shell into the buffer.
@@ -243,7 +246,7 @@ pub fn detect_shell() -> AppResult<String> {
 /// Returns an error when the shell name is unknown or the script cannot be
 /// written.
 pub fn write_script<W: std::io::Write>(shell: &str, buf: &mut W) -> AppResult<()> {
-    if shell == "nu" {
+    if shell == crate::cli::args::ShellKind::Nushell.as_str() {
         let mut cmd = <crate::cli::args::Cli as clap::CommandFactory>::command();
         generate(Nushell, &mut cmd, "hfs", buf);
         return Ok(());
@@ -255,7 +258,7 @@ pub fn write_script<W: std::io::Write>(shell: &str, buf: &mut W) -> AppResult<()
         .ok_or_else(|| AppError::InvalidArgument {
             details: format!(
                 "unknown shell `{shell}`, expected one of: {}",
-                SHELLS.join(", ")
+                shell_names().join(", ")
             )
         })?;
 

@@ -172,6 +172,16 @@ pub enum ShellKind {
 }
 
 impl ShellKind {
+    /// Every shell the completion exists for.
+    pub const ALL: [Self; 6] = [
+        Self::Bash,
+        Self::Elvish,
+        Self::Fish,
+        Self::Nushell,
+        Self::Powershell,
+        Self::Zsh
+    ];
+
     /// The name the completion module knows the shell by.
     #[must_use]
     pub const fn as_str(&self) -> &'static str {
@@ -182,6 +192,20 @@ impl ShellKind {
             Self::Nushell => "nu",
             Self::Powershell => "powershell",
             Self::Zsh => "zsh"
+        }
+    }
+
+    /// The shell a `$SHELL` basename names, when this program knows it.
+    #[must_use]
+    pub fn from_env_name(name: &str) -> Option<Self> {
+        match name {
+            "bash" => Some(Self::Bash),
+            "elvish" => Some(Self::Elvish),
+            "fish" => Some(Self::Fish),
+            "nu" | "nushell" => Some(Self::Nushell),
+            "pwsh" | "powershell" => Some(Self::Powershell),
+            "zsh" => Some(Self::Zsh),
+            _ => None
         }
     }
 }
@@ -212,21 +236,30 @@ pub enum CompletionsAction {
 }
 
 impl CompletionsAction {
-    /// The shell name the action prints the script for.
+    /// The shell the action prints the script for.
     ///
     /// The install action writes a file instead and carries its own shell.
     #[must_use]
-    pub const fn shell(&self) -> Option<&'static str> {
+    pub const fn shell_kind(&self) -> Option<ShellKind> {
         match self {
-            Self::Bash => Some("bash"),
-            Self::Elvish => Some("elvish"),
-            Self::Fish => Some("fish"),
-            Self::Nushell => Some("nu"),
-            Self::Powershell => Some("powershell"),
-            Self::Zsh => Some("zsh"),
+            Self::Bash => Some(ShellKind::Bash),
+            Self::Elvish => Some(ShellKind::Elvish),
+            Self::Fish => Some(ShellKind::Fish),
+            Self::Nushell => Some(ShellKind::Nushell),
+            Self::Powershell => Some(ShellKind::Powershell),
+            Self::Zsh => Some(ShellKind::Zsh),
             Self::Install {
                 ..
             } => None
+        }
+    }
+
+    /// The shell name the action prints the script for.
+    #[must_use]
+    pub const fn shell(&self) -> Option<&'static str> {
+        match Self::shell_kind(self) {
+            Some(kind) => Some(kind.as_str()),
+            None => None
         }
     }
 }
