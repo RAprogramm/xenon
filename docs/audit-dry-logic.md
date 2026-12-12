@@ -76,7 +76,7 @@ They are listed once each in the sections below.
 - [x] **CFG-D07** `config/state.rs:131-145` vs `config/search.rs:289-302` (low) — two divergent copies of `set_permissions`; the state version sets 0o600 on a directory and then overwrites it with 0o700. Fix: one shared helper with a single `if path.is_dir()` branch. Commit: `9676aa7`.
 - [x] **CFG-D08** `config/mod.rs:447-451`, `config/search.rs:22-25,31-34`, `config/state.rs:17-20` (low) — the `dirs::config_dir().unwrap_or_else(...).join("halogen-flash")` chain is repeated four times. Fix: `pub fn base_config_dir() -> PathBuf`. The `integrations/install.rs` copy of the same chain is gone too. Commit: `bb1e843`.
 - [x] **CFG-D09** `http.rs:20-27` vs `34-41` (low) — `client()` duplicates `client_with_timeout` with `DEFAULT_TIMEOUT` pasted in. Fix: `client()` delegates to `client_with_timeout(DEFAULT_TIMEOUT)` Commit: `118bafc`.
-- [ ] **CFG-D10** `config/images.rs:84-85,126-127,138-139,152-153,199-200` (low) — tag extraction plus the "starts with digit" test is copy-pasted five times. Fix: `fn numeric_tag(image: &str) -> Option<&str>`.
+- [x] **CFG-D10** `config/images.rs:84-85,126-127,138-139,152-153,199-200` (low) — tag extraction plus the "starts with digit" test is copy-pasted five times. Fix: `fn numeric_tag(image: &str) -> Option<&str>`. Commit: `0a5c1c6`.
 - [x] **CFG-D11** `config/loader.rs:50-104` vs `111-161` (medium) — the two parse loops (trim, comment skip, `split_once('=')`, key validation, whitelist) differ only in error-vs-warn and env lookup. Fix: one loop parameterized by failure policy and optional env lookup. Commit: `112f3cd`.
 
 ### Logic
@@ -437,3 +437,4 @@ They are listed once each in the sections below.
 | MDL-L03 | `0d0d1b0` | 2026-12-12 |
 | CFG-D07 | `9676aa7` | 2026-12-12 |
 | CFG-D08 | `bb1e843` | 2026-12-12 |
+| CFG-D10 | `0a5c1c6` | 2026-12-12 |
