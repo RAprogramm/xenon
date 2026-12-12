@@ -13,7 +13,8 @@ use serde_json::{Map, Value};
 use crate::{
     config::Config,
     error::{AppError, AppResult},
-    integrations::settings::{backup_settings, read_settings, write_settings}
+    integrations::settings::{backup_settings, read_settings, write_settings},
+    registry::models::{ModelKey, ModelRegistry}
 };
 
 /// The settings file `OpenCode` reads.
@@ -34,12 +35,25 @@ const DEFAULT_CONTEXT: u64 = 262_144;
 const DEFAULT_OUTPUT: u64 = 32_768;
 
 /// The known models and their context limits.
+///
+/// The window comes from the registry, so the client budgets the same window
+/// the server serves.
 fn known_models() -> Vec<(&'static str, &'static str, u64, u64)> {
-    vec![
-        ("qwen", "Qwen3.8-Flash-Next (Halogen)", DEFAULT_CONTEXT, DEFAULT_OUTPUT),
-        ("inkling", "Inkling (Halogen)", 524_288, DEFAULT_OUTPUT),
-        ("flint", "Flint (Halogen)", 131_072, DEFAULT_OUTPUT),
+    [
+        ("qwen", ModelKey::Qwen, "Qwen3.8-Flash-Next (Halogen)"),
+        ("inkling", ModelKey::Inkling, "Inkling (Halogen)"),
+        ("flint", ModelKey::Flint, "Flint (Halogen)"),
     ]
+    .into_iter()
+    .map(|(id, key, name)| {
+        (
+            id,
+            name,
+            ModelRegistry::from_key(key).context.unwrap_or(DEFAULT_CONTEXT),
+            DEFAULT_OUTPUT
+        )
+    })
+    .collect()
 }
 
 /// What the command should do with the provider entry.
@@ -269,4 +283,22 @@ pub fn sync_opencode_config(
     crate::cli::output::info(&format!("The settings are in {}.", path.display()));
 
     Ok(true)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_client_limits_come_from_the_registry() {
+        for (id, key) in [
+            ("qwen", ModelKey::Qwen),
+            ("inkling", ModelKey::Inkling),
+            ("flint", ModelKey::Flint)
+        ] {
+            let (_, context, output) = model_limits(id);
+            assert_eq!(Some(context), ModelRegistry::from_key(key).context);
+            assert_eq!(output, DEFAULT_OUTPUT);
+        }
+    }
 }
