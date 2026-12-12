@@ -84,29 +84,21 @@ fn check_sudo() -> AppResult<()> {
 fn check_gpu_access() -> AppResult<()> {
     use crate::cli::output::{ok, warn};
 
-    let kfd_exists = std::path::Path::new("/dev/kfd").exists();
-    if kfd_exists {
+    let access = crate::system::check::device_access();
+
+    if access.kfd {
         ok("/dev/kfd — accessible");
     } else {
         warn("/dev/kfd — not accessible");
     }
 
-    let render_exists = std::path::Path::new("/dev/dri")
-        .read_dir()
-        .is_ok_and(|mut dir| {
-            dir.any(|e| {
-                e.as_ref()
-                    .is_ok_and(|e| e.file_name().to_string_lossy().starts_with("render"))
-            })
-        });
-
-    if render_exists {
+    if access.render {
         ok("/dev/dri/render* — accessible");
     } else {
         warn("/dev/dri/render* — not accessible");
     }
 
-    if !kfd_exists || !render_exists {
+    if !access.complete() {
         warn(
             "The graphics device is out of reach. Your user is probably not in the 'render' and 'video' groups."
         );
