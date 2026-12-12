@@ -55,13 +55,5 @@ pub fn run() -> AppResult<bool> {
 pub fn matches_history() -> AppResult<bool> {
     run()?;
 
-    let status = std::process::Command::new("git")
-        .args(["diff", "--exit-code", "CHANGELOG.md"])
-        .current_dir(repo_root())
-        .status()
-        .map_err(|error| crate::error::AppError::Generic {
-            message: format!("cannot run git diff: {error}")
-        })?;
-
-    Ok(status.success())
+    crate::dev::git(&["diff", "--exit-code", "CHANGELOG.md"])
 }

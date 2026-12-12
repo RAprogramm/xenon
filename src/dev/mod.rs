@@ -60,6 +60,48 @@ fn binary_root() -> PathBuf {
         .unwrap_or_else(|| PathBuf::from("."))
 }
 
+/// Run a git command in the repository root and report whether it worked.
+///
+/// The command keeps the terminal, so the caller sees what git prints.
+///
+/// # Errors
+///
+/// Returns an error when git cannot be run.
+pub fn git(arguments: &[&str]) -> AppResult<bool> {
+    let status = std::process::Command::new("git")
+        .args(arguments)
+        .current_dir(repo_root())
+        .status()
+        .map_err(|error| AppError::Generic {
+            message: format!("cannot run git {}: {error}", arguments.join(" "))
+        })?;
+
+    Ok(status.success())
+}
+
+/// The output of a git command run in the repository root.
+///
+/// The output is captured: the flag says whether the command worked, and the
+/// text carries what it printed on standard output.
+///
+/// # Errors
+///
+/// Returns an error when git cannot be run.
+pub fn git_output(arguments: &[&str]) -> AppResult<(bool, String)> {
+    let output = std::process::Command::new("git")
+        .args(arguments)
+        .current_dir(repo_root())
+        .output()
+        .map_err(|error| AppError::Generic {
+            message: format!("cannot run git {}: {error}", arguments.join(" "))
+        })?;
+
+    Ok((
+        output.status.success(),
+        String::from_utf8_lossy(&output.stdout).to_string(),
+    ))
+}
+
 /// Run a command in the repository root and report its output.
 ///
 /// # Errors

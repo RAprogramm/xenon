@@ -14,10 +14,8 @@
 //! but the changelog, and such commits stay out of the changelog, so the file
 //! matches the history when the checks run.
 
-use std::process::Command;
-
 use crate::{
-    dev::repo_root,
+    dev::{git, git_output},
     error::{AppError, AppResult}
 };
 
@@ -30,43 +28,9 @@ const MANIFEST: &str = ".claude-plugin/plugin.json";
 /// The files the version bump writes.
 const BUMP_FILES: &[&str] = &[MANIFEST, "README.md", "CHANGELOG.md"];
 
-/// Run a git command in the repository root and report whether it worked.
-///
-/// # Errors
-///
-/// Returns an error when git cannot be run.
-fn git(arguments: &[&str]) -> AppResult<bool> {
-    let status = Command::new("git")
-        .args(arguments)
-        .current_dir(repo_root())
-        .status()
-        .map_err(|error| AppError::Generic {
-            message: format!("cannot run git {}: {error}", arguments.join(" "))
-        })?;
-
-    Ok(status.success())
-}
-
-/// Run a git command in the repository root and return its output.
-///
-/// # Errors
-///
-/// Returns an error when git cannot be run.
-fn git_output(arguments: &[&str]) -> AppResult<String> {
-    let output = Command::new("git")
-        .args(arguments)
-        .current_dir(repo_root())
-        .output()
-        .map_err(|error| AppError::Generic {
-            message: format!("cannot run git {}: {error}", arguments.join(" "))
-        })?;
-
-    Ok(String::from_utf8_lossy(&output.stdout).to_string())
-}
-
 /// The last commit that changed the plugin manifest.
 fn last_version_commit() -> Option<String> {
-    let output = git_output(&["log", "-1", "--format=%H", "--", MANIFEST]).ok()?;
+    let (_, output) = git_output(&["log", "-1", "--format=%H", "--", MANIFEST]).ok()?;
     let commit = output.trim().to_string();
     if commit.is_empty() {
         None
@@ -84,7 +48,7 @@ fn payload_changed() -> bool {
     let mut arguments = vec!["diff", "--name-only", &commit, "HEAD", "--"];
     arguments.extend_from_slice(PAYLOAD);
 
-    git_output(&arguments).map_or(true, |output| !output.trim().is_empty())
+    git_output(&arguments).map_or(true, |(_, output)| !output.trim().is_empty())
 }
 
 /// Commit the paths when they carry changes.
@@ -112,7 +76,7 @@ fn commit(paths: &[&str], message: &str) -> AppResult<bool> {
         });
     }
 
-    let staged = git_output(&["diff", "--cached", "--name-only"])?;
+    let (_, staged) = git_output(&["diff", "--cached", "--name-only"])?;
     if staged.trim().is_empty() {
         return Ok(false);
     }
@@ -145,12 +109,12 @@ fn push() -> AppResult<()> {
 /// configuration, and a commit without one fails. The fallback names the
 /// automation, so the commit says who made it.
 fn ensure_identity() -> AppResult<()> {
-    let email = git_output(&["config", "user.email"])?;
+    let (_, email) = git_output(&["config", "user.email"])?;
     if email.trim().is_empty() {
         git(&["config", "user.email", "hfs@localhost"])?;
     }
 
-    let name = git_output(&["config", "user.name"])?;
+    let (_, name) = git_output(&["config", "user.name"])?;
     if name.trim().is_empty() {
         git(&["config", "user.name", "hfs"])?;
     }

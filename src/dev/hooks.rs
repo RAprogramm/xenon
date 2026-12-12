@@ -8,13 +8,10 @@
 //! in the repository is a script, and the gate that runs is the same one CI
 //! runs.
 
-use std::{
-    path::{Path, PathBuf},
-    process::Command
-};
+use std::path::{Path, PathBuf};
 
 use crate::{
-    dev::repo_root,
+    dev::{git_output, repo_root},
     error::{AppError, AppResult}
 };
 
@@ -41,15 +38,8 @@ pub fn invoked_hook() -> Option<String> {
 /// The directory git reads the hooks from.
 fn hooks_dir() -> AppResult<PathBuf> {
     let root = repo_root();
-    let output = Command::new("git")
-        .args(["config", "--get", "core.hooksPath"])
-        .current_dir(&root)
-        .output()
-        .map_err(|error| AppError::Generic {
-            message: format!("cannot read the hooks path: {error}")
-        })?;
-
-    let configured = String::from_utf8_lossy(&output.stdout).trim().to_string();
+    let (_, configured) = git_output(&["config", "--get", "core.hooksPath"])?;
+    let configured = configured.trim().to_string();
     if configured.is_empty() || configured == RETIRED_HOOKS_PATH {
         return Ok(root.join(".git").join("hooks"));
     }
