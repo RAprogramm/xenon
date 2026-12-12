@@ -68,6 +68,9 @@ pub struct PublishArgs {
     pub container_port: u16
 }
 
+/// The names that always mean this machine.
+const LOOPBACK_NAMES: [&str; 3] = ["127.0.0.1", "localhost", "::1"];
+
 impl PublishArgs {
     /// Build the publishing arguments from the configuration.
     ///
@@ -87,7 +90,10 @@ impl PublishArgs {
         let bind_host = config.get_string("BIND_HOST", "BIND_HOST", "127.0.0.1");
         let host_port = config.get::<u16>("PORT", "PORT", 8731);
 
-        if bind_host != "0.0.0.0" && bind_host != "127.0.0.1" && !is_local_ipv4(&bind_host)? {
+        if bind_host != "0.0.0.0"
+            && !LOOPBACK_NAMES.contains(&bind_host.as_str())
+            && !is_local_ipv4(&bind_host)?
+        {
             return Err(AppError::InvalidArgument {
                 details: format!("BIND_HOST '{bind_host}' is not an address on this machine")
             });
@@ -103,23 +109,42 @@ impl PublishArgs {
     #[must_use]
     pub fn to_podman_args(&self) -> Vec<String> {
         if self.bind_host == "0.0.0.0" {
-            vec![
+            return vec![
                 "-p".to_string(),
                 format!("{}:{}", self.host_port, self.container_port),
-            ]
-        } else {
-            vec![
-                "-p".to_string(),
-                format!(
-                    "{}:{}:{}",
-                    self.bind_host, self.host_port, self.container_port
-                ),
-            ]
+            ];
         }
+        vec![
+            "-p".to_string(),
+            format!(
+                "{}:{}:{}",
+                publish_address(&self.bind_host),
+                self.host_port,
+                self.container_port
+            ),
+        ]
     }
 }
 
 /// Check if an IPv4 address belongs to this machine.
+/// The address as podman takes it in a published port.
+///
+/// Podman reads a port only after an address it can parse, so the loopback
+/// name becomes its address and an IPv6 address goes in brackets.
+///
+/// # Arguments
+///
+/// * `host` — the address or the name the configuration names.
+fn publish_address(host: &str) -> String {
+    if host == "localhost" {
+        return "127.0.0.1".to_string();
+    }
+    if host.contains(':') && !host.starts_with('[') {
+        return format!("[{host}]");
+    }
+    host.to_string()
+}
+
 fn is_local_ipv4(ip: &str) -> AppResult<bool> {
     let output = std::process::Command::new("hostname")
         .args(["-I"])
@@ -558,6 +583,45 @@ impl ContainerSpec {
 mod tests {
     use super::*;
     use crate::config::Config;
+
+    /// The publishing arguments for one bind address.
+    fn publish(bind_host: &str) -> PublishArgs {
+        PublishArgs {
+            bind_host:      bind_host.to_string(),
+            host_port:      8731,
+            container_port: 8731
+        }
+    }
+
+    #[test]
+    fn a_loopback_name_publishes_on_this_machine() {
+        assert_eq!(
+            publish("localhost").to_podman_args(),
+            vec!["-p".to_string(), "127.0.0.1:8731:8731".to_string()]
+        );
+        assert_eq!(
+            publish("::1").to_podman_args(),
+            vec!["-p".to_string(), "[::1]:8731:8731".to_string()]
+        );
+        assert_eq!(
+            publish("0.0.0.0").to_podman_args(),
+            vec!["-p".to_string(), "8731:8731".to_string()]
+        );
+    }
+
+    #[test]
+    fn a_loopback_name_is_an_address_this_machine_has() {
+        for name in LOOPBACK_NAMES {
+            let config = Config {
+                bind_host: Some(name.to_string()),
+                ..Config::default()
+            };
+            assert!(
+                PublishArgs::from_config(&config).is_ok(),
+                "{name} should name this machine"
+            );
+        }
+    }
 
     #[test]
     fn test_main_model_env_forwards_composable_context() {
