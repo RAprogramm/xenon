@@ -3,8 +3,6 @@
 
 //! Start the server without a big checkpoint — alone or with the NPU sidecars.
 
-use std::time::Duration;
-
 use crate::{
     cli::output::info,
     config::Config,
@@ -139,10 +137,10 @@ pub async fn serve(config: &Config, npu_ids: Option<String>) -> AppResult<()> {
 
     let port = config.server_port();
     let api_key = config.api_key_or_empty();
-    let started = std::time::Instant::now();
+    let timeout = super::ready_timeout();
 
-    loop {
-        if super::server_answers(port, &api_key).await? {
+    match super::wait_until_answers(port, &api_key, timeout, || true).await? {
+        super::WaitEnded::Answered => {
             let _ = search.await;
             if let Some(mount) = &npu {
                 info(&format!("Served: {}", mount.ids));
@@ -150,19 +148,15 @@ pub async fn serve(config: &Config, npu_ids: Option<String>) -> AppResult<()> {
                 info("Served: the server without a model.");
                 crate::cli::output::hint("Next: load a model — `hfs model use <model>`");
             }
-            return Ok(());
+            Ok(())
         }
-
-        if started.elapsed() >= Duration::from_secs(300) {
-            return Err(AppError::Generic {
-                message: format!(
-                    "The server did not answer within 5 minutes.\nLook: {}",
-                    log_file.display()
-                )
-            });
-        }
-
-        tokio::time::sleep(Duration::from_secs(2)).await;
+        _ => Err(AppError::Generic {
+            message: format!(
+                "The server did not answer within {}s.\nLook: {}",
+                timeout.as_secs(),
+                log_file.display()
+            )
+        })
     }
 }
 

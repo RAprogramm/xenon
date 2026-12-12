@@ -15,6 +15,8 @@ pub use status::{StatusOutput, server_status};
 pub use stop::stop_server;
 pub use use_cmd::{EngineOptions, UseOptions, use_model};
 
+use std::time::{Duration, Instant};
+
 use crate::{
     config::Config,
     error::{AppError, AppResult},
@@ -250,6 +252,63 @@ pub async fn server_answers(port: u16, api_key: &str) -> AppResult<bool> {
     Ok(req.send().await.is_ok_and(|r| r.status().is_success()))
 }
 
+/// How long a start waits for the server to answer.
+///
+/// `READY_TIMEOUT` sets the wait in seconds, so a slow disk or a big
+/// checkpoint does not need a rebuild to come up in time.
+#[must_use]
+pub fn ready_timeout() -> Duration {
+    std::env::var("READY_TIMEOUT")
+        .ok()
+        .and_then(|value| value.parse::<u64>().ok())
+        .map_or(Duration::from_secs(300), Duration::from_secs)
+}
+
+/// Why the wait for the server ended.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum WaitEnded {
+    /// The server answers.
+    Answered,
+    /// The process that starts the server stopped before the answer.
+    StarterStopped,
+    /// The wait ran out of time.
+    TimedOut
+}
+
+/// Poll the server until it answers, its starter stops, or time runs out.
+///
+/// # Arguments
+///
+/// * `port` — the port the server answers on.
+/// * `api_key` — the key the probe carries, empty when the server needs none.
+/// * `timeout` — how long the wait lasts before it gives up.
+/// * `alive` — reports whether the process that starts the server still runs.
+///
+/// # Errors
+///
+/// Returns an error when the HTTP client cannot be created.
+pub async fn wait_until_answers(
+    port: u16,
+    api_key: &str,
+    timeout: Duration,
+    alive: impl Fn() -> bool
+) -> AppResult<WaitEnded> {
+    let started = Instant::now();
+
+    loop {
+        if server_answers(port, api_key).await? {
+            return Ok(WaitEnded::Answered);
+        }
+        if !alive() {
+            return Ok(WaitEnded::StarterStopped);
+        }
+        if started.elapsed() >= timeout {
+            return Ok(WaitEnded::TimedOut);
+        }
+        tokio::time::sleep(Duration::from_secs(2)).await;
+    }
+}
+
 /// The sidecar models the running server serves.
 ///
 /// The list stays empty when the server is down, answers with an error, or
@@ -335,5 +394,41 @@ mod tests {
         let path = new_log_file("test").unwrap();
         assert!(path.to_string_lossy().contains("test-"));
         assert!(path.to_string_lossy().ends_with(".log"));
+    }
+
+    #[tokio::test]
+    async fn a_wait_gives_up_when_the_time_runs_out() {
+        let outcome = wait_until_answers(1, "", Duration::from_millis(50), || true)
+            .await
+            .unwrap();
+        assert_eq!(outcome, WaitEnded::TimedOut);
+    }
+
+    #[tokio::test]
+    async fn a_wait_ends_when_the_starter_stops() {
+        let outcome = wait_until_answers(1, "", Duration::from_secs(30), || false)
+            .await
+            .unwrap();
+        assert_eq!(outcome, WaitEnded::StarterStopped);
+    }
+
+    #[tokio::test]
+    async fn a_wait_ends_as_soon_as_the_server_answers() {
+        use tokio::io::AsyncWriteExt;
+
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let port = listener.local_addr().unwrap().port();
+        tokio::spawn(async move {
+            while let Ok((mut socket, _)) = listener.accept().await {
+                let _ = socket
+                    .write_all(b"HTTP/1.1 200 OK\r\ncontent-length: 2\r\n\r\n{}")
+                    .await;
+            }
+        });
+
+        let outcome = wait_until_answers(port, "", Duration::from_secs(30), || true)
+            .await
+            .unwrap();
+        assert_eq!(outcome, WaitEnded::Answered);
     }
 }

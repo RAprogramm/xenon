@@ -325,48 +325,34 @@ async fn wait_for_answer(
     pid: u32,
     log_file: &Path
 ) -> AppResult<()> {
-    let started = std::time::Instant::now();
-    let ready_timeout = std::env::var("READY_TIMEOUT")
-        .unwrap_or_else(|_| "300".to_string())
-        .parse()
-        .unwrap_or(300);
+    let timeout = super::ready_timeout();
 
-    loop {
-        if super::server_answers(port, api_key).await? {
+    match super::wait_until_answers(port, api_key, timeout, || detached_alive(pid)).await? {
+        super::WaitEnded::Answered => {
             let answer = server_first_model(port, api_key).await?;
             info(&format!(
                 "Live: {} (switched to {})",
                 answer.unwrap_or_else(|| target.to_string()),
                 registry.label
             ));
-            return Ok(());
+            Ok(())
         }
-
-        if !detached_alive(pid) {
-            let log_tail = read_log_tail(log_file, 12);
-            return Err(AppError::Generic {
-                message: format!(
-                    "The start stopped before the model answered. Last lines:\n{}\nFull log: {}",
-                    log_tail,
-                    log_file.display()
-                )
-            });
-        }
-
-        if started.elapsed().as_secs() >= ready_timeout {
-            let log_tail = read_log_tail(log_file, 12);
-            return Err(AppError::Generic {
-                message: format!(
-                    "{} did not answer within {}s. It is still coming up. Last lines:\n{}\nFull log: {}",
-                    registry.label,
-                    ready_timeout,
-                    log_tail,
-                    log_file.display()
-                )
-            });
-        }
-
-        std::thread::sleep(std::time::Duration::from_secs(3));
+        super::WaitEnded::StarterStopped => Err(AppError::Generic {
+            message: format!(
+                "The start stopped before the model answered. Last lines:\n{}\nFull log: {}",
+                read_log_tail(log_file, 12),
+                log_file.display()
+            )
+        }),
+        super::WaitEnded::TimedOut => Err(AppError::Generic {
+            message: format!(
+                "{} did not answer within {}s. It is still coming up. Last lines:\n{}\nFull log: {}",
+                registry.label,
+                timeout.as_secs(),
+                read_log_tail(log_file, 12),
+                log_file.display()
+            )
+        })
     }
 }
 
