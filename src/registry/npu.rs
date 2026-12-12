@@ -151,17 +151,34 @@ impl NpuManifest {
                         }
                     }
 
-                    models.insert(id.clone(), model);
-                    order.push(id);
+                    if models.insert(id.clone(), model).is_some() {
+                        crate::cli::output::warn(&format!(
+                            "The manifest names the model {id} twice. The last line wins."
+                        ));
+                    } else {
+                        order.push(id);
+                    }
                 }
                 "file" if parts.len() >= 5 => {
                     let model_id = parts[1];
+                    let size = parts[3].parse().unwrap_or_else(|_| {
+                        crate::cli::output::warn(&format!(
+                            "The manifest gives {model_id} the size `{}`, which is not a number. \
+                             It counts as zero.",
+                            parts[3]
+                        ));
+                        0
+                    });
                     if let Some(model) = models.get_mut(model_id) {
                         model.files.push(NpuModelFile {
                             path:   parts[2].to_string(),
-                            size:   parts[3].parse().unwrap_or(0),
+                            size,
                             sha256: parts[4].to_string()
                         });
+                    } else {
+                        crate::cli::output::warn(&format!(
+                            "The manifest lists a file for {model_id}, which it does not name."
+                        ));
                     }
                 }
                 _ => {}
@@ -479,6 +496,35 @@ file whisper model.bin 2000 sha256ghi
         assert_eq!(qwen.task, "embedding");
         assert_eq!(qwen.files.len(), 2);
         assert_eq!(qwen.total_size(), 1500);
+    }
+
+    #[test]
+    fn a_repeated_model_is_listed_once() {
+        let content = r"
+model decider repo=org/a revision=abc task=decision devices=npu
+file decider a.bin 100 sha256a
+model decider repo=org/b revision=def task=decision devices=npu
+";
+        let manifest = NpuManifest::parse(content).unwrap();
+
+        assert_eq!(manifest.order, vec!["decider".to_string()]);
+    }
+
+    #[test]
+    fn a_file_of_an_unnamed_model_is_not_kept() {
+        let manifest = NpuManifest::parse("file ghost part.bin 10 sha256a").unwrap();
+
+        assert!(manifest.models.is_empty());
+        assert_eq!(manifest.order, Vec::<String>::new());
+    }
+
+    #[test]
+    fn a_size_that_is_not_a_number_counts_as_zero() {
+        let content = "model decider repo=org/a revision=abc task=t devices=npu\n\
+                       file decider a.bin many sha256a";
+        let manifest = NpuManifest::parse(content).unwrap();
+
+        assert_eq!(manifest.models["decider"].total_size(), 0);
     }
 
     #[test]
