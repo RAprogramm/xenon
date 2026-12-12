@@ -54,7 +54,6 @@ pub struct StatusOutput {
     pub kv_pool_positions:        Option<u64>,
     pub kv_used_positions:        Option<u64>,
     pub npu_sidecars:             Vec<String>,
-    pub npu_wanted_but_no_device: bool,
     pub weights_freshness:        Option<String>,
     pub update_hint:              Option<String>,
     pub search_status:            SearchStatus
@@ -96,7 +95,6 @@ impl StatusOutput {
             kv_pool_positions:      None,
             kv_used_positions:      None,
             npu_sidecars:           Vec::new(),
-            npu_wanted_but_no_device: false,
             weights_freshness:      None,
             update_hint:            None,
             search_status:          search_status()
@@ -133,10 +131,6 @@ async fn running_status(
                 .map(String::from)
         });
 
-    let npu_wanted = crate::registry::npu::npu_wanted(config);
-    let npu_device = crate::registry::npu::npu_device_for_container(config);
-    let npu_wanted_but_no_device = npu_wanted && npu_device.is_none();
-
     let sidecars = crate::server::served_sidecars(config).await?;
     let models_dir = config.models_dir.clone().unwrap_or_default();
 
@@ -157,7 +151,6 @@ async fn running_status(
     output.kv_pool_positions = health.kv_pool_positions;
     output.kv_used_positions = metrics.kv_used_positions;
     output.npu_sidecars = sidecars;
-    output.npu_wanted_but_no_device = npu_wanted_but_no_device;
     output.weights_freshness = freshness_for(config, &models_dir)?;
 
     Ok(output)
