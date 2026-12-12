@@ -377,6 +377,51 @@ fn image_tag(image: &str) -> String {
     tag.split('-').next().unwrap_or(tag).to_string()
 }
 
+/// The model row one GPU model is shown by.
+///
+/// # Arguments
+///
+/// * `key` — the model the row stands for.
+/// * `group` — the group the row is listed under.
+/// * `description` — the line the row carries under the name.
+/// * `config` — where the model folders live.
+/// * `running` — the model the server runs now.
+/// * `last_used` — the model the last `model use` picked.
+fn display_for_key(
+    key: ModelKey,
+    group: ModelGroup,
+    description: String,
+    config: &Config,
+    running: Option<ModelKey>,
+    last_used: ModelKey
+) -> ModelDisplay {
+    let registry = ModelRegistry::from_key(key);
+    let dir = model_dir(key, config);
+    let installed = model_installed(key, config);
+    let size = if installed {
+        model_size_human(&key, config)
+    } else {
+        crate::models::commands::estimate_download_size(key, config)
+    };
+
+    ModelDisplay {
+        key,
+        name: key.to_string(),
+        label: registry.label,
+        group,
+        installed,
+        running: running == Some(key),
+        last_used: last_used == key,
+        size,
+        local_path: installed.then(|| dir.to_string_lossy().to_string()),
+        remote_url: format!("https://huggingface.co/peonist-ai/halogen-{}", key.as_str()),
+        image: registry.image,
+        context: registry.context,
+        description,
+        npu_info: None
+    }
+}
+
 /// The models that run on the GPU and hold the weights.
 fn main_model_displays(
     config: &Config,
@@ -392,33 +437,14 @@ fn main_model_displays(
     main_models
         .into_iter()
         .map(|(key, default_checkpoint)| {
-            let registry = ModelRegistry::from_key(key);
-            let dir = model_dir(key, config);
-            let installed = model_installed(key, config);
-            let size = if installed {
-                model_size_human(&key, config)
-            } else {
-                crate::models::commands::estimate_download_size(key, config)
-            };
-
-            let description = get_quant_info_for_checkpoint(default_checkpoint);
-
-            ModelDisplay {
+            display_for_key(
                 key,
-                name: key.to_string(),
-                label: registry.label,
-                group: ModelGroup::GpuMain,
-                installed,
-                running: running == Some(key),
-                last_used: last_used == key,
-                size,
-                local_path: installed.then(|| dir.to_string_lossy().to_string()),
-                remote_url: format!("https://huggingface.co/peonist-ai/halogen-{}", key.as_str()),
-                image: registry.image,
-                context: registry.context,
-                description,
-                npu_info: None
-            }
+                ModelGroup::GpuMain,
+                get_quant_info_for_checkpoint(default_checkpoint),
+                config,
+                running,
+                last_used
+            )
         })
         .collect()
 }
@@ -432,33 +458,14 @@ fn preview_model_displays(
     [ModelKey::Inkling, ModelKey::Flint]
         .into_iter()
         .map(|key| {
-            let registry = ModelRegistry::from_key(key);
-            let dir = model_dir(key, config);
-            let installed = model_installed(key, config);
-            let size = if installed {
-                model_size_human(&key, config)
-            } else {
-                crate::models::commands::estimate_download_size(key, config)
-            };
-
-            let description = String::new();
-
-            ModelDisplay {
+            display_for_key(
                 key,
-                name: key.to_string(),
-                label: registry.label,
-                group: ModelGroup::GpuPreview,
-                installed,
-                running: running == Some(key),
-                last_used: last_used == key,
-                size,
-                local_path: installed.then(|| dir.to_string_lossy().to_string()),
-                remote_url: format!("https://huggingface.co/peonist-ai/halogen-{}", key.as_str()),
-                image: registry.image,
-                context: registry.context,
-                description,
-                npu_info: None
-            }
+                ModelGroup::GpuPreview,
+                String::new(),
+                config,
+                running,
+                last_used
+            )
         })
         .collect()
 }
