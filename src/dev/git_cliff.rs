@@ -66,14 +66,6 @@ fn release_url(file: &str) -> String {
     format!("https://github.com/orhun/git-cliff/releases/download/v{VERSION}/{file}")
 }
 
-/// The program on the search path.
-fn find_on_path(program: &str) -> Option<PathBuf> {
-    let path = std::env::var_os("PATH")?;
-    std::env::split_paths(&path)
-        .map(|directory| directory.join(program))
-        .find(|candidate| candidate.is_file())
-}
-
 /// The client the release is fetched through.
 ///
 /// The client is a blocking one, so it works the same from a command that
@@ -215,7 +207,7 @@ fn fetch() -> AppResult<PathBuf> {
 ///
 /// Returns an error when the program cannot be found or fetched.
 pub fn program() -> AppResult<PathBuf> {
-    if let Some(path) = find_on_path("git-cliff") {
+    if let Ok(path) = which::which("git-cliff") {
         return Ok(path);
     }
 

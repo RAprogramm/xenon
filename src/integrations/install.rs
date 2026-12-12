@@ -127,8 +127,8 @@ pub fn status() -> AppResult<()> {
     use crate::cli::output::{field, heading, scheme};
     let colors = scheme();
 
-    let claude = which("claude");
-    let opencode = which("opencode");
+    let claude = which::which("claude").ok();
+    let opencode = which::which("opencode").ok();
 
     heading(
         colors,
@@ -180,21 +180,13 @@ pub fn status() -> AppResult<()> {
     Ok(())
 }
 
-/// Find an executable on the search path.
-fn which(program: &str) -> Option<PathBuf> {
-    let path = std::env::var_os("PATH")?;
-    std::env::split_paths(&path)
-        .map(|directory| directory.join(program))
-        .find(|candidate| candidate.is_file())
-}
-
 /// Request the Claude Code marketplace and plugin install.
 ///
 /// # Errors
 ///
 /// Returns an error when the operation fails.
 pub fn install_claude_plugin() -> AppResult<()> {
-    if which("claude").is_none() {
+    if which::which("claude").is_err() {
         crate::cli::output::info("Claude Code is not on the path — nothing to install for it.");
         return Ok(());
     }
@@ -224,11 +216,11 @@ pub fn install_all() -> AppResult<()> {
     install_binary_link()?;
     write_repo_pointer()?;
 
-    if which("claude").is_some() {
+    if which::which("claude").is_ok() {
         install_claude_plugin()?;
     }
 
-    if which("opencode").is_some() {
+    if which::which("opencode").is_ok() {
         install_opencode_command()?;
     }
 

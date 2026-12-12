@@ -77,15 +77,3 @@ pub fn run_command(program: &str, arguments: &[&str]) -> AppResult<bool> {
 
     Ok(status.success())
 }
-
-/// Report whether a program is installed.
-#[must_use]
-pub fn have(program: &str) -> bool {
-    let Some(path) = std::env::var_os("PATH") else {
-        return false;
-    };
-
-    std::env::split_paths(&path)
-        .map(|directory| directory.join(program))
-        .any(|candidate| candidate.is_file())
-}
