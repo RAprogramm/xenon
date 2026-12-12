@@ -237,7 +237,7 @@ They are listed once each in the sections below.
 - [x] **SET-D02** `setup/preflight.rs:86` (medium, **groups**) — `/dev/kfd` + `/dev/dri/render*` probing duplicates `system/check.rs::access_requirement`. Fix: one `device_access()` deciding from file permissions; do not rely on group names. Commit: `096dcb6`.
 - [x] **SET-D03** `setup/preflight.rs:181,270` and `system/check.rs:269` (medium) — kernel parameter strings (`ttm.pages_limit=31457280`, `amdgpu.gttsize=122880`, `iommu.passthrough=1`) repeated as literals. Fix: one constant per parameter used in messages and inserts. Commit: `e395287`.
 - [x] **SET-D04** `setup/preflight.rs:274-279,302-307` (low) — timestamped-backup + write block duplicated between GRUB and systemd-boot branches. Fix: one `backup_and_write(path, content)` Commit: `2a20fb4`.
-- [ ] **SET-D05** `setup/weights.rs:20-29,86-95,31,43` (low) — `models_dir` extraction duplicated and `selected_checkpoint` computed twice in one function. Fix: one `models_dir(config)` helper and compute the checkpoint once.
+- [x] **SET-D05** `setup/weights.rs:20-29,86-95,31,43` (low) — `models_dir` extraction duplicated and `selected_checkpoint` computed twice in one function. Fix: one `models_dir(config)` helper and compute the checkpoint once Commit: `f467133`.
 - [x] **SET-D06** `integrations/claude.rs:39-76` vs `integrations/opencode.rs:40-77` (high) — `settings_path`, `read_settings`, `write_settings`, and `backup_settings` are near-verbatim copies, differing only in path/env name and error text. Fix: one shared JSON-file module parameterized by tool name. Commit: `b9c8d2e`.
 - [ ] **SET-D07** `integrations/opencode.rs:156` (low) — fallback context limits duplicate the values in `known_models()`. Fix: name defaults as constants used in both places.
 - [x] **SET-D08** `integrations/install.rs:184` (medium) — third hand-rolled PATH search next to `dev::have` and `dev/git_cliff::find_on_path`. Fix: one shared `which()`. Commit: `b09895b`.
@@ -426,3 +426,4 @@ They are listed once each in the sections below.
 | CFG-D02, CFG-D03 | `f04f2d7` | 2026-12-12 |
 | CFG-D09 | `118bafc` | 2026-12-12 |
 | SET-D04 | `2a20fb4` | 2026-12-12 |
+| SET-D05 | `f467133` | 2026-12-12 |
