@@ -282,7 +282,7 @@ They are listed once each in the sections below.
 - [x] **SRV-D06** `server/use_cmd.rs:380`, `status.rs:287,344-352` (medium) — URL + client builder + Bearer header block duplicated three times although `http.rs:48-56` provides `get`. Fix: route through `http` helpers. Commit: `82f7b19`.
 - [ ] **SRV-D07** `server/use_cmd.rs:409` vs `status.rs:147-151` (low) — the `weights_fresh(...)` call block duplicated. Fix: one `weights::freshness_for(config, dir)`.
 - [ ] **SRV-D08** `server/run.rs:235` vs `130` (low) — `halogen_npu_models.clone().filter(|s| !s.is_empty())` computed twice with a divergence risk. Fix: compute once and pass it in.
-- [ ] **SRV-D09** `server/run.rs:228,347,348` (low) — `"halogen-flash"` literal used three times while `npu_serve.rs:24` has `MAIN_CONTAINER` and `ModelKey::Qwen.container_name()` is the source of truth. Fix: use the constant or registry helper.
+- [x] **SRV-D09** `server/run.rs:228,347,348` (low) — `"halogen-flash"` literal used three times while `npu_serve.rs:24` has `MAIN_CONTAINER` and `ModelKey::Qwen.container_name()` is the source of truth. Fix: use the constant or registry helper. MAIN_CONTAINER in the registry derives the name from ModelKey::Qwen::container_name(), and the five literal copies plus the private constant in npu_serve.rs now read it. Commit: `931ea0e`.
 - [x] **SRV-D10** `server/status.rs:71,158-183,186-211` (medium) — three ~25-line `StatusOutput` struct literals differing only in model, container status, and sidecars. Fix: an `idle(port)` base constructor and override the differing fields Commit: `1f7b25c`.
 - [x] **SRV-D11** `server/mod.rs:95` vs `registry/npu.rs:393` (low) — `host_memory_gib` is byte-for-byte identical. **Verified.** Fix: delete the local copy and call the public registry helper. The server copy is deleted; the preflight calls the registry helper. Commit: `e389a88`.
 
@@ -468,3 +468,4 @@ They are listed once each in the sections below.
 | SET-L16 | `12af79a` | 2026-12-12 |
 | SRV-L15 | `377b4c3` | 2026-12-12 |
 | SRV-D11 | `e389a88` | 2026-12-12 |
+| SRV-D09 | `931ea0e` | 2026-12-12 |
