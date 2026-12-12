@@ -181,9 +181,9 @@ pub fn build_search_url(config: &crate::config::Config) -> String {
 /// The first port above `port` that is neither 8730 nor 8731.
 #[must_use]
 const fn search_port_for(port: u16) -> u16 {
-    let mut search_port = port + 1;
+    let mut search_port = port.saturating_add(1);
     while search_port == 8730 || search_port == 8731 {
-        search_port += 1;
+        search_port = search_port.saturating_add(1);
     }
     search_port
 }
