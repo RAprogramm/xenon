@@ -133,7 +133,7 @@ pub fn check_start_preflight(model: ModelKey) -> AppResult<()> {
     }
 
     let min_mem = min_free_mem_gib_for_model(model);
-    let free = host_memory_gib();
+    let free = crate::registry::npu::host_memory_gib();
 
     if let Some(free_gib) = free
         && free_gib < min_mem
@@ -154,17 +154,6 @@ const fn min_free_mem_gib_for_model(model: ModelKey) -> u64 {
         ModelKey::Qwen | ModelKey::Qwen27B => 16,
         ModelKey::Qwen4_35B => 32
     }
-}
-
-fn host_memory_gib() -> Option<u64> {
-    let output = std::process::Command::new("awk")
-        .args([
-            "/^MemAvailable:/ { printf \"%d\", $2 / 1048576 }",
-            "/proc/meminfo"
-        ])
-        .output()
-        .ok()?;
-    String::from_utf8_lossy(&output.stdout).trim().parse().ok()
 }
 
 /// Check if setup is currently running.
