@@ -268,7 +268,7 @@ They are listed once each in the sections below.
 - [x] **SET-L13** `dev/ci.rs:109-116` (medium) — `git add` and `git commit` results are discarded, so a failed commit is reported as made and `bump_version` announces success with nothing committed. Fix: check both statuses.
 - [x] **SET-L14** `dev/release.rs:140` (medium) — a non-object `plugin.json` silently skips the version insert, the file is rewritten, and success is reported. Fix: error when the manifest is not an object Commit: `1c0178f`.
 - [x] **SET-L15** `dev/release.rs:48` (low) — `Bump::parse` accepts any string with two dots as an exact version without numeric validation. Fix: validate three `u64` components. Three u64 parts, checked by is_exact_version; 1.2.x and a.b.c are refused now. Commit: `77d97b5`.
-- [ ] **SET-L16** `dev/changelog.rs:58` (low) — `matches_history` only checks tracked modifications; an untracked CHANGELOG.md passes the gate. Fix: also require the path to be tracked.
+- [x] **SET-L16** `dev/changelog.rs:58` (low) — `matches_history` only checks tracked modifications; an untracked CHANGELOG.md passes the gate. Fix: also require the path to be tracked. Git ls-files --error-unmatch runs first; an untracked CHANGELOG.md is refused. Commit: `12af79a`.
 
 ## server
 
@@ -465,3 +465,4 @@ They are listed once each in the sections below.
 | SET-L10 | `3299123` | 2026-12-12 |
 | SET-L11 | `89daef5` | 2026-12-12 |
 | SET-L15 | `77d97b5` | 2026-12-12 |
+| SET-L16 | `12af79a` | 2026-12-12 |
