@@ -171,7 +171,7 @@ They are listed once each in the sections below.
 - [x] **WGT-D05** `weights/hf_api.rs:52`, `weights/downloader.rs:284,334,458` (medium) — repo id and tree URL literals duplicated while `weights/mod.rs:30-34` already exports constants, and `HfApi::resolve_url` exists. Fix: initialize `HfApi::new()` from the constants and use the resolver. Commit: `fdcf53e`.
 - [x] **WGT-D06** `weights/integrity.rs:161` (high) — a second public `weights_fresh` with the same signature as `weights/checker.rs:259`; `mod.rs:16` re-exports only the checker version, so this one is dead and uses a different verification policy (full hashing vs size-only). **Verified.** Fix: delete it and fold `verify_all_weights` into the checker path. Commits: `7b54e43`, `d50b6b3`.
 - [x] **WGT-D07** `weights/quant.rs:12-128` (high) — the whole `Quant`/`QuantFiles` API is an unused parallel of the string-based twins in `weights/mod.rs:154,223,253`; `models/commands.rs:291-300` adds a third hardcoded size table. Fix: delete the dead API and route size estimates through `quant_download_gib`. Commit: `0fee34f`.
-- [ ] **WGT-D08** `weights/mod.rs:147,170,227,263,243-244` (medium) — overlay/MTP filenames spelled as literals although the constants exist in `quant.rs` and are re-exported here. Fix: use the constants.
+- [x] **WGT-D08** `weights/mod.rs:147,170,227,263,243-244` (medium) — overlay/MTP filenames spelled as literals although the constants exist in `quant.rs` and are re-exported here. Fix: use the constants. Commit: `0ff66f1`.
 
 ### Logic
 
@@ -404,3 +404,4 @@ They are listed once each in the sections below.
 | NPU-D04, NPU-L10 | `9f1ea5a` | 2026-12-12 |
 | NPU-L11 | `6f1dee7` | 2026-12-12 |
 | MDL-L04 | `cce7307` | 2026-12-12 |
+| WGT-D08 | `0ff66f1` | 2026-12-12 |
