@@ -248,7 +248,7 @@ pub async fn run_model(config: &Config, options: RunOptions) -> AppResult<()> {
         download_gib
     );
 
-    let search_handle = start_search_service_background(&spec.name, config);
+    let search_handle = crate::server::spawn_search_when_up(config, &spec.name);
 
     let cmd = spec.to_command();
     let mut child = Command::new(&cmd[0])
@@ -452,33 +452,6 @@ fn get_first_local_ip() -> Option<String> {
     ips.split_whitespace()
         .next()
         .map(std::string::ToString::to_string)
-}
-
-/// Start search service in background.
-fn start_search_service_background(
-    container_name: &str,
-    config: &Config
-) -> tokio::task::JoinHandle<()> {
-    use crate::config::search::{search_configured, start_service};
-
-    if !search_configured(config) {
-        return tokio::spawn(async {});
-    }
-
-    let config_clone = config.clone();
-    let container_name_owned = container_name.to_string();
-    tokio::spawn(async move {
-        for _ in 0..60 {
-            if container_running(&container_name_owned) {
-                break;
-            }
-            tokio::time::sleep(tokio::time::Duration::from_secs(1)).await;
-        }
-
-        if container_running(&container_name_owned) {
-            let _ = start_service(&config_clone).await;
-        }
-    })
 }
 
 /// Setup signal handlers to forward to container.

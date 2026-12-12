@@ -7,10 +7,7 @@ use std::time::Duration;
 
 use crate::{
     cli::output::info,
-    config::{
-        Config,
-        search::{is_search_configured as search_configured, start_service}
-    },
+    config::Config,
     error::{AppError, AppResult},
     registry::{
         ContainerSpec,
@@ -141,9 +138,7 @@ pub async fn serve(config: &Config, npu_ids: Option<String>) -> AppResult<()> {
         .stderr(std::process::Stdio::null())
         .spawn()?;
 
-    if search_configured(config) {
-        let _ = start_service(config).await;
-    }
+    let search = crate::server::spawn_search_when_up(config, MAIN_CONTAINER);
 
     let port = config.get::<u16>("PORT", "PORT", 8731);
     let api_key = config.halogen_api_key.clone().unwrap_or_default();
@@ -151,6 +146,7 @@ pub async fn serve(config: &Config, npu_ids: Option<String>) -> AppResult<()> {
 
     loop {
         if super::server_answers(port, &api_key).await? {
+            let _ = search.await;
             if let Some(mount) = &npu {
                 info(&format!("Served: {}", mount.ids));
             } else {
