@@ -245,7 +245,7 @@ They are listed once each in the sections below.
 - [x] **SET-D07** `integrations/opencode.rs:156` (low) — fallback context limits duplicate the values in `known_models()`. Fix: name defaults as constants used in both places. DEFAULT_CONTEXT and DEFAULT_OUTPUT name them; the table and the fallback read from there. Commit: `7c20d5a`.
 - [x] **SET-D08** `integrations/install.rs:184` (medium) — third hand-rolled PATH search next to `dev::have` and `dev/git_cliff::find_on_path`. Fix: one shared `which()`. Commit: `b09895b`.
 - [x] **SET-D09** `integrations/hook.rs:69` (low) — `repo_root` pointer path rebuilt inline instead of using `install.rs::repo_pointer()`. Fix: expose and reuse it. Install.rs owns repo_pointer() and the hook reads it. Commit: `15f76f7`.
-- [ ] **SET-D10** `system/report.rs:167,208-212` (low) — the "N of M requirements unmet" heading built twice. Fix: one `unmet_heading(result, colors)`.
+- [x] **SET-D10** `system/report.rs:167,208-212` (low) — the "N of M requirements unmet" heading built twice. Fix: one `unmet_heading(result, colors)`. One unmet_heading over MachineCheck::failures(); the green line needs an empty list, so hfs init and hfs status now agree. Commit: `c495fa2`.
 - [ ] **SET-D11** `system/report.rs:19` vs `system/check.rs:100` (low) — `gibibytes()` exists but `check.rs` inlines the division. Fix: make it `pub(crate)` and use it in both checks.
 - [x] **SET-D12** `dev/ci.rs:38` (medium) — fifth ad-hoc "run git in repo_root" helper; `prepush.rs`, `changelog.rs`, and `hooks.rs` each inline their own. Fix: promote one `dev::git`/`dev::git_output`. Commit: `c499e3c`.
 - [ ] **SET-D13** `dev/git_cliff.rs:70` (low) — fourth PATH search reimplementation. Fix: reuse the shared helper.
@@ -455,3 +455,4 @@ They are listed once each in the sections below.
 | NPU-L09 | `05b6f88` | 2026-12-12 |
 | SET-D07 | `7c20d5a` | 2026-12-12 |
 | SET-D09 | `15f76f7` | 2026-12-12 |
+| SET-D10 | `c495fa2` | 2026-12-12 |
