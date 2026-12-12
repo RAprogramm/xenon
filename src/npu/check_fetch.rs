@@ -104,7 +104,7 @@ pub async fn fetch_npu_models(config: &Config, ids: &[String]) -> AppResult<()> 
         npu_dir.display()
     );
 
-    let mut success = true;
+    let mut failed: Vec<&crate::registry::npu::FetchTask> = Vec::new();
     for (index, task) in tasks.iter().enumerate() {
         println!(
             "  {}/{} {}/{}",
@@ -115,19 +115,25 @@ pub async fn fetch_npu_models(config: &Config, ids: &[String]) -> AppResult<()> 
         );
 
         if !fetch_one(task).await? {
-            success = false;
+            failed.push(task);
+        }
+    }
+
+    if !failed.is_empty() {
+        println!();
+        crate::cli::output::warn(&format!(
+            "{} of {} files came back wrong — trying again",
+            failed.len(),
+            tasks.len()
+        ));
+        for task in failed {
+            fetch_one(task).await?;
         }
     }
 
     println!();
 
     check_npu_models(config, &target_ids).await?;
-
-    if !success {
-        return Err(AppError::Generic {
-            message: "Some files failed to download".to_string()
-        });
-    }
 
     Ok(())
 }
