@@ -7,6 +7,7 @@ use crate::{
     cli::output::{ask_yes_no, info, ok, scheme, warn},
     config::Config,
     error::{AppError, AppResult},
+    models::table::format_context,
     registry::{model_dir, model_installed, models::ModelKey},
     server::{UseOptions, use_model},
     weights::download_weights
@@ -258,16 +259,6 @@ pub async fn detail_model(config: &Config, model: ModelKey) -> AppResult<()> {
 
     println!();
     Ok(())
-}
-
-fn format_context(ctx: u64) -> String {
-    if ctx >= 1_000_000 {
-        format!("{}M", ctx / 1_000_000)
-    } else if ctx >= 1_000 {
-        format!("{}K", ctx / 1_000)
-    } else {
-        ctx.to_string()
-    }
 }
 
 /// The download size a model needs.

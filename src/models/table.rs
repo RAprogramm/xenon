@@ -353,7 +353,13 @@ fn format_details_cell(model: &ModelDisplay) -> Cell {
     }
 }
 
-fn format_context(ctx: u64) -> String {
+/// The context length as the tables and the detail view print it.
+///
+/// # Arguments
+///
+/// * `ctx` — the context length in tokens.
+#[must_use]
+pub fn format_context(ctx: u64) -> String {
     if ctx >= 1_000_000 {
         format!("{}M", ctx / 1_000_000)
     } else if ctx >= 1_000 {
