@@ -29,16 +29,17 @@ use crate::{
 ///
 /// Returns an error when the log folder or the newest log file cannot be read.
 pub async fn show(pretty: bool) -> AppResult<()> {
+    let colors = scheme();
     let Some((path, content)) = newest_log()? else {
         println!("Log — nothing has been written yet");
         println!("The logs live in: {}", crate::server::log_dir().display());
         return Ok(());
     };
 
-    print_current(&path, &content, pretty);
+    print_current(&path, &content, pretty, colors);
     hint("Press Ctrl-C to stop following the log. The server keeps running.");
 
-    follow(path, pretty).await?;
+    follow(path, pretty, colors).await?;
 
     println!("Log — stopped following.");
     Ok(())
@@ -78,13 +79,18 @@ fn newest_log() -> AppResult<Option<(PathBuf, String)>> {
 }
 
 /// Print the tail of the log file content.
-fn print_current(path: &std::path::Path, content: &str, pretty: bool) {
+fn print_current(
+    path: &std::path::Path,
+    content: &str,
+    pretty: bool,
+    colors: &crate::cli::output::ColorScheme
+) {
     println!("Log — {}", path.display());
     println!();
 
     let lines: Vec<&str> = content.lines().collect();
     if pretty {
-        print_pretty_all(&lines);
+        print_pretty_all(&lines, colors);
     } else {
         let start = lines.len().saturating_sub(40);
         for line in &lines[start..] {
@@ -98,7 +104,11 @@ fn print_current(path: &std::path::Path, content: &str, pretty: bool) {
 /// # Errors
 ///
 /// Returns an error when the file cannot be opened or read.
-async fn follow(path: PathBuf, pretty: bool) -> AppResult<()> {
+async fn follow(
+    path: PathBuf,
+    pretty: bool,
+    colors: &crate::cli::output::ColorScheme
+) -> AppResult<()> {
     let mut file = File::open(&path)
         .await
         .map_err(|source| AppError::IoError {
@@ -123,6 +133,7 @@ async fn follow(path: PathBuf, pretty: bool) -> AppResult<()> {
 
     let mut partial = String::new();
     let mut interval = tokio::time::interval(Duration::from_millis(500));
+    let mut first_new = true;
 
     loop {
         tokio::select! {
@@ -163,7 +174,11 @@ async fn follow(path: PathBuf, pretty: bool) -> AppResult<()> {
 
         for line in combined.split_inclusive('\n') {
             if line.ends_with('\n') {
-                print_line(line.trim_end_matches('\n'), pretty);
+                if first_new {
+                    first_new = false;
+                    println!("{}", colors.colorize("dim", "--- new lines ---"));
+                }
+                print_line(line.trim_end_matches('\n'), pretty, colors);
             } else {
                 partial.push_str(line);
             }
@@ -171,24 +186,23 @@ async fn follow(path: PathBuf, pretty: bool) -> AppResult<()> {
     }
 
     if !partial.is_empty() {
-        print_line(&partial, pretty);
+        print_line(&partial, pretty, colors);
     }
 
     Ok(())
 }
 
 /// Print one log line, applying the pretty filter when requested.
-fn print_line(line: &str, pretty: bool) {
+fn print_line(line: &str, pretty: bool, colors: &crate::cli::output::ColorScheme) {
     if pretty {
-        print_pretty_line(line);
+        print_pretty_line(line, colors);
     } else {
         println!("{line}");
     }
 }
 
 /// Print all lines in pretty style, followed by a summary.
-fn print_pretty_all(lines: &[&str]) {
-    let colors = scheme();
+fn print_pretty_all(lines: &[&str], colors: &crate::cli::output::ColorScheme) {
     let mut requests = 0u64;
     let mut errors = 0u64;
 
@@ -197,6 +211,7 @@ fn print_pretty_all(lines: &[&str]) {
 
         if is_access_line(trimmed) {
             requests += 1;
+            println!("{}", colors.colorize("cyan", line));
             continue;
         }
 
@@ -206,7 +221,7 @@ fn print_pretty_all(lines: &[&str]) {
 
         if let Some(styled) = style_pretty_line(colors, trimmed, line) {
             println!("{styled}");
-        } else if !trimmed.starts_with("INFO:") {
+        } else {
             println!("{line}");
         }
     }
@@ -217,22 +232,23 @@ fn print_pretty_all(lines: &[&str]) {
 }
 
 /// Print one line in pretty style, without the end summary.
-fn print_pretty_line(line: &str) {
-    let colors = scheme();
+fn print_pretty_line(line: &str, colors: &crate::cli::output::ColorScheme) {
     let trimmed = line.trim_start();
 
     if is_access_line(trimmed) {
+        println!("{}", colors.colorize("cyan", line));
         return;
     }
 
     if let Some(styled) = style_pretty_line(colors, trimmed, line) {
         println!("{styled}");
-    } else if !trimmed.starts_with("INFO:") {
+    } else {
         println!("{line}");
     }
 }
 
-/// Style one log line for pretty output, or None when it is noise to skip.
+/// Style one log line for pretty output, or None when it should keep its
+/// default color.
 ///
 /// # Arguments
 ///
@@ -263,11 +279,15 @@ fn style_pretty_line(
         || trimmed.contains("GTT in use")
         || trimmed.contains("warm start")
     {
-        return Some(colors.colorize("bold", line));
+        return Some(colors.colorize("cyan", line));
     }
 
     if trimmed.starts_with("flash_serve:") || trimmed.starts_with("serve_api:") {
-        return Some(colors.colorize("dim", line));
+        return Some(colors.colorize("dim italic", line));
+    }
+
+    if trimmed.starts_with("INFO:") {
+        return Some(colors.colorize("green", line));
     }
 
     None
@@ -311,19 +331,21 @@ mod tests {
     }
 
     #[test]
-    fn test_style_pretty_line_access_line_is_none() {
+    fn test_style_pretty_line_access_line_is_green() {
         let colors = crate::cli::output::ColorScheme::plain();
         let line = "INFO:     127.0.0.1 - \"GET /v1/models HTTP/1.1\" 200 OK";
         let trimmed = line;
-        assert!(style_pretty_line(&colors, trimmed, line).is_none());
+        let styled = style_pretty_line(&colors, trimmed, line).expect("styled");
+        assert_eq!(styled, line);
     }
 
     #[test]
-    fn test_style_pretty_line_plain_info_is_none() {
+    fn test_style_pretty_line_plain_info_is_green() {
         let colors = crate::cli::output::ColorScheme::plain();
         let line = "INFO: uvicorn started";
         let trimmed = line;
-        assert!(style_pretty_line(&colors, trimmed, line).is_none());
+        let styled = style_pretty_line(&colors, trimmed, line).expect("styled");
+        assert_eq!(styled, line);
     }
 
     #[test]
