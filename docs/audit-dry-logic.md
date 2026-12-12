@@ -157,7 +157,7 @@ They are listed once each in the sections below.
 - [x] **REG-L10** `registry/npu.rs:138-146` (low) — manifest parsing pushes a duplicate id into `order` when a model id repeats, silently drops files with unknown ids, and converts non-numeric sizes to 0. Fix: push to `order` only on first insert; reject or warn on the rest. Commit: `43d7fdb`.
 - [x] **REG-L11** `registry/container.rs:90` (low) — `BIND_HOST=localhost` and `::1` are rejected because `hostname -I` only lists IPv4 addresses. Fix: allow loopback names explicitly or resolve the name. The published port brackets an IPv6 address, which is the form podman takes. Commit: `1f95a57`.
 - [x] **REG-L12** `registry/mod.rs:24-46` (low) — `MODELS_DIR` is honored only for Qwen; other models always mount `~/models/halogen/...`. Fix: apply the override to all keys or rename the key. The override now places the other models next to the folder it names, which keeps the default layout as it was. Commit: `f0a3308`.
-- [ ] **REG-L13** `registry/mod.rs:175` (low) — a podman error in `server_running` silently becomes "not running". Fix: distinguish the error from a negative result, at least by logging.
+- [x] **REG-L13** `registry/mod.rs:175` (low) — a podman error in `server_running` silently becomes "not running". Fix: distinguish the error from a negative result, at least by logging. A `podman ps` that exits with a failure is an error now, not an empty list. Commit: `29c9f18`.
 - [ ] **REG-L14** `registry/upstream.rs:308` (low) — `engine_update_available` docs say `None` when the cache is stale, but the code returns `Some("not checked yet — run hfs update")`; callers treat `Some` as a hint. Fix: correct the doc or the status representation.
 
 ## weights
@@ -443,3 +443,4 @@ They are listed once each in the sections below.
 | REG-L10 | `43d7fdb` | 2026-12-12 |
 | REG-L11 | `1f95a57` | 2026-12-12 |
 | REG-L12 | `f0a3308` | 2026-12-12 |
+| REG-L13 | `29c9f18` | 2026-12-12 |
