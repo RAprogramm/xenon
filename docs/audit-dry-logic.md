@@ -278,7 +278,7 @@ They are listed once each in the sections below.
 - [x] **SRV-D02** `server/npu_serve.rs:238` vs `server/run.rs:324` (medium) — `pull_image_if_missing` and its inline `podman image exists` probe duplicated, including the same error construction. **Verified.** Fix: one helper in `podman.rs` with a parameterized progress message. Commit: `d810932`.
 - [x] **SRV-D03** `server/npu_serve.rs:274`, `server/run.rs:139-151`, `server/use_cmd.rs:260-268` (medium) — timestamped log-file creation copied three times with different ad-hoc prefixes. Fix: one `new_log_file(prefix)`. Commit: `96c0a7d`.
 - [x] **SRV-D04** `server/npu_serve.rs:32,160`, `status.rs:219`, `run.rs:371`, `use_cmd.rs:193`, `mod.rs:210` (low) — `config.get::<u16>("PORT", "PORT", 8731)` and the api-key fallback repeated six times. Fix: `Config::server_port()` / `api_key_or_empty()` and a shared default constant. Config::server_port(), Config::api_key_or_empty() and Config::DEFAULT_PORT now answer every reader, eleven port reads and six key reads included; the integrations keep their get::<u16>("PORT", "PORT", 0) probe because 0 there means 'not configured', not a default. Commit: `4332ed1`.
-- [ ] **SRV-D05** `server/npu_serve.rs:162-185` vs `use_cmd.rs:319-361` (low) — spawn-then-poll answer loops duplicated with the same broken deadline arithmetic (SRV-L02, SRV-L07). Fix: one `wait_until_answers`.
+- [x] **SRV-D05** `server/npu_serve.rs:162-185` vs `use_cmd.rs:319-361` (low) — spawn-then-poll answer loops duplicated with the same broken deadline arithmetic (SRV-L02, SRV-L07). Fix: one `wait_until_answers`. Server::wait_until_answers answers for both starts and reports why the wait ended (answered, starter stopped, time out), server::ready_timeout reads READY_TIMEOUT for both, and three tests cover the three outcomes. Commit: `64a1640`.
 - [x] **SRV-D06** `server/use_cmd.rs:380`, `status.rs:287,344-352` (medium) — URL + client builder + Bearer header block duplicated three times although `http.rs:48-56` provides `get`. Fix: route through `http` helpers. Commit: `82f7b19`.
 - [ ] **SRV-D07** `server/use_cmd.rs:409` vs `status.rs:147-151` (low) — the `weights_fresh(...)` call block duplicated. Fix: one `weights::freshness_for(config, dir)`.
 - [ ] **SRV-D08** `server/run.rs:235` vs `130` (low) — `halogen_npu_models.clone().filter(|s| !s.is_empty())` computed twice with a divergence risk. Fix: compute once and pass it in.
@@ -470,3 +470,4 @@ They are listed once each in the sections below.
 | SRV-D11 | `e389a88` | 2026-12-12 |
 | SRV-D09 | `931ea0e` | 2026-12-12 |
 | SRV-D04 | `4332ed1` | 2026-12-12 |
+| SRV-D05 | `64a1640` | 2026-12-12 |
