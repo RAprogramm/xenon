@@ -46,10 +46,10 @@ Fix: <what changed and why it now behaves correctly>
 | `registry` | 16 | 14 | 30 |
 | `weights` | 8 | 9 | 17 |
 | `models` | 4 | 5 | 9 |
-| `npu` | 6 | 12 | 18 |
+| `npu` | 6 | 13 | 19 |
 | `setup` + `integrations` + `system` + `dev` | 14 | 16 | 30 |
 | `server` | 11 | 17 | 28 |
-| **Total** | **76** | **100** | **176** |
+| **Total** | **76** | **101** | **177** |
 
 The manual cross-module pass confirmed these diverged duplicates: `size_number_and_unit`
 (`weights/downloader.rs:372` vs `models/table.rs:153`, different unit tables),
@@ -208,7 +208,7 @@ They are listed once each in the sections below.
 ### DRY
 
 - [x] **NPU-D01** `npu/host.rs:79,280,332,336,362,464-465` (low) — `"amd_iommu=off"` repeated six times next to an existing constant. Fix: use one constant everywhere. `PARAM_IOMMU_OFF` in `system::check` now owns the switch; the same literal in `setup/preflight.rs` and `system/check.rs` goes through it too. Commit: `bfa16b6`.
-- [ ] **NPU-D02** `npu/host.rs:141-166` (low) — the "find first `card*` under `/sys/class/drm`" walk is duplicated for `pp_dpm_fclk` and `power_dpm_force_performance_level`. Fix: one `first_card_sysfs_file(name)`; note both currently pick the first card, which may not be the NPU.
+- [x] **NPU-D02** `npu/host.rs:141-166` (low) — the "find first `card*` under `/sys/class/drm`" walk is duplicated for `pp_dpm_fclk` and `power_dpm_force_performance_level`. Fix: one `first_card_sysfs_file(name)`; note both currently pick the first card, which may not be the NPU. `card_dirs()` in `system::machine` owns the walk now, connectors left out, and the graphics report reads it too. Commit: `2cf4918`.
 - [x] **NPU-D03** `npu/manifest.rs:97-134` vs `models/table.rs:583-642` (medium) — the podman-inspect + `podman run cat /opt/halogen/npu/models.txt` + cache-file flow is duplicated with divergent error handling and cache-dir derivation. Fix: keep one manifest loader. Commit: `7632c61`.
 - [x] **NPU-D04** `npu/check_fetch.rs:24-33` vs `88-97`, plus `npu/mod.rs:81` and `npu/host.rs:55` (medium) — the "config ids → split → trim → filter" block is copied four times. Fix: one `configured_npu_ids(config)`. Commit: `9f1ea5a`.
 - [x] **NPU-D05** `npu/mod.rs:87-97` vs `npu/check_fetch.rs:53-63` (low) — the per-model result line is duplicated with different widths (28 vs 26). Fix: one `print_model_check_results(results, colors, width)`. One owner now; the caller passes its indent, the name column is 26 wide. Commit: `b73bd28`.
@@ -228,6 +228,7 @@ They are listed once each in the sections below.
 - [x] **NPU-L10** `npu/mod.rs:81` (low) — with no `HALOGEN_NPU_MODELS`, `ids` is `""`, `"".split(',')` yields `[""]`, so `!model_ids.is_empty()` is true and the fallible "On disk" block runs with an empty configuration. Fix: filter empty ids via the shared helper. Commit: `9f1ea5a`.
 - [x] **NPU-L11** `npu/probe.rs:219` (low) — `make_probe_call` never checks HTTP status, so a 4xx/5xx body is returned as a successful answer with a timing. Fix: check `status().is_success()`. Commit: `6f1dee7`.
 - [x] **NPU-L12** `npu/autostart.rs:122-134` (low, **systemd**) — `systemctl --user enable/start` statuses are never checked, so success is announced even if both commands fail. Fix: check status; honor the environment constraint by detecting a missing systemd first. A missing user systemd is detected before anything is promised. Commit: `05d1d5f`.
+- [x] **NPU-L13** `npu/host.rs:170` (low) — the fabric clock verdict reads the marker of the level in use as a prefix, while `pp_dpm_fclk` trails it, so "held at" was unreachable; the walk also stopped at a connector entry, so the control read failed and the report claimed "no control under /sys/class/drm" on a machine that has it. Fixed with NPU-D02: the control is read off the first card that has it, and the marker is found wherever it sits. Commit: `2cf4918`.
 
 - [x] **ENV-01** (logic, high) — `patch_systemd_boot` crashed on unreadable `/boot/loader/entries/` and `apply_kernel_params` skipped entry files while reporting success. Fixed: both now gracefully handle permission errors and patch entry files when readable. Commit: `4d6b6e5`.
 
@@ -450,3 +451,4 @@ They are listed once each in the sections below.
 | WGT-L08 | `e19a8ac` | 2026-12-12 |
 | NPU-D05 | `b73bd28` | 2026-12-12 |
 | NPU-D01 | `bfa16b6` | 2026-12-12 |
+| NPU-D02, NPU-L13 | `2cf4918` | 2026-12-12 |
