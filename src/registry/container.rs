@@ -3,7 +3,7 @@
 
 //! Container specifications and arguments for podman.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use crate::{
     config::Config,
@@ -195,11 +195,6 @@ impl ContainerSpec {
         if let Some(value) = &config.halogen_checkpoint {
             env.push(("HALOGEN_CHECKPOINT".to_string(), value.clone()));
         }
-        if let Some(value) = &config.halogen_api_key
-            && !value.is_empty()
-        {
-            env.push(("HALOGEN_API_KEY".to_string(), value.clone()));
-        }
         if config.get_bool("HALOGEN_VISION_TOWER", "HALOGEN_VISION_TOWER", false) {
             env.push(("HALOGEN_VISION_TOWER".to_string(), "1".to_string()));
         }
@@ -225,19 +220,12 @@ impl ContainerSpec {
             env.push(("HF_TOKEN".to_string(), value.clone()));
         }
 
-        if let Some(extra) = &config.halogen_extra_env {
-            for pair in extra.split_whitespace() {
-                if let Some((key, value)) = pair.split_once('=') {
-                    env.push((key.to_string(), value.to_string()));
-                }
-            }
-        }
+        Self::push_common_env(&mut env, config);
 
         env
     }
 
     /// Push API key and extra env to the environment vector.
-    #[allow(dead_code)]
     fn push_common_env(env: &mut Vec<(String, String)>, config: &Config) {
         if let Some(key) = &config.halogen_api_key
             && !key.is_empty()
@@ -254,13 +242,7 @@ impl ContainerSpec {
     }
 
     /// Push NPU environment variables.
-    #[allow(dead_code)]
-    fn push_npu_env(
-        env: &mut Vec<(String, String)>,
-        models: &str,
-        _device: &str,
-        config: &Config
-    ) {
+    fn push_npu_env(env: &mut Vec<(String, String)>, models: &str, config: &Config) {
         env.push(("HALOGEN_NPU_MODELS".to_string(), models.to_string()));
         env.push(("HSA_OVERRIDE_GFX_VERSION".to_string(), "11.5.1".to_string()));
         if let Some(floor) = config.halogen_npu_host_floor_gib {
@@ -268,19 +250,17 @@ impl ContainerSpec {
         }
     }
 
-    /// Push NPU volume mount if applicable.
-    #[allow(dead_code)]
-    fn push_npu_volume(
-        volumes: &mut Vec<VolumeSpec>,
-        _models: &str,
-        _device: &str,
-        config: &Config
-    ) {
-        let models_dir = crate::registry::model_dir(ModelKey::Qwen, config);
-        let npu_dir = crate::registry::npu::npu_dir();
+    /// Push the NPU weights mount when the weights live outside the models folder.
+    ///
+    /// # Arguments
+    ///
+    /// * `volumes` — the volumes the container starts with.
+    /// * `npu_dir` — the folder that holds the NPU weights.
+    /// * `models_dir` — the folder that holds the model weights.
+    fn push_npu_volume(volumes: &mut Vec<VolumeSpec>, npu_dir: &Path, models_dir: &Path) {
         if npu_dir.exists() && npu_dir != models_dir.join("npu") {
             volumes.push(VolumeSpec {
-                source:   npu_dir,
+                source:   npu_dir.to_path_buf(),
                 target:   "/models/npu".to_string(),
                 readonly: true
             });
@@ -288,7 +268,6 @@ impl ContainerSpec {
     }
 
     /// Check for kv8 + composable context conflict.
-    #[allow(dead_code)]
     fn check_kv8_composable_conflict(env: &[(String, String)], kv8: bool) -> AppResult<()> {
         if kv8
             && env
@@ -301,6 +280,20 @@ impl ContainerSpec {
             });
         }
         Ok(())
+    }
+
+    /// The image the configuration names, or the error that it is missing.
+    fn image_or_error(config: &Config) -> AppResult<String> {
+        config
+            .halogen_image
+            .clone()
+            .ok_or_else(|| AppError::ConfigInvalid {
+                path:   config
+                    .source_path
+                    .as_ref()
+                    .map_or_default(|p| p.display().to_string()),
+                reason: "HALOGEN_IMAGE not set".to_string()
+            })
     }
 
     /// Build the specification of the main model.
@@ -323,8 +316,8 @@ impl ContainerSpec {
     pub fn for_main_model(
         config: &Config,
         kv8: bool,
-        npu_models: Option<String>,
-        npu_device: Option<String>
+        npu_models: Option<&str>,
+        npu_device: Option<&str>
     ) -> AppResult<Self> {
         let publish = PublishArgs::from_config(config)?;
         let gpu = GpuArgs::engine_defaults();
@@ -342,15 +335,11 @@ impl ContainerSpec {
         let mut env = Self::main_model_env(config, kv8);
 
         let mut devices = Vec::new();
-        if let Some(ref models) = npu_models
-            && let Some(ref device) = npu_device
+        if let Some(models) = npu_models
+            && let Some(device) = npu_device
         {
-            env.push(("HALOGEN_NPU_MODELS".to_string(), models.clone()));
-            env.push(("HSA_OVERRIDE_GFX_VERSION".to_string(), "11.5.1".to_string()));
-            devices.push(device.clone());
-            if let Some(floor) = config.halogen_npu_host_floor_gib {
-                env.push(("HALOGEN_NPU_HOST_FLOOR_GIB".to_string(), floor.to_string()));
-            }
+            Self::push_npu_env(&mut env, models, config);
+            devices.push(device.to_string());
         }
 
         let mut volumes = vec![VolumeSpec {
@@ -359,43 +348,15 @@ impl ContainerSpec {
             readonly: false
         }];
 
-        if let Some(_models) = npu_models
-            && let Some(_device) = npu_device
-        {
-            let npu_dir = crate::registry::npu::npu_dir();
-            if npu_dir.exists() && npu_dir != models_dir.join("npu") {
-                volumes.push(VolumeSpec {
-                    source:   npu_dir,
-                    target:   "/models/npu".to_string(),
-                    readonly: true
-                });
-            }
+        if npu_models.is_some() && npu_device.is_some() {
+            Self::push_npu_volume(&mut volumes, &crate::registry::npu::npu_dir(), models_dir);
         }
 
-        if kv8
-            && env
-                .iter()
-                .any(|(k, v)| k == "HALOGEN_COMPOSABLE_CONTEXT" && v == "1")
-        {
-            return Err(AppError::InvalidArgument {
-                details: "8-bit KV cache and HALOGEN_COMPOSABLE_CONTEXT=1 cannot be combined"
-                    .to_string()
-            });
-        }
+        Self::check_kv8_composable_conflict(&env, kv8)?;
 
         Ok(Self {
             name: "halogen-flash".to_string(),
-            image: config
-                .halogen_image
-                .as_ref()
-                .ok_or_else(|| AppError::ConfigInvalid {
-                    path:   config
-                        .source_path
-                        .as_ref()
-                        .map_or_default(|p| p.display().to_string()),
-                    reason: "HALOGEN_IMAGE not set".to_string()
-                })?
-                .clone(),
+            image: Self::image_or_error(config)?,
             gpu_args: gpu,
             publish_args: publish,
             env,
@@ -448,18 +409,7 @@ impl ContainerSpec {
         if let Some(serve) = registry.serve_model {
             env.push(("HALOGEN_SERVE_MODEL".to_string(), serve));
         }
-        if let Some(key) = &config.halogen_api_key
-            && !key.is_empty()
-        {
-            env.push(("HALOGEN_API_KEY".to_string(), key.clone()));
-        }
-        if let Some(extra) = &config.halogen_extra_env {
-            for pair in extra.split_whitespace() {
-                if let Some((k, v)) = pair.split_once('=') {
-                    env.push((k.to_string(), v.to_string()));
-                }
-            }
-        }
+        Self::push_common_env(&mut env, config);
 
         let volumes = vec![VolumeSpec {
             source:   model_dir,
@@ -509,18 +459,7 @@ impl ContainerSpec {
 
         let mut env = vec![("_hg_npu_alone".to_string(), "1".to_string())];
 
-        if let Some(key) = &config.halogen_api_key
-            && !key.is_empty()
-        {
-            env.push(("HALOGEN_API_KEY".to_string(), key.clone()));
-        }
-        if let Some(extra) = &config.halogen_extra_env {
-            for pair in extra.split_whitespace() {
-                if let Some((k, v)) = pair.split_once('=') {
-                    env.push((k.to_string(), v.to_string()));
-                }
-            }
-        }
+        Self::push_common_env(&mut env, config);
 
         let mut devices = Vec::new();
         let mut volumes = Vec::new();
@@ -535,34 +474,14 @@ impl ContainerSpec {
         }
 
         if let Some(mount) = npu {
-            env.push(("HALOGEN_NPU_MODELS".to_string(), mount.ids.clone()));
-            env.push(("HSA_OVERRIDE_GFX_VERSION".to_string(), "11.5.1".to_string()));
+            Self::push_npu_env(&mut env, &mount.ids, config);
             devices.push(mount.device.clone());
-            if let Some(floor) = config.halogen_npu_host_floor_gib {
-                env.push(("HALOGEN_NPU_HOST_FLOOR_GIB".to_string(), floor.to_string()));
-            }
-            if mount.dir.exists() && mount.dir != models_dir.join("npu") {
-                volumes.push(VolumeSpec {
-                    source:   mount.dir.clone(),
-                    target:   "/models/npu".to_string(),
-                    readonly: true
-                });
-            }
+            Self::push_npu_volume(&mut volumes, &mount.dir, &models_dir);
         }
 
         Ok(Self {
             name: "halogen-flash".to_string(),
-            image: config
-                .halogen_image
-                .as_ref()
-                .ok_or_else(|| AppError::ConfigInvalid {
-                    path:   config
-                        .source_path
-                        .as_ref()
-                        .map_or_default(|p| p.display().to_string()),
-                    reason: "HALOGEN_IMAGE not set".to_string()
-                })?
-                .clone(),
+            image: Self::image_or_error(config)?,
             gpu_args: gpu,
             publish_args: publish,
             env,

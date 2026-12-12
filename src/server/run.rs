@@ -134,7 +134,12 @@ fn prepare_container(
         None
     };
 
-    let mut spec = ContainerSpec::for_main_model(config, kv8_on, npu_models, npu_device)?;
+    let mut spec = ContainerSpec::for_main_model(
+        config,
+        kv8_on,
+        npu_models.as_deref(),
+        npu_device.as_deref()
+    )?;
 
     let log_file = if options.log {
         let log_dir = crate::server::log_dir();
