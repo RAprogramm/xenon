@@ -72,11 +72,11 @@ pub async fn print_models_table(
     names_only: bool,
     _colors: &ColorScheme
 ) -> AppResult<()> {
-    let displays = collect_model_displays(config)?;
-
     if filter == crate::cli::args::ModelFilter::Remote {
         return print_remote_catalog().await;
     }
+
+    let displays = collect_model_displays(config)?;
 
     let filtered: Vec<_> = displays
         .into_iter()
