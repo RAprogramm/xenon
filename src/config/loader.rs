@@ -24,6 +24,163 @@ pub fn load_config(path: &Path) -> AppResult<Config> {
     load_config_with_env(path, |key| std::env::var(key).ok())
 }
 
+/// What the parser does with a line it cannot use.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum LinePolicy {
+    /// Stop and report the line as an error.
+    Fail,
+    /// Warn about the line and go on without it.
+    Skip
+}
+
+/// A line the parser cannot use, and why.
+enum LineProblem<'a> {
+    /// The line is not a `KEY=value` assignment.
+    NotAnAssignment,
+    /// The name cannot be a variable name.
+    InvalidName(&'a str),
+    /// The key is not one this program knows.
+    Unknown(&'a str)
+}
+
+/// Read one line of config.env.
+///
+/// # Arguments
+///
+/// * `line` — the line, already trimmed.
+/// * `allowed` — the keys this program knows.
+///
+/// # Returns
+///
+/// The key and the value, or the problem that stopped the line.
+fn parse_line<'a>(line: &'a str, allowed: &HashSet<&str>) -> Result<(&'a str, &'a str), LineProblem<'a>> {
+    let Some((key, value)) = line.split_once('=') else {
+        return Err(LineProblem::NotAnAssignment);
+    };
+
+    let key = key.trim();
+    if !key.chars().all(|c| c.is_ascii_alphanumeric() || c == '_')
+        || key.starts_with(|c: char| c.is_ascii_digit())
+    {
+        return Err(LineProblem::InvalidName(key));
+    }
+
+    if !allowed.contains(key) {
+        return Err(LineProblem::Unknown(key));
+    }
+
+    Ok((key, value.trim()))
+}
+
+/// Read config.env in one pass.
+///
+/// The environment wins over the file, so
+/// `HALOGEN_REASONING_EFFORT=low hfs model use qwen` overrides the value the
+/// setup wrote for this start.
+///
+/// # Arguments
+///
+/// * `path` — path of the config file.
+/// * `lookup` — returns the environment value of a key, or `None` when the
+///   environment does not carry it.
+/// * `policy` — what to do with a line the parser cannot use.
+///
+/// # Returns
+///
+/// The loaded configuration.
+///
+/// # Errors
+///
+/// Returns an error when the file cannot be read, or when a line cannot be
+/// used and the policy is `LinePolicy::Fail`.
+fn parse_config_env<F>(path: &Path, lookup: F, policy: LinePolicy) -> AppResult<Config>
+where
+    F: Fn(&str) -> Option<String>
+{
+    let content = fs::read_to_string(path).map_err(|e| {
+        if e.kind() == std::io::ErrorKind::NotFound {
+            AppError::ConfigNotFound {
+                path: path.display().to_string()
+            }
+        } else {
+            AppError::from(e)
+        }
+    })?;
+
+    let allowed: HashSet<&str> = CONFIG_ALLOWED_KEYS.iter().copied().collect();
+    let path_text = path.display().to_string();
+
+    let mut config = Config {
+        source_path: Some(path.to_path_buf()),
+        ..Config::default()
+    };
+
+    for (index, raw) in content.lines().enumerate() {
+        let line_num = index + 1;
+        let line = raw.trim_end_matches('\r').trim();
+
+        if line.is_empty() || line.starts_with('#') {
+            continue;
+        }
+
+        let (key, value) = match parse_line(line, &allowed) {
+            Ok(pair) => pair,
+            Err(problem) => match (problem, policy) {
+                (LineProblem::NotAnAssignment, LinePolicy::Fail) => {
+                    return Err(AppError::ConfigInvalid {
+                        path:   path_text.clone(),
+                        reason: format!("line {line_num}: expected KEY=value, got: {line}")
+                    });
+                }
+                (LineProblem::InvalidName(name), LinePolicy::Fail) => {
+                    return Err(AppError::ConfigInvalid {
+                        path:   path_text.clone(),
+                        reason: format!("line {line_num}: invalid variable name: {name}")
+                    });
+                }
+                (LineProblem::Unknown(key), LinePolicy::Fail) => {
+                    return Err(AppError::UnknownKey {
+                        key: key.to_string()
+                    });
+                }
+                (LineProblem::NotAnAssignment, LinePolicy::Skip) => {
+                    crate::cli::output::warn(&format!(
+                        "Line {line_num} of config.env is not KEY=value — it was left out."
+                    ));
+                    continue;
+                }
+                (LineProblem::InvalidName(name), LinePolicy::Skip) => {
+                    crate::cli::output::warn(&format!(
+                        "Line {line_num} of config.env names a setting that cannot exist: {name}"
+                    ));
+                    continue;
+                }
+                (LineProblem::Unknown(key), LinePolicy::Skip) => {
+                    crate::cli::output::warn(&format!(
+                        "Line {line_num} of config.env names a setting this program does not know: {key}"
+                    ));
+                    continue;
+                }
+            }
+        };
+
+        let effective = lookup(key)
+            .filter(|env_value| !env_value.is_empty())
+            .unwrap_or_else(|| value.to_string());
+
+        if let Err(error) = try_set_all(&mut config, key, &effective, &path_text) {
+            match policy {
+                LinePolicy::Fail => return Err(error),
+                LinePolicy::Skip => crate::cli::output::warn(&format!(
+                    "Line {line_num} of config.env holds a value this key does not take — it was left out: {error}"
+                )),
+            }
+        }
+    }
+
+    Ok(config)
+}
+
 /// Load config.env with an explicit environment lookup.
 ///
 /// The lookup decides which environment value wins over the file. It exists
@@ -51,127 +208,17 @@ pub fn load_config_with_env<F>(path: &Path, lookup: F) -> AppResult<Config>
 where
     F: Fn(&str) -> Option<String>
 {
-    let content = fs::read_to_string(path).map_err(|e| {
-        if e.kind() == std::io::ErrorKind::NotFound {
-            AppError::ConfigNotFound {
-                path: path.display().to_string()
-            }
-        } else {
-            AppError::from(e)
-        }
-    })?;
-
-    let mut config = Config {
-        source_path: Some(path.to_path_buf()),
-        ..Config::default()
-    };
-
-    let allowed: HashSet<&str> = CONFIG_ALLOWED_KEYS.iter().copied().collect();
-
-    for (line_num, line) in content.lines().enumerate() {
-        let line_num = line_num + 1;
-        let line = line.trim_end_matches('\r').trim();
-
-        if line.is_empty() || line.starts_with('#') {
-            continue;
-        }
-
-        let Some((key, value)) = line.split_once('=') else {
-            return Err(AppError::ConfigInvalid {
-                path:   path.display().to_string(),
-                reason: format!("line {line_num}: expected KEY=value, got: {line}")
-            });
-        };
-
-        let key = key.trim();
-        let value = value.trim();
-
-        if !key.chars().all(|c| c.is_ascii_alphanumeric() || c == '_')
-            || key.starts_with(|c: char| c.is_ascii_digit())
-        {
-            return Err(AppError::ConfigInvalid {
-                path:   path.display().to_string(),
-                reason: format!("line {line_num}: invalid variable name: {key}")
-            });
-        }
-
-        if !allowed.contains(key) {
-            return Err(AppError::UnknownKey {
-                key: key.to_string()
-            });
-        }
-
-        let effective = lookup(key)
-            .filter(|v| !v.is_empty())
-            .unwrap_or_else(|| value.to_string());
-
-        try_set_all(&mut config, key, &effective, &path.display().to_string())?;
-    }
-
-    Ok(config)
+    parse_config_env(path, lookup, LinePolicy::Fail)
 }
 
-/// Load config.env, ignoring unknown keys instead of failing.
+/// Load config.env, warning about lines this build cannot use instead of
+/// failing. The environment still wins over the file.
 ///
 /// # Errors
 ///
-/// Returns an error when the operation fails.
+/// Returns an error when the file cannot be read.
 pub fn load_config_ignoring_unknown_keys(path: &Path) -> AppResult<Config> {
-    let allowed: HashSet<&str> = CONFIG_ALLOWED_KEYS.iter().copied().collect();
-
-    let content = fs::read_to_string(path).map_err(|e| {
-        if e.kind() == std::io::ErrorKind::NotFound {
-            AppError::ConfigNotFound {
-                path: path.display().to_string()
-            }
-        } else {
-            AppError::from(e)
-        }
-    })?;
-
-    let mut config = Config {
-        source_path: Some(path.to_path_buf()),
-        ..Config::default()
-    };
-
-    for (line_num, line) in content.lines().enumerate() {
-        let line_num = line_num + 1;
-        let line = line.trim_end_matches('\r').trim();
-
-        if line.is_empty() || line.starts_with('#') {
-            continue;
-        }
-
-        let Some((key, value)) = line.split_once('=') else {
-            crate::cli::output::warn(&format!(
-                "Line {line_num} of config.env is not KEY=value — it was left out."
-            ));
-            continue;
-        };
-
-        let key = key.trim();
-        let value = value.trim();
-
-        if !key.chars().all(|c| c.is_ascii_alphanumeric() || c == '_')
-            || key.starts_with(|c: char| c.is_ascii_digit())
-        {
-            crate::cli::output::warn(&format!(
-                "Line {line_num} of config.env names a setting that cannot exist: {key}"
-            ));
-            continue;
-        }
-
-        if !allowed.contains(key) {
-            crate::cli::output::warn(&format!(
-                "Line {line_num} of config.env names a setting this program does not know: {key}"
-            ));
-            continue;
-        }
-
-        let _ = try_set_all(&mut config, key, value, &path.display().to_string());
-    }
-
-    Ok(config)
+    parse_config_env(path, |key| std::env::var(key).ok(), LinePolicy::Skip)
 }
 
 /// Put one value of the file into the configuration.
