@@ -127,30 +127,31 @@ fn check_kernel_version() -> AppResult<()> {
 
     let version_str = String::from_utf8_lossy(&output.stdout).trim().to_string();
 
-    let parts: Vec<&str> = version_str.split('.').collect();
-    if parts.len() < 2 {
-        return Err(AppError::Generic {
+    let (major, minor) = crate::system::check::kernel_version(&version_str).ok_or_else(|| {
+        AppError::Generic {
             message: format!("Could not parse kernel version: {version_str}")
-        });
-    }
+        }
+    })?;
 
-    let major: u32 = parts[0].parse().unwrap_or(0);
-    let minor: u32 = parts[1]
-        .split('-')
-        .next()
-        .unwrap_or("0")
-        .parse()
-        .unwrap_or(0);
+    let minimum = crate::system::check::MINIMUM_KERNEL;
+    let minimum_text = format!("{}.{}", minimum.0, minimum.1);
+    let enough =
+        major > minimum.0 || (major == minimum.0 && minor >= minimum.1);
 
-    if major >= 7 {
-        ok(&format!("Kernel {major}.{minor} — the minimum is 7.0"));
+    if enough {
+        ok(&format!("Kernel {major}.{minor} — the minimum is {minimum_text}"));
     } else {
-        warn(&format!("Kernel {major}.{minor} — the minimum is 7.0"));
-        warn("Halogen Flash needs kernel 7.0 or newer to register the model files read-only.");
+        warn(&format!("Kernel {major}.{minor} — the minimum is {minimum_text}"));
+        warn(&format!(
+            "Halogen Flash needs kernel {minimum_text} or newer to register the model files \
+             read-only."
+        ));
         warn("On Ubuntu, install the HWE kernel: sudo apt install linux-generic-hwe-24.04");
         return Err(AppError::Generic {
-            message: "The kernel is too old. Upgrade to 7.0 or newer and run `hfs setup` again."
-                .to_string()
+            message: format!(
+                "The kernel is too old. Upgrade to {minimum_text} or newer and run `hfs setup` \
+                 again."
+            )
         });
     }
 

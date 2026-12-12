@@ -52,7 +52,8 @@ const MINIMUM_MEMORY_GIB: u64 = 32;
 const LARGE_MODEL_MEMORY_GIB: u64 = 96;
 
 /// The smallest kernel the engine runs on.
-const MINIMUM_KERNEL: (u32, u32) = (7, 0);
+/// The kernel the wrapper needs, major and minor.
+pub const MINIMUM_KERNEL: (u32, u32) = (7, 0);
 
 /// The version of a kernel release.
 ///
@@ -63,7 +64,9 @@ const MINIMUM_KERNEL: (u32, u32) = (7, 0);
 /// # Returns
 ///
 /// The major and the minor number, when the release carries them.
-fn kernel_version(release: &str) -> Option<(u32, u32)> {
+/// The major and minor of a kernel release string like `7.1.2-1-foo`.
+#[must_use]
+pub fn kernel_version(release: &str) -> Option<(u32, u32)> {
     let mut parts = release.split('.');
     let major = parts.next()?.parse::<u32>().ok()?;
     let minor = parts.next()?.split('-').next()?.parse::<u32>().ok()?;
