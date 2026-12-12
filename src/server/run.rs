@@ -235,7 +235,10 @@ pub async fn run_model(config: &Config, options: RunOptions) -> AppResult<()> {
     let npu_models_for_report = config.halogen_npu_models.clone().filter(|s| !s.is_empty());
     let (spec, log_file) = prepare_container(config, &options, kv8_on)?;
 
-    pull_image_if_missing(&spec.image)?;
+    crate::podman::pull_image_if_missing(
+        &spec.image,
+        &format!("The server is not here yet; fetching {} ...", spec.image)
+    )?;
 
     print_connection_info(
         config,
@@ -303,7 +306,10 @@ fn run_registry_model(config: &Config, options: &RunOptions) -> AppResult<()> {
     let image = registry.image.as_deref().ok_or_else(|| AppError::Generic {
         message: format!("the registry holds no image for {}", options.model.as_str())
     })?;
-    pull_image_if_missing(image)?;
+    crate::podman::pull_image_if_missing(
+        image,
+        &format!("The server is not here yet; fetching {image} ...")
+    )?;
 
     let spec = ContainerSpec::for_registry_model(options.model, config)?;
 
@@ -318,28 +324,6 @@ fn run_registry_model(config: &Config, options: &RunOptions) -> AppResult<()> {
     }
 
     Ok(())
-}
-
-/// Pull image if not present.
-fn pull_image_if_missing(image: &str) -> AppResult<()> {
-    if !image_exists(image)? {
-        crate::cli::output::info(&format!("The server is not here yet; fetching {image} ..."));
-        let status = Command::new("podman").args(["pull", image]).status()?;
-        if !status.success() {
-            return Err(AppError::PodmanError {
-                command: "podman pull".to_string(),
-                message: "Failed to pull image".to_string()
-            });
-        }
-    }
-    Ok(())
-}
-
-fn image_exists(image: &str) -> AppResult<bool> {
-    let output = Command::new("podman")
-        .args(["image", "exists", image])
-        .output()?;
-    Ok(output.status.success())
 }
 
 /// Take port from running server (stop NPU-only or show status).

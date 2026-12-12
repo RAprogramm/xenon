@@ -131,6 +131,33 @@ pub fn image_pull(image: &str) -> AppResult<()> {
     Ok(())
 }
 
+/// Whether the image is on this machine.
+///
+/// # Errors
+///
+/// Returns an error when podman cannot be asked.
+pub fn image_exists(image: &str) -> AppResult<bool> {
+    Ok(podman_output(&["image", "exists", image])?.status.success())
+}
+
+/// Pull the image when it is not on the machine yet.
+///
+/// # Arguments
+///
+/// * `image` — the image to fetch.
+/// * `progress` — the line shown before the pull starts.
+///
+/// # Errors
+///
+/// Returns an error when podman cannot be asked or the pull fails.
+pub fn pull_image_if_missing(image: &str, progress: &str) -> AppResult<()> {
+    if image_exists(image)? {
+        return Ok(());
+    }
+    crate::cli::output::info(progress);
+    image_pull(image)
+}
+
 /// Get the image digest for a local image.
 ///
 /// # Errors

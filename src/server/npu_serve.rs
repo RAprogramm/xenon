@@ -150,7 +150,7 @@ pub async fn serve(config: &Config, npu_ids: Option<String>) -> AppResult<()> {
 
     let spec = ContainerSpec::for_checkpointless(config, npu.as_ref(), log_file.clone())?;
 
-    pull_image_if_missing(&image)?;
+    crate::podman::pull_image_if_missing(&image, &format!("Pulling image: {image}"))?;
 
     let cmd = spec.to_command();
     let _child = std::process::Command::new(cmd[0].as_str())
@@ -240,27 +240,5 @@ fn load_npu_manifest(image: &str) -> AppResult<NpuManifest> {
 
     let content = String::from_utf8_lossy(&output.stdout);
     NpuManifest::parse(&content)
-}
-
-fn pull_image_if_missing(image: &str) -> AppResult<()> {
-    let exists = std::process::Command::new("podman")
-        .args(["image", "exists", image])
-        .output()?
-        .status
-        .success();
-
-    if !exists {
-        info(&format!("Pulling image: {image}"));
-        let status = std::process::Command::new("podman")
-            .args(["pull", image])
-            .status()?;
-        if !status.success() {
-            return Err(AppError::PodmanError {
-                command: "podman pull".to_string(),
-                message: "Failed to pull image".to_string()
-            });
-        }
-    }
-    Ok(())
 }
 
