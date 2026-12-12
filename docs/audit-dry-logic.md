@@ -132,10 +132,10 @@ They are listed once each in the sections below.
 - [x] **REG-D04** `registry/upstream.rs:402,687-748,771-854` (medium) — manifest → config digest → blob → labels/env is implemented twice, Accept header pasted verbatim, and `refresh` runs the whole flow twice. Fix: generalize `fetch_image_config` and call it once per image. Commit: `6959fc4`.
 - [ ] **REG-D05** `registry/upstream.rs:498-503` vs `193-198` (low) — newest-tag-with-suffix logic duplicated. Fix: one `newest_tag_with_suffix`.
 - [x] **REG-D06** `registry/upstream.rs:389` (low) — `cache_is_fresh()` parses the cache and then `load_cache()` parses it again. Fix: one `fresh_cache() -> Option<UpstreamRegistry>`. Commit: `0dc0cf1`.
-- [x] **REG-D07** `registry/container.rs:263-272` vs `455-461` (medium) — NPU env push block duplicated in two constructors. Fix: one `push_npu_env(...)`. Commit: `c355819`.
-- [x] **REG-D08** `registry/container.rs:283-290` vs `462-468` (medium) — NPU volume mount guard duplicated. Fix: one `npu_volume(...)`. Commit: `c355819`.
-- [x] **REG-D09** `registry/container.rs:198-219,369-380,430-441` (medium) — API key and `halogen_extra_env` splitting copied into three constructors. Fix: one `push_common_env`. Commit: `c355819`.
-- [x] **REG-D10** `registry/container.rs:309-315` vs `476-482` (low) — `ConfigInvalid { "HALOGEN_IMAGE not set" }` construction copied. Fix: one `image_missing_error(config)`. Commit: `c355819`.
+- [x] **REG-D07** `registry/container.rs:263-272` vs `455-461` (medium) — NPU env push block duplicated in two constructors. Fix: one `push_npu_env(...)`. Commit: `06636c7`.
+- [x] **REG-D08** `registry/container.rs:283-290` vs `462-468` (medium) — NPU volume mount guard duplicated. Fix: one `push_npu_volume(...)`. Commit: `06636c7`.
+- [x] **REG-D09** `registry/container.rs:198-219,369-380,430-441` (medium) — API key and `halogen_extra_env` splitting copied into three constructors. Fix: one `push_common_env`. Commit: `06636c7`.
+- [x] **REG-D10** `registry/container.rs:309-315` vs `476-482` (low) — `ConfigInvalid { "HALOGEN_IMAGE not set" }` construction copied. Fix: one `image_or_error(config)`. Commit: `06636c7`.
 - [x] **REG-D11** `registry/mod.rs:27-44` and `registry/npu.rs:441-457` (medium) — `home_dir().unwrap_or_else(|| PathBuf::from("/")).join(...)` repeated eight times. Fix: one `home_relative(rel)` helper. Commit: `0041aa5`.
 - [x] **REG-D12** `registry/mod.rs:104-107`, `registry/npu.rs:237`, `system/check.rs:100`, `system/report.rs:19` (medium) — byte-to-GiB conversion and `1024³` re-implemented four times although `crate::weights::gibibytes` is public. Fix: one shared `gibibytes()`. Commit: `ce942fb`.
 - [x] **REG-D13** `registry/models.rs:200-213` vs `154-159` (medium) — `is_model_key` duplicates the alias list from `FromStr`; a new alias must be added twice. Fix: `ModelKey::from_str(s).is_ok()`. Commit: `c465361`.
@@ -379,3 +379,4 @@ They are listed once each in the sections below.
 | CLI-D03 | `31a0012` | 2026-12-10 |
 | CLI-D06 | `d2aae58` | 2026-12-10 |
 | CLI-L08 | `d2aae58` | 2026-12-10 |
+| REG-D07, REG-D08, REG-D09, REG-D10 | `06636c7` | 2026-12-12 |
