@@ -256,7 +256,7 @@ They are listed once each in the sections below.
 - [x] **SET-L01** `setup/preflight.rs:257` (medium) — if `GRUB_CMDLINE_LINUX_DEFAULT="` is absent, all inserts are silently skipped but the file is rewritten, GRUB rebuilt, and success reported. Fix: error or warn when the key is missing. Commit: `23e18f3`.
 - [x] **SET-L02** `setup/interactive.rs:144` (medium) — declining the API key stores `Some("")`, which `prompt_api_key` treats as "already set" forever, and `claude.rs:110` then reports "Run hfs init first". Fix: keep `None` or re-prompt on an empty key.
 - [x] **SET-L03** `setup/interactive.rs:151,110,200` (medium) — prompts use hardcoded defaults and ignore current config, so re-running setup and pressing Enter silently resets port, models dir, vision, and slots. Fix: seed defaults from config.
-- [ ] **SET-L04** `setup/interactive.rs:227` (low) — the `u32::try_from(slots)` error branch is unreachable because `slots` is already range-checked to 1..=64. Fix: collapse to one conversion before the range check.
+- [x] **SET-L04** `setup/interactive.rs:227` (low) — the `u32::try_from(slots)` error branch is unreachable because `slots` is already range-checked to 1..=64. Fix: collapse to one conversion before the range check. One u32 conversion ahead of the range check; the error branch is reachable now. Commit: `a32b979`.
 - [x] **SET-L05** `setup/interactive.rs:80` (low) — option 2 claims "requires an API key" but nothing enforces it; 0.0.0.0 + declined key stores an empty key with only a warning. Fix: require the key or explicit confirmation. Commit: `ee29653`.
 - [x] **SET-L06** `integrations/claude.rs:124` and `opencode.rs:236` (medium) — base URL hardcodes `127.0.0.1` and ignores `config.bind_host`, so a custom bind address yields settings pointing at a dead address. Fix: map `0.0.0.0`/unset to loopback, otherwise use the configured host.
 - [ ] **SET-L07** `integrations/claude.rs:143` (low) — `HALOGEN_REPO_DIR` is inserted only when `repo_root` is `Some`, so a stale path from a previous install is never removed. Fix: remove the entry when `None`.
@@ -459,3 +459,4 @@ They are listed once each in the sections below.
 | SET-D11 | `79938f5` | 2026-12-12 |
 | SET-D13 | `b09895b` | 2026-12-12 |
 | SET-D14 | `49577df` | 2026-12-12 |
+| SET-L04 | `a32b979` | 2026-12-12 |
