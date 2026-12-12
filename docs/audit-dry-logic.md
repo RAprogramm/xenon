@@ -234,7 +234,7 @@ They are listed once each in the sections below.
 ### DRY
 
 - [x] **SET-D01** `setup/preflight.rs:137` (medium) — hand-rolled kernel release parsing duplicates `system/check.rs::kernel_version` and hardcodes the minimum. Fix: share the parser and `MINIMUM_KERNEL`. Commit: `f38b4c6`.
-- [ ] **SET-D02** `setup/preflight.rs:86` (medium, **groups**) — `/dev/kfd` + `/dev/dri/render*` probing duplicates `system/check.rs::access_requirement`. Fix: one `device_access()` deciding from file permissions; do not rely on group names.
+- [x] **SET-D02** `setup/preflight.rs:86` (medium, **groups**) — `/dev/kfd` + `/dev/dri/render*` probing duplicates `system/check.rs::access_requirement`. Fix: one `device_access()` deciding from file permissions; do not rely on group names. Commit: `096dcb6`.
 - [x] **SET-D03** `setup/preflight.rs:181,270` and `system/check.rs:269` (medium) — kernel parameter strings (`ttm.pages_limit=31457280`, `amdgpu.gttsize=122880`, `iommu.passthrough=1`) repeated as literals. Fix: one constant per parameter used in messages and inserts. Commit: `e395287`.
 - [ ] **SET-D04** `setup/preflight.rs:274-279,302-307` (low) — timestamped-backup + write block duplicated between GRUB and systemd-boot branches. Fix: one `backup_and_write(path, content)`.
 - [ ] **SET-D05** `setup/weights.rs:20-29,86-95,31,43` (low) — `models_dir` extraction duplicated and `selected_checkpoint` computed twice in one function. Fix: one `models_dir(config)` helper and compute the checkpoint once.
@@ -412,3 +412,4 @@ They are listed once each in the sections below.
 | CLI-L03 | `1885dab` | 2026-12-12 |
 | CLI-L04 | `b2b21ad` | 2026-12-12 |
 | CLI-L05 | `cf61547` | 2026-12-12 |
+| SET-D02 | `096dcb6` | 2026-12-12 |
