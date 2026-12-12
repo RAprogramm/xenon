@@ -133,10 +133,7 @@ async fn running_status(
                 .map(String::from)
         });
 
-    let npu_wanted = config
-        .halogen_npu_models
-        .as_ref()
-        .is_some_and(|models| !models.is_empty());
+    let npu_wanted = crate::registry::npu::npu_wanted(config);
     let npu_device = crate::registry::npu::npu_device_for_container(config);
     let npu_wanted_but_no_device = npu_wanted && npu_device.is_none();
 

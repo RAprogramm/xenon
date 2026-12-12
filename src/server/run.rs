@@ -125,21 +125,17 @@ async fn offer_weights_download(
 fn prepare_container(
     config: &Config,
     options: &RunOptions,
-    kv8_on: bool
+    kv8_on: bool,
+    npu_models: Option<&str>
 ) -> AppResult<(ContainerSpec, Option<PathBuf>)> {
-    let npu_models = config.halogen_npu_models.clone().filter(|s| !s.is_empty());
     let npu_device = if npu_models.is_some() {
         crate::registry::npu::npu_device_for_container(config)
     } else {
         None
     };
 
-    let mut spec = ContainerSpec::for_main_model(
-        config,
-        kv8_on,
-        npu_models.as_deref(),
-        npu_device.as_deref()
-    )?;
+    let mut spec =
+        ContainerSpec::for_main_model(config, kv8_on, npu_models, npu_device.as_deref())?;
 
     let log_file = if options.log {
         let log_file = crate::server::new_log_file("run")?;
@@ -232,8 +228,8 @@ pub async fn run_model(config: &Config, options: RunOptions) -> AppResult<()> {
         });
     }
 
-    let npu_models_for_report = config.halogen_npu_models.clone().filter(|s| !s.is_empty());
-    let (spec, log_file) = prepare_container(config, &options, kv8_on)?;
+    let npu_models = crate::registry::npu::npu_models(config);
+    let (spec, log_file) = prepare_container(config, &options, kv8_on, npu_models.as_deref())?;
 
     crate::podman::pull_image_if_missing(
         &spec.image,
@@ -244,7 +240,7 @@ pub async fn run_model(config: &Config, options: RunOptions) -> AppResult<()> {
         config,
         &spec,
         kv8_on,
-        npu_models_for_report.as_deref(),
+        npu_models.as_deref(),
         &weights_status,
         download_gib
     );
