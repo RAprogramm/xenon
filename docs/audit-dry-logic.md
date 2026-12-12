@@ -280,7 +280,7 @@ They are listed once each in the sections below.
 - [ ] **SRV-D07** `server/use_cmd.rs:409` vs `status.rs:147-151` (low) — the `weights_fresh(...)` call block duplicated. Fix: one `weights::freshness_for(config, dir)`.
 - [ ] **SRV-D08** `server/run.rs:235` vs `130` (low) — `halogen_npu_models.clone().filter(|s| !s.is_empty())` computed twice with a divergence risk. Fix: compute once and pass it in.
 - [ ] **SRV-D09** `server/run.rs:228,347,348` (low) — `"halogen-flash"` literal used three times while `npu_serve.rs:24` has `MAIN_CONTAINER` and `ModelKey::Qwen.container_name()` is the source of truth. Fix: use the constant or registry helper.
-- [ ] **SRV-D10** `server/status.rs:71,158-183,186-211` (medium) — three ~25-line `StatusOutput` struct literals differing only in model, container status, and sidecars. Fix: an `idle(port)` base constructor and override the differing fields.
+- [ ] **SRV-D10** `server/status.rs:71,158-183,186-211` (medium) — three ~25-line `StatusOutput` struct literals differing only in model, container status, and sidecars. Fix: an `idle(port)` base constructor and override the differing fields Commit: `1f7b25c`.
 - [ ] **SRV-D11** `server/mod.rs:95` vs `registry/npu.rs:393` (low) — `host_memory_gib` is byte-for-byte identical. **Verified.** Fix: delete the local copy and call the public registry helper.
 
 ### Logic
@@ -422,3 +422,4 @@ They are listed once each in the sections below.
 | SET-L14 | `1c0178f` | 2026-12-12 |
 | SET-L08 | `5d01146` | 2026-12-12 |
 | SRV-L03 | `f0f41c8` | 2026-12-12 |
+| SRV-D10 | `1f7b25c` | 2026-12-12 |
