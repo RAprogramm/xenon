@@ -181,13 +181,20 @@ pub fn search_down() -> AppResult<()> {
 
 /// Check if server answers on the given port.
 ///
+/// A server that is not listening answers `false` instead of an error, so a
+/// wait loop can poll it while the container starts.
+///
 /// # Errors
 ///
-/// Returns an error when the operation fails.
+/// Returns an error when the HTTP client cannot be created.
 pub async fn server_answers(port: u16, api_key: &str) -> AppResult<bool> {
     let url = format!("http://127.0.0.1:{port}/v1/models");
     let client = crate::http::client_with_timeout(std::time::Duration::from_secs(3))?;
-    crate::http::get_ok(&client, &url, api_key).await
+    let mut req = client.get(&url);
+    if !api_key.is_empty() {
+        req = req.header("Authorization", format!("Bearer {api_key}"));
+    }
+    Ok(req.send().await.is_ok_and(|r| r.status().is_success()))
 }
 
 /// The sidecar models the running server serves.

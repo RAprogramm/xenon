@@ -233,7 +233,7 @@ async fn prepare_switch(
         if !checkpointless
             && !force
             && running == Some(target)
-            && server_answers(port, api_key).await?
+            && super::server_answers(port, api_key).await?
         {
             info(&format!(
                 "{} is already running (no changes).",
@@ -344,7 +344,7 @@ async fn wait_for_answer(
         .unwrap_or(300);
 
     loop {
-        if server_answers(port, api_key).await? {
+        if super::server_answers(port, api_key).await? {
             let answer = server_first_model(port, api_key).await?;
             info(&format!(
                 "Live: {} (switched to {})",
@@ -380,20 +380,6 @@ async fn wait_for_answer(
 
         std::thread::sleep(std::time::Duration::from_secs(3));
     }
-}
-
-async fn server_answers(port: u16, api_key: &str) -> AppResult<bool> {
-    let url = format!("http://127.0.0.1:{port}/v1/models");
-    let client = reqwest::Client::builder()
-        .timeout(std::time::Duration::from_secs(3))
-        .build()?;
-
-    let mut req = client.get(&url);
-    if !api_key.is_empty() {
-        req = req.header("Authorization", format!("Bearer {api_key}"));
-    }
-
-    Ok(req.send().await.is_ok_and(|r| r.status().is_success()))
 }
 
 async fn server_first_model(port: u16, api_key: &str) -> AppResult<Option<String>> {

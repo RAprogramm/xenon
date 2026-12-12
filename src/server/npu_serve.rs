@@ -169,7 +169,7 @@ pub async fn serve(config: &Config, npu_ids: Option<String>) -> AppResult<()> {
     let started = std::time::Instant::now();
 
     loop {
-        if server_answers(port, &api_key).await? {
+        if super::server_answers(port, &api_key).await? {
             if let Some(mount) = &npu {
                 info(&format!("Served: {}", mount.ids));
             } else {
@@ -262,20 +262,6 @@ fn pull_image_if_missing(image: &str) -> AppResult<()> {
         }
     }
     Ok(())
-}
-
-async fn server_answers(port: u16, api_key: &str) -> AppResult<bool> {
-    let url = format!("http://127.0.0.1:{port}/v1/models");
-    let client = reqwest::Client::builder()
-        .timeout(Duration::from_secs(3))
-        .build()?;
-
-    let mut req = client.get(&url);
-    if !api_key.is_empty() {
-        req = req.header("Authorization", format!("Bearer {api_key}"));
-    }
-
-    Ok(req.send().await.is_ok_and(|r| r.status().is_success()))
 }
 
 fn new_start_log(prefix: &str) -> PathBuf {
