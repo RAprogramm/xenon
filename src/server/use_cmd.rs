@@ -129,10 +129,9 @@ async fn start_target(config: &Config, target: ModelKey, options: &UseOptions) -
         return crate::server::run_model(
             config,
             crate::server::RunOptions {
-                model:          target,
-                log:            options.engine.log,
-                lowvram:        options.engine.lowvram,
-                explicit_model: true
+                model:   target,
+                log:     options.engine.log,
+                lowvram: options.engine.lowvram
             }
         )
         .await;

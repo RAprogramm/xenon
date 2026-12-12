@@ -25,19 +25,17 @@ use crate::{
 /// Options for running a model.
 #[derive(Debug, Clone)]
 pub struct RunOptions {
-    pub model:          ModelKey,
-    pub log:            bool,
-    pub lowvram:        bool,
-    pub explicit_model: bool
+    pub model:   ModelKey,
+    pub log:     bool,
+    pub lowvram: bool
 }
 
 impl Default for RunOptions {
     fn default() -> Self {
         Self {
-            model:          ModelKey::Qwen,
-            log:            false,
-            lowvram:        false,
-            explicit_model: false
+            model:   ModelKey::Qwen,
+            log:     false,
+            lowvram: false
         }
     }
 }
