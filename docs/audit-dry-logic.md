@@ -300,7 +300,7 @@ They are listed once each in the sections below.
 - [x] **SRV-L10** `server/run.rs:184-188` (medium) — `check_start_preflight` is reached only for `ModelKey::Qwen` because registry models return earlier, so the memory checks for Inkling/Flint/Qwen27B/Qwen4_35B are dead in production. Fix: call preflight before the dispatch Commit: `7417ea7`.
 - [x] **SRV-L11** `server/use_cmd.rs:299`, `server/npu_serve.rs:128-130` (low) — `podman rm -f` failures are swallowed with `let _ = ...status()`, surfacing later as a confusing pull/run error. Fix: check status and return `PodmanError`. Commit: `cbd946f`.
 - [x] **SRV-L12** `server/run.rs:31` (low) — `RunOptions::explicit_model` is written and defaulted but never read anywhere. Fix: remove the field or implement its promised behavior. The field is removed from RunOptions, its default, and the detached start that set it. Commit: `d4d747f`.
-- [ ] **SRV-L13** `server/run.rs:497` (low) — the signal-handler `Mutex<Option<u32>>` is never cleared after `child.wait()`, so a late signal can hit a reused PID; the forwarded `kill` result is swallowed. Fix: clear the guard and report kill failures.
+- [x] **SRV-L13** `server/run.rs:497` (low) — the signal-handler `Mutex<Option<u32>>` is never cleared after `child.wait()`, so a late signal can hit a reused PID; the forwarded `kill` result is swallowed. Fix: clear the guard and report kill failures. SignalGuard clears the pid as soon as the child is waited on, forward_signal reports a refused or failed kill, and two tests cover the guard and a real forwarded signal. Commit: `9d4e32a`.
 - [ ] **SRV-L14** `server/status.rs:436` (low) — `is_running()` treats the empty string (container disappeared between probe and status query) as running, showing an empty green cell and failing with a network error. Fix: treat empty as not running, or use a typed status.
 - [x] **SRV-L15** `server/status.rs:597` (low) — 61-119 minutes prints "checked 1 hours ago". Fix: singularize 1 hour and 1 day. Checked_ago owns the wording; 60-119 minutes read 1 hour, 1440-2879 read 1 day. Commit: `377b4c3`.
 - [x] **SRV-L16** `server/mod.rs:219` (medium) — `served_sidecars` documents that errors degrade to an empty list, but the second HTTP call propagates its error, failing the whole `hfs status`. Fix: map the fetch failure to an empty list.
@@ -474,3 +474,4 @@ They are listed once each in the sections below.
 | SRV-D07 | `c760ef1` | 2026-12-12 |
 | SRV-D08 | `bb3c661` | 2026-12-12 |
 | SRV-L12 | `d4d747f` | 2026-12-12 |
+| SRV-L13 | `9d4e32a` | 2026-12-12 |
