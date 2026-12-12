@@ -141,7 +141,7 @@ async fn start_target(config: &Config, target: ModelKey, options: &UseOptions) -
     let registry = crate::registry::models::ModelRegistry::from_key(target);
     ensure_installed(&registry, target, config)?;
     let port = server_port(config)?;
-    let api_key = config.halogen_api_key.clone().unwrap_or_default();
+    let api_key = config.api_key_or_empty();
 
     if prepare_switch(&registry, target, port, &api_key, options.force).await? {
         return Ok(());
@@ -195,7 +195,7 @@ fn ensure_installed(
 ///
 /// Returns an error when the configuration holds no port.
 fn server_port(config: &Config) -> AppResult<u16> {
-    let port = config.get::<u16>("PORT", "PORT", 8731);
+    let port = config.server_port();
     if port == 0 {
         return Err(AppError::ConfigInvalid {
             path:   config

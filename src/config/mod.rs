@@ -253,6 +253,21 @@ impl Config {
         }
     }
 
+    /// The port the engine answers on when the configuration names none.
+    pub const DEFAULT_PORT: u16 = 8731;
+
+    /// The port the server listens on.
+    #[must_use]
+    pub fn server_port(&self) -> u16 {
+        self.get::<u16>("PORT", "PORT", Self::DEFAULT_PORT)
+    }
+
+    /// The key clients present, empty when the server answers without one.
+    #[must_use]
+    pub fn api_key_or_empty(&self) -> String {
+        self.halogen_api_key.clone().unwrap_or_default()
+    }
+
     /// Get a bool setting with precedence.
     #[must_use]
     pub fn get_bool(&self, key: &str, env_key: &str, default: bool) -> bool {
@@ -429,6 +444,14 @@ mod tests {
         assert_eq!(config.client_host(), "127.0.0.1");
         config.bind_host = Some("192.168.1.5".to_string());
         assert_eq!(config.client_host(), "192.168.1.5");
+    }
+
+    #[test]
+    fn a_key_the_configuration_omits_reads_as_empty() {
+        let mut config = Config::default();
+        assert_eq!(config.api_key_or_empty(), "");
+        config.halogen_api_key = Some("secret".to_string());
+        assert_eq!(config.api_key_or_empty(), "secret");
     }
 
     #[test]

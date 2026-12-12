@@ -127,8 +127,8 @@ async fn npu_status(config: &Config) -> AppResult<()> {
         print_model_check_results(&results, colors, 2);
     }
 
-    let port = config.get::<u16>("PORT", "PORT", 8731);
-    let api_key = config.halogen_api_key.clone().unwrap_or_default();
+    let port = config.server_port();
+    let api_key = config.api_key_or_empty();
     let serving = if crate::server::server_answers(port, &api_key).await? {
         match crate::server::served_sidecars(config).await? {
             loaded if loaded.is_empty() => {

@@ -28,7 +28,7 @@ use crate::{
 ///
 /// Returns an error when a full model holds the port.
 fn ensure_port_free(config: &Config) -> AppResult<bool> {
-    let port = config.get::<u16>("PORT", "PORT", 8731);
+    let port = config.server_port();
 
     if container_running(MAIN_CONTAINER) {
         if server_without_checkpoint(MAIN_CONTAINER) {
@@ -137,8 +137,8 @@ pub async fn serve(config: &Config, npu_ids: Option<String>) -> AppResult<()> {
 
     let search = crate::server::spawn_search_when_up(config, MAIN_CONTAINER);
 
-    let port = config.get::<u16>("PORT", "PORT", 8731);
-    let api_key = config.halogen_api_key.clone().unwrap_or_default();
+    let port = config.server_port();
+    let api_key = config.api_key_or_empty();
     let started = std::time::Instant::now();
 
     loop {

@@ -16,8 +16,8 @@ use crate::{
 ///
 /// Returns an error when the operation fails.
 pub async fn probe_npu_models(config: &Config) -> AppResult<()> {
-    let port = config.get::<u16>("PORT", "PORT", 8731);
-    let api_key = config.halogen_api_key.clone().unwrap_or_default();
+    let port = config.server_port();
+    let api_key = config.api_key_or_empty();
 
     if !crate::server::server_answers(port, &api_key).await? {
         return Err(AppError::Generic {

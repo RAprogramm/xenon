@@ -163,7 +163,7 @@ pub fn is_search_configured(config: &crate::config::Config) -> bool {
 /// The base address of the search service.
 #[must_use]
 pub fn build_search_url(config: &crate::config::Config) -> String {
-    let search_port = search_port_for(config.get::<u16>("PORT", "PORT", 8731));
+    let search_port = search_port_for(config.server_port());
     format!("http://127.0.0.1:{search_port}")
 }
 
@@ -376,7 +376,7 @@ pub async fn start_service(config: &crate::config::Config) -> AppResult<()> {
         crate::cli::output::info("Downloading the search service (~100 MB)...");
     }
 
-    let port = search_port_for(config.get::<u16>("PORT", "PORT", 8731));
+    let port = search_port_for(config.server_port());
     let output = Command::new("podman")
         .args([
             "run",
@@ -437,7 +437,7 @@ pub async fn cmd_test(config: &crate::config::Config) -> AppResult<()> {
         });
     }
 
-    let port = config.get::<u16>("PORT", "PORT", 8731);
+    let port = config.server_port();
     let api_key = std::env::var("HALOGEN_API_KEY").unwrap_or_default();
     let model = get_first_model(port, &api_key).await?;
 

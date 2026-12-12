@@ -267,8 +267,8 @@ pub async fn server_answers(port: u16, api_key: &str) -> AppResult<bool> {
 ///
 /// Returns an error when the model list cannot be read.
 pub async fn served_sidecars(config: &Config) -> AppResult<Vec<String>> {
-    let port = config.get::<u16>("PORT", "PORT", 8731);
-    let api_key = config.halogen_api_key.clone().unwrap_or_default();
+    let port = config.server_port();
+    let api_key = config.api_key_or_empty();
 
     if !server_answers(port, &api_key).await.unwrap_or(false) {
         return Ok(Vec::new());

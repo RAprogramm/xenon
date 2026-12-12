@@ -88,7 +88,7 @@ impl PublishArgs {
     /// machine.
     pub fn from_config(config: &Config) -> AppResult<Self> {
         let bind_host = config.get_string("BIND_HOST", "BIND_HOST", "127.0.0.1");
-        let host_port = config.get::<u16>("PORT", "PORT", 8731);
+        let host_port = config.server_port();
 
         if bind_host != "0.0.0.0"
             && !LOOPBACK_NAMES.contains(&bind_host.as_str())

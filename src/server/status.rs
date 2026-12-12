@@ -192,8 +192,8 @@ fn bare_server_status(port: u16, status: &str) -> StatusOutput {
 ///
 /// Returns an error when the operation fails.
 pub async fn server_status(config: &Config) -> AppResult<StatusOutput> {
-    let port = config.get::<u16>("PORT", "PORT", 8731);
-    let api_key = config.halogen_api_key.clone().unwrap_or_default();
+    let port = config.server_port();
+    let api_key = config.api_key_or_empty();
     let installed_version = config
         .halogen_image
         .as_deref()

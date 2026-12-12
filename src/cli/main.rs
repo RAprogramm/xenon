@@ -208,7 +208,7 @@ fn create_config(path: &std::path::Path) -> AppResult<Config> {
         config.bind_host = Some("127.0.0.1".to_string());
     }
     if config.port.is_none() {
-        config.port = Some(8731);
+        config.port = Some(Config::DEFAULT_PORT);
     }
     if config.models_dir.is_none() {
         config.models_dir = Some(

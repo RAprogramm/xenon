@@ -360,7 +360,7 @@ fn print_connection_info(
     let colors = scheme();
 
     let bind_host = config.get_string("BIND_HOST", "BIND_HOST", "127.0.0.1");
-    let port = config.get::<u16>("PORT", "PORT", 8731);
+    let port = config.server_port();
 
     let display_host = if bind_host == "0.0.0.0" {
         get_first_local_ip().unwrap_or_else(|| "0.0.0.0".to_string())
