@@ -568,11 +568,15 @@ fn load_npu_manifest(config: &Config) -> AppResult<NpuManifest> {
     let cache_file = cache_dir.join("npu-manifest.txt");
     let cache_image_file = cache_dir.join("npu-manifest.image");
 
-    let image_digest = std::process::Command::new("podman")
+    let inspected = std::process::Command::new("podman")
         .args(["image", "inspect", image, "--format", "{{.Id}}"])
-        .output()?
-        .stdout;
-    let image_digest = String::from_utf8_lossy(&image_digest).trim().to_string();
+        .output()?;
+    let image_digest = String::from_utf8_lossy(&inspected.stdout).trim().to_string();
+    if !inspected.status.success() || image_digest.is_empty() {
+        return Err(AppError::Generic {
+            message: format!("the image {image} is not here — run `hfs upgrade --engine`"),
+        });
+    }
 
     let cached_digest = std::fs::read_to_string(&cache_image_file).unwrap_or_default();
     if cached_digest == image_digest && cache_file.exists() {
