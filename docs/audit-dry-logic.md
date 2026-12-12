@@ -68,8 +68,8 @@ They are listed once each in the sections below.
 ### DRY
 
 - [x] **CFG-D01** `config/mod.rs:141-152` (medium) — 12 keys are listed twice in `CONFIG_ALLOWED_KEYS` (126 entries, 114 unique), so `from_environment` calls `set_config_field` twice per duplicated key. **Verified.** Evidence: `"HALOGEN_MODEL_ID",` at lines 50 and 141. Fix: delete the second block of true duplicates; keep only genuinely new keys (`HALOGEN_EXTRA_ENV`, `HALOGEN_INKLING_IMAGE`, `HALOGEN_FLINT_IMAGE`, `HF_TOKEN`, `BIND_HOST`, `PORT`, `MODELS_DIR`, checksums).
-- [ ] **CFG-D02** `config/fields/mod.rs:114-127,143-177,185-220` (medium) — the ordered list of 12 field groups is hand-maintained in `all_keys`, `try_set_all`, `try_get_all`, and the whitelist: four places to update. Fix: one table of groups with `keys`/`set`/`get` accessors; derive all four lists from it.
-- [ ] **CFG-D03** `config/fields/model.rs:33,81,105` vs `config/fields/core.rs:41,93,120` (medium) — `HALOGEN_QWEN_HF_URL` is handled by two groups; `try_set_all` consults core first, so the `model.rs` arms are dead. Fix: keep one owner, reject cross-group duplicates loudly.
+- [ ] **CFG-D02** `config/fields/mod.rs:114-127,143-177,185-220` (medium) — the ordered list of 12 field groups is hand-maintained in `all_keys`, `try_set_all`, `try_get_all`, and the whitelist: four places to update. Fix: one table of groups with `keys`/`set`/`get` accessors; derive all four lists from it Commit: `f04f2d7`.
+- [ ] **CFG-D03** `config/fields/model.rs:33,81,105` vs `config/fields/core.rs:41,93,120` (medium) — `HALOGEN_QWEN_HF_URL` is handled by two groups; `try_set_all` consults core first, so the `model.rs` arms are dead. Fix: keep one owner, reject cross-group duplicates loudly Commit: `f04f2d7`.
 - [x] **CFG-D04** `config/search.rs:189-206` vs `385-401` (medium) — `enable_search_in_config` has zero callers while `cmd_install` re-implements its filter/push/rewrite block inline. Fix: call the helper from `cmd_install`. Commit: `1d2743a`.
 - [x] **CFG-D05** `config/search.rs:222-250` vs `257-287` (medium) — `stop_search_container_async` is a line-for-line clone of `stop_search_container` and has no callers. Fix: delete it. Commit: `4267bea`.
 - [x] **CFG-D06** `config/search.rs:76-82,176-180,647-653` (medium) — "port + 1, skip 8730/8731" exists three times with `if` in two places and `while` in the third. Fix: one `fn search_port_for(port: u16) -> u16` with the `while` semantics. Commit: `10d0f45`.
@@ -423,3 +423,4 @@ They are listed once each in the sections below.
 | SET-L08 | `5d01146` | 2026-12-12 |
 | SRV-L03 | `f0f41c8` | 2026-12-12 |
 | SRV-D10 | `1f7b25c` | 2026-12-12 |
+| CFG-D02, CFG-D03 | `f04f2d7` | 2026-12-12 |
