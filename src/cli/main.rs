@@ -174,8 +174,8 @@ fn load_config_for_setup(
     Ok(config)
 }
 
-/// Load a configuration file, falling back to the defaults when it holds
-/// keys this build does not know.
+/// Load a configuration file, falling back to the environment when the file
+/// cannot be read or a value does not fit.
 ///
 /// # Arguments
 ///
@@ -189,9 +189,10 @@ fn load_readable_config(path: &std::path::Path) -> Config {
         Ok(config) => config,
         Err(error) => {
             crate::cli::output::warn(&format!(
-                "The configuration holds keys this build does not know, so the defaults are used: {error}"
+                "The configuration at {} is unusable — the environment is used instead: {error}",
+                path.display()
             ));
-            Config::default()
+            Config::from_environment().unwrap_or_default()
         }
     }
 }
