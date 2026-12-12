@@ -100,6 +100,10 @@ impl ModelKey {
         }
     }
 
+    /// The context length the model is known to need.
+    ///
+    /// The upstream catalog is the first answer; this one stands in when the
+    /// catalog names no context for the model.
     #[must_use]
     pub const fn default_context(&self) -> Option<u64> {
         match self {
@@ -246,12 +250,27 @@ pub struct ModelRegistry {
     pub create_dir:     bool
 }
 
+/// The context the model runs with.
+///
+/// # Arguments
+///
+/// * `key` — the model the context is for.
+/// * `upstream` — the context the upstream catalog names, when it names one.
+#[must_use]
+pub fn context_for(key: ModelKey, upstream: Option<u64>) -> Option<u64> {
+    upstream.or_else(|| key.default_context())
+}
+
 impl ModelRegistry {
     pub fn from_key(key: ModelKey) -> Self {
         Self {
             container: key.container_name().to_string(),
             image: key.default_image().map(String::from),
-            context: key.default_context(),
+            context: context_for(
+                key,
+                crate::registry::upstream::current_model(key.upstream_key())
+                    .and_then(|model| model.context)
+            ),
             serve_model: key.serve_model().map(String::from),
             mount_readonly: key.mount_readonly(),
             create_dir: key.create_dir(),
@@ -269,6 +288,13 @@ impl ModelRegistry {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_context_the_catalog_names_wins() {
+        assert_eq!(context_for(ModelKey::Qwen, Some(524_288)), Some(524_288));
+        assert_eq!(context_for(ModelKey::Qwen, None), Some(262_144));
+        assert_eq!(context_for(ModelKey::Inkling, None), Some(1_048_576));
+    }
 
     #[test]
     fn test_model_key_from_str() {
