@@ -238,7 +238,7 @@ They are listed once each in the sections below.
 - [ ] **SET-D03** `setup/preflight.rs:181,270` and `system/check.rs:269` (medium) — kernel parameter strings (`ttm.pages_limit=31457280`, `amdgpu.gttsize=122880`, `iommu.passthrough=1`) repeated as literals. Fix: one constant per parameter used in messages and inserts.
 - [ ] **SET-D04** `setup/preflight.rs:274-279,302-307` (low) — timestamped-backup + write block duplicated between GRUB and systemd-boot branches. Fix: one `backup_and_write(path, content)`.
 - [ ] **SET-D05** `setup/weights.rs:20-29,86-95,31,43` (low) — `models_dir` extraction duplicated and `selected_checkpoint` computed twice in one function. Fix: one `models_dir(config)` helper and compute the checkpoint once.
-- [ ] **SET-D06** `integrations/claude.rs:39-76` vs `integrations/opencode.rs:40-77` (high) — `settings_path`, `read_settings`, `write_settings`, and `backup_settings` are near-verbatim copies, differing only in path/env name and error text. Fix: one shared JSON-file module parameterized by tool name.
+- [x] **SET-D06** `integrations/claude.rs:39-76` vs `integrations/opencode.rs:40-77` (high) — `settings_path`, `read_settings`, `write_settings`, and `backup_settings` are near-verbatim copies, differing only in path/env name and error text. Fix: one shared JSON-file module parameterized by tool name. Commit: `b9c8d2e`.
 - [ ] **SET-D07** `integrations/opencode.rs:156` (low) — fallback context limits duplicate the values in `known_models()`. Fix: name defaults as constants used in both places.
 - [ ] **SET-D08** `integrations/install.rs:184` (medium) — third hand-rolled PATH search next to `dev::have` and `dev/git_cliff::find_on_path`. Fix: one shared `which()`.
 - [ ] **SET-D09** `integrations/hook.rs:69` (low) — `repo_root` pointer path rebuilt inline instead of using `install.rs::repo_pointer()`. Fix: expose and reuse it.
@@ -383,3 +383,4 @@ They are listed once each in the sections below.
 | REG-D12 | `79938f5` | 2026-12-12 |
 | SRV-D01 | `1bbcf4e` | 2026-12-12 |
 | WGT-D06, WGT-L09 | `7b54e43`, `d50b6b3` | 2026-12-12 |
+| SET-D06 | `b9c8d2e` | 2026-12-12 |
