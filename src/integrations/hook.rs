@@ -9,7 +9,7 @@
 
 use std::{
     io::Read,
-    path::{Path, PathBuf},
+    path::PathBuf,
     process::Command
 };
 
@@ -77,7 +77,11 @@ fn working_root() -> PathBuf {
 }
 
 /// The `hfs` binary that answers the command.
-fn hfs_binary(root: &Path) -> PathBuf {
+///
+/// The hook is a subcommand of `hfs` itself, so the binary answering is the
+/// one already running; only a machine that cannot say what it is running
+/// falls back to the name on the path.
+fn hfs_binary() -> PathBuf {
     if let Ok(path) = std::env::var("HFS_BINARY") {
         let candidate = PathBuf::from(path);
         if candidate.is_file() {
@@ -85,21 +89,7 @@ fn hfs_binary(root: &Path) -> PathBuf {
         }
     }
 
-    if let Ok(current) = std::env::current_exe() {
-        return current;
-    }
-
-    let release = root.join("target/release/hfs");
-    if release.is_file() {
-        return release;
-    }
-
-    let debug = root.join("target/debug/hfs");
-    if debug.is_file() {
-        return debug;
-    }
-
-    PathBuf::from("hfs")
+    std::env::current_exe().unwrap_or_else(|_| PathBuf::from("hfs"))
 }
 
 /// Print a decision that blocks the prompt and shows the reason.
@@ -129,7 +119,7 @@ pub fn run() -> AppResult<()> {
     };
 
     let root = working_root();
-    let binary = hfs_binary(&root);
+    let binary = hfs_binary();
     let arguments: Vec<String> = command.split_whitespace().map(String::from).collect();
 
     let output = Command::new(&binary)
