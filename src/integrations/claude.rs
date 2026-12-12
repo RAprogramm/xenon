@@ -103,6 +103,8 @@ pub fn write_claude_config(config: &Config, repo_root: Option<&Path>) -> AppResu
         .cloned()
         .unwrap_or_default();
 
+    let stale_repo_dir = repo_root.is_none() && current.contains_key("HALOGEN_REPO_DIR");
+
     let mut changes: Vec<String> = Vec::new();
     for (key, value) in &environment {
         let shown = if key == "ANTHROPIC_API_KEY" {
@@ -117,7 +119,7 @@ pub fn write_claude_config(config: &Config, repo_root: Option<&Path>) -> AppResu
 
     let model_changed = data.get("model").and_then(|value| value.as_str()) != Some(model.as_str());
     let model_for_settings = model.clone();
-    if changes.is_empty() && !model_changed {
+    if changes.is_empty() && !model_changed && !stale_repo_dir {
         crate::cli::output::ok("Claude Code already talks to Halogen Flash.");
         return Ok(false);
     }
@@ -141,6 +143,9 @@ pub fn write_claude_config(config: &Config, repo_root: Option<&Path>) -> AppResu
                 message: format!("{} has a non-object env entry.", path.display())
             })?;
     environment_entry.extend(environment);
+    if stale_repo_dir {
+        environment_entry.remove("HALOGEN_REPO_DIR");
+    }
     target.insert("model".to_string(), Value::String(model_for_settings));
 
     write_settings(&path, &data)?;
@@ -150,6 +155,9 @@ pub fn write_claude_config(config: &Config, repo_root: Option<&Path>) -> AppResu
     }
     if model_changed {
         crate::cli::output::ok(&format!("Set model = {model}"));
+    }
+    if stale_repo_dir {
+        crate::cli::output::ok("Cleared HALOGEN_REPO_DIR — no repository path is recorded.");
     }
     crate::cli::output::info("Claude Code uses Halogen Flash after it restarts.");
 
