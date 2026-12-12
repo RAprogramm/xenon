@@ -27,12 +27,18 @@ fn settings_path() -> PathBuf {
         .join("opencode.json")
 }
 
+/// The window a model gets when nothing names one for it.
+const DEFAULT_CONTEXT: u64 = 262_144;
+
+/// The output window a model gets when nothing names one for it.
+const DEFAULT_OUTPUT: u64 = 32_768;
+
 /// The known models and their context limits.
 fn known_models() -> Vec<(&'static str, &'static str, u64, u64)> {
     vec![
-        ("qwen", "Qwen3.8-Flash-Next (Halogen)", 262_144, 32_768),
-        ("inkling", "Inkling (Halogen)", 524_288, 32_768),
-        ("flint", "Flint (Halogen)", 131_072, 32_768),
+        ("qwen", "Qwen3.8-Flash-Next (Halogen)", DEFAULT_CONTEXT, DEFAULT_OUTPUT),
+        ("inkling", "Inkling (Halogen)", 524_288, DEFAULT_OUTPUT),
+        ("flint", "Flint (Halogen)", 131_072, DEFAULT_OUTPUT),
     ]
 }
 
@@ -105,7 +111,7 @@ fn model_limits(key: &str) -> (String, u64, u64) {
         .into_iter()
         .find(|(known, ..)| *known == key)
         .map_or_else(
-            || (format!("{key} (Halogen)"), 262_144, 32_768),
+            || (format!("{key} (Halogen)"), DEFAULT_CONTEXT, DEFAULT_OUTPUT),
             |(_, name, context, output)| (name.to_string(), context, output)
         )
 }
