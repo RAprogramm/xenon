@@ -71,8 +71,10 @@ pub const KV8_MIN_IMAGE: &str = "0.18.9";
 
 /// Weights repository ID on Hugging Face.
 pub const HF_REPO_ID: &str = "peonist-ai/halogen-qwen3.8-flash-next";
+/// The tree API answer that lists the weights files.
 pub const HF_TREE_API: &str =
     "https://huggingface.co/api/models/peonist-ai/halogen-qwen3.8-flash-next/tree/main";
+/// The base of the direct download links for the weights files.
 pub const HF_RESOLVE_URL: &str =
     "https://huggingface.co/peonist-ai/halogen-qwen3.8-flash-next/resolve/main";
 

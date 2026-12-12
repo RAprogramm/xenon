@@ -8,7 +8,10 @@ use std::{collections::HashMap, time::Duration};
 use serde::{Deserialize, Serialize};
 use ureq::Agent;
 
-use crate::error::{AppError, AppResult};
+use crate::{
+    error::{AppError, AppResult},
+    weights::{HF_REPO_ID, HF_TREE_API}
+};
 
 /// Remote file info from HF tree API.
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -49,10 +52,8 @@ impl HfApi {
     pub fn new() -> Self {
         Self {
             agent:        Self::agent(),
-            repo_id:      "peonist-ai/halogen-qwen3.8-flash-next".to_string(),
-            tree_api_url:
-                "https://huggingface.co/api/models/peonist-ai/halogen-qwen3.8-flash-next/tree/main"
-                    .to_string()
+            repo_id:      HF_REPO_ID.to_string(),
+            tree_api_url: HF_TREE_API.to_string()
         }
     }
 

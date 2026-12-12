@@ -169,7 +169,7 @@ impl ContainerSpec {
         let mut env = vec![
             (
                 "HALOGEN_DOWNLOAD".to_string(),
-                "peonist-ai/halogen-qwen3.8-flash-next".to_string()
+                crate::weights::HF_REPO_ID.to_string()
             ),
             (
                 "HALOGEN_KV_SLOTS".to_string(),
