@@ -167,29 +167,34 @@ fn print_requirement(requirement: &Requirement, colors: &ColorScheme, with_found
 /// * `result` — the result of the check.
 /// * `colors` — the colors of the terminal.
 pub fn print_requirements(result: &MachineCheck, colors: &ColorScheme) {
-    let met = result
-        .requirements
-        .iter()
-        .filter(|requirement| requirement.state == State::Met)
-        .count();
-
-    let state = if result.ready() {
+    let state = if result.failures().is_empty() {
         colors.colorize("green", "✓ all requirements met")
     } else {
-        colors.colorize(
-            "yellow",
-            &format!(
-                "! {} of {} requirements unmet",
-                result.requirements.len() - met,
-                result.requirements.len()
-            )
-        )
+        unmet_heading(result, colors)
     };
     println!("{state}");
 
     for requirement in &result.requirements {
         print_requirement(requirement, colors, true);
     }
+}
+
+/// The heading that says how many requirements the machine does not meet.
+///
+/// # Arguments
+///
+/// * `result` — the result of the check.
+/// * `colors` — the colors of the terminal.
+fn unmet_heading(result: &MachineCheck, colors: &ColorScheme) -> String {
+    let unmet = result.failures().len();
+
+    colors.colorize(
+        "yellow",
+        &format!(
+            "! {unmet} of {} requirements unmet",
+            result.requirements.len()
+        )
+    )
 }
 
 /// Print the requirements the machine does not meet.
@@ -207,25 +212,13 @@ pub fn print_requirements(result: &MachineCheck, colors: &ColorScheme) {
 /// `true` when a requirement was not met and the block was printed.
 #[must_use]
 pub fn print_unmet(result: &MachineCheck, colors: &ColorScheme) -> bool {
-    let unmet: Vec<&Requirement> = result
-        .requirements
-        .iter()
-        .filter(|requirement| requirement.state != State::Met)
-        .collect();
+    let unmet = result.failures();
 
     if unmet.is_empty() {
         return false;
     }
 
-    let heading = colors.colorize(
-        "yellow",
-        &format!(
-            "! {} of {} requirements unmet",
-            unmet.len(),
-            result.requirements.len()
-        )
-    );
-    println!("{heading}");
+    println!("{}", unmet_heading(result, colors));
 
     for requirement in unmet {
         print_requirement(requirement, colors, true);
