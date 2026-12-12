@@ -45,11 +45,11 @@ Fix: <what changed and why it now behaves correctly>
 | `cli` + `completions` | 6 | 8 | 14 |
 | `registry` | 16 | 14 | 30 |
 | `weights` | 8 | 9 | 17 |
-| `models` | 4 | 4 | 8 |
+| `models` | 4 | 5 | 9 |
 | `npu` | 6 | 12 | 18 |
 | `setup` + `integrations` + `system` + `dev` | 14 | 16 | 30 |
 | `server` | 11 | 17 | 28 |
-| **Total** | **76** | **98** | **174** |
+| **Total** | **76** | **99** | **175** |
 
 The manual cross-module pass confirmed these diverged duplicates: `size_number_and_unit`
 (`weights/downloader.rs:372` vs `models/table.rs:153`, different unit tables),
@@ -200,6 +200,7 @@ They are listed once each in the sections below.
 - [x] **MDL-L02** `models/table.rs:75` (low) — `collect_model_displays` runs before the `Remote` early return, so `model list remote` pays for and can fail on local state collection it never uses. Fix: move the `Remote` branch up Commit: `af7cd7c`.
 - [ ] **MDL-L03** `models/table.rs:533` (low) — every NPU sidecar is hardcoded to `key: ModelKey::Qwen, label: ModelLabel::Inkling`, so `--names` repeats `qwen` and mislabels non-Inkling sidecars. Fix: derive name and label from the manifest.
 - [x] **MDL-L04** `models/table.rs:601` (medium) — `podman image inspect` status is never checked; an empty digest equals the default-empty cached digest, so a stale `npu-manifest.txt` survives even when the image is gone. Fix: check status and treat an empty digest as a miss. Commit: `cce7307`.
+- [x] **MDL-L05** `registry/models.rs:59` (medium) — the source repository was built from the model key, and the catalog names four of the five models differently, so the shown addresses pointed at repositories that do not exist; the catalog key of the main model (`qwen`) differs from the command-line key (`qwen3.8`), so its entry was never found. Fix: `upstream_key()` names the catalog key and the catalog entry supplies the repository Commit: `b25c8f9`.
 
 ## npu
 
@@ -432,3 +433,4 @@ They are listed once each in the sections below.
 | WGT-L07 | `1530885` | 2026-12-12 |
 | MDL-D01 | `1d1582d` | 2026-12-12 |
 | MDL-D02 | `4a2372f` | 2026-12-12 |
+| MDL-L05 | `b25c8f9` | 2026-12-12 |
