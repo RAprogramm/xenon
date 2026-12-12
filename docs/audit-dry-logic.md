@@ -302,7 +302,7 @@ They are listed once each in the sections below.
 - [ ] **SRV-L12** `server/run.rs:31` (low) — `RunOptions::explicit_model` is written and defaulted but never read anywhere. Fix: remove the field or implement its promised behavior.
 - [ ] **SRV-L13** `server/run.rs:497` (low) — the signal-handler `Mutex<Option<u32>>` is never cleared after `child.wait()`, so a late signal can hit a reused PID; the forwarded `kill` result is swallowed. Fix: clear the guard and report kill failures.
 - [ ] **SRV-L14** `server/status.rs:436` (low) — `is_running()` treats the empty string (container disappeared between probe and status query) as running, showing an empty green cell and failing with a network error. Fix: treat empty as not running, or use a typed status.
-- [ ] **SRV-L15** `server/status.rs:597` (low) — 61-119 minutes prints "checked 1 hours ago". Fix: singularize 1 hour and 1 day.
+- [x] **SRV-L15** `server/status.rs:597` (low) — 61-119 minutes prints "checked 1 hours ago". Fix: singularize 1 hour and 1 day. Checked_ago owns the wording; 60-119 minutes read 1 hour, 1440-2879 read 1 day. Commit: `377b4c3`.
 - [x] **SRV-L16** `server/mod.rs:219` (medium) — `served_sidecars` documents that errors degrade to an empty list, but the second HTTP call propagates its error, failing the whole `hfs status`. Fix: map the fetch failure to an empty list.
 - [x] **SRV-L17** `server/mod.rs:222` (low) — when `/health` fails, `main_model` becomes `None`, so every served id differs from it and the main model is reported as an NPU sidecar. Fix: return an empty sidecar list when health is unreadable.
 
@@ -466,3 +466,4 @@ They are listed once each in the sections below.
 | SET-L11 | `89daef5` | 2026-12-12 |
 | SET-L15 | `77d97b5` | 2026-12-12 |
 | SET-L16 | `12af79a` | 2026-12-12 |
+| SRV-L15 | `377b4c3` | 2026-12-12 |
