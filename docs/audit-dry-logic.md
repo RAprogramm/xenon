@@ -287,7 +287,7 @@ They are listed once each in the sections below.
 
 - [x] **SRV-L01** `server/npu_serve.rs:36,127-130` (high) — when a checkpointless server already runs, `ensure_port_free` prints "already running" and returns `Ok(())`, then `serve()` force-removes that same container and starts a replacement. Fix: return an outcome and stop in the already-running branch.
 - [x] **SRV-L02** `server/npu_serve.rs:175` (high) — `deadline = now + 300s` compared via `deadline.elapsed() >= 300s` fires at 600 s while the error says 5 minutes. Fix: `Instant::now() >= deadline` (or `start.elapsed()`).
-- [ ] **SRV-L03** `server/npu_serve.rs:156` (medium) — search service is started immediately after spawning, before the container is up, and its failure is swallowed; `run.rs:479-490` waits up to 60 s first. Fix: share the wait-then-start helper.
+- [ ] **SRV-L03** `server/npu_serve.rs:156` (medium) — search service is started immediately after spawning, before the container is up, and its failure is swallowed; `run.rs:479-490` waits up to 60 s first. Fix: share the wait-then-start helper Commit: `f0f41c8`.
 - [x] **SRV-L04** `server/use_cmd.rs:230,143-145` (high) — `prepare_switch`'s "already running (no changes)" path returns only from `prepare_switch`; the caller still marks last-used, prints "Starting…", and spawns a start that force-restarts a healthy server (registry) or dies with "container already exists" (Qwen) while the parent reports success. Fix: return an outcome and stop in the already-running branch.
 - [x] **SRV-L05** `server/use_cmd.rs:220-227` (high) — `Qwen`, `Qwen27B`, and `Qwen4_35B` share the `halogen-flash` container, but the "already running" check never compares `running_model_key()` with `target`: switching between them is misdetected as a no-op and the wrong model is recorded as last-used. Fix: compare the resolved running key and fall through to restart when it differs.
 - [x] **SRV-L06** `server/use_cmd.rs:239` (medium) — "target container running but not answering yet" matches no branch, so a duplicate start is spawned; a loading registry server gets force-restarted. Fix: add an explicit branch that waits or stops before starting.
@@ -421,3 +421,4 @@ They are listed once each in the sections below.
 | SRV-L10 | `7417ea7` | 2026-12-12 |
 | SET-L14 | `1c0178f` | 2026-12-12 |
 | SET-L08 | `5d01146` | 2026-12-12 |
+| SRV-L03 | `f0f41c8` | 2026-12-12 |
