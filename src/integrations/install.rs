@@ -34,6 +34,11 @@ pub fn write_repo_pointer() -> AppResult<PathBuf> {
     Ok(pointer)
 }
 
+/// The command file `OpenCode` reads for every project.
+fn opencode_command_path() -> PathBuf {
+    base_config_dir().join("opencode").join("commands").join("hfs.md")
+}
+
 /// Install the `OpenCode` command as a symlink to the repository command file.
 ///
 /// # Errors
@@ -41,11 +46,7 @@ pub fn write_repo_pointer() -> AppResult<PathBuf> {
 /// Returns an error when the operation fails.
 pub fn install_opencode_command() -> AppResult<()> {
     let source = repository_root().join(".opencode/commands/hfs.md");
-    let destination = dirs::config_dir()
-        .unwrap_or_else(|| PathBuf::from(".config"))
-        .join("opencode")
-        .join("commands")
-        .join("hfs.md");
+    let destination = opencode_command_path();
 
     if let Some(parent) = destination.parent() {
         std::fs::create_dir_all(parent)?;
@@ -146,11 +147,7 @@ pub fn status() -> AppResult<()> {
         )
     );
 
-    let command = dirs::config_dir()
-        .unwrap_or_else(|| PathBuf::from(".config"))
-        .join("opencode")
-        .join("commands")
-        .join("hfs.md");
+    let command = opencode_command_path();
     field(
         "OpenCode /hfs",
         &if command.exists() {
@@ -160,10 +157,7 @@ pub fn status() -> AppResult<()> {
         }
     );
 
-    let settings = dirs::home_dir()
-        .unwrap_or_else(|| PathBuf::from("."))
-        .join(".claude")
-        .join("settings.json");
+    let settings = crate::integrations::claude::settings_path();
     field(
         "Claude settings",
         &if settings.exists() {

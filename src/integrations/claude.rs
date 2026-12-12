@@ -18,7 +18,7 @@ use crate::{
 };
 
 /// The settings file Claude Code reads.
-fn settings_path() -> PathBuf {
+pub(crate) fn settings_path() -> PathBuf {
     if let Ok(custom) = std::env::var("CLAUDE_SETTINGS") {
         return PathBuf::from(custom);
     }
