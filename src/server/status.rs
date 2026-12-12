@@ -171,6 +171,25 @@ fn stopped_status(port: u16) -> StatusOutput {
     output
 }
 
+/// The report for a server that does not run.
+///
+/// # Arguments
+///
+/// * `config` — the configuration the update hint comes from.
+/// * `port` — the port the server would answer on.
+/// * `installed_version` — the version the local image carries.
+fn stopped_report(
+    config: &Config,
+    port: u16,
+    installed_version: Option<String>
+) -> StatusOutput {
+    let mut output = stopped_status(port);
+    output.version = installed_version;
+    output.update_hint = image_update_hint(config);
+
+    output
+}
+
 /// The status of a server that answers without any model loaded.
 fn bare_server_status(port: u16, status: &str) -> StatusOutput {
     let mut output = StatusOutput::idle(port);
@@ -193,14 +212,15 @@ pub async fn server_status(config: &Config) -> AppResult<StatusOutput> {
         .and_then(|image| crate::config::images::image_version_local(image).ok());
 
     let Some(key) = running_model_key()? else {
-        let mut output = stopped_status(port);
-        output.version = installed_version;
-        output.update_hint = image_update_hint(config);
-        return Ok(output);
+        return Ok(stopped_report(config, port, installed_version));
     };
 
     let container = key.container_name();
     let status = container_status(container)?;
+
+    if status.is_empty() {
+        return Ok(stopped_report(config, port, installed_version));
+    }
 
     if server_without_checkpoint(container) {
         let sidecars = crate::server::served_sidecars(config).await?;
@@ -403,8 +423,11 @@ impl StatusOutput {
     }
 
     /// Whether the server container runs at all.
+    ///
+    /// An empty status means the container was gone by the time its status was
+    /// read, which is a server that does not run.
     fn is_running(&self) -> bool {
-        !self.container_status.starts_with("not running")
+        !self.container_status.is_empty() && !self.container_status.starts_with("not running")
     }
 
     /// Print the server report as one table.
@@ -657,6 +680,17 @@ fn config_exists() -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_container_that_vanished_is_not_running() {
+        let mut output = StatusOutput::idle(8731);
+        output.container_status = String::new();
+        assert!(!output.is_running());
+        output.container_status = "not running".to_string();
+        assert!(!output.is_running());
+        output.container_status = "Up 3 hours".to_string();
+        assert!(output.is_running());
+    }
 
     #[test]
     fn one_hour_and_one_day_stay_singular() {
