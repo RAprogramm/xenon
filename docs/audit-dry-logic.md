@@ -189,7 +189,7 @@ They are listed once each in the sections below.
 
 ### DRY
 
-- [ ] **MDL-D01** `models/commands.rs:258` vs `models/table.rs:386` (low) — `format_context` is byte-identical. **Verified.** Fix: keep one shared function.
+- [x] **MDL-D01** `models/commands.rs:258` vs `models/table.rs:386` (low) — `format_context` is byte-identical. **Verified.** Fix: keep one shared function Commit: `1d1582d`.
 - [ ] **MDL-D02** `models/commands.rs:236` vs `models/table.rs:446,486` (low) — `"huggingface.co/peonist-ai/halogen-{}"` duplicated three times. Fix: one `model_source_url(key)`.
 - [x] **MDL-D03** `models/table.rs:411-454` (medium) — `main_model_displays` and `preview_model_displays` build the same `ModelDisplay` with identical fields, differing only in keys/group. Fix: one `display_for_keys(...)`. Commit: `46ec03c`.
 - [x] **MDL-D04** `models/table.rs:153` (medium) — the size parser copy; see WGT-D03. Fixed with WGT-D03. Commit: `ab1c405`.
@@ -430,3 +430,4 @@ They are listed once each in the sections below.
 | MDL-L02 | `af7cd7c` | 2026-12-12 |
 | MDL-L01 | `cbebc34` | 2026-12-12 |
 | WGT-L07 | `1530885` | 2026-12-12 |
+| MDL-D01 | `1d1582d` | 2026-12-12 |
