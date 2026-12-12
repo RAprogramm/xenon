@@ -183,7 +183,7 @@ They are listed once each in the sections below.
 - [x] **WGT-L05** `weights/downloader.rs:358` (medium) — `parse_hf_progress` indexes `parts[1]` of a `|`-split tqdm line, which is the bar segment; `cur/tot` is in another part. Fix: find the segment containing `/`.
 - [x] **WGT-L06** `weights/downloader.rs:430-434` (medium) — a hash-mismatched existing file is kept and resumed with `curl -C -`; a corrupt prefix can never produce a valid file. Fix: delete the file before re-downloading.
 - [x] **WGT-L07** `weights/mod.rs:141` (low) — `quant_floor_gib` has no arm for `VISION_FILE`, so the "below floor" check in `checker.rs:209-215` can never trigger for the vision sidecar. Fix: add a floor arm or mark floor-less files explicitly Commit: `1530885`.
-- [ ] **WGT-L08** `weights/checker.rs:133` (low) — the mode parameter is `_mode`; `CheckMode::Remote` without a remote table silently downgrades to a local-floor check. Fix: honor the mode or remove the parameter.
+- [x] **WGT-L08** `weights/checker.rs:133` (low) — the mode parameter is `_mode`; `CheckMode::Remote` without a remote table silently downgrades to a local-floor check. Fix: honor the mode or remove the parameter. The parameter and the `CheckMode` enum are gone: the listing's presence is the whole decision. Commit: `e19a8ac`.
 - [x] **WGT-L09** `weights/checker.rs:259` (low) — the live `weights_fresh` twin; see WGT-D06. Fixed with WGT-D06: the twin in `integrity.rs` is gone, one owner left.
 
 ## models
@@ -447,3 +447,4 @@ They are listed once each in the sections below.
 | REG-L13 | `29c9f18` | 2026-12-12 |
 | REG-L14, CLI-L09 | `b1e2f72` | 2026-12-12 |
 | NPU-D06, NPU-L12 | `05d1d5f` | 2026-12-12 |
+| WGT-L08 | `e19a8ac` | 2026-12-12 |
