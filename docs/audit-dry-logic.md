@@ -196,7 +196,7 @@ They are listed once each in the sections below.
 
 ### Logic
 
-- [ ] **MDL-L01** `models/commands.rs:89` (low) — `_ => {}` swallows `DownloadResult::FailedUvx` and `NoTool` and still prints "is installed."; `NoTool` is also a dead variant. Fix: match every variant and fail on non-success.
+- [x] **MDL-L01** `models/commands.rs:89` (low) — `_ => {}` swallows `DownloadResult::FailedUvx` and `NoTool` and still prints "is installed."; `NoTool` is also a dead variant. Fix: match every variant and fail on non-success Commit: `cbebc34`.
 - [x] **MDL-L02** `models/table.rs:75` (low) — `collect_model_displays` runs before the `Remote` early return, so `model list remote` pays for and can fail on local state collection it never uses. Fix: move the `Remote` branch up Commit: `af7cd7c`.
 - [ ] **MDL-L03** `models/table.rs:533` (low) — every NPU sidecar is hardcoded to `key: ModelKey::Qwen, label: ModelLabel::Inkling`, so `--names` repeats `qwen` and mislabels non-Inkling sidecars. Fix: derive name and label from the manifest.
 - [x] **MDL-L04** `models/table.rs:601` (medium) — `podman image inspect` status is never checked; an empty digest equals the default-empty cached digest, so a stale `npu-manifest.txt` survives even when the image is gone. Fix: check status and treat an empty digest as a miss. Commit: `cce7307`.
@@ -428,3 +428,4 @@ They are listed once each in the sections below.
 | SET-D04 | `2a20fb4` | 2026-12-12 |
 | SET-D05 | `f467133` | 2026-12-12 |
 | MDL-L02 | `af7cd7c` | 2026-12-12 |
+| MDL-L01 | `cbebc34` | 2026-12-12 |
