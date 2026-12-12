@@ -263,7 +263,7 @@ They are listed once each in the sections below.
 - [x] **SET-L08** `integrations/opencode.rs:270` (medium) — `sync_opencode_config` always rewrites settings and rebuilds the provider skeleton even when nothing changed, discarding user edits; `Remove` also prints success when it found nothing. Fix: skip writes when unchanged, report "not present" accurately Commit: `5d01146`.
 - [x] **SET-L09** `integrations/install.rs:203-212` (low) — both `claude` invocations discard their output, so a failed install still prints success. Fix: check exit status and warn on failure. Run_claude checks the status and stderr; proven with a claude that refuses. Commit: `9c6d569`.
 - [x] **SET-L10** `integrations/install.rs:167` (low) — `status()` rebuilds settings paths inline and ignores `CLAUDE_SETTINGS`/`OPENCODE_CONFIG` overrides. Fix: call the `settings_path()` helpers. Status reads claude::settings_path() and a shared opencode_command_path(); OPENCODE_CONFIG names the configuration file, not the command file, so nothing to honor there. Commit: `3299123`.
-- [ ] **SET-L11** `integrations/hook.rs:92` (low) — returning `current_exe()` whenever it succeeds makes the `target/release`, `target/debug`, and PATH fallbacks unreachable. Fix: pick one policy and delete the dead branches.
+- [x] **SET-L11** `integrations/hook.rs:92` (low) — returning `current_exe()` whenever it succeeds makes the `target/release`, `target/debug`, and PATH fallbacks unreachable. Fix: pick one policy and delete the dead branches. The hook runs the binary it is running in; the dead probes are gone. Commit: `89daef5`.
 - [x] **SET-L12** `system/check.rs:253` vs `system/machine.rs:372` (medium, **groups**) — the check accepts `iommu=pt` but `machine::kernel()` only captures parameters starting with `iommu.passthrough`, so such a machine is always reported as missing; preflight accepts a third form (`iommu=passthrough`). Fix: one capture list shared by all three sites. Commit: `9b19092`.
 - [x] **SET-L13** `dev/ci.rs:109-116` (medium) — `git add` and `git commit` results are discarded, so a failed commit is reported as made and `bump_version` announces success with nothing committed. Fix: check both statuses.
 - [x] **SET-L14** `dev/release.rs:140` (medium) — a non-object `plugin.json` silently skips the version insert, the file is rewritten, and success is reported. Fix: error when the manifest is not an object Commit: `1c0178f`.
@@ -463,3 +463,4 @@ They are listed once each in the sections below.
 | SET-L07 | `b68c85a` | 2026-12-12 |
 | SET-L09 | `9c6d569` | 2026-12-12 |
 | SET-L10 | `3299123` | 2026-12-12 |
+| SET-L11 | `89daef5` | 2026-12-12 |
