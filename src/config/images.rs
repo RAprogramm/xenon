@@ -81,12 +81,29 @@ pub fn image_version_local(image: &str) -> AppResult<String> {
 /// Returns an error when the reference carries no numeric tag and the local
 /// image cannot be inspected.
 pub fn image_version(image: &str) -> AppResult<String> {
-    let tag = image.split(':').next_back().unwrap_or("");
-    if tag.chars().next().is_some_and(|c| c.is_ascii_digit()) {
-        Ok(tag.to_string())
-    } else {
-        image_version_local(image)
-    }
+    numeric_tag(image).map_or_else(|| image_version_local(image), |tag| Ok(tag.to_string()))
+}
+
+/// The tag of an image reference: the part after the last colon.
+///
+/// # Arguments
+///
+/// * `image` — image reference, with or without a tag.
+fn tag_of(image: &str) -> &str {
+    image.split(':').next_back().unwrap_or("")
+}
+
+/// The tag of an image reference when it names a version.
+///
+/// A tag that starts with a digit names a version; `latest` and a commit hash
+/// name a release without saying which one.
+///
+/// # Arguments
+///
+/// * `image` — image reference, with or without a tag.
+fn numeric_tag(image: &str) -> Option<&str> {
+    let tag = tag_of(image);
+    tag.starts_with(|c: char| c.is_ascii_digit()).then_some(tag)
 }
 
 /// Get the version from the registry (upstream).
@@ -120,8 +137,7 @@ pub fn resolve_moving_tag(image: &str) -> String {
 /// Display an image reference with version if available.
 #[must_use]
 pub fn image_display(image: &str) -> String {
-    let tag = image.split(':').next_back().unwrap_or("");
-    if tag.chars().next().is_some_and(|c| c.is_ascii_digit()) {
+    if numeric_tag(image).is_some() {
         image.to_string()
     } else {
         image_version_local(image)
@@ -132,12 +148,7 @@ pub fn image_display(image: &str) -> String {
 /// Version label for display (prefixes with 'v' if numeric).
 #[must_use]
 pub fn version_label(image: &str) -> String {
-    let tag = image.split(':').next_back().unwrap_or("");
-    if tag.chars().next().is_some_and(|c| c.is_ascii_digit()) {
-        format!("v{tag}")
-    } else {
-        tag.to_string()
-    }
+    numeric_tag(image).map_or_else(|| tag_of(image).to_string(), |tag| format!("v{tag}"))
 }
 
 /// Check if image tag is >= minimum version.
@@ -146,10 +157,9 @@ pub fn version_label(image: &str) -> String {
 /// capable: it names a release that is newer than the minimum.
 #[must_use]
 pub fn image_tag_ge(image: &str, min_version: &str) -> bool {
-    let tag = image.split(':').next_back().unwrap_or("");
-    if !tag.chars().next().is_some_and(|c| c.is_ascii_digit()) {
+    let Some(tag) = numeric_tag(image) else {
         return true;
-    }
+    };
     version_compare(tag, min_version) >= 0
 }
 
@@ -192,11 +202,10 @@ pub fn installed_versions() -> Vec<String> {
             let stdout = String::from_utf8_lossy(&out.stdout);
             let mut versions = Vec::new();
             for line in stdout.lines() {
-                if line.starts_with(&format!("{HALOGEN_IMAGE_REPO}:")) {
-                    let tag = line.split(':').next_back().unwrap_or("");
-                    if tag.chars().next().is_some_and(|c| c.is_ascii_digit()) {
-                        versions.push(tag.to_string());
-                    }
+                if line.starts_with(&format!("{HALOGEN_IMAGE_REPO}:"))
+                    && let Some(tag) = numeric_tag(line)
+                {
+                    versions.push(tag.to_string());
                 }
             }
             versions.sort_by(|a, b| version_compare(b, a).cmp(&0));
@@ -290,6 +299,14 @@ mod tests {
             normalize_image("ghcr.io/test:latest"),
             "ghcr.io/test:latest"
         );
+    }
+
+    #[test]
+    fn only_a_tag_starting_with_a_digit_names_a_version() {
+        assert_eq!(numeric_tag("ghcr.io/test:0.20.7"), Some("0.20.7"));
+        assert_eq!(numeric_tag("ghcr.io/test:latest"), None);
+        assert_eq!(numeric_tag("ghcr.io/test:abc123"), None);
+        assert_eq!(tag_of("ghcr.io/test:latest"), "latest");
     }
 
     #[test]
