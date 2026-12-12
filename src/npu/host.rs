@@ -138,40 +138,39 @@ fn print_firmware() {
     }
 }
 
+/// Read one control of the cards the machine reports.
+///
+/// # Arguments
+///
+/// * `name` — the file inside the card's `device` folder, `pp_dpm_fclk` for
+///   the fabric clock.
+///
+/// # Returns
+///
+/// The contents of the file of the first card that has it, or `None` when no
+/// card does.
+fn first_card_sysfs_file(name: &str) -> Option<String> {
+    crate::system::machine::card_dirs()
+        .into_iter()
+        .find_map(|card| std::fs::read_to_string(card.join("device").join(name)).ok())
+}
+
 /// Report the fabric clock the NPU needs.
+///
+/// `pp_dpm_fclk` lists the levels one per line and marks the level in use with
+/// `*`; the NPU needs the last, highest level marked.
 fn print_fabric_clock() {
-    let fclk = std::fs::read_dir("/sys/class/drm")
-        .ok()
-        .and_then(|entries| {
-            entries
-                .filter_map(std::result::Result::ok)
-                .find(|entry| entry.file_name().to_string_lossy().starts_with("card"))
-        })
-        .and_then(|entry| std::fs::read_to_string(entry.path().join("device/pp_dpm_fclk")).ok())
+    let fclk = first_card_sysfs_file("pp_dpm_fclk")
         .and_then(|text| text.lines().last().map(String::from));
 
-    let perf = std::fs::read_dir("/sys/class/drm")
-        .ok()
-        .and_then(|entries| {
-            entries
-                .filter_map(std::result::Result::ok)
-                .find(|entry| entry.file_name().to_string_lossy().starts_with("card"))
-        })
-        .and_then(|entry| {
-            std::fs::read_to_string(
-                entry
-                    .path()
-                    .join("device/power_dpm_force_performance_level")
-            )
-            .ok()
-        })
+    let perf = first_card_sysfs_file("power_dpm_force_performance_level")
         .map(|text| text.trim().to_string());
 
     let colors = crate::cli::output::scheme();
     let fabric_status = fclk.map_or_else(
         || colors.colorize("red", "no control under /sys/class/drm"),
         |fclk| {
-            if fclk.starts_with('*') {
+            if fclk.contains('*') {
                 colors.colorize("green", &format!("held at {fclk}"))
             } else {
                 colors.colorize(

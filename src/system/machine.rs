@@ -223,9 +223,15 @@ fn read_trimmed(path: &Path) -> Option<String> {
 ///
 /// # Returns
 ///
-/// The graphics card, when the machine has one.
-pub fn gpu() -> Option<GpuInfo> {
-    let entries = std::fs::read_dir("/sys/class/drm").ok()?;
+/// The card folders under `/sys/class/drm`, in name order.
+///
+/// A connector entry such as `card1-HDMI-A-1` is not a card, so it is left
+/// out. The order is the one the machine reports its cards in.
+#[must_use]
+pub fn card_dirs() -> Vec<PathBuf> {
+    let Ok(entries) = std::fs::read_dir("/sys/class/drm") else {
+        return Vec::new();
+    };
     let mut cards: Vec<PathBuf> = entries
         .filter_map(Result::ok)
         .map(|entry| entry.path())
@@ -236,8 +242,13 @@ pub fn gpu() -> Option<GpuInfo> {
         })
         .collect();
     cards.sort();
+    cards
+}
 
-    for card in cards {
+/// The graphics card, when the machine has one.
+#[must_use]
+pub fn gpu() -> Option<GpuInfo> {
+    for card in card_dirs() {
         let device = card.join("device");
         if !device.exists() {
             continue;
