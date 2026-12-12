@@ -130,7 +130,7 @@ They are listed once each in the sections below.
 - [x] **REG-D02** `registry/upstream.rs:396-399,446-449,766-769` (medium) — the reqwest client builder with 30 s timeout and user agent is copied three times. Fix: one `http_client()` helper. Commit: `ec2e2b8`.
 - [x] **REG-D03** `registry/upstream.rs:945-958,966-979,1013-1020,1051-1064,1129-1141` (high) — "extract token after marker" is implemented 4-5 times; two loops in `find_hf_repo` repeat the same character predicate verbatim. **Partly verified.** Fix: one `ident_prefix_len(s, allow_slash)`. Commit: `64bbbe8`.
 - [x] **REG-D04** `registry/upstream.rs:402,687-748,771-854` (medium) — manifest → config digest → blob → labels/env is implemented twice, Accept header pasted verbatim, and `refresh` runs the whole flow twice. Fix: generalize `fetch_image_config` and call it once per image. Commit: `6959fc4`.
-- [ ] **REG-D05** `registry/upstream.rs:498-503` vs `193-198` (low) — newest-tag-with-suffix logic duplicated. Fix: one `newest_tag_with_suffix`.
+- [x] **REG-D05** `registry/upstream.rs:498-503` vs `193-198` (low) — newest-tag-with-suffix logic duplicated. Fix: one `newest_tag_with_suffix`. A third copy in `fetch_model` is gone too; the shared helper is `newest_tag`. Commit: `7193e48`.
 - [x] **REG-D06** `registry/upstream.rs:389` (low) — `cache_is_fresh()` parses the cache and then `load_cache()` parses it again. Fix: one `fresh_cache() -> Option<UpstreamRegistry>`. Commit: `0dc0cf1`.
 - [x] **REG-D07** `registry/container.rs:263-272` vs `455-461` (medium) — NPU env push block duplicated in two constructors. Fix: one `push_npu_env(...)`. Commit: `06636c7`.
 - [x] **REG-D08** `registry/container.rs:283-290` vs `462-468` (medium) — NPU volume mount guard duplicated. Fix: one `push_npu_volume(...)`. Commit: `06636c7`.
@@ -439,3 +439,4 @@ They are listed once each in the sections below.
 | CFG-D08 | `bb1e843` | 2026-12-12 |
 | CFG-D10 | `0a5c1c6` | 2026-12-12 |
 | CLI-D04 | `0e3f03e` | 2026-12-12 |
+| REG-D05 | `7193e48` | 2026-12-12 |
