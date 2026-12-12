@@ -12,7 +12,7 @@ pub mod progress;
 
 use std::path::{Path, PathBuf};
 
-pub use checker::{CheckMode, WeightsCheck, weights_check, weights_check_auto, weights_fresh};
+pub use checker::{WeightsCheck, weights_check, weights_check_auto, weights_fresh};
 pub use downloader::{DownloadResult, download_weights};
 pub use hf_api::{HfApi, RemoteFileInfo};
 pub use integrity::verify_checkpoint;

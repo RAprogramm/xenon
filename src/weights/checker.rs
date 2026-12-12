@@ -13,17 +13,6 @@ use crate::{
     }
 };
 
-/// Check mode for weights validation.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum CheckMode {
-    /// Local floors only — no network.
-    Local,
-    /// Local first, remote only if local finds issues.
-    Auto,
-    /// Always compare against remote exact sizes.
-    Remote
-}
-
 /// Result of a single file check.
 #[derive(Debug, Clone, PartialEq)]
 pub enum FileStatus {
@@ -122,7 +111,11 @@ impl Default for WeightsCheck {
     }
 }
 
-/// Main weights check function.
+/// Check the model files of one checkpoint.
+///
+/// A remote listing makes the check exact: every file has to carry the size
+/// the catalog gives it. Without a listing a file is measured against the
+/// floor its own name sets and is reported as unverified.
 ///
 /// # Errors
 ///
@@ -130,7 +123,6 @@ impl Default for WeightsCheck {
 pub fn weights_check(
     dir: &std::path::Path,
     vision: bool,
-    _mode: CheckMode,
     checkpoint: &str,
     remote_table: Option<&Vec<RemoteFileInfo>>
 ) -> AppResult<WeightsCheck> {
@@ -224,13 +216,13 @@ fn check_file(
     Ok(())
 }
 
-/// High-level check with auto mode (local first, remote on failure).
+/// Check the files locally first, then against the catalog when local fails.
 ///
 /// # Errors
 ///
 /// Returns an error when the operation fails.
 pub fn weights_check_auto(dir: &Path, vision: bool, checkpoint: &str) -> AppResult<WeightsCheck> {
-    let local_check = weights_check(dir, vision, CheckMode::Local, checkpoint, None)?;
+    let local_check = weights_check(dir, vision, checkpoint, None)?;
 
     if local_check.is_ok() {
         return Ok(local_check);
@@ -239,15 +231,7 @@ pub fn weights_check_auto(dir: &Path, vision: bool, checkpoint: &str) -> AppResu
     let api = crate::weights::hf_api::HfApi::new();
     api.fetch_tree().map_or_else(
         |_| Ok(local_check),
-        |remote_table| {
-            weights_check(
-                dir,
-                vision,
-                CheckMode::Remote,
-                checkpoint,
-                Some(&remote_table)
-            )
-        }
+        |remote_table| weights_check(dir, vision, checkpoint, Some(&remote_table))
     )
 }
 
@@ -261,7 +245,7 @@ pub fn weights_fresh(dir: &Path, vision: bool, checkpoint: &str) -> AppResult<Op
     let remote_table = api.fetch_tree().ok();
 
     if let Some(table) = remote_table {
-        let check = weights_check(dir, vision, CheckMode::Remote, checkpoint, Some(&table))?;
+        let check = weights_check(dir, vision, checkpoint, Some(&table))?;
         if check.is_ok() {
             Ok(Some("current".to_string()))
         } else {
@@ -283,14 +267,8 @@ mod tests {
     #[test]
     fn test_weights_check_missing() {
         let dir = TempDir::new().unwrap();
-        let check = weights_check(
-            dir.path(),
-            false,
-            CheckMode::Local,
-            "qwen38-flash-next-v2.hgn",
-            None
-        )
-        .unwrap();
+        let check =
+            weights_check(dir.path(), false, "qwen38-flash-next-v2.hgn", None).unwrap();
         assert!(check.has_errors);
         assert!(
             check
@@ -307,15 +285,43 @@ mod tests {
         let mut f = File::create(&file).unwrap();
         f.write_all(&vec![0u8; 100 * 1024 * 1024]).unwrap();
 
-        let check = weights_check(
-            dir.path(),
-            false,
-            CheckMode::Local,
-            "qwen38-flash-next-v2.hgn",
-            None
-        )
-        .unwrap();
+        let check =
+            weights_check(dir.path(), false, "qwen38-flash-next-v2.hgn", None).unwrap();
         assert!(check.has_errors);
+    }
+
+    #[test]
+    fn the_catalog_listing_decides_how_exact_the_check_is() {
+        let dir = TempDir::new().unwrap();
+        File::create(dir.path().join("qwen38-flash-next-v2.hgn"))
+            .unwrap()
+            .set_len(56_u64 * 1024 * 1024 * 1024)
+            .unwrap();
+
+        let without_listing =
+            weights_check(dir.path(), false, "qwen38-flash-next-v2.hgn", None).unwrap();
+        assert!(
+            without_listing
+                .results
+                .iter()
+                .any(|r| matches!(r, FileStatus::Unverified { .. })),
+            "a file above its floor passes on the floor alone"
+        );
+
+        let listing = vec![RemoteFileInfo {
+            path:   "qwen38-flash-next-v2.hgn".to_string(),
+            sha256: "abc".to_string(),
+            size:   62_u64 * 1024 * 1024 * 1024
+        }];
+        let with_listing =
+            weights_check(dir.path(), false, "qwen38-flash-next-v2.hgn", Some(&listing)).unwrap();
+        assert!(
+            with_listing
+                .results
+                .iter()
+                .any(|r| matches!(r, FileStatus::Incomplete { .. })),
+            "the listing decides once it is there"
+        );
     }
 
     #[test]
@@ -351,14 +357,8 @@ mod tests {
             },
         ];
 
-        let check = weights_check(
-            dir.path(),
-            false,
-            CheckMode::Remote,
-            "qwen38-flash-next-v2.hgn",
-            Some(&remote)
-        )
-        .unwrap();
+        let check =
+            weights_check(dir.path(), false, "qwen38-flash-next-v2.hgn", Some(&remote)).unwrap();
         assert!(check.is_ok());
         assert!(
             check
