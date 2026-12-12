@@ -149,21 +149,6 @@ async fn print_remote_catalog() -> AppResult<()> {
     Ok(())
 }
 
-/// The number and the unit of a size the table shows.
-fn size_number_and_unit(text: &str) -> (&str, u64) {
-    for (suffix, unit) in [
-        ("GiB", 1024_u64.pow(3)),
-        ("MiB", 1024_u64.pow(2)),
-        ("KiB", 1024)
-    ] {
-        if let Some(number) = text.strip_suffix(suffix) {
-            return (number, unit);
-        }
-    }
-
-    (text, 1)
-}
-
 /// The size in bytes of a size the table shows.
 fn size_in_bytes(text: &str) -> u64 {
     let text = text.trim().trim_start_matches('~');
@@ -171,22 +156,7 @@ fn size_in_bytes(text: &str) -> u64 {
         return 0;
     }
 
-    let (number, unit) = size_number_and_unit(text);
-
-    let number = number.trim();
-    let (whole, fraction) = match number.split_once('.') {
-        Some((whole, fraction)) => (whole, fraction),
-        None => (number, "")
-    };
-
-    let whole = whole.parse::<u64>().unwrap_or(0);
-    let fraction_value = fraction.parse::<u64>().unwrap_or(0);
-    let digits = u32::try_from(fraction.len()).unwrap_or(0);
-    let scale = 10_u64.pow(digits);
-
-    whole
-        .saturating_mul(unit)
-        .saturating_add(fraction_value.saturating_mul(unit) / scale)
+    crate::size::parse_human_size(text).unwrap_or(0)
 }
 
 /// The rank of a model in the status order.

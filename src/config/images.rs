@@ -249,7 +249,7 @@ pub fn image_unique_bytes(version: &str) -> AppResult<u64> {
             && parts[1] == version
             && let Some(size_str) = parts.get(parts.len() - 2)
         {
-            return parse_human_size(size_str);
+            return crate::size::parse_human_size(size_str);
         }
     }
 
@@ -267,79 +267,6 @@ pub fn image_unique_bytes(version: &str) -> AppResult<u64> {
         .parse()
         .unwrap_or(0);
     Ok(size)
-}
-
-/// Size suffixes and their exact byte multipliers.
-///
-/// Binary units (GiB, MiB, KiB) use powers of 1024.
-/// Decimal units (GB, MB, KB) use powers of 1000.
-/// This matches podman's output format.
-const SIZE_UNITS: [(&str, u64); 7] = [
-    ("GiB", 1_073_741_824),
-    ("MiB", 1_048_576),
-    ("KiB", 1_024),
-    ("GB", 1_000_000_000),
-    ("MB", 1_000_000),
-    ("KB", 1_000),
-    ("B", 1)
-];
-
-fn parse_human_size(s: &str) -> AppResult<u64> {
-    let s = s.trim();
-    let (num_str, unit) = SIZE_UNITS
-        .iter()
-        .find_map(|(suffix, unit)| s.strip_suffix(*suffix).map(|num| (num, *unit)))
-        .unwrap_or((s, 1));
-
-    scale_decimal(num_str.trim(), unit, s)
-}
-
-/// Scale a decimal number by a byte multiplier without losing precision.
-///
-/// The whole part and the fractional remainder are scaled separately, so no
-/// floating-point rounding takes place.
-fn scale_decimal(value: &str, unit: u64, original: &str) -> AppResult<u64> {
-    let (whole_str, frac_str) = value.split_once('.').unwrap_or((value, ""));
-
-    let whole: u64 = whole_str.parse().map_err(|_| AppError::ParseError {
-        message: format!("Invalid size: {original}")
-    })?;
-    let whole_bytes = whole
-        .checked_mul(unit)
-        .ok_or_else(|| AppError::ParseError {
-            message: format!("Size out of range: {original}")
-        })?;
-
-    if frac_str.is_empty() {
-        return Ok(whole_bytes);
-    }
-    if !frac_str.chars().all(|c| c.is_ascii_digit()) {
-        return Err(AppError::ParseError {
-            message: format!("Invalid size: {original}")
-        });
-    }
-
-    let scale = u32::try_from(frac_str.len())
-        .ok()
-        .and_then(|digits| 10_u64.checked_pow(digits))
-        .ok_or_else(|| AppError::ParseError {
-            message: format!("Invalid size: {original}")
-        })?;
-    let fraction: u64 = frac_str.parse().map_err(|_| AppError::ParseError {
-        message: format!("Invalid size: {original}")
-    })?;
-    let fraction_bytes = fraction
-        .checked_mul(unit)
-        .ok_or_else(|| AppError::ParseError {
-            message: format!("Size out of range: {original}")
-        })?
-        / scale;
-
-    whole_bytes
-        .checked_add(fraction_bytes)
-        .ok_or_else(|| AppError::ParseError {
-            message: format!("Size out of range: {original}")
-        })
 }
 
 /// Minimum image version for v2 support.
@@ -389,8 +316,17 @@ mod tests {
 
     #[test]
     fn test_parse_human_size() {
-        assert_eq!(parse_human_size("10GB").unwrap(), 10 * 1_000_000_000);
-        assert_eq!(parse_human_size("500MB").unwrap(), 500 * 1_000_000);
-        assert_eq!(parse_human_size("1GiB").unwrap(), 1024_u64.pow(3));
+        assert_eq!(
+            crate::size::parse_human_size("10GB").unwrap(),
+            10 * 1_000_000_000
+        );
+        assert_eq!(
+            crate::size::parse_human_size("500MB").unwrap(),
+            500 * 1_000_000
+        );
+        assert_eq!(
+            crate::size::parse_human_size("1GiB").unwrap(),
+            1024_u64.pow(3)
+        );
     }
 }

@@ -344,45 +344,9 @@ fn parse_hf_progress(line: &str) -> Option<(u64, u64)> {
     None
 }
 
-/// The number and the unit of a size the downloader reports.
-fn size_number_and_unit(text: &str) -> (&str, u64) {
-    for (suffix, unit) in [
-        ("GiB", 1024_u64.pow(3)),
-        ("MiB", 1024_u64.pow(2)),
-        ("KiB", 1024),
-        ("GB", 1024_u64.pow(3)),
-        ("MB", 1024_u64.pow(2)),
-        ("KB", 1024),
-        ("G", 1024_u64.pow(3)),
-        ("M", 1024_u64.pow(2)),
-        ("K", 1024)
-    ] {
-        if let Some(number) = text.strip_suffix(suffix) {
-            return (number, unit);
-        }
-    }
-
-    (text, 1)
-}
-
 /// The size in bytes of a size the downloader reports.
 fn parse_size(text: &str) -> u64 {
-    let text = text.trim();
-    let (number, unit) = size_number_and_unit(text);
-
-    let (whole, fraction) = match number.trim().split_once('.') {
-        Some((whole, fraction)) => (whole, fraction),
-        None => (number.trim(), "")
-    };
-
-    let whole = whole.parse::<u64>().unwrap_or(0);
-    let fraction_value = fraction.parse::<u64>().unwrap_or(0);
-    let digits = u32::try_from(fraction.len()).unwrap_or(0);
-    let scale = 10_u64.pow(digits);
-
-    whole
-        .saturating_mul(unit)
-        .saturating_add(fraction_value.saturating_mul(unit) / scale)
+    crate::size::parse_human_size(text).unwrap_or(0)
 }
 
 async fn image_exists(image: &str) -> AppResult<bool> {
@@ -501,7 +465,7 @@ mod tests {
     #[test]
     fn test_parse_size() {
         assert_eq!(parse_size("10G"), 10 * 1024_u64.pow(3));
-        assert_eq!(parse_size("10GB"), 10 * 1024_u64.pow(3));
+        assert_eq!(parse_size("10GB"), 10 * 1_000_000_000);
         assert_eq!(parse_size("10GiB"), 10 * 1024_u64.pow(3));
         assert_eq!(parse_size("500M"), 500 * 1024_u64.pow(2));
         assert_eq!(parse_size("1024K"), 1024 * 1024);
