@@ -244,7 +244,7 @@ They are listed once each in the sections below.
 - [ ] **SET-D09** `integrations/hook.rs:69` (low) — `repo_root` pointer path rebuilt inline instead of using `install.rs::repo_pointer()`. Fix: expose and reuse it.
 - [ ] **SET-D10** `system/report.rs:167,208-212` (low) — the "N of M requirements unmet" heading built twice. Fix: one `unmet_heading(result, colors)`.
 - [ ] **SET-D11** `system/report.rs:19` vs `system/check.rs:100` (low) — `gibibytes()` exists but `check.rs` inlines the division. Fix: make it `pub(crate)` and use it in both checks.
-- [ ] **SET-D12** `dev/ci.rs:38` (medium) — fifth ad-hoc "run git in repo_root" helper; `prepush.rs`, `changelog.rs`, and `hooks.rs` each inline their own. Fix: promote one `dev::git`/`dev::git_output`.
+- [x] **SET-D12** `dev/ci.rs:38` (medium) — fifth ad-hoc "run git in repo_root" helper; `prepush.rs`, `changelog.rs`, and `hooks.rs` each inline their own. Fix: promote one `dev::git`/`dev::git_output`. Commit: `c499e3c`.
 - [ ] **SET-D13** `dev/git_cliff.rs:70` (low) — fourth PATH search reimplementation. Fix: reuse the shared helper.
 - [ ] **SET-D14** `dev/readme.rs:230-232` vs `199-200` (low) — `run(check=true)` builds the command table, then `readme_matches()` rebuilds the identical table. Fix: pass the precomputed table in.
 
@@ -395,3 +395,4 @@ They are listed once each in the sections below.
 | SET-D01 | `f38b4c6` | 2026-12-12 |
 | SET-D03 | `e395287` | 2026-12-12 |
 | SET-D08 | `b09895b` | 2026-12-12 |
+| SET-D12 | `c499e3c` | 2026-12-12 |
