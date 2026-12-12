@@ -169,7 +169,7 @@ They are listed once each in the sections below.
 - [ ] **WGT-D03** `weights/downloader.rs:372-410`, `models/table.rs:153-190`, `config/images.rs:277` (medium) — three human-size parsers; the first two have already diverged in unit tables (downloader knows GB/MB/KB/G/M/K, the table only KiB). **Verified.** Fix: one `parse_human_size` in a shared module.
 - [ ] **WGT-D04** `weights/hf_api.rs:99-117` vs `182-198` (medium) — the tree JSON walk is duplicated and the copies diverge: only the network path validates a 64-char hex sha256. Fix: one `parse_tree_json` with one validation policy.
 - [ ] **WGT-D05** `weights/hf_api.rs:52`, `weights/downloader.rs:284,334,458` (medium) — repo id and tree URL literals duplicated while `weights/mod.rs:30-34` already exports constants, and `HfApi::resolve_url` exists. Fix: initialize `HfApi::new()` from the constants and use the resolver.
-- [ ] **WGT-D06** `weights/integrity.rs:161` (high) — a second public `weights_fresh` with the same signature as `weights/checker.rs:259`; `mod.rs:16` re-exports only the checker version, so this one is dead and uses a different verification policy (full hashing vs size-only). **Verified.** Fix: delete it and fold `verify_all_weights` into the checker path.
+- [x] **WGT-D06** `weights/integrity.rs:161` (high) — a second public `weights_fresh` with the same signature as `weights/checker.rs:259`; `mod.rs:16` re-exports only the checker version, so this one is dead and uses a different verification policy (full hashing vs size-only). **Verified.** Fix: delete it and fold `verify_all_weights` into the checker path. Commits: `7b54e43`, `d50b6b3`.
 - [x] **WGT-D07** `weights/quant.rs:12-128` (high) — the whole `Quant`/`QuantFiles` API is an unused parallel of the string-based twins in `weights/mod.rs:154,223,253`; `models/commands.rs:291-300` adds a third hardcoded size table. Fix: delete the dead API and route size estimates through `quant_download_gib`. Commit: `0fee34f`.
 - [ ] **WGT-D08** `weights/mod.rs:147,170,227,263,243-244` (medium) — overlay/MTP filenames spelled as literals although the constants exist in `quant.rs` and are re-exported here. Fix: use the constants.
 
@@ -183,7 +183,7 @@ They are listed once each in the sections below.
 - [x] **WGT-L06** `weights/downloader.rs:430-434` (medium) — a hash-mismatched existing file is kept and resumed with `curl -C -`; a corrupt prefix can never produce a valid file. Fix: delete the file before re-downloading.
 - [ ] **WGT-L07** `weights/mod.rs:141` (low) — `quant_floor_gib` has no arm for `VISION_FILE`, so the "below floor" check in `checker.rs:209-215` can never trigger for the vision sidecar. Fix: add a floor arm or mark floor-less files explicitly.
 - [ ] **WGT-L08** `weights/checker.rs:133` (low) — the mode parameter is `_mode`; `CheckMode::Remote` without a remote table silently downgrades to a local-floor check. Fix: honor the mode or remove the parameter.
-- [ ] **WGT-L09** `weights/checker.rs:259` (low) — the live `weights_fresh` twin; see WGT-D06.
+- [x] **WGT-L09** `weights/checker.rs:259` (low) — the live `weights_fresh` twin; see WGT-D06. Fixed with WGT-D06: the twin in `integrity.rs` is gone, one owner left.
 
 ## models
 
@@ -382,3 +382,4 @@ They are listed once each in the sections below.
 | REG-D07, REG-D08, REG-D09, REG-D10 | `06636c7` | 2026-12-12 |
 | REG-D12 | `79938f5` | 2026-12-12 |
 | SRV-D01 | `1bbcf4e` | 2026-12-12 |
+| WGT-D06, WGT-L09 | `7b54e43`, `d50b6b3` | 2026-12-12 |
