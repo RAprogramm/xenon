@@ -424,4 +424,4 @@ They are listed once each in the sections below.
 | SRV-L03 | `f0f41c8` | 2026-12-12 |
 | SRV-D10 | `1f7b25c` | 2026-12-12 |
 | CFG-D02, CFG-D03 | `f04f2d7` | 2026-12-12 |
-| CFG-D09 |  | 2026-12-12 |
+| CFG-D09 | `118bafc` | 2026-12-12 |
