@@ -217,7 +217,15 @@ async fn make_probe_call(
     }
 
     let response = req.send().await?;
+    let status = response.status();
     let body = response.bytes().await?;
+    if !status.is_success() {
+        let text = String::from_utf8_lossy(&body);
+        let snippet: String = text.chars().take(120).collect();
+        return Err(AppError::Generic {
+            message: format!("the server answered {status}: {snippet}"),
+        });
+    }
     Ok(body.to_vec())
 }
 
