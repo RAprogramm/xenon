@@ -207,7 +207,7 @@ They are listed once each in the sections below.
 
 ### DRY
 
-- [ ] **NPU-D01** `npu/host.rs:79,280,332,336,362,464-465` (low) — `"amd_iommu=off"` repeated six times next to an existing constant. Fix: use one constant everywhere.
+- [x] **NPU-D01** `npu/host.rs:79,280,332,336,362,464-465` (low) — `"amd_iommu=off"` repeated six times next to an existing constant. Fix: use one constant everywhere. `PARAM_IOMMU_OFF` in `system::check` now owns the switch; the same literal in `setup/preflight.rs` and `system/check.rs` goes through it too. Commit: `bfa16b6`.
 - [ ] **NPU-D02** `npu/host.rs:141-166` (low) — the "find first `card*` under `/sys/class/drm`" walk is duplicated for `pp_dpm_fclk` and `power_dpm_force_performance_level`. Fix: one `first_card_sysfs_file(name)`; note both currently pick the first card, which may not be the NPU.
 - [x] **NPU-D03** `npu/manifest.rs:97-134` vs `models/table.rs:583-642` (medium) — the podman-inspect + `podman run cat /opt/halogen/npu/models.txt` + cache-file flow is duplicated with divergent error handling and cache-dir derivation. Fix: keep one manifest loader. Commit: `7632c61`.
 - [x] **NPU-D04** `npu/check_fetch.rs:24-33` vs `88-97`, plus `npu/mod.rs:81` and `npu/host.rs:55` (medium) — the "config ids → split → trim → filter" block is copied four times. Fix: one `configured_npu_ids(config)`. Commit: `9f1ea5a`.
@@ -449,3 +449,4 @@ They are listed once each in the sections below.
 | NPU-D06, NPU-L12 | `05d1d5f` | 2026-12-12 |
 | WGT-L08 | `e19a8ac` | 2026-12-12 |
 | NPU-D05 | `b73bd28` | 2026-12-12 |
+| NPU-D01 | `bfa16b6` | 2026-12-12 |
