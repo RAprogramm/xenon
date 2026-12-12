@@ -10,7 +10,7 @@ use crate::{
     error::{AppError, AppResult},
     npu::load_manifest,
     registry::npu::{npu_device_for_container, npu_dir},
-    system::check::is_passthrough
+    system::check::{PARAM_IOMMU_OFF, is_passthrough}
 };
 
 /// The upstream folder that holds the fabric clock files.
@@ -81,10 +81,10 @@ fn iommu_status() -> AppResult<String> {
     let colors = crate::cli::output::scheme();
     let cmdline = std::fs::read_to_string("/proc/cmdline")?;
 
-    if cmdline.contains("amd_iommu=off") {
+    if cmdline.contains(PARAM_IOMMU_OFF) {
         Ok(colors.colorize(
             "red",
-            "off — amd_iommu=off is on the kernel command line, the driver cannot bind the NPU"
+            &format!("off — {PARAM_IOMMU_OFF} is on the kernel command line, the driver cannot bind the NPU")
         ))
     } else if cmdline.split_whitespace().any(is_passthrough) {
         Ok(colors.colorize(
@@ -314,7 +314,7 @@ fn kernels_hiding_iommu(info: &str) -> Vec<&str> {
             continue;
         }
         if line.starts_with("args")
-            && line.contains("amd_iommu=off")
+            && line.contains(PARAM_IOMMU_OFF)
             && let Some(path) = kernel
         {
             found.push(path);
@@ -339,7 +339,7 @@ fn patch_systemd_boot() -> AppResult<bool> {
     }
 
     patch_cmdline_file("/etc/kernel/cmdline")?;
-    println!("  amd_iommu=off replaced with {IOMMU_ARGUMENT} in /etc/kernel/cmdline");
+    println!("  {PARAM_IOMMU_OFF} replaced with {IOMMU_ARGUMENT} in /etc/kernel/cmdline");
 
     let entries_dir = "/boot/loader/entries";
     if std::path::Path::new(entries_dir).exists()
@@ -351,9 +351,9 @@ fn patch_systemd_boot() -> AppResult<bool> {
                 continue;
             }
             if let Ok(content) = std::fs::read_to_string(&path)
-                && content.contains("amd_iommu=off")
+                && content.contains(PARAM_IOMMU_OFF)
             {
-                let new_content = content.replace("amd_iommu=off", IOMMU_ARGUMENT);
+                let new_content = content.replace(PARAM_IOMMU_OFF, IOMMU_ARGUMENT);
                 if std::fs::write(&path, new_content).is_ok() {
                     let name = path
                         .file_name()
@@ -383,7 +383,7 @@ fn patch_grub() -> AppResult<bool> {
 
     let mut content = std::fs::read_to_string("/etc/default/grub")?;
     let marker = "GRUB_CMDLINE_LINUX_DEFAULT=\"";
-    if !content.contains("amd_iommu=off") || !content.contains(marker) {
+    if !content.contains(PARAM_IOMMU_OFF) || !content.contains(marker) {
         return Ok(false);
     }
 
@@ -394,7 +394,7 @@ fn patch_grub() -> AppResult<bool> {
             chrono::Local::now().format("%Y%m%d-%H%M%S")
         )
     )?;
-    content = content.replace("amd_iommu=off", "");
+    content = content.replace(PARAM_IOMMU_OFF, "");
 
     content = content.replacen(marker, &format!("{marker}{IOMMU_ARGUMENT} "), 1);
     std::fs::write("/etc/default/grub", content)?;
@@ -482,8 +482,8 @@ fn patch_cmdline_file(path: &str) -> AppResult<()> {
     );
     std::fs::copy(path, &backup)?;
 
-    content = content.replace(" amd_iommu=off ", &format!(" {IOMMU_ARGUMENT} "));
-    content = content.replace("amd_iommu=off", IOMMU_ARGUMENT);
+    content = content.replace(&format!(" {PARAM_IOMMU_OFF} "), &format!(" {IOMMU_ARGUMENT} "));
+    content = content.replace(PARAM_IOMMU_OFF, IOMMU_ARGUMENT);
 
     if !content.contains(IOMMU_ARGUMENT) {
         let argument = format!(" {IOMMU_ARGUMENT}");

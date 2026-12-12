@@ -57,6 +57,8 @@ pub const MINIMUM_KERNEL: (u32, u32) = (7, 0);
 
 /// The kernel parameter that passes the accelerator through the IOMMU.
 pub const PARAM_IOMMU: &str = "iommu.passthrough=1";
+/// The kernel parameter that hides the accelerator from its driver.
+pub const PARAM_IOMMU_OFF: &str = "amd_iommu=off";
 /// The kernel parameter that caps the TTM pool at 120 GiB on a 128 GB machine.
 pub const PARAM_TTM: &str = "ttm.pages_limit=31457280";
 /// The kernel parameter that sizes the GTT window at 120 GiB.
@@ -211,10 +213,11 @@ fn accelerator_requirement(info: &MachineInfo) -> Requirement {
                 .kernel
                 .parameters
                 .iter()
-                .any(|item| item.starts_with("amd_iommu=off"));
+                .any(|item| item.starts_with(PARAM_IOMMU_OFF));
             let fix = if hides {
-                "amd_iommu=off hides the accelerator from its driver; remove it from the kernel command line and reboot"
-                    .to_string()
+                format!(
+                    "{PARAM_IOMMU_OFF} hides the accelerator from its driver; remove it from the kernel command line and reboot"
+                )
             } else {
                 format!(
                     "the small models need the XDNA accelerator; add {PARAM_IOMMU} to the kernel command line"
@@ -290,7 +293,7 @@ fn parameters_requirement(info: &MachineInfo) -> Requirement {
             .any(|item| item.starts_with("amdgpu.gttsize="));
     let hides_npu = parameters
         .iter()
-        .any(|item| item.starts_with("amd_iommu=off"));
+        .any(|item| item.starts_with(PARAM_IOMMU_OFF));
 
     let mut missing: Vec<String> = Vec::new();
     if !has_passthrough {
@@ -305,10 +308,9 @@ fn parameters_requirement(info: &MachineInfo) -> Requirement {
             name: "Kernel parameters",
             found,
             state: State::Warning,
-            fix: Some(
-                "amd_iommu=off hides the accelerator from its driver; remove it from the kernel command line and reboot"
-                    .to_string(),
-            ),
+            fix: Some(format!(
+                "{PARAM_IOMMU_OFF} hides the accelerator from its driver; remove it from the kernel command line and reboot"
+            )),
         };
     }
 

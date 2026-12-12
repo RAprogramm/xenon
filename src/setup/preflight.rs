@@ -8,7 +8,7 @@ use std::process::Command;
 use crate::{
     cli::output::{have, ok, warn},
     error::{AppError, AppResult},
-    system::check::{PARAM_GTT_SIZE, PARAM_IOMMU, PARAM_TTM, is_passthrough}
+    system::check::{PARAM_GTT_SIZE, PARAM_IOMMU, PARAM_IOMMU_OFF, PARAM_TTM, is_passthrough}
 };
 
 /// Run all preflight checks.
@@ -157,9 +157,9 @@ fn check_kernel_params() -> AppResult<()> {
     let cmdline = std::fs::read_to_string("/proc/cmdline")?;
     let mut issues: Vec<String> = Vec::new();
 
-    if cmdline.contains("amd_iommu=off") {
+    if cmdline.contains(PARAM_IOMMU_OFF) {
         issues.push(format!(
-            "amd_iommu=off hides the NPU from its driver — use {PARAM_IOMMU}"
+            "{PARAM_IOMMU_OFF} hides the NPU from its driver — use {PARAM_IOMMU}"
         ));
     }
 
@@ -272,7 +272,7 @@ pub fn apply_kernel_params() -> AppResult<()> {
     if std::path::Path::new(cmdline_path).exists() {
         let mut content = std::fs::read_to_string(cmdline_path)?;
 
-        content = content.replace("amd_iommu=off", "");
+        content = content.replace(PARAM_IOMMU_OFF, "");
 
         let key = "GRUB_CMDLINE_LINUX_DEFAULT=\"";
         let Some(found) = content.find(key) else {
@@ -309,7 +309,7 @@ pub fn apply_kernel_params() -> AppResult<()> {
         let cmdline_path = "/etc/kernel/cmdline";
         if std::path::Path::new(cmdline_path).exists() {
             let mut content = std::fs::read_to_string(cmdline_path)?;
-            content = content.replace("amd_iommu=off", PARAM_IOMMU);
+            content = content.replace(PARAM_IOMMU_OFF, PARAM_IOMMU);
             if !content.contains(PARAM_IOMMU) {
                 content.push(' ');
                 content.push_str(PARAM_IOMMU);
@@ -332,9 +332,9 @@ pub fn apply_kernel_params() -> AppResult<()> {
                         continue;
                     }
                     if let Ok(mut ec) = std::fs::read_to_string(&path)
-                        && ec.contains("amd_iommu=off")
+                        && ec.contains(PARAM_IOMMU_OFF)
                     {
-                        ec = ec.replace("amd_iommu=off", PARAM_IOMMU);
+                        ec = ec.replace(PARAM_IOMMU_OFF, PARAM_IOMMU);
                         let _ = std::fs::write(&path, ec);
                     }
                 }
