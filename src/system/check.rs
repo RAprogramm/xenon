@@ -10,6 +10,7 @@
 
 use crate::{
     error::{AppError, AppResult},
+    registry::gibibytes,
     system::machine::MachineInfo
 };
 
@@ -97,7 +98,7 @@ fn processor_requirement(info: &MachineInfo) -> Requirement {
 
 /// The memory the machine offers.
 fn memory_requirement(info: &MachineInfo) -> Requirement {
-    let total = info.memory.total / (1024 * 1024 * 1024);
+    let total = gibibytes(info.memory.total);
     let found = format!("{total} GiB");
 
     if total < MINIMUM_MEMORY_GIB {
@@ -143,7 +144,7 @@ fn graphics_requirement(info: &MachineInfo) -> Requirement {
         };
     };
 
-    let unified = gpu.gtt_total / (1024 * 1024 * 1024);
+    let unified = gibibytes(gpu.gtt_total);
     let found = format!("{} · {unified} GiB unified", gpu.name);
     let state = if gpu.driver != "amdgpu" {
         State::Missing
