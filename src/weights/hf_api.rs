@@ -94,29 +94,7 @@ impl HfApi {
                     message: format!("the model catalog cannot be read: {error}")
                 })?;
         let json: serde_json::Value = serde_json::from_str(&body)?;
-        let mut files = Vec::new();
-
-        if let Some(array) = json.as_array() {
-            for entry in array {
-                if let Some(lfs) = entry.get("lfs")
-                    && let (Some(path), Some(sha256), Some(size)) = (
-                        entry.get("path").and_then(|v| v.as_str()),
-                        lfs.get("oid").and_then(|v| v.as_str()),
-                        lfs.get("size").and_then(serde_json::Value::as_u64)
-                    )
-                    && sha256.len() == 64
-                    && sha256.chars().all(|c| c.is_ascii_hexdigit())
-                {
-                    files.push(RemoteFileInfo {
-                        path: path.to_string(),
-                        sha256: sha256.to_string(),
-                        size
-                    });
-                }
-            }
-        }
-
-        Ok(files)
+        Ok(tree_files_from_json(&json))
     }
 
     /// Get sha256 for a specific file.
@@ -169,16 +147,17 @@ impl HfApi {
     }
 }
 
-/// Offline fallback: read cached tree from disk.
+/// The file entries of a tree JSON document, keeping only well-formed hashes.
 ///
-/// # Errors
+/// # Arguments
 ///
-/// Returns an error when the operation fails.
-pub fn load_cached_tree(path: &std::path::Path) -> AppResult<Vec<RemoteFileInfo>> {
-    let content = std::fs::read_to_string(path)?;
-    let json: serde_json::Value = serde_json::from_str(&content)?;
+/// * `json` — the parsed tree answer or cached tree file.
+///
+/// # Returns
+///
+/// One entry per LFS file whose SHA256 is 64 hex digits.
+fn tree_files_from_json(json: &serde_json::Value) -> Vec<RemoteFileInfo> {
     let mut files = Vec::new();
-
     if let Some(array) = json.as_array() {
         for entry in array {
             if let Some(lfs) = entry.get("lfs")
@@ -187,6 +166,8 @@ pub fn load_cached_tree(path: &std::path::Path) -> AppResult<Vec<RemoteFileInfo>
                     lfs.get("oid").and_then(|v| v.as_str()),
                     lfs.get("size").and_then(serde_json::Value::as_u64)
                 )
+                && sha256.len() == 64
+                && sha256.chars().all(|c| c.is_ascii_hexdigit())
             {
                 files.push(RemoteFileInfo {
                     path: path.to_string(),
@@ -196,8 +177,18 @@ pub fn load_cached_tree(path: &std::path::Path) -> AppResult<Vec<RemoteFileInfo>
             }
         }
     }
+    files
+}
 
-    Ok(files)
+/// Offline fallback: read cached tree from disk.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
+pub fn load_cached_tree(path: &std::path::Path) -> AppResult<Vec<RemoteFileInfo>> {
+    let content = std::fs::read_to_string(path)?;
+    let json: serde_json::Value = serde_json::from_str(&content)?;
+    Ok(tree_files_from_json(&json))
 }
 
 /// Save tree to cache.
