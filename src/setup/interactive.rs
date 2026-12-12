@@ -225,10 +225,13 @@ fn prompt_slots(config: &mut Config) -> AppResult<()> {
         "Past 8 each chat gets slower and the total stops growing."
     ]);
 
-    let slots = ask_number(
+    let asked = ask_number(
         "Chats at once",
         u64::from(config.halogen_kv_slots.unwrap_or(4))
     )?;
+    let slots = u32::try_from(asked).map_err(|_| AppError::InvalidArgument {
+        details: "Chats at once must be 1-64".to_string()
+    })?;
     if !(1..=64).contains(&slots) {
         return Err(AppError::InvalidArgument {
             details: "Chats at once must be 1-64".to_string()
@@ -242,10 +245,7 @@ fn prompt_slots(config: &mut Config) -> AppResult<()> {
             return prompt_slots(config);
         }
     }
-    config.halogen_kv_slots =
-        Some(u32::try_from(slots).map_err(|_| AppError::InvalidArgument {
-            details: "Chats at once must be 1-64".to_string()
-        })?);
+    config.halogen_kv_slots = Some(slots);
     ok(&format!("Chats at once: {slots}"));
     Ok(())
 }
