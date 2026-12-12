@@ -155,7 +155,7 @@ They are listed once each in the sections below.
 - [x] **REG-L08** `registry/npu.rs:304-310` vs `257-265` (medium) — `files_to_fetch` selects by size only while `check_models` also checks sha256; a right-size wrong-hash file is reported "wrong" but is not fetched. Fix: feed check results into the fetch list or hash in `files_to_fetch`. Commit: `282ba34`.
 - [x] **REG-L09** `registry/npu.rs:227` (medium) — directory size is computed with non-recursive `read_dir`; subdirectories contribute ~4 KiB instead of their content. Fix: recursive traversal. Commit: `4efd9d1`.
 - [x] **REG-L10** `registry/npu.rs:138-146` (low) — manifest parsing pushes a duplicate id into `order` when a model id repeats, silently drops files with unknown ids, and converts non-numeric sizes to 0. Fix: push to `order` only on first insert; reject or warn on the rest. Commit: `43d7fdb`.
-- [ ] **REG-L11** `registry/container.rs:90` (low) — `BIND_HOST=localhost` and `::1` are rejected because `hostname -I` only lists IPv4 addresses. Fix: allow loopback names explicitly or resolve the name.
+- [x] **REG-L11** `registry/container.rs:90` (low) — `BIND_HOST=localhost` and `::1` are rejected because `hostname -I` only lists IPv4 addresses. Fix: allow loopback names explicitly or resolve the name. The published port brackets an IPv6 address, which is the form podman takes. Commit: `1f95a57`.
 - [ ] **REG-L12** `registry/mod.rs:24-46` (low) — `MODELS_DIR` is honored only for Qwen; other models always mount `~/models/halogen/...`. Fix: apply the override to all keys or rename the key.
 - [ ] **REG-L13** `registry/mod.rs:175` (low) — a podman error in `server_running` silently becomes "not running". Fix: distinguish the error from a negative result, at least by logging.
 - [ ] **REG-L14** `registry/upstream.rs:308` (low) — `engine_update_available` docs say `None` when the cache is stale, but the code returns `Some("not checked yet — run hfs update")`; callers treat `Some` as a hint. Fix: correct the doc or the status representation.
@@ -441,3 +441,4 @@ They are listed once each in the sections below.
 | CLI-D04 | `0e3f03e` | 2026-12-12 |
 | REG-D05 | `7193e48` | 2026-12-12 |
 | REG-L10 | `43d7fdb` | 2026-12-12 |
+| REG-L11 | `1f95a57` | 2026-12-12 |
