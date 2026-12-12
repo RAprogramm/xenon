@@ -128,6 +128,22 @@ pub fn next_version(current: &str, bump: &Bump) -> AppResult<String> {
     Ok(format!("{}.{}.{}", parts[0], parts[1], parts[2]))
 }
 
+/// Put the version into the manifest object.
+///
+/// # Errors
+///
+/// Returns an error when the parsed manifest is not an object.
+fn insert_version(manifest: &mut Value, version: &str) -> AppResult<()> {
+    manifest
+        .as_object_mut()
+        .ok_or_else(|| AppError::Generic {
+            message: "the plugin manifest is not a JSON object".to_string()
+        })?
+        .insert("version".to_string(), Value::String(version.to_string()));
+
+    Ok(())
+}
+
 /// Write the new version into the plugin manifest.
 fn write_version(version: &str) -> AppResult<()> {
     let path = manifest_path();
@@ -137,9 +153,7 @@ fn write_version(version: &str) -> AppResult<()> {
             message: format!("{} is not valid JSON: {error}", path.display())
         })?;
 
-    if let Some(object) = manifest.as_object_mut() {
-        object.insert("version".to_string(), Value::String(version.to_string()));
-    }
+    insert_version(&mut manifest, version)?;
 
     let serialized =
         serde_json::to_string_pretty(&manifest).map_err(|error| AppError::Generic {
@@ -186,4 +200,23 @@ pub fn run(bump: &Bump, skip_checks: bool) -> AppResult<bool> {
 
     crate::cli::output::ok(&format!("The version went from {current} to {next}."));
     Ok(true)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::insert_version;
+    use serde_json::json;
+
+    #[test]
+    fn the_version_lands_in_the_manifest_object() {
+        let mut manifest = json!({ "name": "halogen" });
+        insert_version(&mut manifest, "1.2.3").expect("an object takes the version");
+        assert_eq!(manifest["version"], "1.2.3");
+    }
+
+    #[test]
+    fn a_manifest_that_is_not_an_object_is_refused() {
+        let mut manifest = json!([]);
+        assert!(insert_version(&mut manifest, "1.2.3").is_err());
+    }
 }
