@@ -153,35 +153,6 @@ fn verify_file_local(path: &Path, file: &str) -> AppResult<VerificationResult> {
     })
 }
 
-/// Quick freshness check — returns "current", "changed", or None (offline).
-///
-/// # Errors
-///
-/// Returns an error when the operation fails.
-pub fn weights_fresh(dir: &Path, vision: bool, checkpoint: &str) -> AppResult<Option<String>> {
-    let api = crate::weights::hf_api::HfApi::new();
-    let Ok(remote_table) = api.fetch_tree() else {
-        return Ok(None);
-    };
-
-    let results = verify_all_weights(dir, vision, checkpoint, &remote_table)?;
-    let has_errors = results.iter().any(|r| {
-        matches!(
-            r,
-            VerificationResult::Missing { .. }
-                | VerificationResult::SizeMismatch { .. }
-                | VerificationResult::ChecksumMismatch { .. }
-                | VerificationResult::BelowFloor { .. }
-        )
-    });
-
-    if has_errors {
-        Ok(Some("changed".to_string()))
-    } else {
-        Ok(Some("current".to_string()))
-    }
-}
-
 /// Checkpoint hash file path for offline verification.
 #[must_use]
 pub fn checkpoint_hash_file(dir: &std::path::Path) -> PathBuf {
