@@ -142,12 +142,7 @@ fn prepare_container(
     )?;
 
     let log_file = if options.log {
-        let log_dir = crate::server::log_dir();
-        std::fs::create_dir_all(&log_dir)?;
-        let log_file = log_dir.join(format!(
-            "run-{}.log",
-            chrono::Local::now().format("%Y-%m-%d-%H-%M-%S")
-        ));
+        let log_file = crate::server::new_log_file("run")?;
         spec.log_driver = Some("k8s-file".to_string());
         spec.log_path = Some(log_file.clone());
         Some(log_file)

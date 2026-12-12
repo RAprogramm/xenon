@@ -3,7 +3,7 @@
 
 //! Start the server without a big checkpoint — alone or with the NPU sidecars.
 
-use std::{path::PathBuf, time::Duration};
+use std::time::Duration;
 
 use crate::{
     cli::output::info,
@@ -137,7 +137,7 @@ pub async fn serve(config: &Config, npu_ids: Option<String>) -> AppResult<()> {
         eprintln!("warning: failed to remove container {MAIN_CONTAINER}: {e}");
     }
 
-    let log_file = new_start_log(if npu.is_some() { "serve" } else { "start" });
+    let log_file = crate::server::new_log_file(if npu.is_some() { "serve" } else { "start" })?;
     if npu.is_some() {
         info("Starting the server with the NPU models only — the big checkpoint stays on disk.");
     } else {
@@ -264,24 +264,3 @@ fn pull_image_if_missing(image: &str) -> AppResult<()> {
     Ok(())
 }
 
-fn new_start_log(prefix: &str) -> PathBuf {
-    let dir = crate::server::log_dir();
-    std::fs::create_dir_all(&dir).ok();
-    dir.join(format!(
-        "{}-{}.log",
-        prefix,
-        chrono::Local::now().format("%Y-%m-%d-%H-%M-%S")
-    ))
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn test_new_start_log() {
-        let path = new_start_log("test");
-        assert!(path.to_string_lossy().contains("test-"));
-        assert!(path.to_string_lossy().ends_with(".log"));
-    }
-}

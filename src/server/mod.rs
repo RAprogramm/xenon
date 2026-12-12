@@ -42,6 +42,24 @@ pub fn log_dir() -> std::path::PathBuf {
         .join("halogen-flash/logs")
 }
 
+/// A fresh timestamped log file name under the log directory.
+///
+/// # Arguments
+///
+/// * `prefix` — the leading part of the file name.
+///
+/// # Errors
+///
+/// Returns an error when the log directory cannot be created.
+pub fn new_log_file(prefix: &str) -> AppResult<std::path::PathBuf> {
+    let dir = log_dir();
+    std::fs::create_dir_all(&dir)?;
+    Ok(dir.join(format!(
+        "{prefix}-{}.log",
+        chrono::Local::now().format("%Y-%m-%d-%H-%M-%S")
+    )))
+}
+
 /// Stop a model container with grace period.
 ///
 /// # Errors
@@ -273,5 +291,12 @@ mod tests {
     #[test]
     fn test_model_stop_name() {
         assert!(model_stop_name("test", "Qwen").contains("Qwen"));
+    }
+
+    #[test]
+    fn test_new_log_file() {
+        let path = new_log_file("test").unwrap();
+        assert!(path.to_string_lossy().contains("test-"));
+        assert!(path.to_string_lossy().ends_with(".log"));
     }
 }

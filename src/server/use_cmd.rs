@@ -3,7 +3,7 @@
 
 //! Use/switch model — start selected model and wait until it answers.
 
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 use crate::{
     cli::output::{info, scheme},
@@ -158,7 +158,7 @@ async fn start_target(config: &Config, target: ModelKey, options: &UseOptions) -
         "Starting {target}... waiting for it to answer (a cold start may take a few minutes)."
     ));
 
-    let log_file = start_log_file(target)?;
+    let log_file = crate::server::new_log_file(&format!("start-{target}"))?;
     let pid = spawn_start(target, options.engine, &log_file)?;
     wait_for_answer(target, &registry, port, &api_key, pid, &log_file).await
 }
@@ -271,21 +271,6 @@ async fn prepare_switch(
     }
 
     Ok(false)
-}
-
-/// The log file the background start writes to.
-///
-/// # Errors
-///
-/// Returns an error when the log file cannot be created.
-fn start_log_file(target: ModelKey) -> AppResult<PathBuf> {
-    let directory = crate::server::log_dir();
-    std::fs::create_dir_all(&directory)?;
-    Ok(directory.join(format!(
-        "start-{}-{}.log",
-        target,
-        chrono::Local::now().format("%Y-%m-%d-%H-%M-%S")
-    )))
 }
 
 /// Start the model in the background.
