@@ -190,14 +190,17 @@ pub fn update_readme(root: &Path, table: &str) -> AppResult<bool> {
     Ok(true)
 }
 
-/// Report whether the README table matches the command files.
+/// Report whether the README holds the table the commands build.
+///
+/// # Arguments
+///
+/// * `root` — the repository that holds README.md.
+/// * `table` — the table built from the command files.
 ///
 /// # Errors
 ///
 /// Returns an error when the operation fails.
-pub fn readme_matches(root: &Path) -> AppResult<bool> {
-    let commands = read_plugin_commands(root)?;
-    let table = build_table(&commands);
+pub fn readme_matches(root: &Path, table: &str) -> AppResult<bool> {
     let path = root.join("README.md");
     let content = std::fs::read_to_string(&path)?;
     let (Some(start), Some(end)) = (content.find(MARK_OPEN), content.find(MARK_CLOSE)) else {
@@ -232,7 +235,7 @@ pub fn run(check: bool) -> AppResult<bool> {
     let table = build_table(&commands);
 
     if check {
-        let matches = readme_matches(&root)?;
+        let matches = readme_matches(&root, &table)?;
         if !matches {
             return Err(AppError::Generic {
                 message: "the command table is stale — run `hfs dev readme` and commit it"
