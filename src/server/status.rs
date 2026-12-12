@@ -67,32 +67,51 @@ pub enum SearchStatus {
     NotSetup
 }
 
+impl StatusOutput {
+    /// The status of a server nothing runs on: no model, no counters.
+    ///
+    /// The callers that show a running server take this and fill in what
+    /// they know.
+    ///
+    /// # Arguments
+    ///
+    /// * `port` — the port the server answers on.
+    fn idle(port: u16) -> Self {
+        Self {
+            model:                  None,
+            container_status:       String::new(),
+            version:                None,
+            port,
+            last_used:              last_used_model(),
+            context:                None,
+            vision:                 None,
+            slots:                  None,
+            in_flight:              None,
+            queued:                 None,
+            decode_tok_s:           None,
+            prompt_tok_s:           None,
+            prompt_tokens_total:    None,
+            generated_tokens_total: None,
+            kv_cache_type:          None,
+            kv_pool_positions:      None,
+            kv_used_positions:      None,
+            npu_sidecars:           Vec::new(),
+            npu_wanted_but_no_device: false,
+            weights_freshness:      None,
+            update_hint:            None,
+            search_status:          search_status()
+        }
+    }
+}
+
 /// The status of a server that runs the NPU models alone.
 fn npu_only_status(key: ModelKey, status: &str, port: u16, sidecars: Vec<String>) -> StatusOutput {
-    StatusOutput {
-        model: Some(key),
-        container_status: format!("NPU-only ({status})"),
-        version: None,
-        port,
-        last_used: last_used_model(),
-        context: None,
-        vision: None,
-        slots: None,
-        in_flight: None,
-        queued: None,
-        decode_tok_s: None,
-        prompt_tok_s: None,
-        prompt_tokens_total: None,
-        generated_tokens_total: None,
-        kv_cache_type: None,
-        kv_pool_positions: None,
-        kv_used_positions: None,
-        npu_sidecars: sidecars,
-        npu_wanted_but_no_device: false,
-        weights_freshness: None,
-        update_hint: None,
-        search_status: search_status()
-    }
+    let mut output = StatusOutput::idle(port);
+    output.model = Some(key);
+    output.container_status = format!("NPU-only ({status})");
+    output.npu_sidecars = sidecars;
+
+    output
 }
 
 /// The status of a server that runs the full model.
@@ -124,90 +143,47 @@ async fn running_status(
     let sidecars = crate::server::served_sidecars(config).await?;
     let models_dir = config.models_dir.clone().unwrap_or_default();
 
-    Ok(StatusOutput {
-        model: Some(key),
-        container_status: status,
-        version,
-        port,
-        last_used: last_used_model(),
-        context: health.context,
-        vision: health.vision,
-        slots: health.slots,
-        in_flight: health.in_flight,
-        queued: health.queued,
-        decode_tok_s: metrics.decode_tok_s,
-        prompt_tok_s: metrics.prompt_tok_s,
-        prompt_tokens_total: metrics.prompt_tokens_total,
-        generated_tokens_total: metrics.generated_tokens_total,
-        kv_cache_type: health.kv_cache_type,
-        kv_pool_positions: health.kv_pool_positions,
-        kv_used_positions: metrics.kv_used_positions,
-        npu_sidecars: sidecars,
-        npu_wanted_but_no_device,
-        weights_freshness: weights_fresh(
-            &models_dir,
-            config.get_bool("HALOGEN_VISION_TOWER", "HALOGEN_VISION_TOWER", false),
-            &crate::weights::selected_checkpoint(config)
-        )?,
-        update_hint: None,
-        search_status: search_status()
-    })
+    let mut output = StatusOutput::idle(port);
+    output.model = Some(key);
+    output.container_status = status;
+    output.version = version;
+    output.context = health.context;
+    output.vision = health.vision;
+    output.slots = health.slots;
+    output.in_flight = health.in_flight;
+    output.queued = health.queued;
+    output.decode_tok_s = metrics.decode_tok_s;
+    output.prompt_tok_s = metrics.prompt_tok_s;
+    output.prompt_tokens_total = metrics.prompt_tokens_total;
+    output.generated_tokens_total = metrics.generated_tokens_total;
+    output.kv_cache_type = health.kv_cache_type;
+    output.kv_pool_positions = health.kv_pool_positions;
+    output.kv_used_positions = metrics.kv_used_positions;
+    output.npu_sidecars = sidecars;
+    output.npu_wanted_but_no_device = npu_wanted_but_no_device;
+    output.weights_freshness = weights_fresh(
+        &models_dir,
+        config.get_bool("HALOGEN_VISION_TOWER", "HALOGEN_VISION_TOWER", false),
+        &crate::weights::selected_checkpoint(config)
+    )?;
+
+    Ok(output)
 }
 
 /// The status of a machine where no model runs.
 fn stopped_status(port: u16) -> StatusOutput {
-    StatusOutput {
-        model: None,
-        container_status: "not running".to_string(),
-        version: None,
-        port,
-        last_used: last_used_model(),
-        context: None,
-        vision: None,
-        slots: None,
-        in_flight: None,
-        queued: None,
-        decode_tok_s: None,
-        prompt_tok_s: None,
-        prompt_tokens_total: None,
-        generated_tokens_total: None,
-        kv_cache_type: None,
-        kv_pool_positions: None,
-        kv_used_positions: None,
-        npu_sidecars: Vec::new(),
-        npu_wanted_but_no_device: false,
-        weights_freshness: None,
-        update_hint: None,
-        search_status: search_status()
-    }
+    let mut output = StatusOutput::idle(port);
+    output.container_status = "not running".to_string();
+
+    output
 }
 
 /// The status of a server that answers without any model loaded.
 fn bare_server_status(port: u16, status: &str) -> StatusOutput {
-    StatusOutput {
-        model: None,
-        container_status: format!("running without a model ({status})"),
-        version: None,
-        port,
-        last_used: last_used_model(),
-        context: None,
-        vision: None,
-        slots: None,
-        in_flight: None,
-        queued: None,
-        decode_tok_s: None,
-        prompt_tok_s: None,
-        prompt_tokens_total: None,
-        generated_tokens_total: None,
-        kv_cache_type: None,
-        kv_pool_positions: None,
-        kv_used_positions: None,
-        npu_sidecars: Vec::new(),
-        npu_wanted_but_no_device: false,
-        weights_freshness: None,
-        update_hint: None,
-        search_status: search_status()
-    }
+    let mut output = StatusOutput::idle(port);
+    output.container_status = format!("running without a model ({status})");
+
+    output
 }
 
 /// Get server status.
