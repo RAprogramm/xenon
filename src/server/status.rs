@@ -381,6 +381,23 @@ fn search_status() -> SearchStatus {
 }
 
 /// Print status in human-readable format.
+/// Say how long ago the registry was checked, in the unit that reads best.
+///
+/// # Arguments
+///
+/// * `minutes` — the minutes since the check.
+fn checked_ago(minutes: u64) -> String {
+    match minutes {
+        0 => "checked just now".to_string(),
+        1 => "checked 1 minute ago".to_string(),
+        2..=59 => format!("checked {minutes} minutes ago"),
+        60..=119 => "checked 1 hour ago".to_string(),
+        120..=1439 => format!("checked {} hours ago", minutes / 60),
+        1440..=2879 => "checked 1 day ago".to_string(),
+        _ => format!("checked {} days ago", minutes / 1440)
+    }
+}
+
 impl StatusOutput {
     /// Print the report.
     ///
@@ -575,15 +592,7 @@ impl StatusOutput {
                 let minutes = std::time::SystemTime::now()
                     .duration_since(std::time::UNIX_EPOCH)
                     .map_or(0, |now| now.as_secs().saturating_sub(cache.fetched_at) / 60);
-                match minutes {
-                    0 => "checked just now".to_string(),
-                    1 => "checked 1 minute ago".to_string(),
-                    2..=59 => format!("checked {minutes} minutes ago"),
-                    60 => "checked 1 hour ago".to_string(),
-                    61..=1439 => format!("checked {} hours ago", minutes / 60),
-                    1440 => "checked 1 day ago".to_string(),
-                    _ => format!("checked {} days ago", minutes / 1440)
-                }
+                checked_ago(minutes)
             }
         );
 
@@ -655,6 +664,20 @@ fn config_exists() -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn one_hour_and_one_day_stay_singular() {
+        assert_eq!(checked_ago(0), "checked just now");
+        assert_eq!(checked_ago(1), "checked 1 minute ago");
+        assert_eq!(checked_ago(59), "checked 59 minutes ago");
+        assert_eq!(checked_ago(60), "checked 1 hour ago");
+        assert_eq!(checked_ago(119), "checked 1 hour ago");
+        assert_eq!(checked_ago(120), "checked 2 hours ago");
+        assert_eq!(checked_ago(1439), "checked 23 hours ago");
+        assert_eq!(checked_ago(1440), "checked 1 day ago");
+        assert_eq!(checked_ago(2879), "checked 1 day ago");
+        assert_eq!(checked_ago(2880), "checked 2 days ago");
+    }
 
     #[test]
     fn test_search_status_enum() {
