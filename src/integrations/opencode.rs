@@ -192,6 +192,7 @@ pub fn sync_opencode_config(
     let mut root = data.as_object().cloned().ok_or_else(|| AppError::Generic {
         message: format!("{} is not a JSON object.", path.display())
     })?;
+    let before = data;
 
     root.insert(
         "$schema".to_string(),
@@ -219,18 +220,15 @@ pub fn sync_opencode_config(
         .and_then(|value| value.as_object().cloned())
         .unwrap_or_default();
 
-    let changed = match action {
-        SyncAction::Sync => model.map_or_else(
-            || {
-                crate::cli::output::ok("The hfs provider is in the OpenCode settings.");
-                false
-            },
-            |key| {
+    match action {
+        SyncAction::Sync => {
+            if let Some(key) = model {
                 register_model(&mut root, &mut models, key);
                 crate::cli::output::ok(&format!("OpenCode now uses hfs/{key}."));
-                true
+            } else {
+                crate::cli::output::ok("The hfs provider is in the OpenCode settings.");
             }
-        ),
+        }
         SyncAction::Remove => {
             let Some(key) = model else {
                 return Err(AppError::Generic {
@@ -238,24 +236,31 @@ pub fn sync_opencode_config(
                 });
             };
 
-            let changed = unregister_model(&mut root, &mut models, key);
-            crate::cli::output::ok(&format!("OpenCode no longer uses hfs/{key}."));
-            changed
+            if unregister_model(&mut root, &mut models, key) {
+                crate::cli::output::ok(&format!("OpenCode no longer uses hfs/{key}."));
+            } else {
+                crate::cli::output::info(&format!("hfs/{key} is not in the OpenCode settings."));
+            }
         }
-    };
+    }
 
     provider.insert("models".to_string(), Value::Object(models));
     providers.insert("hfs".to_string(), Value::Object(provider));
     root.insert("providers".to_string(), Value::Object(providers));
 
-    if changed && path.exists() {
+    let data = Value::Object(root);
+    if data == before {
+        crate::cli::output::info(&format!("{} needs no change.", path.display()));
+        return Ok(false);
+    }
+
+    if path.exists() {
         let backup = backup_settings(&path)?;
         crate::cli::output::info(&format!("The old settings are in {}.", backup.display()));
     }
 
-    let data = Value::Object(root);
     write_settings(&path, &data)?;
     crate::cli::output::info(&format!("The settings are in {}.", path.display()));
 
-    Ok(changed)
+    Ok(true)
 }
