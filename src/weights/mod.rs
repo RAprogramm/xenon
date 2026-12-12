@@ -182,6 +182,9 @@ pub fn gibibytes(bytes: u64) -> f64 {
 }
 
 /// Size floors for offline validation (in GiB).
+///
+/// A file with no floor is accepted at any size when the remote table is
+/// missing, so every file the checker walks carries one.
 #[must_use]
 pub fn quant_floor_gib(file: &str) -> u64 {
     match file {
@@ -190,6 +193,7 @@ pub fn quant_floor_gib(file: &str) -> u64 {
         CHECKPOINT_FILE_HT43 => 50,
         NGRAM_FILE => 42,
         LEGACY_OVERLAY_FILE => 2,
+        VISION_FILE => 1,
         _ => 0
     }
 }
@@ -339,6 +343,14 @@ mod tests {
         assert!((gibibytes(0) - 0.0).abs() < f64::EPSILON);
         assert!((gibibytes(48 * gib) - 48.0).abs() < f64::EPSILON);
         assert!((gibibytes(62 * gib + gib / 2) - 62.5).abs() < f64::EPSILON);
+    }
+
+    #[test]
+    fn every_checked_file_carries_a_floor() {
+        let gib = 1024_u64.pow(3);
+
+        assert_eq!(quant_floor_gib(CHECKPOINT_FILE_V2) * gib, 55 * gib);
+        assert_eq!(quant_floor_gib(VISION_FILE) * gib, gib);
     }
 
     #[test]
