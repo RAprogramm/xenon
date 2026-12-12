@@ -57,7 +57,7 @@ pub const fn min_search_version() -> &'static str {
 /// # Errors
 ///
 /// Returns an error when the operation fails.
-pub fn write_search_settings(config: &crate::config::Config) -> AppResult<()> {
+pub fn write_search_settings() -> AppResult<()> {
     let dir = search_dir();
     let secret_path = search_secret_path();
 
@@ -71,14 +71,6 @@ pub fn write_search_settings(config: &crate::config::Config) -> AppResult<()> {
         std::fs::write(&secret_path, &secret)?;
         set_permissions(&secret_path)?;
         secret
-    };
-
-    let port = config.get::<u16>("PORT", "PORT", 8731);
-    let search_port = port + 1;
-    let _search_port = if search_port == 8730 || search_port == 8731 {
-        search_port + 1
-    } else {
-        search_port
     };
 
     let settings = format!(
@@ -174,12 +166,26 @@ pub fn is_search_configured(config: &crate::config::Config) -> bool {
 /// The base address of the search service.
 #[must_use]
 pub fn build_search_url(config: &crate::config::Config) -> String {
-    let port = config.get::<u16>("PORT", "PORT", 8731);
+    let search_port = search_port_for(config.get::<u16>("PORT", "PORT", 8731));
+    format!("http://127.0.0.1:{search_port}")
+}
+
+/// The port the search service listens on, past the engine ports.
+///
+/// # Arguments
+///
+/// * `port` — the port the engine listens on.
+///
+/// # Returns
+///
+/// The first port above `port` that is neither 8730 nor 8731.
+#[must_use]
+const fn search_port_for(port: u16) -> u16 {
     let mut search_port = port + 1;
     while search_port == 8730 || search_port == 8731 {
         search_port += 1;
     }
-    format!("http://127.0.0.1:{search_port}")
+    search_port
 }
 
 /// Update config.env to point to search service.
@@ -345,7 +351,7 @@ pub async fn cmd_install(config: &crate::config::Config) -> AppResult<()> {
         });
     }
 
-    write_search_settings(config)?;
+    write_search_settings()?;
 
     let search_url = build_search_url(config);
     enable_search_in_config(path, &search_url)?;
@@ -388,7 +394,7 @@ pub async fn start_service(config: &crate::config::Config) -> AppResult<()> {
         crate::cli::output::info("Downloading the search service (~100 MB)...");
     }
 
-    let port = get_search_port(config);
+    let port = search_port_for(config.get::<u16>("PORT", "PORT", 8731));
     let output = Command::new("podman")
         .args([
             "run",
@@ -596,15 +602,6 @@ async fn image_exists(image: &str) -> AppResult<bool> {
         .output()
         .await?;
     Ok(output.status.success())
-}
-
-fn get_search_port(config: &crate::config::Config) -> u16 {
-    let port = config.get::<u16>("PORT", "PORT", 8731);
-    let mut search_port = port + 1;
-    if search_port == 8730 || search_port == 8731 {
-        search_port += 1;
-    }
-    search_port
 }
 
 async fn get_first_model(port: u16, api_key: &str) -> AppResult<String> {
