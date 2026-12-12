@@ -23,6 +23,17 @@ use crate::{
     registry::npu::{npu_dir, npu_models}
 };
 
+/// The model ids `HALOGEN_NPU_MODELS` names, trimmed and without blanks.
+#[must_use]
+pub fn configured_npu_ids(config: &Config) -> Vec<String> {
+    npu_models(config)
+        .unwrap_or_default()
+        .split(',')
+        .map(|entry| entry.trim().to_string())
+        .filter(|entry| !entry.is_empty())
+        .collect()
+}
+
 /// Execute NPU command.
 ///
 /// # Errors
@@ -57,7 +68,7 @@ async fn npu_status(config: &Config) -> AppResult<()> {
     use crate::cli::output::{field, scheme};
     let colors = scheme();
 
-    let ids = npu_models(config).unwrap_or_default();
+    let model_ids = configured_npu_ids(config);
     let device = crate::registry::npu::npu_device_for_container(config);
 
     println!("NPU — the models that run on the accelerator");
@@ -71,14 +82,13 @@ async fn npu_status(config: &Config) -> AppResult<()> {
     );
     field(
         "Named",
-        &if ids.is_empty() {
+        &if model_ids.is_empty() {
             colors.colorize("yellow", "HALOGEN_NPU_MODELS names none")
         } else {
-            ids.clone()
+            model_ids.join(", ")
         }
     );
 
-    let model_ids: Vec<String> = ids.split(',').map(|s| s.trim().to_string()).collect();
     if !model_ids.is_empty() {
         println!();
         println!("  On disk");

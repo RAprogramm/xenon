@@ -9,7 +9,7 @@ use crate::{
     config::Config,
     error::{AppError, AppResult},
     npu::load_manifest,
-    registry::npu::{npu_device_for_container, npu_dir, npu_models}
+    registry::npu::{npu_device_for_container, npu_dir}
 };
 
 /// The upstream folder that holds the fabric clock files.
@@ -50,17 +50,17 @@ pub async fn host_check(config: &Config) -> AppResult<()> {
 
     println!();
 
-    let ids = npu_models(config).unwrap_or_default();
-    if ids.is_empty() {
+    let model_ids = crate::npu::configured_npu_ids(config);
+    if model_ids.is_empty() {
         println!("HALOGEN_NPU_MODELS names no NPU model yet.");
     } else {
         let manifest = load_manifest(config).await.ok();
-        let total_gib = manifest.as_ref().map_or(0, |manifest| {
-            let model_ids: Vec<String> = ids.split(',').map(|s| s.trim().to_string()).collect();
-            manifest.total_pinned_gib(&model_ids, &npu_dir())
-        });
+        let total_gib = manifest
+            .as_ref()
+            .map_or(0, |manifest| manifest.total_pinned_gib(&model_ids, &npu_dir()));
         println!(
-            "HALOGEN_NPU_MODELS names: {ids} ({total_gib} GiB of host memory, on top of the big model)"
+            "HALOGEN_NPU_MODELS names: {} ({total_gib} GiB of host memory, on top of the big model)",
+            model_ids.join(", ")
         );
     }
 

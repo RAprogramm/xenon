@@ -10,7 +10,7 @@ use crate::{
     error::{AppError, AppResult},
     hash::verify_file_sha256,
     npu::manifest::load_manifest,
-    registry::npu::{npu_dir, npu_models}
+    registry::npu::npu_dir
 };
 
 /// Whether a resumed request returned the whole file instead of the requested
@@ -29,12 +29,7 @@ pub async fn check_npu_models(config: &Config, ids: &[String]) -> AppResult<()> 
     let colors = crate::cli::output::scheme();
 
     let target_ids = if ids.is_empty() {
-        npu_models(config)
-            .unwrap_or_default()
-            .split(',')
-            .map(|s| s.trim().to_string())
-            .filter(|s| !s.is_empty())
-            .collect()
+        crate::npu::configured_npu_ids(config)
     } else {
         ids.to_vec()
     };
@@ -93,12 +88,7 @@ pub async fn check_npu_models(config: &Config, ids: &[String]) -> AppResult<()> 
 /// Returns an error when the operation fails.
 pub async fn fetch_npu_models(config: &Config, ids: &[String]) -> AppResult<()> {
     let target_ids = if ids.is_empty() {
-        npu_models(config)
-            .unwrap_or_default()
-            .split(',')
-            .map(|s| s.trim().to_string())
-            .filter(|s| !s.is_empty())
-            .collect()
+        crate::npu::configured_npu_ids(config)
     } else {
         ids.to_vec()
     };

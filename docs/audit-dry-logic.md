@@ -220,7 +220,7 @@ They are listed once each in the sections below.
 - [ ] **NPU-L04** `npu/manifest.rs:72` (medium) — the disk-cache branch requires `cached_digest` from the in-memory field, which is `None` in a fresh process; cache files are written every load but never read. Fix: read the digest from `cache_image_path` on disk.
 - [x] **NPU-L05** `npu/check_fetch.rs:179-201` (high) — on resume, a 200 response (Range ignored) is accepted and the full body is appended to the existing `.part`, producing a corrupt file of `resume_from + total` bytes. Fix: require 206 when resuming; on 200 truncate and rewrite.
 - [x] **NPU-L06** `npu/check_fetch.rs:205-214` (medium) — on wrong size the corrupt `.part` is left on disk (only the checksum path deletes it), so the next run resumes from the corrupt base. Fix: delete `.part` on any size/status failure.
-- [ ] **NPU-L07** `npu/check_fetch.rs:110` (medium) — `files_to_fetch` selects by size only while `check_models` flags right-size/wrong-hash files as "wrong"; check reports N wrong, fetch finds no tasks and returns success. Fix: hash existing right-size files or reuse the check results.
+- [x] **NPU-L07** `npu/check_fetch.rs:110` (medium) — `files_to_fetch` selects by size only while `check_models` flags right-size/wrong-hash files as "wrong"; check reports N wrong, fetch finds no tasks and returns success. Fix: hash existing right-size files or reuse the check results. Commit: `282ba34` (same fix as REG-L08).
 - [x] **NPU-L08** `npu/check_fetch.rs:200` (medium) — `response.bytes()` buffers the entire multi-GiB file in RAM and the 120 s client timeout covers the whole body read. Fix: stream with `response.chunk()` and use an idle timeout.
 - [ ] **NPU-L09** `npu/check_fetch.rs:139` (low) — `if !success` is unreachable because `check_npu_models(...)?` errors first; no retry ever happens. Fix: drop the flag or retry failed tasks.
 - [ ] **NPU-L10** `npu/mod.rs:81` (low) — with no `HALOGEN_NPU_MODELS`, `ids` is `""`, `"".split(',')` yields `[""]`, so `!model_ids.is_empty()` is true and the fallible "On disk" block runs with an empty configuration. Fix: filter empty ids via the shared helper.
@@ -400,3 +400,4 @@ They are listed once each in the sections below.
 | REG-L09 | `4efd9d1` | 2026-12-12 |
 | REG-L02, REG-L04 | `b23d338` | 2026-12-12 |
 | REG-L08 | `282ba34` | 2026-12-12 |
+| NPU-L07 | `282ba34` | 2026-12-12 |
