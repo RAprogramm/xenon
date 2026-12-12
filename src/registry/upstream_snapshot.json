@@ -1,10 +1,595 @@
 {
-  "fetched_at": 0,
+  "fetched_at": 1797056917,
   "image": {
     "repository": "ghcr.io/peonist-ai/halogen-flash-server",
-    "tags": [],
-    "version": null,
-    "env": {}
+    "tags": [
+      "0.1.0",
+      "0.1.1",
+      "0.2.0",
+      "0.3.0",
+      "0.3.1",
+      "0.3.2",
+      "0.4.0",
+      "0.4.1",
+      "0.4.2",
+      "0.4.3",
+      "0.4.4",
+      "0.5.0",
+      "0.5.1",
+      "0.5.2",
+      "0.5.3",
+      "0.5.4",
+      "0.5.5",
+      "0.5.6",
+      "0.5.7",
+      "0.5.8",
+      "0.5.9",
+      "0.6.0",
+      "0.6.1",
+      "0.6.2",
+      "0.6.3",
+      "0.7.0",
+      "0.8.0",
+      "0.8.1",
+      "latest",
+      "0.9.0",
+      "0.9.1",
+      "0.10.0",
+      "0.10.1",
+      "0.10.2",
+      "0.11.0",
+      "0.11.1",
+      "0.11.2",
+      "0.11.3",
+      "0.11.4",
+      "0.11.5",
+      "0.11.6",
+      "0.11.7",
+      "0.11.8",
+      "0.11.9",
+      "0.11.10",
+      "0.12.0",
+      "0.12.1",
+      "0.12.2",
+      "0.12.3",
+      "0.13.0",
+      "0.13.1",
+      "0.13.2",
+      "0.13.3",
+      "0.13.4",
+      "0.13.5",
+      "0.13.6",
+      "0.13.7",
+      "0.13.8",
+      "0.14.0",
+      "0.14.1",
+      "0.14.2",
+      "0.15.0",
+      "0.15.1",
+      "0.15.2",
+      "0.15.3",
+      "0.16.0",
+      "0.16.1",
+      "0.16.2",
+      "0.16.3",
+      "0.16.4",
+      "0.17.0",
+      "0.17.1",
+      "0.17.2",
+      "0.17.3",
+      "0.17.4",
+      "0.17.5",
+      "0.18.0",
+      "0.18.1",
+      "0.18.2",
+      "0.18.3",
+      "0.18.4",
+      "0.18.5",
+      "0.18.6",
+      "0.18.7",
+      "0.18.8",
+      "0.18.9",
+      "0.18.10",
+      "0.18.11",
+      "0.18.12",
+      "0.18.13",
+      "0.18.14",
+      "0.18.14-flint-preview",
+      "0.18.15",
+      "0.18.16",
+      "0.18.17",
+      "0.18.18",
+      "0.18.19",
+      "0.18.20",
+      "0.18.21",
+      "0.18.22",
+      "0.18.23",
+      "0.19.0",
+      "0.19.1",
+      "0.20.0",
+      "0.20.1",
+      "0.20.2",
+      "0.20.3",
+      "0.20.4",
+      "0.20.5",
+      "0.20.6",
+      "0.20.7",
+      "0.20.7-inkling-preview",
+      "0.21.0",
+      "0.21.0-flint-preview",
+      "0.22.0",
+      "0.22.1",
+      "0.22.2",
+      "0.22.3",
+      "0.22.4",
+      "0.23.0",
+      "0.23.1",
+      "0.23.2"
+    ],
+    "version": "0.23.2",
+    "env": {
+      "GPG_KEY": "7169605F62C751356D054A26A821E680E5FA6305",
+      "HALOGEN_API_PORT": "8731",
+      "HALOGEN_ARCH": "gfx1151",
+      "HALOGEN_ATTN_FA": "64",
+      "HALOGEN_BIND": "127.0.0.1",
+      "HALOGEN_CTX": "262144",
+      "HALOGEN_DRAFT_VOCAB_FILE": "/opt/halogen/draft-vocab.lists",
+      "HALOGEN_IMAGE_ENGINES": "flash_next dense27 qwen4a3",
+      "HALOGEN_IMAGE_GEOM": "",
+      "HALOGEN_IMAGE_MODES": "all engine api bench sweep convert inspect verify ppl niah",
+      "HALOGEN_IMAGE_VERSION": "0.23.2",
+      "HALOGEN_KV_SLOTS": "4",
+      "HALOGEN_MATMUL_ALGOS": "1",
+      "HALOGEN_MATMUL_BUCKET": "1",
+      "HALOGEN_MATMUL_TUNING_FILE": "/opt/halogen/flash-tune.plan",
+      "HALOGEN_MAX_TOK": "32768",
+      "HALOGEN_MAX_TOKENS_CAP": "65536",
+      "HALOGEN_PORT": "8730",
+      "HALOGEN_PREFILL_CHUNK": "32768",
+      "HALOGEN_PROMPT_CACHE": "2",
+      "HALOGEN_QUEUE_TIMEOUT": "3600",
+      "HALOGEN_TOKENIZER": "/tokenizer",
+      "HF_HUB_OFFLINE": "1",
+      "HIP_DEVICE_LIB_PATH": "/usr/local/lib/python3.12/site-packages/_rocm_sdk_core/lib/llvm/amdgcn/bitcode",
+      "HIP_FORCE_DEV_KERNARG": "1",
+      "HIP_PATH": "/usr/local/lib/python3.12/site-packages/_rocm_sdk_core",
+      "LANG": "C.UTF-8",
+      "LD_LIBRARY_PATH": "/usr/local/lib/python3.12/site-packages/_rocm_sdk_core/lib:/usr/local/lib/python3.12/site-packages/_rocm_sdk_libraries/lib",
+      "PATH": "/usr/local/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin",
+      "PYTHONUNBUFFERED": "1",
+      "PYTHON_SHA256": "c2c4321961fab0fb999d66e0cecf521c2ab3994c7992873ea99e306c1094fd5a",
+      "PYTHON_VERSION": "3.12.15",
+      "ROCM_PATH": "/usr/local/lib/python3.12/site-packages/_rocm_sdk_core",
+      "ROCM_SITE": "/usr/local/lib/python3.12/site-packages",
+      "TRANSFORMERS_VERBOSITY": "error"
+    }
   },
-  "models": {}
+  "models": {
+    "flint": {
+      "key": "flint",
+      "label": "Flint",
+      "hf_repo": "RecursiveSI/flint-v1.1-int4",
+      "image_tag": "0.21.0-flint-preview",
+      "checkpoint": "flint-v1.1-int4",
+      "context": null,
+      "serve_model": "flint",
+      "files": [
+        {
+          "path": ".gitattributes",
+          "size": 1628,
+          "sha256": null
+        },
+        {
+          "path": "LICENSE",
+          "size": 11356,
+          "sha256": null
+        },
+        {
+          "path": "README.md",
+          "size": 1894,
+          "sha256": null
+        },
+        {
+          "path": "assets/flint-logo.png",
+          "size": 410238,
+          "sha256": "b95290bec100def989fd410999f8129d43068900705a0609a78cdbafa930ad61"
+        },
+        {
+          "path": "chat_template.jinja",
+          "size": 2328,
+          "sha256": null
+        },
+        {
+          "path": "config.json",
+          "size": 3082,
+          "sha256": null
+        },
+        {
+          "path": "flint-int4.json",
+          "size": 1211,
+          "sha256": null
+        },
+        {
+          "path": "generation_config.json",
+          "size": 202,
+          "sha256": null
+        },
+        {
+          "path": "model-00000.safetensors",
+          "size": 5422876384,
+          "sha256": "143fd6bf4af3217d519476dd648a3c3cd47edcf1ace18ec70aa79ee287fca57b"
+        },
+        {
+          "path": "model-00001.safetensors",
+          "size": 5368840168,
+          "sha256": "b41f93884c9ba8bfdb624f167f97836a6b82774c00362e57cca33dc2c378cb22"
+        },
+        {
+          "path": "model-00002.safetensors",
+          "size": 5368840144,
+          "sha256": "36921ed809935db2055c02bd27fe199bbe4b2cb5ad3d493f6a242ac3de433e0d"
+        },
+        {
+          "path": "model-00003.safetensors",
+          "size": 5385629296,
+          "sha256": "373deb25308d0b9e57701984f9bebc4a53f82bd1aeabd7488a9caef25f31a9a8"
+        },
+        {
+          "path": "model-00004.safetensors",
+          "size": 3507754408,
+          "sha256": "1ea9ef29de0104e3be6be4af2fc6957fc6ff2acccad5dda80fd1e0287e9db24a"
+        },
+        {
+          "path": "special_tokens_map.json",
+          "size": 20192,
+          "sha256": null
+        },
+        {
+          "path": "tokenizer.json",
+          "size": 10879128,
+          "sha256": "a263cce0b7e2b03f7ee07ce809783ef4b47f160c3f268a4ea1524f638da45b68"
+        },
+        {
+          "path": "tokenizer_config.json",
+          "size": 30439,
+          "sha256": null
+        }
+      ]
+    },
+    "inkling": {
+      "key": "inkling",
+      "label": "Inkling-2-Mini",
+      "hf_repo": "peonist-ai/halogen-inkling-2-mini",
+      "image_tag": "0.20.7-inkling-preview",
+      "checkpoint": null,
+      "context": 1048576,
+      "serve_model": null,
+      "files": [
+        {
+          "path": ".gitattributes",
+          "size": 1801,
+          "sha256": null
+        },
+        {
+          "path": "README.md",
+          "size": 9899,
+          "sha256": null
+        },
+        {
+          "path": "halogen.jpg",
+          "size": 250572,
+          "sha256": "96542c8f6d06e01c896c94d50d98fa5da66a7140825a2956db090f306b24ac0f"
+        },
+        {
+          "path": "inkling2-mini-mtp-vmap.bin",
+          "size": 262144,
+          "sha256": "62bd7f037715a69cfaaf614f43ade7eee4a255971ae690f04f71df9888c7ec99"
+        },
+        {
+          "path": "inkling2-mini-mtp.hgn",
+          "size": 253698688,
+          "sha256": "b061f2bcc0ae83d592650782d316ab3341c9e10132cd1d2256462ae0bc272436"
+        },
+        {
+          "path": "inkling2-mini-vision.hgn",
+          "size": 636565184,
+          "sha256": "80359e7b9c22fa0b06e136600fafbb335e5231778d78a99f3093c4959ba5b73e"
+        },
+        {
+          "path": "inkling2-mini.hgn",
+          "size": 17755012160,
+          "sha256": "e6810677f0c37256ac1fdc4f9fd20da26370d2ea3aaa07e07e3ea6f8a3646117"
+        },
+        {
+          "path": "tokenizer/chat_template.jinja",
+          "size": 6868,
+          "sha256": null
+        },
+        {
+          "path": "tokenizer/generation_config.json",
+          "size": 98,
+          "sha256": null
+        },
+        {
+          "path": "tokenizer/special_tokens_map.json",
+          "size": 529,
+          "sha256": null
+        },
+        {
+          "path": "tokenizer/tokenizer.json",
+          "size": 26178678,
+          "sha256": "7f332727f9a3f093dd452a39cc978e6757627e5dad1b0673aa4e75174f236dd6"
+        },
+        {
+          "path": "tokenizer/tokenizer_config.json",
+          "size": 13235,
+          "sha256": null
+        }
+      ]
+    },
+    "qwen": {
+      "key": "qwen",
+      "label": "Qwen3.8-Flash-Next",
+      "hf_repo": "peonist-ai/halogen-qwen3.8-flash-next",
+      "image_tag": null,
+      "checkpoint": "qwen38-flash-next-v2.hgn",
+      "context": null,
+      "serve_model": null,
+      "files": [
+        {
+          "path": ".gitattributes",
+          "size": 2293,
+          "sha256": null
+        },
+        {
+          "path": "README.md",
+          "size": 11172,
+          "sha256": null
+        },
+        {
+          "path": "halogen.jpg",
+          "size": 250572,
+          "sha256": "96542c8f6d06e01c896c94d50d98fa5da66a7140825a2956db090f306b24ac0f"
+        },
+        {
+          "path": "qwen38-flash-next-drafter-r2-ht4.hgn",
+          "size": 1488276864,
+          "sha256": "6feed319c3d8fa6c4c6cb021131205c3e9ed3164446fe9d86b897cf514da00c8"
+        },
+        {
+          "path": "qwen38-flash-next-drafter-r2.hgn",
+          "size": 1523568192,
+          "sha256": "5a5d07b39bf65168915ea8e36047f0ef89b5c68f89e698e4e9c70be408bd6b17"
+        },
+        {
+          "path": "qwen38-flash-next-ht43.hgn",
+          "size": 57618253792,
+          "sha256": "12e8e91b06dfd3bad4b68cdd275138733da64542a254612b116e8bd9fe77fdd8"
+        },
+        {
+          "path": "qwen38-flash-next-mtp.hgn",
+          "size": 1523566720,
+          "sha256": "0f50e9626df98168e7c6e0cc264e2a92b5184dd885a175a06628d979b5edceeb"
+        },
+        {
+          "path": "qwen38-flash-next-ngram.hgn",
+          "size": 51200246144,
+          "sha256": "3450acada94e19aabad88bd49b45eb70304820949c2240fc178067b20ae5dffe"
+        },
+        {
+          "path": "qwen38-flash-next-v2.hgn",
+          "size": 66687678432,
+          "sha256": "71246c6ab3fc1de2cf06326f18e275fe9c2a18366d646ed3357d194c884fc687"
+        },
+        {
+          "path": "qwen38-flash-next-vision.hgn",
+          "size": 897916416,
+          "sha256": "d62e0ae553fe88afd3833733d4a4c669f34d20fd8dfce4b9610525bed2134b10"
+        },
+        {
+          "path": "qwen38-flash-next-w4b.hgn",
+          "size": 124068083904,
+          "sha256": "9c116bbc01f77b7a15464c1a124eb3325b286089b8a2a6f2856c9b246a235bd6"
+        },
+        {
+          "path": "qwen38-flash-next-w4b.overlay-speed.hgn",
+          "size": 2478095488,
+          "sha256": "f49c8d14fa972c1db5115c714981e399585a6a98106a1a055d9e77026bb6de4c"
+        },
+        {
+          "path": "qwen38-flash-next-w4b.overlay.hgn",
+          "size": 2572466560,
+          "sha256": "1cdfc3a9f988955bfe9a71bb808d393030abbf9f99d34ffa1ef93815a49b39ab"
+        },
+        {
+          "path": "tokenizer/chat_template.jinja",
+          "size": 8952,
+          "sha256": null
+        },
+        {
+          "path": "tokenizer/generation_config.json",
+          "size": 202,
+          "sha256": null
+        },
+        {
+          "path": "tokenizer/merges.txt",
+          "size": 3353259,
+          "sha256": null
+        },
+        {
+          "path": "tokenizer/tokenizer.json",
+          "size": 12809320,
+          "sha256": "0997f410c57a1f4e53b09e4be8f4a172d90edd9564368fb0847030937229b9f3"
+        },
+        {
+          "path": "tokenizer/tokenizer_config.json",
+          "size": 17928,
+          "sha256": null
+        },
+        {
+          "path": "tokenizer/vocab.json",
+          "size": 6722759,
+          "sha256": null
+        }
+      ]
+    },
+    "qwen27b": {
+      "key": "qwen27b",
+      "label": "Qwen3.8-27B",
+      "hf_repo": "peonist-ai/halogen-qwen3.8-27b-ht4",
+      "image_tag": null,
+      "checkpoint": "qwen38-27b-ht4.hgn",
+      "context": 262144,
+      "serve_model": null,
+      "files": [
+        {
+          "path": ".gitattributes",
+          "size": 1789,
+          "sha256": null
+        },
+        {
+          "path": "LICENSE",
+          "size": 11544,
+          "sha256": null
+        },
+        {
+          "path": "README.md",
+          "size": 4537,
+          "sha256": null
+        },
+        {
+          "path": "halogen.jpg",
+          "size": 250572,
+          "sha256": "96542c8f6d06e01c896c94d50d98fa5da66a7140825a2956db090f306b24ac0f"
+        },
+        {
+          "path": "qwen38-27b-ht4.hgn",
+          "size": 13786218048,
+          "sha256": "cd2570dc985174ecbea82b65b2ed5c3125d56512fdf88ddd43f7b17c37cd5eff"
+        },
+        {
+          "path": "qwen38-27b-vision.hgn",
+          "size": 921514496,
+          "sha256": "869fa7d2347c67f2a74a7cbb18fe271e73e4d8e359ced8e2548397343f001829"
+        },
+        {
+          "path": "tokenizer/chat_template.jinja",
+          "size": 8952,
+          "sha256": null
+        },
+        {
+          "path": "tokenizer/generation_config.json",
+          "size": 202,
+          "sha256": null
+        },
+        {
+          "path": "tokenizer/merges.txt",
+          "size": 3353259,
+          "sha256": null
+        },
+        {
+          "path": "tokenizer/tokenizer.json",
+          "size": 12809320,
+          "sha256": "0997f410c57a1f4e53b09e4be8f4a172d90edd9564368fb0847030937229b9f3"
+        },
+        {
+          "path": "tokenizer/tokenizer_config.json",
+          "size": 17928,
+          "sha256": null
+        },
+        {
+          "path": "tokenizer/vocab.json",
+          "size": 6722759,
+          "sha256": null
+        }
+      ]
+    },
+    "qwen4-35b": {
+      "key": "qwen4-35b",
+      "label": "Qwen4-35B-A3B",
+      "hf_repo": "peonist-ai/halogen-qwen4-35b-a3b-ht4",
+      "image_tag": null,
+      "checkpoint": "qwen4-35b-a3b-ht4.hgn",
+      "context": 262144,
+      "serve_model": null,
+      "files": [
+        {
+          "path": ".gitattributes",
+          "size": 1941,
+          "sha256": null
+        },
+        {
+          "path": "LICENSE",
+          "size": 11544,
+          "sha256": null
+        },
+        {
+          "path": "README.md",
+          "size": 6348,
+          "sha256": null
+        },
+        {
+          "path": "halogen.jpg",
+          "size": 250572,
+          "sha256": "96542c8f6d06e01c896c94d50d98fa5da66a7140825a2956db090f306b24ac0f"
+        },
+        {
+          "path": "qwen4-35b-a3b-drafter-v1.hgn",
+          "size": 55716032,
+          "sha256": "d599ff0012f21ab9bb04b54cc30a82a6101034f0e8e7c8977dc15b03206e0d40"
+        },
+        {
+          "path": "qwen4-35b-a3b-drafter-v2.hgn",
+          "size": 510166272,
+          "sha256": "db6da154237b1f6e4b33234ac9cbc62bc2052389c6d99ce3b0fdbefbc42b5d2c"
+        },
+        {
+          "path": "qwen4-35b-a3b-ht4-ngram.hgn",
+          "size": 20480459136,
+          "sha256": "a26a3cbd62b7fcf0c2a0ce612c73485d309ba390118e48eee01bdc6549f84ec0"
+        },
+        {
+          "path": "qwen4-35b-a3b-ht4.hgn",
+          "size": 18395858880,
+          "sha256": "77fe2562e9003e52ec0029a947a90f110a2f6f758ff49c0d8d30be1b2827bab4"
+        },
+        {
+          "path": "qwen4-35b-a3b-vision.hgn",
+          "size": 893196800,
+          "sha256": "25891f2862587630a4ff259676589ecbad9d6678ca11c231860dcb9157cd5101"
+        },
+        {
+          "path": "tokenizer/chat_template.jinja",
+          "size": 11897,
+          "sha256": null
+        },
+        {
+          "path": "tokenizer/generation_config.json",
+          "size": 201,
+          "sha256": null
+        },
+        {
+          "path": "tokenizer/merges.txt",
+          "size": 3600846,
+          "sha256": null
+        },
+        {
+          "path": "tokenizer/tokenizer.json",
+          "size": 13305274,
+          "sha256": "acfb8b5f1aefe5b6705cb33f4bd82e0525efcd6c26658f26a15397696983262e"
+        },
+        {
+          "path": "tokenizer/tokenizer_config.json",
+          "size": 8645,
+          "sha256": null
+        },
+        {
+          "path": "tokenizer/vocab.json",
+          "size": 6970804,
+          "sha256": null
+        }
+      ]
+    }
+  }
 }

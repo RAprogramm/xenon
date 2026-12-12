@@ -201,13 +201,27 @@ impl UpstreamRegistry {
     /// Newest stable version the repository publishes.
     #[must_use]
     pub fn latest_stable_version(&self) -> Option<String> {
-        self.image
-            .tags
-            .iter()
-            .filter(|tag| is_stable_tag(tag))
-            .max_by_key(|tag| version_key(tag))
-            .cloned()
+        newest_stable_tag(&self.image.tags).map(str::to_string)
     }
+}
+
+/// The newest stable tag, by version order.
+///
+/// The registry does not promise an order for the tag list, so the newest
+/// tag is the one with the highest version, not the first one listed.
+///
+/// # Arguments
+///
+/// * `tags` — every tag the repository publishes.
+///
+/// # Returns
+///
+/// The newest stable tag, or `None` when the repository publishes none.
+fn newest_stable_tag(tags: &[String]) -> Option<&str> {
+    tags.iter()
+        .filter(|tag| is_stable_tag(tag))
+        .max_by_key(|tag| version_key(tag))
+        .map(String::as_str)
 }
 
 /// Numeric parts of a tag, used to order versions.
@@ -258,13 +272,30 @@ fn store(registry: UpstreamRegistry) {
 /// The registry the crate starts with: the cache when it is readable, the
 /// embedded snapshot otherwise.
 fn initial_registry() -> UpstreamRegistry {
-    load_cache().unwrap_or_else(embedded)
+    if let Some(cached) = load_cache() {
+        return cached;
+    }
+
+    match embedded() {
+        Ok(snapshot) => snapshot,
+        Err(error) => {
+            crate::cli::output::warn(&format!(
+                "The upstream snapshot inside this binary is unusable: {error}"
+            ));
+            empty_registry()
+        }
+    }
 }
 
 /// The snapshot embedded at build time.
-#[must_use]
-pub fn embedded() -> UpstreamRegistry {
-    serde_json::from_str(EMBEDDED_SNAPSHOT).unwrap_or_else(|_| empty_registry())
+///
+/// # Errors
+///
+/// Returns an error when the embedded snapshot does not parse.
+pub fn embedded() -> AppResult<UpstreamRegistry> {
+    serde_json::from_str(EMBEDDED_SNAPSHOT).map_err(|error| AppError::Generic {
+        message: format!("the embedded upstream snapshot does not parse: {error}"),
+    })
 }
 
 /// An empty registry, used when even the snapshot cannot be read.
@@ -395,8 +426,9 @@ pub async fn refresh() -> AppResult<UpstreamRegistry> {
     let client = http_client()?;
 
     let tags = fetch_image_tags(&client).await?;
-    let version = fetch_image_version(&client, tags.first().map(String::as_str)).await?;
-    let env = fetch_image_env(&client, tags.first().map(String::as_str)).await?;
+    let newest = newest_stable_tag(&tags);
+    let version = fetch_image_version(&client, newest).await?;
+    let env = fetch_image_env(&client, newest).await?;
 
     let mut models = BTreeMap::new();
     let mut incomplete = false;
@@ -1362,13 +1394,13 @@ mod tests {
 
     #[test]
     fn test_embedded_snapshot_reads() {
-        let registry = embedded();
+        let registry = embedded().expect("the embedded snapshot parses");
         assert_eq!(registry.image.repository, IMAGE_REPOSITORY);
     }
 
     #[test]
     fn test_latest_tag_with_suffix() {
-        let registry = embedded();
+        let registry = embedded().expect("the embedded snapshot parses");
         if let Some(tag) = registry.latest_tag_with_suffix("-flint-preview") {
             assert!(tag.ends_with("-flint-preview"));
         }
