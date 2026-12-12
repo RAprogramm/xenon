@@ -167,8 +167,8 @@ They are listed once each in the sections below.
 - [x] **WGT-D01** `weights/progress.rs:12` (medium) — `const GIB: f64 = 1_073_741_824.0` re-implements `weights::gibibytes`, and does it incorrectly (see WGT-L01). Fix: delete the constant and call the shared helper.
 - [x] **WGT-D02** `weights/downloader.rs:100-246` (high) — `download_with_hf_cli`, `download_with_uvx_hf`, and `download_with_podman_hf` are the same ~45-line spawn/drain/wait/error body three times. Fix: one `run_hf_child(cmd, progress, on_fail)`; each method only builds its command.
 - [ ] **WGT-D03** `weights/downloader.rs:372-410`, `models/table.rs:153-190`, `config/images.rs:277` (medium) — three human-size parsers; the first two have already diverged in unit tables (downloader knows GB/MB/KB/G/M/K, the table only KiB). **Verified.** Fix: one `parse_human_size` in a shared module.
-- [ ] **WGT-D04** `weights/hf_api.rs:99-117` vs `182-198` (medium) — the tree JSON walk is duplicated and the copies diverge: only the network path validates a 64-char hex sha256. Fix: one `parse_tree_json` with one validation policy.
-- [ ] **WGT-D05** `weights/hf_api.rs:52`, `weights/downloader.rs:284,334,458` (medium) — repo id and tree URL literals duplicated while `weights/mod.rs:30-34` already exports constants, and `HfApi::resolve_url` exists. Fix: initialize `HfApi::new()` from the constants and use the resolver.
+- [x] **WGT-D04** `weights/hf_api.rs:99-117` vs `182-198` (medium) — the tree JSON walk is duplicated and the copies diverge: only the network path validates a 64-char hex sha256. Fix: one `parse_tree_json` with one validation policy. Commit: `b2e72b1`.
+- [x] **WGT-D05** `weights/hf_api.rs:52`, `weights/downloader.rs:284,334,458` (medium) — repo id and tree URL literals duplicated while `weights/mod.rs:30-34` already exports constants, and `HfApi::resolve_url` exists. Fix: initialize `HfApi::new()` from the constants and use the resolver. Commit: `fdcf53e`.
 - [x] **WGT-D06** `weights/integrity.rs:161` (high) — a second public `weights_fresh` with the same signature as `weights/checker.rs:259`; `mod.rs:16` re-exports only the checker version, so this one is dead and uses a different verification policy (full hashing vs size-only). **Verified.** Fix: delete it and fold `verify_all_weights` into the checker path. Commits: `7b54e43`, `d50b6b3`.
 - [x] **WGT-D07** `weights/quant.rs:12-128` (high) — the whole `Quant`/`QuantFiles` API is an unused parallel of the string-based twins in `weights/mod.rs:154,223,253`; `models/commands.rs:291-300` adds a third hardcoded size table. Fix: delete the dead API and route size estimates through `quant_download_gib`. Commit: `0fee34f`.
 - [ ] **WGT-D08** `weights/mod.rs:147,170,227,263,243-244` (medium) — overlay/MTP filenames spelled as literals although the constants exist in `quant.rs` and are re-exported here. Fix: use the constants.
@@ -389,3 +389,5 @@ They are listed once each in the sections below.
 | SRV-D03 | `96c0a7d` | 2026-12-12 |
 | SRV-D06 | `82f7b19` | 2026-12-12 |
 | SRV-D02 | `d810932` | 2026-12-12 |
+| WGT-D04 | `b2e72b1` | 2026-12-12 |
+| WGT-D05 | `fdcf53e` | 2026-12-12 |
