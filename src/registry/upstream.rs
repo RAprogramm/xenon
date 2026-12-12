@@ -190,12 +190,7 @@ impl UpstreamRegistry {
     /// The tag, or `None` when the repository publishes no such tag.
     #[must_use]
     pub fn latest_tag_with_suffix(&self, suffix: &str) -> Option<String> {
-        self.image
-            .tags
-            .iter()
-            .filter(|tag| tag.ends_with(suffix))
-            .max_by_key(|tag| version_key(tag))
-            .cloned()
+        newest_tag(&self.image.tags, |tag| tag.ends_with(suffix)).map(str::to_string)
     }
 
     /// Newest stable version the repository publishes.
@@ -205,10 +200,27 @@ impl UpstreamRegistry {
     }
 }
 
-/// The newest stable tag, by version order.
+/// The newest tag a predicate accepts, by version order.
 ///
 /// The registry does not promise an order for the tag list, so the newest
 /// tag is the one with the highest version, not the first one listed.
+///
+/// # Arguments
+///
+/// * `tags` — every tag the repository publishes.
+/// * `keep` — tells the tags the answer is chosen from from the rest.
+///
+/// # Returns
+///
+/// The newest tag the predicate accepts, or `None` when it accepts none.
+fn newest_tag(tags: &[String], keep: impl Fn(&str) -> bool) -> Option<&str> {
+    tags.iter()
+        .filter(|tag| keep(tag.as_str()))
+        .max_by_key(|tag| version_key(tag))
+        .map(String::as_str)
+}
+
+/// The newest stable tag, by version order.
 ///
 /// # Arguments
 ///
@@ -218,10 +230,7 @@ impl UpstreamRegistry {
 ///
 /// The newest stable tag, or `None` when the repository publishes none.
 fn newest_stable_tag(tags: &[String]) -> Option<&str> {
-    tags.iter()
-        .filter(|tag| is_stable_tag(tag))
-        .max_by_key(|tag| version_key(tag))
-        .map(String::as_str)
+    newest_tag(tags, is_stable_tag)
 }
 
 /// Numeric parts of a tag, used to order versions.
@@ -534,11 +543,8 @@ async fn fetch_model(
     let mut image_tag = find_image_tag(&text);
     if separate_image {
         if let Some(tag) = find_preview_suffix(&text) {
-            image_tag = tags
-                .iter()
-                .filter(|candidate| candidate.ends_with(&tag))
-                .max_by_key(|candidate| version_key(candidate))
-                .cloned()
+            image_tag = newest_tag(tags, |candidate| candidate.ends_with(&tag))
+                .map(str::to_string)
                 .or(image_tag);
         }
     } else {
