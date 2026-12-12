@@ -17,7 +17,7 @@ const UPSTREAM: &str =
     "https://raw.githubusercontent.com/peonist-ai/halogen-flash-server/main/deploy/host";
 
 /// The command line the IOMMU needs.
-const IOMMU_ARGUMENT: &str = "iommu.passthrough=1";
+const IOMMU_ARGUMENT: &str = crate::system::check::PARAM_IOMMU;
 
 /// Check host gates for NPU.
 ///

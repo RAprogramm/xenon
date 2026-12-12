@@ -55,6 +55,13 @@ const LARGE_MODEL_MEMORY_GIB: u64 = 96;
 /// The kernel the wrapper needs, major and minor.
 pub const MINIMUM_KERNEL: (u32, u32) = (7, 0);
 
+/// The kernel parameter that passes the accelerator through the IOMMU.
+pub const PARAM_IOMMU: &str = "iommu.passthrough=1";
+/// The kernel parameter that caps the TTM pool at 120 GiB on a 128 GB machine.
+pub const PARAM_TTM: &str = "ttm.pages_limit=31457280";
+/// The kernel parameter that sizes the GTT window at 120 GiB.
+pub const PARAM_GTT_SIZE: &str = "amdgpu.gttsize=122880";
+
 /// The version of a kernel release.
 ///
 /// # Arguments
@@ -163,7 +170,7 @@ fn graphics_requirement(info: &MachineInfo) -> Requirement {
             gpu.driver
         )),
         State::Warning => Some(format!(
-            "the engine maps the model into the unified memory; add amdgpu.gttsize=122880 to the kernel command line for {LARGE_MODEL_MEMORY_GIB} GiB"
+            "the engine maps the model into the unified memory; add {PARAM_GTT_SIZE} to the kernel command line for {LARGE_MODEL_MEMORY_GIB} GiB"
         ))
     };
 
@@ -188,8 +195,9 @@ fn accelerator_requirement(info: &MachineInfo) -> Requirement {
                 "amd_iommu=off hides the accelerator from its driver; remove it from the kernel command line and reboot"
                     .to_string()
             } else {
-                "the small models need the XDNA accelerator; add iommu.passthrough=1 to the kernel command line"
-                    .to_string()
+                format!(
+                    "the small models need the XDNA accelerator; add {PARAM_IOMMU} to the kernel command line"
+                )
             };
 
             Requirement {
@@ -254,7 +262,7 @@ fn parameters_requirement(info: &MachineInfo) -> Requirement {
 
     let has_passthrough = parameters
         .iter()
-        .any(|item| item.starts_with("iommu.passthrough=1") || item.starts_with("iommu=pt"));
+        .any(|item| item.starts_with(PARAM_IOMMU) || item.starts_with("iommu=pt"));
     let has_gtt = parameters
         .iter()
         .any(|item| item.starts_with("ttm.pages_limit="))
@@ -265,12 +273,12 @@ fn parameters_requirement(info: &MachineInfo) -> Requirement {
         .iter()
         .any(|item| item.starts_with("amd_iommu=off"));
 
-    let mut missing = Vec::new();
+    let mut missing: Vec<String> = Vec::new();
     if !has_passthrough {
-        missing.push("iommu.passthrough=1");
+        missing.push(PARAM_IOMMU.to_string());
     }
     if !has_gtt {
-        missing.push("ttm.pages_limit=31457280 amdgpu.gttsize=122880");
+        missing.push(format!("{PARAM_TTM} {PARAM_GTT_SIZE}"));
     }
 
     if hides_npu {

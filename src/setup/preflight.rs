@@ -7,7 +7,8 @@ use std::process::Command;
 
 use crate::{
     cli::output::{have, ok, warn},
-    error::{AppError, AppResult}
+    error::{AppError, AppResult},
+    system::check::{PARAM_GTT_SIZE, PARAM_IOMMU, PARAM_TTM}
 };
 
 /// Run all preflight checks.
@@ -162,28 +163,34 @@ fn check_kernel_params() -> AppResult<()> {
     use crate::cli::output::{ok, warn};
 
     let cmdline = std::fs::read_to_string("/proc/cmdline")?;
-    let mut issues = Vec::new();
+    let mut issues: Vec<String> = Vec::new();
 
     if cmdline.contains("amd_iommu=off") {
-        issues.push("amd_iommu=off hides the NPU from its driver — use iommu.passthrough=1");
+        issues.push(format!(
+            "amd_iommu=off hides the NPU from its driver — use {PARAM_IOMMU}"
+        ));
     }
 
-    let has_passthrough = cmdline.contains("iommu.passthrough=1")
+    let has_passthrough = cmdline.contains(PARAM_IOMMU)
         || cmdline.contains("iommu=pt")
         || cmdline.contains("iommu=passthrough");
 
     if !has_passthrough {
-        issues.push(
-            "IOMMU passthrough is off — add iommu.passthrough=1 for the best speed and NPU access"
-        );
+        issues.push(format!(
+            "IOMMU passthrough is off — add {PARAM_IOMMU} for the best speed and NPU access"
+        ));
     }
 
     if !cmdline.contains("ttm.pages_limit=") {
-        issues.push("ttm.pages_limit is not set — add ttm.pages_limit=31457280 (120 GiB for a 128 GB machine)");
+        issues.push(format!(
+            "ttm.pages_limit is not set — add {PARAM_TTM} (120 GiB for a 128 GB machine)"
+        ));
     }
 
     if !cmdline.contains("amdgpu.gttsize=") {
-        issues.push("amdgpu.gttsize is not set — add amdgpu.gttsize=122880 (120 GiB)");
+        issues.push(format!(
+            "amdgpu.gttsize is not set — add {PARAM_GTT_SIZE} (120 GiB)"
+        ));
     }
 
     if issues.is_empty() {
@@ -257,8 +264,8 @@ pub fn apply_kernel_params() -> AppResult<()> {
 
         if let Some(pos) = content.find("GRUB_CMDLINE_LINUX_DEFAULT=\"") {
             let insert_pos = pos + "GRUB_CMDLINE_LINUX_DEFAULT=\"".len();
-            if !content[insert_pos..].contains("iommu.passthrough=1") {
-                content.insert_str(insert_pos, "iommu.passthrough=1 ");
+            if !content[insert_pos..].contains(PARAM_IOMMU) {
+                content.insert_str(insert_pos, &format!("{PARAM_IOMMU} "));
             }
         }
 
@@ -266,10 +273,7 @@ pub fn apply_kernel_params() -> AppResult<()> {
             && let Some(pos) = content.find("GRUB_CMDLINE_LINUX_DEFAULT=\"")
         {
             let insert_pos = pos + "GRUB_CMDLINE_LINUX_DEFAULT=\"".len();
-            content.insert_str(
-                insert_pos,
-                "ttm.pages_limit=31457280 amdgpu.gttsize=122880 "
-            );
+            content.insert_str(insert_pos, &format!("{PARAM_TTM} {PARAM_GTT_SIZE} "));
         }
 
         let backup = format!(
@@ -293,12 +297,16 @@ pub fn apply_kernel_params() -> AppResult<()> {
         let cmdline_path = "/etc/kernel/cmdline";
         if std::path::Path::new(cmdline_path).exists() {
             let mut content = std::fs::read_to_string(cmdline_path)?;
-            content = content.replace("amd_iommu=off", "iommu.passthrough=1");
-            if !content.contains("iommu.passthrough=1") {
-                content.push_str(" iommu.passthrough=1");
+            content = content.replace("amd_iommu=off", PARAM_IOMMU);
+            if !content.contains(PARAM_IOMMU) {
+                content.push(' ');
+                content.push_str(PARAM_IOMMU);
             }
             if !content.contains("ttm.pages_limit=") {
-                content.push_str(" ttm.pages_limit=31457280 amdgpu.gttsize=122880");
+                content.push(' ');
+                content.push_str(PARAM_TTM);
+                content.push(' ');
+                content.push_str(PARAM_GTT_SIZE);
             }
             let backup = format!(
                 "{}.bak.{}",
@@ -320,7 +328,7 @@ pub fn apply_kernel_params() -> AppResult<()> {
                     if let Ok(mut ec) = std::fs::read_to_string(&path)
                         && ec.contains("amd_iommu=off")
                     {
-                        ec = ec.replace("amd_iommu=off", "iommu.passthrough=1");
+                        ec = ec.replace("amd_iommu=off", PARAM_IOMMU);
                         let _ = std::fs::write(&path, ec);
                     }
                 }
