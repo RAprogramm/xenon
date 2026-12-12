@@ -9,7 +9,7 @@ use crate::{
         handlers,
         output::init_colors
     },
-    config::{Config, config_fallback_path},
+    config::{Config, config_fallback_path, source_path},
     error::AppResult
 };
 
@@ -73,10 +73,10 @@ pub async fn run(cli: Cli) -> AppResult<()> {
             other => other.shell().map_or(Ok(()), crate::completions::print)
         },
         Commands::Config(config_cmd) => match config_cmd {
-            crate::cli::args::ConfigCmd::List => handlers::config::list(),
+            crate::cli::args::ConfigCmd::List => handlers::config::list(&config),
             crate::cli::args::ConfigCmd::Get {
                 key
-            } => handlers::config::get(&key),
+            } => handlers::config::get(&config, &key),
             crate::cli::args::ConfigCmd::Set {
                 key,
                 value
@@ -111,11 +111,8 @@ pub async fn run(cli: Cli) -> AppResult<()> {
 /// Returns an error when the command needs a configuration and no readable
 /// configuration file exists.
 fn load_config_for_cmd(cmd: &Commands) -> AppResult<Config> {
-    let local = std::path::PathBuf::from("config.env");
-    let fallback = config_fallback_path();
-
     if matches!(cmd, Commands::Init { .. }) {
-        return load_config_for_setup(&local, &fallback);
+        return load_config_for_setup();
     }
 
     let needs_config = !matches!(
@@ -133,29 +130,20 @@ fn load_config_for_cmd(cmd: &Commands) -> AppResult<Config> {
             | Commands::Npu(NpuCommand::List | NpuCommand::HostCheck | NpuCommand::HostInstall)
     );
 
-    if !needs_config {
-        return Ok(Config::load_with_fallback(&local, &fallback).unwrap_or_default());
+    let source = source_path();
+    if source.exists() {
+        return Ok(load_readable_config(&source));
     }
-
-    if local.exists() {
-        return Ok(load_readable_config(&local));
+    if needs_config {
+        return create_config(&config_fallback_path());
     }
-    if fallback.exists() {
-        return Ok(load_readable_config(&fallback));
-    }
-
-    create_config(&fallback)
+    Ok(Config::default())
 }
 
 /// Load the configuration the setup writes into.
 ///
 /// The setup writes into the file in the working directory when the user
 /// keeps one there, and into the machine-level file otherwise.
-///
-/// # Arguments
-///
-/// * `local` — the configuration file in the working directory.
-/// * `fallback` — the machine-level configuration file.
 ///
 /// # Returns
 ///
@@ -164,18 +152,15 @@ fn load_config_for_cmd(cmd: &Commands) -> AppResult<Config> {
 /// # Errors
 ///
 /// Returns an error when the configuration cannot be loaded.
-fn load_config_for_setup(
-    local: &std::path::Path,
-    fallback: &std::path::Path
-) -> AppResult<Config> {
-    let path = if local.exists() { local } else { fallback };
+fn load_config_for_setup() -> AppResult<Config> {
+    let path = source_path();
 
     let mut config = if path.exists() {
-        load_readable_config(path)
+        load_readable_config(&path)
     } else {
         Config::from_environment()?
     };
-    config.source_path = Some(path.to_path_buf());
+    config.source_path = Some(path);
     Ok(config)
 }
 

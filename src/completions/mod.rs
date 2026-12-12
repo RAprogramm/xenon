@@ -8,7 +8,7 @@
 //! with the candidates that fit the command: the models that are installed for
 //! `model use`, the models that are missing for `model install`, and so on.
 
-use std::{ffi::OsStr, path::PathBuf};
+use std::ffi::OsStr;
 
 use clap_complete::{
     engine::{ArgValueCompleter, CompletionCandidate},
@@ -311,9 +311,7 @@ fn model_candidates(current: &OsStr, installed: bool) -> Vec<CompletionCandidate
 
 /// The configuration the candidates read the model folders from.
 fn loaded_config() -> Config {
-    let local = PathBuf::from("config.env");
-    let fallback = crate::config::config_fallback_path();
-    Config::load_with_fallback(&local, &fallback).unwrap_or_default()
+    Config::load(&crate::config::source_path()).unwrap_or_default()
 }
 
 #[cfg(test)]

@@ -5,7 +5,7 @@
 
 use crate::{
     cli::output::{field, field_w, hint, ok, scheme},
-    config::{Config, config_fallback_path, fields},
+    config::{Config, fields, source_path},
     error::{AppError, AppResult}
 };
 
@@ -22,9 +22,8 @@ pub fn path() {
 /// # Errors
 ///
 /// Returns an error when the configuration cannot be read.
-pub fn list() -> AppResult<()> {
+pub fn list(config: &Config) -> AppResult<()> {
     let colors = scheme();
-    let config = load()?;
 
     println!(
         "{}",
@@ -36,7 +35,7 @@ pub fn list() -> AppResult<()> {
     for key in fields::all_keys() {
         let value = masked(
             key,
-            &fields::try_get_all(&config, key).unwrap_or_else(|| "—".to_string())
+            &fields::try_get_all(config, key).unwrap_or_else(|| "—".to_string())
         );
         field_w(key, &value, 28);
     }
@@ -50,9 +49,8 @@ pub fn list() -> AppResult<()> {
 /// # Errors
 ///
 /// Returns an error when the key is unknown.
-pub fn get(key: &str) -> AppResult<()> {
-    let config = load()?;
-    fields::try_get_all(&config, key).map_or_else(
+pub fn get(config: &Config, key: &str) -> AppResult<()> {
+    fields::try_get_all(config, key).map_or_else(
         || {
             Err(AppError::Generic {
                 message: format!("`{key}` names no setting. The keys: `hfs config list`")
@@ -83,26 +81,6 @@ pub fn set(config: &mut Config, key: &str, value: &str) -> AppResult<()> {
     ok(&format!("{key} = {}", masked(key, value)));
     hint("Next: apply it — restart the model: `hfs model restart`");
     Ok(())
-}
-
-/// The file the settings are read from and written to.
-///
-/// The checkout file wins when it exists; the machine-level file is the home.
-fn source_path() -> std::path::PathBuf {
-    let local = std::path::PathBuf::from("config.env");
-    if local.exists() {
-        return local;
-    }
-    config_fallback_path()
-}
-
-/// The configuration the settings commands read.
-fn load() -> AppResult<Config> {
-    let path = source_path();
-    if !path.exists() {
-        return Ok(Config::default());
-    }
-    Config::load_ignoring_unknown_keys(&path)
 }
 
 /// Mask the secrets so a list never prints them.

@@ -218,23 +218,6 @@ impl Config {
         loader::load_config_ignoring_unknown_keys(path)
     }
 
-    /// Load config with fallback to machine-level config.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error when the operation fails.
-    pub fn load_with_fallback(local_path: &Path, fallback_path: &Path) -> AppResult<Self> {
-        if local_path.exists() {
-            Self::load(local_path)
-        } else if fallback_path.exists() {
-            Self::load(fallback_path)
-        } else {
-            Err(AppError::ConfigNotFound {
-                path: local_path.display().to_string()
-            })
-        }
-    }
-
     /// Get a setting with precedence: env var > config file > default.
     pub fn get<T: std::str::FromStr>(&self, key: &str, env_key: &str, default: T) -> T {
         if let Ok(val) = std::env::var(env_key)
@@ -369,6 +352,19 @@ pub fn base_config_dir() -> PathBuf {
 #[must_use]
 pub fn config_fallback_path() -> PathBuf {
     base_config_dir().join("config.env")
+}
+
+/// The file the settings are read from and written to.
+///
+/// The file in the working directory wins when one is kept there; the
+/// machine-level file is the home.
+#[must_use]
+pub fn source_path() -> PathBuf {
+    let local = PathBuf::from("config.env");
+    if local.exists() {
+        return local;
+    }
+    config_fallback_path()
 }
 
 /// Restrict a path to its owner: 0o700 for a directory, 0o600 for a file.
