@@ -250,7 +250,7 @@ They are listed once each in the sections below.
 
 ### Logic
 
-- [ ] **SET-L01** `setup/preflight.rs:257` (medium) — if `GRUB_CMDLINE_LINUX_DEFAULT="` is absent, all inserts are silently skipped but the file is rewritten, GRUB rebuilt, and success reported. Fix: error or warn when the key is missing.
+- [x] **SET-L01** `setup/preflight.rs:257` (medium) — if `GRUB_CMDLINE_LINUX_DEFAULT="` is absent, all inserts are silently skipped but the file is rewritten, GRUB rebuilt, and success reported. Fix: error or warn when the key is missing. Commit: `23e18f3`.
 - [x] **SET-L02** `setup/interactive.rs:144` (medium) — declining the API key stores `Some("")`, which `prompt_api_key` treats as "already set" forever, and `claude.rs:110` then reports "Run hfs init first". Fix: keep `None` or re-prompt on an empty key.
 - [x] **SET-L03** `setup/interactive.rs:151,110,200` (medium) — prompts use hardcoded defaults and ignore current config, so re-running setup and pressing Enter silently resets port, models dir, vision, and slots. Fix: seed defaults from config.
 - [ ] **SET-L04** `setup/interactive.rs:227` (low) — the `u32::try_from(slots)` error branch is unreachable because `slots` is already range-checked to 1..=64. Fix: collapse to one conversion before the range check.
@@ -408,3 +408,4 @@ They are listed once each in the sections below.
 | CLI-D02 | `3566d6b` | 2026-12-12 |
 | CLI-L06 | `684bc74` | 2026-12-12 |
 | CFG-D11, CFG-L05 | `112f3cd` | 2026-12-12 |
+| SET-L01 | `23e18f3` | 2026-12-12 |
