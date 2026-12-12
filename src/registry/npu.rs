@@ -89,6 +89,23 @@ pub struct NpuManifest {
     pub order:  Vec<String>
 }
 
+/// Recursively calculate directory size in bytes.
+fn dir_size_recursive(path: &Path) -> u64 {
+    let mut total = 0u64;
+    if let Ok(entries) = std::fs::read_dir(path) {
+        for entry in entries.flatten() {
+            if let Ok(meta) = entry.metadata() {
+                if meta.is_dir() {
+                    total += dir_size_recursive(&entry.path());
+                } else {
+                    total += meta.len();
+                }
+            }
+        }
+    }
+    total
+}
+
 impl NpuManifest {
     /// Parse the manifest from the cached file.
     ///
@@ -222,14 +239,8 @@ impl NpuManifest {
                 total += model.total_size();
             } else {
                 let path = npu_dir.join(id);
-                if path.exists()
-                    && let Ok(entries) = std::fs::read_dir(&path)
-                {
-                    for entry in entries.flatten() {
-                        if let Ok(meta) = entry.metadata() {
-                            total += meta.len();
-                        }
-                    }
+                if path.exists() {
+                    total += dir_size_recursive(&path);
                 }
             }
         }
@@ -328,6 +339,7 @@ impl NpuManifest {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+
 pub struct ModelCheckResult {
     pub id:       String,
     pub state:    String,
