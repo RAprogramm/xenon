@@ -188,19 +188,52 @@ pub fn install_claude_plugin() -> AppResult<()> {
     }
 
     let repository = repository_root();
-    let _ = std::process::Command::new("claude")
-        .args(["plugin", "marketplace", "add"])
-        .arg(&repository)
-        .output();
+    let marketplace = run_claude(&["plugin", "marketplace", "add", &repository.display().to_string()]);
 
     let plugin_id =
         std::env::var("HFS_PLUGIN_ID").unwrap_or_else(|_| "hfs@RAprogramm".to_string());
-    let _ = std::process::Command::new("claude")
-        .args(["plugin", "install", &plugin_id])
-        .output();
+    let installed = run_claude(&["plugin", "install", &plugin_id]);
 
-    crate::cli::output::ok(&format!("Claude Code was asked to install {plugin_id}."));
+    if marketplace && installed {
+        crate::cli::output::ok(&format!("Claude Code was asked to install {plugin_id}."));
+    } else {
+        crate::cli::output::hint(&format!(
+            "Run it yourself: claude plugin marketplace add {} && claude plugin install {plugin_id}",
+            repository.display()
+        ));
+    }
     Ok(())
+}
+
+/// Run one `claude` command and report what came back.
+///
+/// # Arguments
+///
+/// * `args` — the arguments the command takes.
+///
+/// # Returns
+///
+/// `true` when the command finished without a failure.
+fn run_claude(args: &[&str]) -> bool {
+    match std::process::Command::new("claude").args(args).output() {
+        Ok(output) if output.status.success() => true,
+        Ok(output) => {
+            let reason = String::from_utf8_lossy(&output.stderr)
+                .lines()
+                .find(|line| !line.trim().is_empty())
+                .unwrap_or("no reason given")
+                .to_string();
+            crate::cli::output::warn(&format!("`claude {}` failed: {reason}", args.join(" ")));
+            false
+        }
+        Err(error) => {
+            crate::cli::output::warn(&format!(
+                "`claude {}` did not run: {error}",
+                args.join(" ")
+            ));
+            false
+        }
+    }
 }
 
 /// Install every integration that its tool is present for.
