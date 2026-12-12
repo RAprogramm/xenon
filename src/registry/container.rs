@@ -8,7 +8,7 @@ use std::path::{Path, PathBuf};
 use crate::{
     config::Config,
     error::{AppError, AppResult},
-    registry::models::ModelKey
+    registry::{MAIN_CONTAINER, models::ModelKey}
 };
 
 /// GPU device and isolation arguments for engine containers.
@@ -380,7 +380,7 @@ impl ContainerSpec {
         Self::check_kv8_composable_conflict(&env, kv8)?;
 
         Ok(Self {
-            name: "halogen-flash".to_string(),
+            name: MAIN_CONTAINER.to_string(),
             image: Self::image_or_error(config)?,
             gpu_args: gpu,
             publish_args: publish,
@@ -509,7 +509,7 @@ impl ContainerSpec {
         }
 
         Ok(Self {
-            name: "halogen-flash".to_string(),
+            name: MAIN_CONTAINER.to_string(),
             image: Self::image_or_error(config)?,
             gpu_args: gpu,
             publish_args: publish,

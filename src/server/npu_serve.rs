@@ -10,15 +10,12 @@ use crate::{
     config::Config,
     error::{AppError, AppResult},
     registry::{
-        ContainerSpec,
+        ContainerSpec, MAIN_CONTAINER,
         container::NpuMount,
         npu::{host_memory_gib, npu_device_for_container, npu_dir, npu_models}
     },
     server::{container_exists, container_running, search_down, server_without_checkpoint}
 };
-
-/// The container the full model runs in.
-const MAIN_CONTAINER: &str = "halogen-flash";
 
 /// Report what holds the port a checkpointless server needs.
 ///

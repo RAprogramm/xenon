@@ -12,7 +12,7 @@ pub mod upstream;
 use std::path::PathBuf;
 
 pub use container::{ContainerSpec, GpuArgs, NpuMount, PublishArgs};
-pub use models::{MODEL_KEYS, ModelKey, ModelLabel, ModelRegistry};
+pub use models::{MAIN_CONTAINER, MODEL_KEYS, ModelKey, ModelLabel, ModelRegistry};
 pub use npu::{NpuDevice, NpuManifest, NpuModel};
 
 use crate::{config::Config, error::AppResult};
@@ -143,7 +143,7 @@ fn container_checkpoint(name: &str) -> Option<String> {
 /// `HALOGEN_CHECKPOINT` is authoritative; the persisted last-used model is the
 /// fallback when the checkpoint cannot be inspected.
 fn resolve_shared_container_model() -> ModelKey {
-    if let Some(checkpoint) = container_checkpoint("halogen-flash") {
+    if let Some(checkpoint) = container_checkpoint(MAIN_CONTAINER) {
         let lower = checkpoint.to_ascii_lowercase();
         if lower.contains("27b") {
             return ModelKey::Qwen27B;
@@ -189,7 +189,7 @@ pub fn running_model_key() -> AppResult<Option<ModelKey>> {
     for key in MODEL_KEYS {
         let container = key.container_name();
         if running.iter().any(|c| c == container) {
-            if container == "halogen-flash" {
+            if container == MAIN_CONTAINER {
                 return Ok(Some(resolve_shared_container_model()));
             }
             return Ok(Some(*key));

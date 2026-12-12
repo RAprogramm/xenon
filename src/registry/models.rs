@@ -212,6 +212,12 @@ impl fmt::Display for ModelLabel {
     }
 }
 
+/// The container the main model runs in.
+///
+/// The main model shares one container name across the checkpoints that use
+/// it, so the name is read from the model key rather than written out.
+pub const MAIN_CONTAINER: &str = ModelKey::Qwen.container_name();
+
 /// All known model keys in order (main models first).
 pub const MODEL_KEYS: &[ModelKey] = &[
     ModelKey::Qwen,

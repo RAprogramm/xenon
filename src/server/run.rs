@@ -11,7 +11,7 @@ use std::{
 use crate::{
     config::Config,
     error::{AppError, AppResult},
-    registry::{ContainerSpec, models::ModelKey},
+    registry::{ContainerSpec, MAIN_CONTAINER, models::ModelKey},
     server::{
         check_start_preflight, container_exists, container_running, server_without_checkpoint,
         stop_model
@@ -224,10 +224,11 @@ pub async fn run_model(config: &Config, options: RunOptions) -> AppResult<()> {
 
     take_port_from_running_server(config).await?;
 
-    if container_exists("halogen-flash") {
+    if container_exists(MAIN_CONTAINER) {
         return Err(AppError::Generic {
-            message: "A container named 'halogen-flash' already exists. Run stop first."
-                .to_string()
+            message: format!(
+                "A container named '{MAIN_CONTAINER}' already exists. Run stop first."
+            )
         });
     }
 
@@ -335,10 +336,10 @@ fn run_registry_model(config: &Config, options: &RunOptions) -> AppResult<()> {
 ///
 /// Returns an error when the running server cannot be stopped or queried.
 async fn take_port_from_running_server(config: &Config) -> AppResult<()> {
-    if container_running("halogen-flash") {
-        if server_without_checkpoint("halogen-flash") {
+    if container_running(MAIN_CONTAINER) {
+        if server_without_checkpoint(MAIN_CONTAINER) {
             crate::cli::output::info("The NPU-only server stops; the model needs its port.");
-            stop_model("halogen-flash")?;
+            stop_model(MAIN_CONTAINER)?;
         } else {
             crate::server::status::server_status(config).await?;
         }
