@@ -180,12 +180,11 @@ pub fn check_machine(config: &Config) -> AppResult<()> {
 pub async fn run_model(config: &Config, options: RunOptions) -> AppResult<()> {
     config.validate_for_start()?;
     check_machine(config)?;
+    check_start_preflight(options.model)?;
 
     if options.model != ModelKey::Qwen {
         return run_registry_model(config, &options);
     }
-
-    check_start_preflight(options.model)?;
 
     let models_dir = config
         .models_dir

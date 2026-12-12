@@ -279,6 +279,8 @@ mod tests {
     #[test]
     fn test_min_free_mem() {
         assert_eq!(min_free_mem_gib_for_model(ModelKey::Qwen), 16);
+        assert_eq!(min_free_mem_gib_for_model(ModelKey::Qwen27B), 16);
+        assert_eq!(min_free_mem_gib_for_model(ModelKey::Qwen4_35B), 32);
         assert_eq!(min_free_mem_gib_for_model(ModelKey::Inkling), 8);
         assert_eq!(min_free_mem_gib_for_model(ModelKey::Flint), 8);
     }
