@@ -146,9 +146,9 @@ They are listed once each in the sections below.
 ### Logic
 
 - [x] **REG-L01** `registry/container.rs:293-301` (high) — the kv8 × `COMPOSABLE_CONTEXT` conflict check reads the env vector, but the dedicated `halogen_composable_context` field is never pushed into that vector, so the check is unreachable on the main path and the setting never reaches the container. **Verified.** Fix: check the config field too and push it into the env.
-- [ ] **REG-L02** `registry/upstream.rs:402` (medium) — `tags.first()` is treated as newest although registry list order is not guaranteed; the code elsewhere uses `version_key` for ordering. Fix: pass the computed newest stable tag, or `None`.
+- [x] **REG-L02** `registry/upstream.rs:402` (medium) — `tags.first()` is treated as newest although registry list order is not guaranteed; the code elsewhere uses `version_key` for ordering. Fix: pass the computed newest stable tag, or `None`. Commit: `b23d338`.
 - [x] **REG-L03** `registry/upstream.rs:411` (medium) — a partial registry (some models failed) is cached with `fetched_at = now` and trusted for 24 h. Fix: do not update `fetched_at` when any model failed; merge successful entries with the previous cache.
-- [ ] **REG-L04** `registry/upstream.rs:43,267` (medium) — `EMBEDDED_SNAPSHOT` points at an empty committed snapshot (`"tags": [], "models": {}, fetched_at: 0`) so the offline fallback always returns an empty registry; parse failures are swallowed into an empty registry. Fix: commit a real snapshot and report parse errors.
+- [x] **REG-L04** `registry/upstream.rs:43,267` (medium) — `EMBEDDED_SNAPSHOT` points at an empty committed snapshot (`"tags": [], "models": {}, fetched_at: 0`) so the offline fallback always returns an empty registry; parse failures are swallowed into an empty registry. Fix: commit a real snapshot and report parse errors. Commit: `b23d338`.
 - [x] **REG-L05** `registry/container.rs:356` (medium) — when neither env override nor default image exists, an empty string is used as the image argument instead of an error. Fix: return `ConfigInvalid`, as sibling constructors do. Commit: `da12b38`.
 - [x] **REG-L06** `registry/npu.rs:386` (medium) — priority inverted: hardcoded `/dev/accel/accel0` wins over `HALOGEN_NPU_DEVICE`. Fix: `NpuDevice::from_env().or_else(NpuDevice::detect)`.
 - [x] **REG-L07** `registry/npu.rs:367` (medium) — `npu_ready` ignores the env override and disagrees with `npu_device_for_container`; it also has no callers. Fix: use the shared resolver or delete it.
@@ -398,3 +398,4 @@ They are listed once each in the sections below.
 | SET-D12 | `c499e3c` | 2026-12-12 |
 | REG-L05 | `da12b38` | 2026-12-12 |
 | REG-L09 | `4efd9d1` | 2026-12-12 |
+| REG-L02, REG-L04 | `b23d338` | 2026-12-12 |
