@@ -420,7 +420,7 @@ fn display_for_key(
         last_used: last_used == key,
         size,
         local_path: installed.then(|| dir.to_string_lossy().to_string()),
-        remote_url: format!("https://huggingface.co/peonist-ai/halogen-{}", key.as_str()),
+        remote_url: format!("https://huggingface.co/{}", key.source_repo()),
         image: registry.image,
         context: registry.context,
         description,

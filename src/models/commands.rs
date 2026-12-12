@@ -239,7 +239,7 @@ pub async fn detail_model(config: &Config, model: ModelKey) -> AppResult<()> {
 
     field(
         "Source",
-        &format!("huggingface.co/peonist-ai/halogen-{}", model.as_str())
+        &format!("huggingface.co/{}", model.source_repo())
     );
 
     if model == ModelKey::Qwen {

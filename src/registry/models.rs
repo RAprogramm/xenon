@@ -54,6 +54,12 @@ impl ModelKey {
         }
     }
 
+    /// The Hugging Face repository the model weights live in.
+    #[must_use]
+    pub fn source_repo(&self) -> String {
+        format!("peonist-ai/halogen-{}", self.as_str())
+    }
+
     #[must_use]
     pub const fn container_name(&self) -> &'static str {
         match self {
