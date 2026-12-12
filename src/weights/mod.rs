@@ -116,6 +116,32 @@ pub fn selected_checkpoint(config: &Config) -> String {
     }
 }
 
+/// How current the files in a folder are, when the catalog answers.
+///
+/// The vision flag and the selected checkpoint come from the configuration, so
+/// a caller names only the folder it asks about.
+///
+/// # Arguments
+///
+/// * `config` — the configuration the flag and the checkpoint come from.
+/// * `dir` — the folder that holds the weights.
+///
+/// # Returns
+///
+/// `Some("current")`, `Some("changed")`, or `None` when the catalog stays
+/// silent.
+///
+/// # Errors
+///
+/// Returns an error when the check cannot run.
+pub fn freshness_for(config: &Config, dir: &Path) -> crate::error::AppResult<Option<String>> {
+    checker::weights_fresh(
+        dir,
+        config.get_bool("HALOGEN_VISION_TOWER", "HALOGEN_VISION_TOWER", false),
+        &selected_checkpoint(config)
+    )
+}
+
 /// Detect the type of checkpoint from the file name/path.
 #[must_use]
 pub fn detect_checkpoint_type(checkpoint: &str) -> CheckpointType {

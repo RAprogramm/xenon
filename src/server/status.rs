@@ -17,7 +17,7 @@ use crate::{
         HFS_SEARCH_CONTAINER, container_running, last_used_model, running_model_key,
         server_without_checkpoint
     },
-    weights::weights_fresh
+    weights::freshness_for
 };
 
 fn fmt_num(n: u64) -> String {
@@ -161,11 +161,7 @@ async fn running_status(
     output.kv_used_positions = metrics.kv_used_positions;
     output.npu_sidecars = sidecars;
     output.npu_wanted_but_no_device = npu_wanted_but_no_device;
-    output.weights_freshness = weights_fresh(
-        &models_dir,
-        config.get_bool("HALOGEN_VISION_TOWER", "HALOGEN_VISION_TOWER", false),
-        &crate::weights::selected_checkpoint(config)
-    )?;
+    output.weights_freshness = freshness_for(config, &models_dir)?;
 
     Ok(output)
 }

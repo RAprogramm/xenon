@@ -45,12 +45,7 @@ pub async fn show(config: &Config) -> AppResult<()> {
     );
 
     let models_dir = crate::registry::model_dir(crate::registry::models::ModelKey::Qwen, config);
-    let vision = config.get_bool("HALOGEN_VISION_TOWER", "HALOGEN_VISION_TOWER", false);
-    if let Ok(Some(freshness)) = crate::weights::weights_fresh(
-        &models_dir,
-        vision,
-        &crate::weights::selected_checkpoint(config)
-    ) {
+    if let Ok(Some(freshness)) = crate::weights::freshness_for(config, &models_dir) {
         let line = match freshness.as_str() {
             "current" => {
                 colors.colorize("green", "current — the same as the listing on Hugging Face")

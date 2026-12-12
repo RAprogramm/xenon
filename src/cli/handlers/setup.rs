@@ -167,10 +167,9 @@ pub async fn update(config: &Config) -> AppResult<()> {
         table.add_row(vec![Cell::new(key.to_string()), cell]);
     }
 
-    let freshness = crate::weights::weights_fresh(
-        crate::registry::model_dir(crate::registry::models::ModelKey::Qwen, config).as_path(),
-        config.get_bool("HALOGEN_VISION_TOWER", "HALOGEN_VISION_TOWER", false),
-        &crate::weights::selected_checkpoint(config)
+    let freshness = crate::weights::freshness_for(
+        config,
+        crate::registry::model_dir(crate::registry::models::ModelKey::Qwen, config).as_path()
     )?;
     let files_cell = match freshness.as_deref() {
         Some("current") => {

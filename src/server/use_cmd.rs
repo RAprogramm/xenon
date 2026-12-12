@@ -379,11 +379,8 @@ fn print_start_update_hints(config: &Config, model: ModelKey) {
         info(&verdict);
     }
 
-    let freshness = crate::weights::weights_fresh(
-        &crate::registry::model_dir(model, config),
-        config.get_bool("HALOGEN_VISION_TOWER", "HALOGEN_VISION_TOWER", false),
-        &crate::weights::selected_checkpoint(config)
-    );
+    let freshness =
+        crate::weights::freshness_for(config, &crate::registry::model_dir(model, config));
     if let Ok(Some(freshness)) = freshness
         && freshness == "changed"
     {
