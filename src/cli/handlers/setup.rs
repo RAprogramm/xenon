@@ -146,7 +146,7 @@ pub async fn update(config: &Config) -> AppResult<()> {
 
     for key in crate::registry::MODEL_KEYS {
         let installed = crate::registry::model_installed(*key, config);
-        let catalog = registry.model(key.as_str()).is_some();
+        let catalog = registry.model(key.upstream_key()).is_some();
         let state = match (installed, catalog) {
             (true, _) => "installed".to_string(),
             (false, true) => {

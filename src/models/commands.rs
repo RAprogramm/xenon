@@ -277,7 +277,7 @@ pub async fn detail_model(config: &Config, model: ModelKey) -> AppResult<()> {
 #[must_use]
 pub fn estimate_download_size(model: ModelKey, config: &Config) -> String {
     let registry = crate::registry::upstream::current();
-    if let Some(entry) = registry.model(model.as_str()) {
+    if let Some(entry) = registry.model(model.upstream_key()) {
         let gib = crate::weights::gibibytes(entry.total_bytes());
         if gib > 0.0 {
             return format!("{gib:.0} GiB");

@@ -54,10 +54,30 @@ impl ModelKey {
         }
     }
 
+    /// The key the upstream catalog lists this model under.
+    ///
+    /// The catalog keeps the main model under a shorter key than the one the
+    /// command line takes.
+    #[must_use]
+    pub const fn upstream_key(&self) -> &'static str {
+        match self {
+            Self::Qwen => "qwen",
+            _ => Self::as_str(self)
+        }
+    }
+
     /// The Hugging Face repository the model weights live in.
+    ///
+    /// The upstream catalog names the repository of every model; the built-in
+    /// name answers when the catalog holds no entry for it.
     #[must_use]
     pub fn source_repo(&self) -> String {
-        format!("peonist-ai/halogen-{}", self.as_str())
+        crate::registry::upstream::current()
+            .model(self.upstream_key())
+            .map_or_else(
+                || format!("peonist-ai/halogen-{}", self.as_str()),
+                |entry| entry.hf_repo.clone()
+            )
     }
 
     #[must_use]
@@ -289,6 +309,28 @@ mod tests {
             ModelKey::Qwen4_35B.default_checkpoint(),
             "qwen4-35b-a3b-ht4.hgn"
         );
+    }
+
+    #[test]
+    fn test_upstream_keys() {
+        assert_eq!(ModelKey::Qwen.upstream_key(), "qwen");
+        assert_eq!(ModelKey::Qwen.as_str(), "qwen3.8");
+        assert_eq!(ModelKey::Inkling.upstream_key(), "inkling");
+        assert_eq!(ModelKey::Flint.upstream_key(), "flint");
+        assert_eq!(ModelKey::Qwen27B.upstream_key(), "qwen27b");
+        assert_eq!(ModelKey::Qwen4_35B.upstream_key(), "qwen4-35b");
+    }
+
+    #[test]
+    fn every_model_has_a_catalog_entry() {
+        let registry = crate::registry::upstream::embedded()
+            .expect("the embedded snapshot parses");
+        for key in MODEL_KEYS {
+            assert!(
+                registry.model(key.upstream_key()).is_some(),
+                "{key} has no entry under its upstream key"
+            );
+        }
     }
 
     #[test]
