@@ -292,7 +292,7 @@ They are listed once each in the sections below.
 - [x] **SRV-L05** `server/use_cmd.rs:220-227` (high) — `Qwen`, `Qwen27B`, and `Qwen4_35B` share the `halogen-flash` container, but the "already running" check never compares `running_model_key()` with `target`: switching between them is misdetected as a no-op and the wrong model is recorded as last-used. Fix: compare the resolved running key and fall through to restart when it differs.
 - [x] **SRV-L06** `server/use_cmd.rs:239` (medium) — "target container running but not answering yet" matches no branch, so a duplicate start is spawned; a loading registry server gets force-restarted. Fix: add an explicit branch that waits or stops before starting.
 - [x] **SRV-L07** `server/use_cmd.rs:347` (medium) — `deadline = now + 300s` compared against `ready_timeout` makes the loop wait `300 + ready_timeout` seconds and report the wrong number; the env var cannot shorten the wait below 300 s. Fix: compare `started.elapsed()` with `ready_timeout`.
-- [ ] **SRV-L08** `server/use_cmd.rs:104` (medium) — zero prefix matches produce "`foo` is ambiguous:  — name the model in full" with an empty list. Fix: an explicit `0 =>` arm with an "unknown model" error.
+- [ ] **SRV-L08** `server/use_cmd.rs:104` (medium) — zero prefix matches produce "`foo` is ambiguous:  — name the model in full" with an empty list. Fix: an explicit `0 =>` arm with an "unknown model" error Commit: `5404e9a`.
 - [x] **SRV-L09** `server/run.rs:352` (medium) — the pre-start status probe builds its report from `Config::default()`, querying port 8731 with no API key; a custom port/key yields wrong status or an unrelated health-check error. Fix: thread the real `config` through.
 - [ ] **SRV-L10** `server/run.rs:184-188` (medium) — `check_start_preflight` is reached only for `ModelKey::Qwen` because registry models return earlier, so the memory checks for Inkling/Flint/Qwen27B/Qwen4_35B are dead in production. Fix: call preflight before the dispatch.
 - [x] **SRV-L11** `server/use_cmd.rs:299`, `server/npu_serve.rs:128-130` (low) — `podman rm -f` failures are swallowed with `let _ = ...status()`, surfacing later as a confusing pull/run error. Fix: check status and return `PodmanError`. Commit: `cbd946f`.
@@ -417,3 +417,4 @@ They are listed once each in the sections below.
 | NPU-D03, NPU-L04 | `7632c61` | 2026-12-12 |
 | NPU-L02 | `6111fe7` | 2026-12-12 |
 | SET-L12 | `9b19092` | 2026-12-12 |
+| SRV-L08 | `5404e9a` | 2026-12-12 |
