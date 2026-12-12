@@ -9,7 +9,8 @@ use crate::{
     config::Config,
     error::{AppError, AppResult},
     npu::load_manifest,
-    registry::npu::{npu_device_for_container, npu_dir}
+    registry::npu::{npu_device_for_container, npu_dir},
+    system::check::is_passthrough
 };
 
 /// The upstream folder that holds the fabric clock files.
@@ -85,10 +86,7 @@ fn iommu_status() -> AppResult<String> {
             "red",
             "off — amd_iommu=off is on the kernel command line, the driver cannot bind the NPU"
         ))
-    } else if cmdline.contains("iommu=pt")
-        || cmdline.contains("iommu=passthrough")
-        || cmdline.contains(IOMMU_ARGUMENT)
-    {
+    } else if cmdline.split_whitespace().any(is_passthrough) {
         Ok(colors.colorize(
             "green",
             "passthrough — the NPU runs and the GPU pays no address translation"

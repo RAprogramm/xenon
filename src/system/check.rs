@@ -62,6 +62,27 @@ pub const PARAM_TTM: &str = "ttm.pages_limit=31457280";
 /// The kernel parameter that sizes the GTT window at 120 GiB.
 pub const PARAM_GTT_SIZE: &str = "amdgpu.gttsize=122880";
 
+/// The kernel parameters the machine report reads from the command line.
+///
+/// The passthrough reaches the kernel in three spellings, and every one of
+/// them means the same to the engine, so all three are read.
+pub const KERNEL_PARAMETERS: [&str; 6] = [
+    PARAM_IOMMU,
+    "iommu=pt",
+    "iommu=passthrough",
+    "amd_iommu",
+    "ttm.pages_limit",
+    "amdgpu.gttsize"
+];
+
+/// Whether one kernel parameter passes the accelerator through the IOMMU.
+#[must_use]
+pub fn is_passthrough(parameter: &str) -> bool {
+    parameter.starts_with(PARAM_IOMMU)
+        || parameter.starts_with("iommu=pt")
+        || parameter.starts_with("iommu=passthrough")
+}
+
 /// The version of a kernel release.
 ///
 /// # Arguments
@@ -260,9 +281,7 @@ fn parameters_requirement(info: &MachineInfo) -> Requirement {
         parameters.join(" ")
     };
 
-    let has_passthrough = parameters
-        .iter()
-        .any(|item| item.starts_with(PARAM_IOMMU) || item.starts_with("iommu=pt"));
+    let has_passthrough = parameters.iter().any(|item| is_passthrough(item));
     let has_gtt = parameters
         .iter()
         .any(|item| item.starts_with("ttm.pages_limit="))
@@ -591,6 +610,15 @@ mod tests {
                 .iter()
                 .any(|requirement| requirement.name == "Kernel")
         );
+    }
+
+    #[test]
+    fn every_passthrough_spelling_is_understood() {
+        assert!(is_passthrough("iommu.passthrough=1"));
+        assert!(is_passthrough("iommu=pt"));
+        assert!(is_passthrough("iommu=passthrough"));
+        assert!(!is_passthrough("iommu.passthrough=0"));
+        assert!(!is_passthrough("amd_iommu=off"));
     }
 
     #[test]

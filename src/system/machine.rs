@@ -368,12 +368,7 @@ pub fn kernel() -> KernelInfo {
 
     let cmdline = std::fs::read_to_string("/proc/cmdline").unwrap_or_default();
     let mut parameters = Vec::new();
-    for wanted in [
-        "iommu.passthrough",
-        "amd_iommu",
-        "ttm.pages_limit",
-        "amdgpu.gttsize"
-    ] {
+    for wanted in crate::system::check::KERNEL_PARAMETERS {
         if let Some(value) = cmdline
             .split_whitespace()
             .find(|item| item.starts_with(wanted))

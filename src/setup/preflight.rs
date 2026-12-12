@@ -8,7 +8,7 @@ use std::process::Command;
 use crate::{
     cli::output::{have, ok, warn},
     error::{AppError, AppResult},
-    system::check::{PARAM_GTT_SIZE, PARAM_IOMMU, PARAM_TTM}
+    system::check::{PARAM_GTT_SIZE, PARAM_IOMMU, PARAM_TTM, is_passthrough}
 };
 
 /// Run all preflight checks.
@@ -163,9 +163,7 @@ fn check_kernel_params() -> AppResult<()> {
         ));
     }
 
-    let has_passthrough = cmdline.contains(PARAM_IOMMU)
-        || cmdline.contains("iommu=pt")
-        || cmdline.contains("iommu=passthrough");
+    let has_passthrough = cmdline.split_whitespace().any(is_passthrough);
 
     if !has_passthrough {
         issues.push(format!(
