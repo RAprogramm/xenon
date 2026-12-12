@@ -274,15 +274,12 @@ pub fn weights_remaining_gib(
 /// available.
 fn expected_size(remote_table: Option<&Vec<RemoteFileInfo>>, file: &str) -> u64 {
     let local_estimate = quant_expected_gib(file) * 1024 * 1024 * 1024;
-    remote_table.map_or_else(
-        || local_estimate,
-        |table| {
-            table
-                .iter()
-                .find(|f| f.path == file)
-                .map_or_else(|| local_estimate, |f| f.size)
-        }
-    )
+    remote_table.map_or(local_estimate, |table| {
+        table
+            .iter()
+            .find(|f| f.path == file)
+            .map_or(local_estimate, |f| f.size)
+    })
 }
 
 /// Number of bytes still missing for a weights file on disk.
@@ -392,8 +389,8 @@ mod tests {
             ..Config::default()
         };
         let files = quant_files(&config);
-        assert!(files.contains(&CHECKPOINT_FILE_V2.to_string()));
-        assert!(files.contains(&NGRAM_FILE.to_string()));
+        assert!(files.iter().any(|i| i == CHECKPOINT_FILE_V2));
+        assert!(files.iter().any(|i| i == NGRAM_FILE));
     }
 
     #[test]
@@ -403,8 +400,8 @@ mod tests {
             ..Config::default()
         };
         let files = quant_files(&config);
-        assert!(files.contains(&CHECKPOINT_FILE_HT43.to_string()));
-        assert!(files.contains(&NGRAM_FILE.to_string()));
+        assert!(files.iter().any(|i| i == CHECKPOINT_FILE_HT43));
+        assert!(files.iter().any(|i| i == NGRAM_FILE));
     }
 
     #[test]
@@ -414,15 +411,23 @@ mod tests {
             ..Config::default()
         };
         let files = quant_files(&config);
-        assert!(files.contains(&CHECKPOINT_FILE_LEGACY.to_string()));
-        assert!(files.contains(&"qwen38-flash-next-w4b.overlay.hgn".to_string()));
+        assert!(files.iter().any(|i| i == CHECKPOINT_FILE_LEGACY));
+        assert!(
+            files
+                .iter()
+                .any(|i| i == "qwen38-flash-next-w4b.overlay.hgn")
+        );
     }
 
     #[test]
     fn test_hf_download_excludes() {
         let excludes = hf_download_excludes(false, CHECKPOINT_FILE_V2);
-        assert!(excludes.contains(&VISION_FILE.to_string()));
-        assert!(excludes.contains(&"qwen38-flash-next-w4b.overlay-speed.hgn".to_string()));
-        assert!(excludes.contains(&"qwen38-flash-next-mtp.hgn".to_string()));
+        assert!(excludes.iter().any(|i| i == VISION_FILE));
+        assert!(
+            excludes
+                .iter()
+                .any(|i| i == "qwen38-flash-next-w4b.overlay-speed.hgn")
+        );
+        assert!(excludes.iter().any(|i| i == "qwen38-flash-next-mtp.hgn"));
     }
 }

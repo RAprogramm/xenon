@@ -60,7 +60,7 @@ pub async fn run(cli: Cli) -> AppResult<()> {
         }
         Commands::Log {
             pretty
-        } => handlers::log::show(pretty),
+        } => handlers::log::show(pretty).await,
         Commands::Completions(action) => match action {
             crate::cli::args::CompletionsAction::Install {
                 shell

@@ -20,5 +20,5 @@ Act on "$ARGUMENTS":
 - `init` or `setup`: run `hfs init` for the first-time setup; it checks the machine and bootstraps the configuration, the image, and the weights.
 - `update`: run `hfs update` to check the engine, the models, and the NPU sidecars for updates; it changes nothing.
 - `upgrade` or `refresh`: run `hfs upgrade` to apply what `hfs update` found.
-- `log`: run `hfs log` to show the latest log output.
+- `log`: run `hfs log` to follow the latest server log live; press Ctrl-C to stop following — the server keeps running.
 - `help` or anything unknown: list the commands above with one line each.

@@ -83,8 +83,8 @@ mod tests {
     fn test_all_model_labels() {
         let labels = all_model_labels();
         assert_eq!(labels.len(), MODEL_KEYS.len());
-        assert!(labels.contains(&"Qwen3.8-Flash-Next".to_string()));
-        assert!(labels.contains(&"Inkling".to_string()));
-        assert!(labels.contains(&"Flint".to_string()));
+        assert!(labels.iter().any(|i| i == "Qwen3.8-Flash-Next"));
+        assert!(labels.iter().any(|i| i == "Inkling"));
+        assert!(labels.iter().any(|i| i == "Flint"));
     }
 }

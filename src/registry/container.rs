@@ -275,7 +275,8 @@ impl ContainerSpec {
         }
     }
 
-    /// Push the NPU weights mount when the weights live outside the models folder.
+    /// Push the NPU weights mount when the weights live outside the models
+    /// folder.
     ///
     /// # Arguments
     ///
@@ -427,7 +428,7 @@ impl ContainerSpec {
             .or(registry.image)
         {
             Some(image) => image,
-            None => Self::image_or_error(config)?,
+            None => Self::image_or_error(config)?
         };
 
         let mut env = Vec::new();
@@ -680,10 +681,10 @@ mod tests {
     fn test_gpu_args() {
         let gpu = GpuArgs::engine_defaults();
         let args = gpu.to_podman_args();
-        assert!(args.contains(&"--device".to_string()));
-        assert!(args.contains(&"/dev/kfd".to_string()));
-        assert!(args.contains(&"/dev/dri".to_string()));
-        assert!(args.contains(&"--ipc".to_string()));
-        assert!(args.contains(&"host".to_string()));
+        assert!(args.iter().any(|i| i == "--device"));
+        assert!(args.iter().any(|i| i == "/dev/kfd"));
+        assert!(args.iter().any(|i| i == "/dev/dri"));
+        assert!(args.iter().any(|i| i == "--ipc"));
+        assert!(args.iter().any(|i| i == "host"));
     }
 }

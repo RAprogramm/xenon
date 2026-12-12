@@ -114,7 +114,9 @@ pub enum Commands {
         yes: bool
     },
 
-    /// Show the latest log output.
+    /// Show the newest log file and follow it as it grows.
+    ///
+    /// Press Ctrl-C to stop following — the server keeps running.
     Log {
         /// Filter the noise and color the lines by meaning.
         #[arg(long)]

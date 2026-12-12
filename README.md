@@ -75,7 +75,7 @@ The upstream [claudejaune/Qwen3.8-Halogen-Flash-Strix-Halo](https://github.com/c
 | **Plugin + integrations** | `/hfs` commands for Claude Code and OpenCode run the local binary (no model request needed), with setup-time integration checks/config sync |
 | **Web search** | a local SearXNG service your Claude Code searches go through; settings survive plugin updates (machine-level folder) |
 | **Settings that outlive updates** | the configuration and the search settings live in a machine-level folder, so a plugin update never loses them; the first run writes the file there |
-| **Diagnostics** | `hfs status` with live metrics (tok/s, KV cache, slots), `hfs log` to follow the model, start logs pruned to the newest ten |
+| **Diagnostics** | `hfs status` with live metrics (tok/s, KV cache, slots), `hfs log` to follow the server log live (Ctrl-C to stop), start logs pruned to the newest ten |
 | **Machine report** | `hfs system` reads the hardware and the kernel at the moment of the call and checks them against what Halogen Flash needs; the same report opens `hfs status` and `hfs init`, and the start checks it before the server comes up |
 | **Quant migrations** | guided v2 / ht43 / legacy w4b handling in `hfs init` and `hfs upgrade --models` |
 | **Repo hygiene** | one `hfs dev check` (formatting, clippy, tests, docs, release build), `pre-commit` + `pre-push` hooks linked to the binary, CI, changelog generated from history |

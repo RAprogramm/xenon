@@ -535,11 +535,9 @@ fn is_search_supported(version: Option<&str>) -> bool {
             .split('.')
             .filter_map(|part| part.parse().ok())
             .collect();
-        if parts.len() >= 2 && min_parts.len() >= 2 {
-            parts[0] > min_parts[0] || (parts[0] == min_parts[0] && parts[1] >= min_parts[1])
-        } else {
-            false
-        }
+        parts.len() >= 2
+            && min_parts.len() >= 2
+            && (parts[0] > min_parts[0] || (parts[0] == min_parts[0] && parts[1] >= min_parts[1]))
     })
 }
 

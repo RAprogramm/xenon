@@ -229,10 +229,9 @@ pub fn weights_check_auto(dir: &Path, vision: bool, checkpoint: &str) -> AppResu
     }
 
     let api = crate::weights::hf_api::HfApi::new();
-    api.fetch_tree().map_or_else(
-        |_| Ok(local_check),
-        |remote_table| weights_check(dir, vision, checkpoint, Some(&remote_table))
-    )
+    api.fetch_tree().map_or(Ok(local_check), |remote_table| {
+        weights_check(dir, vision, checkpoint, Some(&remote_table))
+    })
 }
 
 /// Check if weights are "current" (match remote exactly).
@@ -267,8 +266,7 @@ mod tests {
     #[test]
     fn test_weights_check_missing() {
         let dir = TempDir::new().unwrap();
-        let check =
-            weights_check(dir.path(), false, "qwen38-flash-next-v2.hgn", None).unwrap();
+        let check = weights_check(dir.path(), false, "qwen38-flash-next-v2.hgn", None).unwrap();
         assert!(check.has_errors);
         assert!(
             check
@@ -285,8 +283,7 @@ mod tests {
         let mut f = File::create(&file).unwrap();
         f.write_all(&vec![0u8; 100 * 1024 * 1024]).unwrap();
 
-        let check =
-            weights_check(dir.path(), false, "qwen38-flash-next-v2.hgn", None).unwrap();
+        let check = weights_check(dir.path(), false, "qwen38-flash-next-v2.hgn", None).unwrap();
         assert!(check.has_errors);
     }
 
@@ -313,8 +310,13 @@ mod tests {
             sha256: "abc".to_string(),
             size:   62_u64 * 1024 * 1024 * 1024
         }];
-        let with_listing =
-            weights_check(dir.path(), false, "qwen38-flash-next-v2.hgn", Some(&listing)).unwrap();
+        let with_listing = weights_check(
+            dir.path(),
+            false,
+            "qwen38-flash-next-v2.hgn",
+            Some(&listing)
+        )
+        .unwrap();
         assert!(
             with_listing
                 .results
