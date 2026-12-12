@@ -13,7 +13,7 @@ use crate::{
     error::{AppError, AppResult},
     registry::{
         model_dir, model_installed, model_size_human,
-        models::{ModelKey, ModelLabel, ModelRegistry},
+        models::{ModelKey, ModelRegistry},
         npu::npu_dir
     },
     server::{last_used_model, running_model_key}
@@ -22,11 +22,9 @@ use crate::{
 /// Model display info — populated from manifests
 #[derive(Debug, Clone)]
 pub struct ModelDisplay {
-    pub key:         ModelKey,
     /// The name the MODEL column prints: the key for the registry models,
     /// the manifest id for the NPU sidecars.
     pub name:        String,
-    pub label:       ModelLabel,
     pub group:       ModelGroup,
     pub installed:   bool,
     pub running:     bool,
@@ -93,7 +91,7 @@ pub async fn print_models_table(
 
     if names_only {
         for m in sorted {
-            println!("{}", m.key);
+            println!("{}", m.name);
         }
         return Ok(());
     }
@@ -173,7 +171,7 @@ const fn status_rank(model: &ModelDisplay) -> u8 {
 fn sort_models(models: &mut [ModelDisplay], sort_by: crate::cli::args::SortBy, reverse: bool) {
     models.sort_by(|a, b| {
         let ord = match sort_by {
-            crate::cli::args::SortBy::Name => a.label.to_string().cmp(&b.label.to_string()),
+            crate::cli::args::SortBy::Name => a.name.cmp(&b.name),
             crate::cli::args::SortBy::Size => size_in_bytes(&a.size).cmp(&size_in_bytes(&b.size)),
             crate::cli::args::SortBy::Status => status_rank(a).cmp(&status_rank(b)),
             crate::cli::args::SortBy::LastUsed => {
@@ -411,9 +409,7 @@ fn display_for_key(
     };
 
     ModelDisplay {
-        key,
         name: key.to_string(),
-        label: registry.label,
         group,
         installed,
         running: running == Some(key),
@@ -513,9 +509,7 @@ fn npu_model_displays(config: &Config) -> Vec<ModelDisplay> {
             };
 
             ModelDisplay {
-                key: ModelKey::Qwen,
                 name: id.clone(),
-                label: ModelLabel::Inkling,
                 group: ModelGroup::NpuSidecar,
                 installed,
                 running: false,
@@ -566,6 +560,31 @@ fn get_quant_info_for_checkpoint(checkpoint: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A row that carries only the printed name, enough for the name order.
+    fn row(name: &str) -> ModelDisplay {
+        ModelDisplay {
+            name:        name.to_string(),
+            group:       ModelGroup::NpuSidecar,
+            installed:   false,
+            running:     false,
+            last_used:   false,
+            size:        String::new(),
+            local_path:  None,
+            remote_url:  String::new(),
+            image:       None,
+            context:     None,
+            description: String::new(),
+            npu_info:    None
+        }
+    }
+
+    #[test]
+    fn the_name_order_follows_the_printed_name() {
+        let mut rows = vec![row("qwen3-embedding-0.6b"), row("decider-0.8b")];
+        sort_models(&mut rows, crate::cli::args::SortBy::Name, false);
+        assert_eq!(rows[0].name, "decider-0.8b");
+    }
 
     #[test]
     fn test_format_context() {
