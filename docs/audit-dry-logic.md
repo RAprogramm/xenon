@@ -211,7 +211,7 @@ They are listed once each in the sections below.
 - [ ] **NPU-D02** `npu/host.rs:141-166` (low) — the "find first `card*` under `/sys/class/drm`" walk is duplicated for `pp_dpm_fclk` and `power_dpm_force_performance_level`. Fix: one `first_card_sysfs_file(name)`; note both currently pick the first card, which may not be the NPU.
 - [x] **NPU-D03** `npu/manifest.rs:97-134` vs `models/table.rs:583-642` (medium) — the podman-inspect + `podman run cat /opt/halogen/npu/models.txt` + cache-file flow is duplicated with divergent error handling and cache-dir derivation. Fix: keep one manifest loader. Commit: `7632c61`.
 - [x] **NPU-D04** `npu/check_fetch.rs:24-33` vs `88-97`, plus `npu/mod.rs:81` and `npu/host.rs:55` (medium) — the "config ids → split → trim → filter" block is copied four times. Fix: one `configured_npu_ids(config)`. Commit: `9f1ea5a`.
-- [ ] **NPU-D05** `npu/mod.rs:87-97` vs `npu/check_fetch.rs:53-63` (low) — the per-model result line is duplicated with different widths (28 vs 26). Fix: one `print_model_check_results(results, colors, width)`.
+- [x] **NPU-D05** `npu/mod.rs:87-97` vs `npu/check_fetch.rs:53-63` (low) — the per-model result line is duplicated with different widths (28 vs 26). Fix: one `print_model_check_results(results, colors, width)`. One owner now; the caller passes its indent, the name column is 26 wide. Commit: `b73bd28`.
 - [x] **NPU-D06** `npu/autostart.rs:84-87` vs `17-22` (low, systemd) — the unit directory derivation is duplicated. Fix: one `unit_dir()`. Systemd is present on the target machine; the autostart path applies. Commit: `05d1d5f`.
 
 ### Logic
@@ -448,3 +448,4 @@ They are listed once each in the sections below.
 | REG-L14, CLI-L09 | `b1e2f72` | 2026-12-12 |
 | NPU-D06, NPU-L12 | `05d1d5f` | 2026-12-12 |
 | WGT-L08 | `e19a8ac` | 2026-12-12 |
+| NPU-D05 | `b73bd28` | 2026-12-12 |
