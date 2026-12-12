@@ -208,7 +208,7 @@ They are listed once each in the sections below.
 - [ ] **NPU-D01** `npu/host.rs:79,280,332,336,362,464-465` (low) — `"amd_iommu=off"` repeated six times next to an existing constant. Fix: use one constant everywhere.
 - [ ] **NPU-D02** `npu/host.rs:141-166` (low) — the "find first `card*` under `/sys/class/drm`" walk is duplicated for `pp_dpm_fclk` and `power_dpm_force_performance_level`. Fix: one `first_card_sysfs_file(name)`; note both currently pick the first card, which may not be the NPU.
 - [ ] **NPU-D03** `npu/manifest.rs:97-134` vs `models/table.rs:583-642` (medium) — the podman-inspect + `podman run cat /opt/halogen/npu/models.txt` + cache-file flow is duplicated with divergent error handling and cache-dir derivation. Fix: keep one manifest loader.
-- [ ] **NPU-D04** `npu/check_fetch.rs:24-33` vs `88-97`, plus `npu/mod.rs:81` and `npu/host.rs:55` (medium) — the "config ids → split → trim → filter" block is copied four times. Fix: one `configured_npu_ids(config)`.
+- [x] **NPU-D04** `npu/check_fetch.rs:24-33` vs `88-97`, plus `npu/mod.rs:81` and `npu/host.rs:55` (medium) — the "config ids → split → trim → filter" block is copied four times. Fix: one `configured_npu_ids(config)`. Commit: `9f1ea5a`.
 - [ ] **NPU-D05** `npu/mod.rs:87-97` vs `npu/check_fetch.rs:53-63` (low) — the per-model result line is duplicated with different widths (28 vs 26). Fix: one `print_model_check_results(results, colors, width)`.
 - [ ] **NPU-D06** `npu/autostart.rs:84-87` vs `17-22` (low, systemd) — the unit directory derivation is duplicated. Fix: one `unit_dir()`. Systemd is present on the target machine; the autostart path applies.
 
@@ -223,7 +223,7 @@ They are listed once each in the sections below.
 - [x] **NPU-L07** `npu/check_fetch.rs:110` (medium) — `files_to_fetch` selects by size only while `check_models` flags right-size/wrong-hash files as "wrong"; check reports N wrong, fetch finds no tasks and returns success. Fix: hash existing right-size files or reuse the check results. Commit: `282ba34` (same fix as REG-L08).
 - [x] **NPU-L08** `npu/check_fetch.rs:200` (medium) — `response.bytes()` buffers the entire multi-GiB file in RAM and the 120 s client timeout covers the whole body read. Fix: stream with `response.chunk()` and use an idle timeout.
 - [ ] **NPU-L09** `npu/check_fetch.rs:139` (low) — `if !success` is unreachable because `check_npu_models(...)?` errors first; no retry ever happens. Fix: drop the flag or retry failed tasks.
-- [ ] **NPU-L10** `npu/mod.rs:81` (low) — with no `HALOGEN_NPU_MODELS`, `ids` is `""`, `"".split(',')` yields `[""]`, so `!model_ids.is_empty()` is true and the fallible "On disk" block runs with an empty configuration. Fix: filter empty ids via the shared helper.
+- [x] **NPU-L10** `npu/mod.rs:81` (low) — with no `HALOGEN_NPU_MODELS`, `ids` is `""`, `"".split(',')` yields `[""]`, so `!model_ids.is_empty()` is true and the fallible "On disk" block runs with an empty configuration. Fix: filter empty ids via the shared helper. Commit: `9f1ea5a`.
 - [ ] **NPU-L11** `npu/probe.rs:219` (low) — `make_probe_call` never checks HTTP status, so a 4xx/5xx body is returned as a successful answer with a timing. Fix: check `status().is_success()`.
 - [ ] **NPU-L12** `npu/autostart.rs:122-134` (low, **systemd**) — `systemctl --user enable/start` statuses are never checked, so success is announced even if both commands fail. Fix: check status; honor the environment constraint by detecting a missing systemd first.
 
@@ -401,3 +401,4 @@ They are listed once each in the sections below.
 | REG-L02, REG-L04 | `b23d338` | 2026-12-12 |
 | REG-L08 | `282ba34` | 2026-12-12 |
 | NPU-L07 | `282ba34` | 2026-12-12 |
+| NPU-D04, NPU-L10 | `9f1ea5a` | 2026-12-12 |
