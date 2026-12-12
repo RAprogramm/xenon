@@ -6,7 +6,7 @@
 use std::path::PathBuf;
 
 use crate::{
-    cli::output::{ask, ask_number, ask_yes_no, ask_yes_no_strict, have, info, ok, warn},
+    cli::output::{ask, ask_number, ask_yes_no, have, info, ok, warn},
     config::Config,
     error::{AppError, AppResult}
 };
@@ -238,7 +238,7 @@ fn prompt_slots(config: &mut Config) -> AppResult<()> {
         warn(&format!(
             "More than 8 chats at once ({slots}): past 8 the total throughput stops growing."
         ));
-        if !ask_yes_no_strict("Keep more than 8?", false)? {
+        if !ask_yes_no("Keep more than 8?", false)? {
             return prompt_slots(config);
         }
     }

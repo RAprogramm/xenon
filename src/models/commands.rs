@@ -4,7 +4,7 @@
 //! Model commands: install, remove, use, detail.
 
 use crate::{
-    cli::output::{ask_yes_no, ask_yes_no_strict, info, ok, scheme, warn},
+    cli::output::{ask_yes_no, info, ok, scheme, warn},
     config::Config,
     error::{AppError, AppResult},
     registry::{model_dir, model_installed, models::ModelKey},
@@ -132,7 +132,7 @@ pub async fn remove_model(config: &Config, model: ModelKey, yes: bool) -> AppRes
             dir.display()
         ));
         warn("The model cannot run until downloaded again.");
-        if !ask_yes_no_strict("Confirm deletion?", false)? {
+        if !ask_yes_no("Confirm deletion?", false)? {
             info("Cancelled.");
             return Ok(());
         }

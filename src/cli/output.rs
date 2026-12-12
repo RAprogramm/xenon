@@ -356,44 +356,6 @@ pub fn ask_yes_no(prompt: &str, default_yes: bool) -> AppResult<bool> {
     }
 }
 
-/// Strict yes/no prompt (rejects anything but y/n).
-///
-/// # Arguments
-///
-/// * `prompt` — the question to ask.
-/// * `default_yes` — the answer used when the reply is empty.
-///
-/// # Returns
-///
-/// The answer of the user.
-///
-/// # Errors
-///
-/// Returns an error when the terminal cannot be read or written.
-pub fn ask_yes_no_strict(prompt: &str, default_yes: bool) -> AppResult<bool> {
-    let hint = if default_yes { "[Y/n]" } else { "[y/N]" };
-    loop {
-        print!("  {prompt} {hint}: ");
-        io::stdout().flush()?;
-        let mut input = String::new();
-        match io::stdin().read_line(&mut input) {
-            Ok(0) | Err(_) => return Ok(default_yes),
-            Ok(_) => {}
-        }
-        let input = input.trim().replace(' ', "").to_lowercase();
-
-        if input.is_empty() {
-            return Ok(default_yes);
-        }
-
-        match input.as_str() {
-            "y" | "yes" => return Ok(true),
-            "n" | "no" => return Ok(false),
-            _ => eprintln!("  Please enter y/n")
-        }
-    }
-}
-
 /// Mask a secret for display, keeping only the edges.
 ///
 /// Keys shorter than 8 characters are fully masked.

@@ -143,13 +143,13 @@ pub async fn prompt_quant_switch(config: &mut Config, image: &str) -> AppResult<
 ///
 /// Returns an error when the question cannot be asked.
 fn switch_confirmed() -> AppResult<bool> {
-    use crate::cli::output::{ask_yes_no_strict, warn};
+    use crate::cli::output::{ask_yes_no, warn};
 
     warn("This volume still has the deprecated w4b checkpoint.");
     warn("v2 is the current quant (since engine 0.15.0) with better quality/size.");
 
     let download_gib = quant_download_gib(CHECKPOINT_FILE_V2);
-    ask_yes_no_strict(
+    ask_yes_no(
         &format!("Switch to v2 now? (deletes w4b, downloads ~{download_gib} GiB)"),
         false
     )
