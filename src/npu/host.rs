@@ -280,27 +280,50 @@ fn patch_grubby() -> AppResult<bool> {
     let info = String::from_utf8_lossy(&output.stdout);
     let mut fixed = false;
 
-    for line in info.lines() {
-        if !line.contains("amd_iommu=off") {
-            continue;
-        }
-        let Some(kernel) = line.split(':').nth(1) else {
-            continue;
-        };
-
+    for kernel in kernels_hiding_iommu(&info) {
         let output = Command::new("grubby")
-            .args(["--update-kernel", kernel.trim(), "--args", IOMMU_ARGUMENT])
+            .args(["--update-kernel", kernel, "--args", IOMMU_ARGUMENT])
             .output()?;
         if output.status.success() {
-            println!(
-                "  grubby: added {IOMMU_ARGUMENT} to entry {}",
-                kernel.trim()
-            );
+            println!("  grubby: added {IOMMU_ARGUMENT} to entry {kernel}");
             fixed = true;
         }
     }
 
     Ok(fixed)
+}
+
+/// The kernel paths whose entry arguments hide the accelerator.
+///
+/// `grubby --info=ALL` prints one entry per kernel: the `kernel=` line
+/// first, the `args=` line after it. The path of the entry is the answer,
+/// not the text of the arguments line.
+///
+/// # Arguments
+///
+/// * `info` — the output of `grubby --info=ALL`.
+///
+/// # Returns
+///
+/// The kernel path of every entry whose arguments carry `amd_iommu=off`.
+fn kernels_hiding_iommu(info: &str) -> Vec<&str> {
+    let mut kernel: Option<&str> = None;
+    let mut found = Vec::new();
+
+    for line in info.lines() {
+        if let Some(path) = line.strip_prefix("kernel=") {
+            kernel = Some(path.trim().trim_matches('"'));
+            continue;
+        }
+        if line.starts_with("args")
+            && line.contains("amd_iommu=off")
+            && let Some(path) = kernel
+        {
+            found.push(path);
+        }
+    }
+
+    found
 }
 
 /// Add the IOMMU argument to the systemd-boot entries.
@@ -510,5 +533,42 @@ fn grub_rebuild_cmd() -> String {
                 "grub-mkconfig -o /boot/grub/grub.cfg".to_string()
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::kernels_hiding_iommu;
+
+    const INFO: &str = "\
+index=0
+kernel=/boot/vmlinuz-6.14.0-1-default
+root=UUID=2f0a9c31-1f2f-4d3e-9b1a-6c2d5e8f7a10 ro quiet splash
+args=\"root=UUID=2f0a9c31-1f2f-4d3e-9b1a-6c2d5e8f7a10 ro quiet splash\"
+
+index=1
+kernel=/boot/vmlinuz-6.15.0-1-default
+root=UUID=2f0a9c31-1f2f-4d3e-9b1a-6c2d5e8f7a10 ro quiet amd_iommu=off
+args=\"root=UUID=2f0a9c31-1f2f-4d3e-9b1a-6c2d5e8f7a10 ro quiet amd_iommu=off\"
+";
+
+    #[test]
+    fn the_kernel_path_of_the_hiding_entry_is_named() {
+        assert_eq!(
+            kernels_hiding_iommu(INFO),
+            vec!["/boot/vmlinuz-6.15.0-1-default"]
+        );
+    }
+
+    #[test]
+    fn an_entry_without_the_argument_is_left_alone() {
+        let info = "index=0\nkernel=/boot/vmlinuz\nargs=\"ro quiet\"\n";
+        assert_eq!(kernels_hiding_iommu(info), Vec::<&str>::new());
+    }
+
+    #[test]
+    fn arguments_before_any_kernel_line_are_ignored() {
+        let info = "args=\"amd_iommu=off\"\n";
+        assert_eq!(kernels_hiding_iommu(info), Vec::<&str>::new());
     }
 }
