@@ -294,7 +294,7 @@ They are listed once each in the sections below.
 - [x] **SRV-L07** `server/use_cmd.rs:347` (medium) — `deadline = now + 300s` compared against `ready_timeout` makes the loop wait `300 + ready_timeout` seconds and report the wrong number; the env var cannot shorten the wait below 300 s. Fix: compare `started.elapsed()` with `ready_timeout`.
 - [ ] **SRV-L08** `server/use_cmd.rs:104` (medium) — zero prefix matches produce "`foo` is ambiguous:  — name the model in full" with an empty list. Fix: an explicit `0 =>` arm with an "unknown model" error Commit: `5404e9a`.
 - [x] **SRV-L09** `server/run.rs:352` (medium) — the pre-start status probe builds its report from `Config::default()`, querying port 8731 with no API key; a custom port/key yields wrong status or an unrelated health-check error. Fix: thread the real `config` through.
-- [ ] **SRV-L10** `server/run.rs:184-188` (medium) — `check_start_preflight` is reached only for `ModelKey::Qwen` because registry models return earlier, so the memory checks for Inkling/Flint/Qwen27B/Qwen4_35B are dead in production. Fix: call preflight before the dispatch.
+- [ ] **SRV-L10** `server/run.rs:184-188` (medium) — `check_start_preflight` is reached only for `ModelKey::Qwen` because registry models return earlier, so the memory checks for Inkling/Flint/Qwen27B/Qwen4_35B are dead in production. Fix: call preflight before the dispatch Commit: `7417ea7`.
 - [x] **SRV-L11** `server/use_cmd.rs:299`, `server/npu_serve.rs:128-130` (low) — `podman rm -f` failures are swallowed with `let _ = ...status()`, surfacing later as a confusing pull/run error. Fix: check status and return `PodmanError`. Commit: `cbd946f`.
 - [ ] **SRV-L12** `server/run.rs:31` (low) — `RunOptions::explicit_model` is written and defaulted but never read anywhere. Fix: remove the field or implement its promised behavior.
 - [ ] **SRV-L13** `server/run.rs:497` (low) — the signal-handler `Mutex<Option<u32>>` is never cleared after `child.wait()`, so a late signal can hit a reused PID; the forwarded `kill` result is swallowed. Fix: clear the guard and report kill failures.
@@ -418,3 +418,4 @@ They are listed once each in the sections below.
 | NPU-L02 | `6111fe7` | 2026-12-12 |
 | SET-L12 | `9b19092` | 2026-12-12 |
 | SRV-L08 | `5404e9a` | 2026-12-12 |
+| SRV-L10 | `7417ea7` | 2026-12-12 |
