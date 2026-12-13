@@ -309,8 +309,10 @@ pub async fn detail_model(config: &Config, model: ModelKey) -> AppResult<()> {
 
 /// The download size a model needs.
 ///
-/// The registry cache that `hfs update` fills comes first; the built-in
-/// estimate answers when the cache is missing or carries no entry.
+/// The registry cache that `hfs update` fills comes first. The main model's
+/// catalog entry lists every checkpoint the repository carries, so its
+/// estimate sums the files the selected checkpoint actually reads. When the
+/// catalog carries no entry the answer says so instead of guessing.
 ///
 /// # Arguments
 ///
@@ -319,27 +321,33 @@ pub async fn detail_model(config: &Config, model: ModelKey) -> AppResult<()> {
 ///
 /// # Returns
 ///
-/// The size in gibibytes, as text.
+/// The size in gibibytes, as text, or `unknown`.
 #[must_use]
 pub fn estimate_download_size(model: ModelKey, config: &Config) -> String {
-    let registry = crate::registry::upstream::current();
-    if let Some(entry) = registry.model(model.upstream_key()) {
-        let gib = crate::weights::gibibytes(entry.total_bytes());
-        if gib > 0.0 {
-            return format!("{gib:.0} GiB");
-        }
-    }
+    let catalog = crate::registry::upstream::current();
+    let Some(entry) = catalog.model(model.upstream_key()) else {
+        return "unknown".to_string();
+    };
 
-    match model {
-        ModelKey::Qwen if crate::weights::selected_checkpoint(config).contains("ht43") => {
-            "102 GiB".to_string()
-        }
-        ModelKey::Qwen => "110 GiB".to_string(),
-        ModelKey::Qwen27B => "13 GiB".to_string(),
-        ModelKey::Qwen4_35B => "18 GiB".to_string(),
-        ModelKey::Inkling => "19 GiB".to_string(),
-        ModelKey::Flint => "25 GiB".to_string()
+    let bytes = if model == ModelKey::Qwen {
+        let vision = config.get_bool("HALOGEN_VISION_TOWER", "HALOGEN_VISION_TOWER", false);
+        let checkpoint = crate::weights::selected_checkpoint(config);
+        let excludes = crate::weights::hf_download_excludes(vision, &checkpoint);
+        entry
+            .files
+            .iter()
+            .filter(|file| !excludes.contains(&file.path))
+            .map(|file| file.size)
+            .sum()
+    } else {
+        entry.total_bytes()
+    };
+
+    let gib = crate::weights::gibibytes(bytes);
+    if gib <= 0.0 {
+        return "unknown".to_string();
     }
+    format!("{gib:.0} GiB")
 }
 
 #[cfg(test)]
