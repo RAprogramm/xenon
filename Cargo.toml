@@ -7,7 +7,7 @@ description = "Halogen Flash — manage Qwen3.8-Flash-Next server and models"
 version = "0.1.0"
 edition = "2024"
 license = "MIT"
-repository = "https://github.com/RAprogramm/fork-Qwen3.8-Halogen-Flash-Strix-Halo"
+repository = "https://github.com/RAprogramm/halogen-flash-helper"
 
 [lib]
 name = "hfs"

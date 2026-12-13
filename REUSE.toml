@@ -4,7 +4,7 @@
 version = 1
 SPDX-PackageName = "hfs"
 SPDX-PackageSupplier = "RAprogramm <andrey.rozanov.vl@gmail.com>"
-SPDX-PackageDownloadLocation = "https://github.com/RAprogramm/fork-Qwen3.8-Halogen-Flash-Strix-Halo"
+SPDX-PackageDownloadLocation = "https://github.com/RAprogramm/halogen-flash-helper"
 
 [[annotations]]
 path = [

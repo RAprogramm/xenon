@@ -6,11 +6,11 @@
 
 <img width="1280" height="640" alt="Halogen Flash banner" src="docs/assets/halogen-banner.jpg" />
 
-[![Checks](https://github.com/RAprogramm/fork-Qwen3.8-Halogen-Flash-Strix-Halo/actions/workflows/ci.yml/badge.svg)](https://github.com/RAprogramm/fork-Qwen3.8-Halogen-Flash-Strix-Halo/actions/workflows/ci.yml)
+[![Checks](https://github.com/RAprogramm/halogen-flash-helper/actions/workflows/ci.yml/badge.svg)](https://github.com/RAprogramm/halogen-flash-helper/actions/workflows/ci.yml)
 [![Validated on](https://img.shields.io/badge/validated%20on-Ryzen%20AI%20Max%2B%20395%20%C2%B7%20128%20GB%20%C2%B7%20GPU%20%2B%20NPU-8A2BE2)](https://www.amd.com/en/products/processors/laptop/ryzen/ai-300-series/amd-ryzen-ai-max-plus-395.html)
 [![Engine](https://img.shields.io/badge/engine-Halogen%20Flash%20Server-00A67E)](https://github.com/peonist-ai/halogen-flash-server)
 [![Plugin](https://img.shields.io/badge/Claude%20Code-plugin%20%2Fhfs-00A67E)](https://github.com/RAprogramm/ccplugins)
-[![License](https://img.shields.io/badge/license-MIT-green)](https://github.com/RAprogramm/fork-Qwen3.8-Halogen-Flash-Strix-Halo/blob/main/LICENSE)
+[![License](https://img.shields.io/badge/license-MIT-green)](https://github.com/RAprogramm/halogen-flash-helper/blob/main/LICENSE)
 
 </div>
 
@@ -43,8 +43,8 @@ This repo is a single Rust binary, `hfs`, for running **Qwen3.8-Flash-Next** —
 ### Set up and run
 
 ```bash
-git clone https://github.com/RAprogramm/fork-Qwen3.8-Halogen-Flash-Strix-Halo
-cd fork-Qwen3.8-Halogen-Flash-Strix-Halo
+git clone https://github.com/RAprogramm/halogen-flash-helper
+cd halogen-flash-helper
 cargo build --release
 hfs init         # checks the machine, asks a few questions, downloads the weights
 hfs model use    # starts the server with the model
