@@ -131,7 +131,7 @@ async fn download_with_ladder(
 
 /// Download weights using the best available method.
 ///
-/// The methods are tried in order by [`download_with_ladder`]; the main
+/// The methods are tried in order by the download ladder; the main
 /// model excludes the files its checkpoint does not read.
 ///
 /// # Arguments
