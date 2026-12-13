@@ -33,9 +33,9 @@ pub async fn prompt_quant_switch(config: &mut Config, image: &str) -> AppResult<
         .map_or(true, |v| image_tag_ge(&format!(":{v}"), V2_MIN_IMAGE));
 
     if !supports_v2 {
-        info(&format!(
-            "Image {image} predates v2 support (0.15.0). Skipping quant switch."
-        ));
+        info(
+            "This Halogen Flash version predates v2 support (0.15.0). Skipping the model switch."
+        );
         return Ok(());
     }
 
@@ -58,21 +58,21 @@ pub async fn prompt_quant_switch(config: &mut Config, image: &str) -> AppResult<
     }
 
     if has_v2 {
-        info("Both v2 and w4b checkpoints present. No switch needed.");
+        info("Both the v2 and w4b model files are present. No switch needed.");
         return Ok(());
     }
 
     if !switch_confirmed()? {
-        info("Quant switch declined. Keeping w4b.");
+        info("Model switch declined. Keeping the w4b files.");
         return Ok(());
     }
 
     if crate::server::server_running() {
-        info("Stopping server for quant switch...");
+        info("Stopping the server to switch the model...");
         stop_running_models()?;
     }
 
-    info("Deleting w4b checkpoint and overlay...");
+    info("Deleting the w4b model files...");
     for file in [CHECKPOINT_FILE_LEGACY, LEGACY_OVERLAY_FILE] {
         let path = models_dir.join(file);
         if path.exists() {
@@ -107,11 +107,11 @@ pub async fn prompt_quant_switch(config: &mut Config, image: &str) -> AppResult<
     .await?
     {
         crate::weights::downloader::DownloadResult::Success => {
-            ok("v2 weights downloaded.");
+            ok("The v2 model files are downloaded.");
         }
         crate::weights::downloader::DownloadResult::Failed(e) => {
             return Err(AppError::DownloadFailed {
-                file:   "v2 weights".to_string(),
+                file:   "v2 model files".to_string(),
                 reason: e
             });
         }
@@ -125,10 +125,10 @@ pub async fn prompt_quant_switch(config: &mut Config, image: &str) -> AppResult<
 
     let check = weights_check_auto(models_dir, vision, CHECKPOINT_FILE_V2)?;
     if check.has_errors {
-        warn("Weight verification found issues:");
+        warn("The model file checks found issues:");
         check.print_status();
     } else {
-        ok("Quant switch complete: now running v2.");
+        ok("Model switch complete. Run `hfs model use` to start v2.");
     }
 
     Ok(())
@@ -142,12 +142,14 @@ pub async fn prompt_quant_switch(config: &mut Config, image: &str) -> AppResult<
 fn switch_confirmed() -> AppResult<bool> {
     use crate::cli::output::{ask_yes_no, warn};
 
-    warn("This volume still has the deprecated w4b checkpoint.");
-    warn("v2 is the current quant (since engine 0.15.0) with better quality/size.");
+    warn("The disk still has the old w4b model files.");
+    warn("v2 is the current model (since Halogen Flash 0.15.0) with better quality and size.");
 
     let download_gib = quant_download_gib(CHECKPOINT_FILE_V2);
     ask_yes_no(
-        &format!("Switch to v2 now? (deletes w4b, downloads ~{download_gib} GiB)"),
+        &format!(
+            "Switch to v2 now? This deletes the w4b files and downloads ~{download_gib} GiB. Halogen Flash stays stopped until the download finishes."
+        ),
         false
     )
 }

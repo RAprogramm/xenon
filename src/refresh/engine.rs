@@ -46,7 +46,8 @@ pub async fn upgrade_engine(
     let changed = engine_changed(&current_image, &new_image);
 
     if !changed && image_override.is_none() {
-        ok(&format!("The engine is up to date: {new_image}"));
+        let tag = new_image.split(':').next_back().unwrap_or(&new_image);
+        ok(&format!("Halogen Flash {tag} is up to date."));
         return Ok(());
     }
 
@@ -67,7 +68,8 @@ pub async fn upgrade_engine(
         None
     )?;
 
-    ok(&format!("The engine runs {new_image} now."));
+    let tag = new_image.split(':').next_back().unwrap_or(&new_image);
+    ok(&format!("Halogen Flash {tag} runs now."));
     crate::refresh::prune::prompt_prune_old_images(&new_image).await
 }
 
@@ -118,7 +120,7 @@ fn stop_server_if_running(yes: bool) -> AppResult<()> {
         });
     }
 
-    info("Stopping the running models for the image swap.");
+    info("Stopping the running models for the update.");
     for key in crate::registry::MODEL_KEYS {
         if crate::server::container_running(key.container_name()) {
             stop_model(key.container_name())?;

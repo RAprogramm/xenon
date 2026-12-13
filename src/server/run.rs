@@ -476,11 +476,11 @@ fn forward_signal(pid: u32, flag: &str) {
     {
         Ok(status) if status.success() => {}
         Ok(status) => crate::cli::output::warn(&format!(
-            "The container did not take {flag} (exit {}); it may have stopped already.",
+            "The server did not take {flag} (exit {}); it may have stopped already.",
             status.code().unwrap_or(1)
         )),
         Err(error) => {
-            crate::cli::output::warn(&format!("The container was not sent {flag}: {error}"));
+            crate::cli::output::warn(&format!("kill did not send {flag} to the server: {error}"));
         }
     }
 }

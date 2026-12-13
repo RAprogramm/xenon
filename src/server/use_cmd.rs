@@ -251,7 +251,7 @@ async fn prepare_switch(
         }
         if checkpointless {
             info(&format!(
-                "The server runs without a checkpoint. Stopping it and starting {}...",
+                "The server runs without a model. Stopping it and starting {}...",
                 registry.label
             ));
         } else if force {

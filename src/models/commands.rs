@@ -49,7 +49,8 @@ pub async fn install_model(config: &Config, model: ModelKey, yes: bool) -> AppRe
     }
 
     if let Some(image) = registry.image {
-        info(&format!("Pulling image: {image}"));
+        let tag = image.split(':').next_back().unwrap_or(image.as_str());
+        info(&format!("Downloading Halogen Flash {tag}..."));
         let status = tokio::process::Command::new("podman")
             .args(["pull", &image])
             .status()
@@ -57,10 +58,10 @@ pub async fn install_model(config: &Config, model: ModelKey, yes: bool) -> AppRe
         if !status.success() {
             return Err(AppError::PodmanError {
                 command: "podman pull".to_string(),
-                message: "Failed to pull image".to_string()
+                message: "the Halogen Flash download did not finish".to_string()
             });
         }
-        ok(&format!("Pulled: {image}"));
+        ok(&format!("Halogen Flash {tag} is on disk."));
     }
 
     if model == ModelKey::Qwen {

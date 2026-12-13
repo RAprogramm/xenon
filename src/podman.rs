@@ -228,7 +228,7 @@ pub fn server_without_checkpoint(container_name: &str) -> bool {
 #[must_use]
 pub fn model_stop_name(container_name: &str, label: &str) -> String {
     if server_without_checkpoint(container_name) {
-        "the server that runs without a checkpoint".to_string()
+        "the server that runs without a model".to_string()
     } else {
         label.to_string()
     }

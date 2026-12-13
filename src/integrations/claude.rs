@@ -157,7 +157,7 @@ pub fn write_claude_config(config: &Config, repo_root: Option<&Path>) -> AppResu
         crate::cli::output::ok(&format!("Set model = {model}"));
     }
     if stale_repo_dir {
-        crate::cli::output::ok("Cleared HALOGEN_REPO_DIR — no repository path is recorded.");
+        crate::cli::output::ok("Cleared HALOGEN_REPO_DIR — the old repository path is gone.");
     }
     crate::cli::output::info("Claude Code uses Halogen Flash after it restarts.");
 

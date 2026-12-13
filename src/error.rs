@@ -33,7 +33,7 @@ pub enum AppError {
     PodmanError { command: String, message: String },
 
     /// Weights directory missing
-    #[error("weights directory not found: {path}")]
+    #[error("model files directory not found: {path}")]
     WeightsDirMissing { path: String },
 
     /// Weight file missing
@@ -61,7 +61,7 @@ pub enum AppError {
     ContainerNotFound { name: String },
 
     /// Image not found
-    #[error("image not found: {reference}")]
+    #[error("Halogen Flash is not downloaded: {reference}")]
     ImageNotFound { reference: String },
 
     /// NPU device not available

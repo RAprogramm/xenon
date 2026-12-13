@@ -2,7 +2,7 @@
 
 # Halogen Flash on AMD Strix Halo
 
-**Complete, tested management for [Halogen Flash Server](https://github.com/peonist-ai/halogen-flash-server) and its own models — Qwen3.8-Flash-Next and the NPU sidecars — from one folder.**
+**Complete, tested management for [Halogen Flash Server](https://github.com/peonist-ai/halogen-flash-server) and its models — Qwen3.8-Flash-Next and the NPU sidecars — from one CLI.**
 
 <img width="1280" height="640" alt="Halogen Flash banner" src="docs/assets/halogen-banner.jpg" />
 
@@ -18,11 +18,11 @@
 
 Local inference can be intimidating at first. So many engines, so many models, each with a thousand different custom quants.
 
-This repo is a single Rust binary, `hfs`, for running **Qwen3.8-Flash-Next** — Halogen Flash's own model — on a single Strix Halo machine through [Halogen Flash Server](https://github.com/peonist-ai/halogen-flash-server), a [high-performance](#performance) inference engine by [Peonist.ai](https://peonist.ai) built specifically for it. The binary guides you through every step: setup, start, stop, model switching, NPU sidecars, web search, and updates.
+This repo is a single Rust binary, `hfs`, for running **Qwen3.8-Flash-Next** — Halogen Flash's own model — on a Strix Halo machine. It works through [Halogen Flash Server](https://github.com/peonist-ai/halogen-flash-server), a [high-performance](#performance) server by [Peonist.ai](https://peonist.ai) built specifically for this model. The binary guides you through every step: setup, start, stop, model switching, NPU sidecars, web search, and updates.
 
-**Validated on the maintainer's own hardware:** AMD Ryzen AI Max+ 395 (Strix Halo) with 128 GB unified memory — the big checkpoint loads on the Radeon 8060S GPU, the NPU sidecars run on the Ryzen AI NPU (`/dev/accel/accel0`), CachyOS with kernel 7.3. Every path in this binary is exercised daily on exactly this machine.
+**Validated on the maintainer's own hardware:** AMD Ryzen AI Max+ 395 (Strix Halo) with 128 GB unified memory — the big model loads on the Radeon 8060S GPU, the NPU sidecars run on the Ryzen AI NPU (`/dev/accel/accel0`), CachyOS with kernel 7.3. Every path in this binary is exercised daily on exactly this machine.
 
-> This is a **management fork**: it never sends anything upstream — every improvement lands here, for comfortable day-to-day control of your own Halogen Flash server.
+> This is a **management fork**: every improvement lands here, for comfortable day-to-day control of your own Halogen Flash server. Nothing is sent upstream.
 > For the 96 GB variant, see [README-96GB.md](README-96GB.md) (experimental).
 
 ---
@@ -34,7 +34,7 @@ This repo is a single Rust binary, `hfs`, for running **Qwen3.8-Flash-Next** —
 | Requirement | Notes |
 |---|---|
 | AMD Strix Halo, 128 GB RAM | 96 GB variant: see [README-96GB.md](README-96GB.md) |
-| 130 GiB free disk | ~110 GiB of weights, resumable download |
+| 130 GiB free disk | ~110 GiB of model files, resumable download |
 | `podman`, a Rust toolchain | `hfs init` checks both and says what is missing |
 | Kernel 7.0+ | `hfs init` refuses to continue on an older running kernel |
 
@@ -56,21 +56,21 @@ Stop with `hfs stop`. `hfs model use` runs the server detached and waits until i
 
 ```bash
 git pull
-hfs update                 # what the upstream has: engine, models, NPU sidecars
-hfs upgrade                # apply it: pull the image, fetch the changed files
-hfs upgrade --engine --image 0.22.4 --yes   # one scope, pinned, no questions
+hfs update                 # what is new: Halogen Flash, models, NPU sidecars
+hfs upgrade                # apply it: download what changed
+hfs upgrade --engine --image 0.22.4 --yes   # one scope, exact version, no questions
 ```
 
 ---
 
 ## What this fork adds over the upstream repo
 
-The upstream [claudejaune/Qwen3.8-Halogen-Flash-Strix-Halo](https://github.com/claudejaune/Qwen3.8-Halogen-Flash-Strix-Halo) is the starting point — the fork keeps its spirit and adds everything below. Pull requests are never sent upstream; this fork is the single source of truth for its changes.
+The upstream [claudejaune/Qwen3.8-Halogen-Flash-Strix-Halo](https://github.com/claudejaune/Qwen3.8-Halogen-Flash-Strix-Halo) is the starting point. This fork keeps its spirit and adds everything below; changes land here only.
 
 | Area | What was added |
 |---|---|
-| **NPU sidecar** | `hfs npu`: serve the small NPU models **alone** (server answers with no big checkpoint, the coder model moves in later), `host-check`/`host-install` for the IOMMU + fabric-clock gates, `autostart` at login, `probe` for live timings, `list`/`check`/`fetch`/`update` against the image's own manifest, and NPU manifest checks during `hfs upgrade` |
-| **One server, one port, one name** | the checkpoint is a *slot* in one container: `hfs npu serve` fills it with the small models, `hfs model use` takes the port back for the big model — no more port wars |
+| **NPU sidecar** | `hfs npu`: serve the small NPU models **alone** (the server answers with no big model, the coder model moves in later), `host-check`/`host-install` for the IOMMU + fabric-clock gates, `autostart` at login, `probe` for live timings, `list`/`check`/`fetch`/`update` against the server's own manifest, and NPU manifest checks during `hfs upgrade` |
+| **One server, one port, one name** | the model is a *slot* in one server: `hfs npu serve` fills it with the small models, `hfs model use` takes the port back for the big model — no more port wars |
 | **Model registry** | several models (`qwen`, `inkling`, `flint`) from one registry: `hfs model use`, `install`, `remove`, `list` share one source and last-used model state |
 | **Plugin + integrations** | `/hfs` commands for Claude Code and OpenCode run the local binary (no model request needed), with setup-time integration checks/config sync |
 | **Web search** | a local SearXNG service your Claude Code searches go through; settings survive plugin updates (machine-level folder) |
@@ -132,9 +132,9 @@ The `/hfs` surface, generated from the plugin's command files (`hfs dev readme` 
 | Server | `/hfs:start (run)` | Start the server alone, without a model |
 | Server | `/hfs:stop` | Stop the server |
 | Server | `/hfs:restart (reload)` | Restart the running or last used model, detached, and wait until it answers |
-| Server | `/hfs:serve` | Serve only the NPU's small models — the big checkpoint stays on disk |
+| Server | `/hfs:serve` | Serve only the NPU's small models — the big model stays on disk |
 | Server | `/hfs:npu [status\|list\|check\|update\|probe\|host-check\|host-install\|serve\|autostart ...]` | Manage NPU sidecar models (status/list/check/update/probe/serve/autostart) |
-| Models | `/hfs:install <model>` | Prepare an installed/ready model entry (does not start the model) |
+| Models | `/hfs:install <model>` | Download and install a model without starting it |
 | Models | `/hfs:use [model] [--force] [--log] [--lowvram]` | Start the last used or a named installed model, or show the model table |
 | Models | `/hfs:models [filter] [--group] [--sort] [--reverse] [--names-only]` | List main and NPU models with installed/partial/running status |
 | Models | `/hfs:installed` | List installed main and NPU models |
@@ -166,7 +166,7 @@ after the install.
 
 ## Using with coding agents (Pi, OpenCode, Claude Code)
 
-Point your harness to the address, port (`http://127.0.0.1:8731/v1` by default), and API key you chose.
+Point your coding tool at the address, the port (`http://127.0.0.1:8731/v1` by default), and the API key you chose.
 
 ### OpenCode
 
@@ -220,7 +220,7 @@ flowchart LR
     B --> L["registry + config + weights"]
 ```
 
-One container answers on one port. The big checkpoint and the NPU's small models are slots in the same server: `serve` starts with the small models alone so the machine is useful at boot, and `hfs model use` moves the coder model in later.
+One server answers on one port. The big model and the NPU's small models are slots in the same server: `serve` starts with the small models alone so the machine is useful at boot, and `hfs model use` moves the coder model in later.
 
 ---
 
@@ -230,17 +230,17 @@ Strix Halo has plenty of VRAM, but you can save some in case you want to run oth
 
 ### Use the 8-bit KV cache
 
-You can save ~6-7 GB of VRAM by using the 8-bit KV cache instead of the default 16-bit. Expect a (very slight) intelligence/quality loss.
+You can save ~6-7 GB of VRAM by using the 8-bit KV cache instead of the default 16-bit. Expect a slight quality loss.
 
 ```bash
 hfs model use --lowvram
 ```
 
-Same quant, nothing to download. Run `hfs model use` without the flag to switch back.
+Same model files, nothing to download. Run `hfs model use` without the flag to switch back.
 
 ### Use the smaller quant
 
-Halogen Flash also offers a smaller quant called `ht43`. It's ~8.4 GB smaller than the full-size `v2` one. Expect a (very slight) intelligence/quality loss.
+Halogen Flash also offers a smaller model called `ht43`. It is ~8.4 GB smaller than the full-size `v2` model. Expect a slight quality loss.
 
 ```bash
 hfs init --lowvram   # selects ht43 + 8-bit KV cache, offers the download
@@ -251,7 +251,7 @@ hfs model use
 
 ## Performance
 
-Stable, sustained 65+ tok/s decode on multi-turn development on *real* codebases, without benchmark number trickery.
+Stable, sustained 65+ tok/s decode on multi-turn development on *real* codebases — daily-use numbers, no benchmark tricks.
 
 <img width="784" height="305" alt="Halogen Flash performance at 68 tok/s" src="docs/assets/performance-68-tok-s.png" />
 
@@ -264,7 +264,7 @@ Need raw numbers anyway? Look at the [official stats](https://github.com/peonist
 - [Environment flags](https://github.com/peonist-ai/halogen-flash-server/blob/main/docs/FLAGS.md): for advanced users
 - [Performance, measured](https://github.com/peonist-ai/halogen-flash-server/blob/main/docs/performance.md): the engine's own numbers
 - [Troubleshooting](docs/troubleshooting.md): if you get stuck
-- [How it works](docs/how-it-works.md): deets for nerds and clankers
+- [How it works](docs/how-it-works.md): the details, for the curious
 - `hfs npu host-check`: the two host gates the NPU needs, and how to clear them
 
 ---

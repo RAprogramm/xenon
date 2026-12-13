@@ -30,7 +30,7 @@ fn ensure_port_free(config: &Config) -> AppResult<bool> {
 
     if container_running(MAIN_CONTAINER) {
         if server_without_checkpoint(MAIN_CONTAINER) {
-            info("The server runs without a checkpoint already. Run `hfs status` to see it.");
+            info("The server already runs without a model. Run `hfs status` to see it.");
             return Ok(true);
         }
         return Err(AppError::Generic {
@@ -112,18 +112,19 @@ pub async fn serve(config: &Config, npu_ids: Option<String>) -> AppResult<()> {
 
     let log_file = crate::server::new_log_file(if npu.is_some() { "serve" } else { "start" })?;
     if npu.is_some() {
-        info("Starting the server with the NPU models only — the big checkpoint stays on disk.");
+        info("Starting the server with the NPU models only — the big model stays on disk.");
     } else {
         info("Starting the server without a model. Load one later: `hfs model use <model>`.");
     }
     info(&format!(
-        "Everything the engine prints: {}",
+        "Everything Halogen Flash prints: {}",
         log_file.display()
     ));
 
     let spec = ContainerSpec::for_checkpointless(config, npu.as_ref(), log_file.clone())?;
 
-    crate::podman::pull_image_if_missing(&image, &format!("Pulling image: {image}"))?;
+    let tag = image.split(':').next_back().unwrap_or(&image);
+    crate::podman::pull_image_if_missing(&image, &format!("Downloading Halogen Flash {tag}..."))?;
 
     let cmd = spec.to_command();
     let _child = std::process::Command::new(cmd[0].as_str())

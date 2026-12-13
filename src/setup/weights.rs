@@ -75,10 +75,10 @@ fn verify_downloaded_weights(config: &Config) -> AppResult<()> {
     let check = weights_check_auto(&models_dir, vision, &checkpoint)?;
 
     if check.has_errors {
-        warn("Some weights failed verification. The engine may fail to start.");
+        warn("Some model files failed their checks. Halogen Flash may fail to start.");
         check.print_status();
     } else {
-        ok("All weights verified successfully.");
+        ok("All model files passed their checks.");
     }
 
     Ok(())

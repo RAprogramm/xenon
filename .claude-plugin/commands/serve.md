@@ -1,7 +1,7 @@
 ---
 category: Server
-description: Serve only the NPU's small models — the big checkpoint stays on disk
+description: Serve only the NPU's small models — the big model stays on disk
 order: 24
 ---
 
-A hook normally answers this before it reaches you. If you see it, run `hfs npu serve` with a 600000 ms timeout and report the "Served: ..." line: it starts the server with the small models named in config.env and no big checkpoint, on the same port, so search and voice work while the coding model sleeps. A full model already running holds that port, and the command says so instead of stopping it — only `hfs model use` takes the port back.
+A hook normally answers this before it reaches you. If you see it, run `hfs npu serve` with a 600000 ms timeout and report the "Served: ..." line: it starts the server with the small models named in config.env and no big model, on the same port, so search and voice work while the coding model sleeps. A full model already running holds that port, and the command says so instead of stopping it — only `hfs model use` takes the port back.
