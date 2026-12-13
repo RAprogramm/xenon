@@ -5,6 +5,18 @@ All notable changes are generated from the commit history by `hfs dev changelog`
 ## Unreleased
 
 ### Added
+- make hfs log --pretty actually colorful
+- make hfs log follow live with Ctrl-C exit
+- machine and server reports in one table style, styled help
+- download progress, pretty log, and the config command
+- completions install detects the shell and lands where it loads
+- completions as subcommands, neutral hints, unambiguous qwen3.8
+- use reports what is available, every command ends with a hint
+- server status speaks for the server, model status for the models
+- update and upgrade replace refresh, init absorbs setup
+- nushell completion and an install step for every shell
+- tabular status, update checks, and shell completion
+- start the server alone and keep one command per entity
 - give the terminal output a modern look
 - report the machine and check the Strix Halo requirements
 - write the machine configuration on the first run
@@ -41,6 +53,38 @@ All notable changes are generated from the commit history by `hfs dev changelog`
 
 
 ### Changed
+- split the weights module by job
+- judge a model's state by the files it holds
+- estimate download sizes from the catalog
+- run both download paths through one ladder
+- unify the download failure variants and name the failing tool
+- drop the unread NPU status flag (AUDIT SRV-L18)
+- drop the unread explicit_model option (AUDIT SRV-L12)
+- name the NPU models once per start (AUDIT SRV-D08)
+- ask for model freshness in one call (AUDIT SRV-D07)
+- wait for the server in one place (AUDIT SRV-D05)
+- read the server port and key in one place (AUDIT SRV-D04)
+- name the main container in one place (AUDIT SRV-D09)
+- read free host memory in one place (AUDIT SRV-D11)
+- answer the hook from the binary that runs it (AUDIT SET-L11)
+- build the command table once per readme run (AUDIT SET-D14)
+- read the repository pointer in one place (AUDIT SET-D09)
+- name the default context windows once (AUDIT SET-D07)
+- name the IOMMU switch once (AUDIT NPU-D01)
+- print a checked NPU model in one place (AUDIT NPU-D05)
+- pick the newest tag in one place (AUDIT REG-D05)
+- read the settings file in one place (AUDIT CLI-D04)
+- read an image tag in one place (AUDIT CFG-D10)
+- name the machine directory once (AUDIT CFG-D08)
+- restrict a path to its owner in one place (AUDIT CFG-D07)
+- name the model source repo once (AUDIT MDL-D02)
+- format the context length in one place (AUDIT MDL-D01)
+- back up and write the kernel files once (AUDIT SET-D04)
+- build the default client from the timeout one (AUDIT CFG-D09)
+- build every status row from one base (AUDIT SRV-D10)
+- build every GPU model row one way (AUDIT MDL-D03)
+- retire the dead verification chain in integrity (AUDIT WGT-D06)
+- one engine-update verdict instead of three checks
 - port the shell management to the Rust binary
 - the setup flow reads as eight named phases
 - one lib part per concern, common.sh only sources them
@@ -67,6 +111,129 @@ All notable changes are generated from the commit history by `hfs dev changelog`
 
 
 ### Documentation
+- record the four follow-up fixes
+- say the kernel requirement once (AUDIT SET-L17)
+- record SRV-L14 fix
+- record SRV-L13 fix
+- record SRV-L12 fix
+- record SRV-D08 fix
+- record SRV-D07 fix
+- record SRV-D05 fix
+- record SRV-D04 fix
+- record SRV-D09 fix
+- record SRV-D11 fix
+- record SRV-L15 fix
+- record SET-L16 fix
+- record SET-L15 fix
+- record SET-L11 fix
+- record SET-L10 fix
+- record SET-L09 fix
+- record SET-L07 fix
+- record SET-L04 fix
+- record SET-D14 fix
+- record SET-D13 as covered by SET-D08
+- record SET-D11 as covered by REG-D12
+- record SET-D10 fix
+- record SET-D09 fix
+- record SET-D07 fix
+- record NPU-L09 fix
+- record NPU-D02 and NPU-L13 fixes
+- record NPU-D01 fix
+- record NPU-D05 fix
+- record WGT-L08 fix
+- record NPU-D06 and NPU-L12 fixes
+- record REG-L14 and CLI-L09 fixes
+- record REG-L13 fix
+- record REG-L12 fix
+- record REG-L11 fix
+- record REG-L10 fix
+- record REG-D05 fix
+- record CLI-D04 fix
+- record CFG-D10 fix
+- record CFG-D08 fix
+- record CFG-D07 fix
+- record MDL-L03 fix
+- record MDL-L05 fix
+- record MDL-D02 fix
+- record MDL-D01 fix
+- record WGT-L07 fix
+- record MDL-L01 fix
+- record MDL-L02 fix
+- record SET-D05 fix
+- record SET-D04 fix
+- name the CFG-D09 commit in the fix log
+- record CFG-D09 fix
+- tick the items closed this round
+- record CFG-D02 and CFG-D03 fixes
+- record SRV-D10 fix
+- record SRV-L03 fix
+- record SET-L08 fix
+- record SET-L14 fix
+- record SRV-L10 fix
+- record SRV-L08 fix
+- record SET-L12 fix
+- record NPU-L02 fix
+- record NPU-D03 and NPU-L04 fixes
+- record MDL-D03 fix
+- record SET-D02 fix
+- record CLI-L05 fix
+- record CLI-L04 fix
+- record CLI-L03 fix
+- record SET-L01 fix
+- record CFG-D11 and CFG-L05 fixes
+- record CLI-L06 fix
+- record CLI-D02 fix
+- record WGT-D08 fix
+- record MDL-L04 fix
+- record NPU-L11 fix
+- record NPU-D04 and NPU-L10 fixes
+- record REG-L08 fix
+- record REG-L02 and REG-L04 fixes
+- record REG-L09 fix
+- record REG-L05 fix
+- record SET-D12 fix
+- record SET-D08 fix
+- record SET-D01 and SET-D03 fixes
+- record WGT-D03 and MDL-D04 fixes
+- record WGT-D04 and WGT-D05 fixes
+- record SRV-D02 fix
+- record SRV-D06 fix
+- record SRV-D03 fix
+- record CLI-D01 fix
+- record CFG-D06, CFG-L03, CFG-L04 fixes
+- record SET-D06 fix
+- record WGT-D06 and WGT-L09 fixes
+- record SRV-D01 fix
+- record REG-D12 completion
+- record REG-D07, D08, D09, D10 wiring fix
+- record REG-D07, D08, D09, D10 fixes
+- record REG-D16 fix
+- record CFG-D04 fix
+- record REG-D12 fix
+- record REG-D14 fix
+- record REG-D11 fix
+- record REG-D13 fix
+- record REG-D15 fix
+- record REG-D06 fix
+- record REG-D04 fix
+- record REG-D01, REG-D02 fixes
+- record CLI-D06, CLI-L08 fixes
+- record CLI-D03 fix
+- record CLI-D05, CLI-L07 fixes
+- record CFG-L13, L14, L15 fixes
+- record CFG-L09, L10, L11, L12, L18 fixes
+- record CFG-D05, CFG-L07, CFG-L16, CFG-L17 fixes
+- record SRV-L11 fix
+- record SET-L05 fix
+- record CFG-L08 fix
+- record REG-D03 fix
+- record WGT-D07 fix
+- record systemd-boot entry handling fix
+- record the fourth batch of audited fixes
+- record the third batch of audited fixes
+- record the second batch of audited fixes
+- record the first 13 audited fixes
+- add full DRY and logic audit checklist
 - every badge leads to what it names
 - host the banner in the repo, link the engine author's site
 - point the performance links at where the anchors actually live
@@ -77,6 +244,139 @@ All notable changes are generated from the commit history by `hfs dev changelog`
 
 
 ### Fixed
+- search test counts the result entries the server sends
+- a bare model use starts the last model instead of listing
+- search install survives the container taking its settings dir
+- search status labels and container detection
+- read the NPU firmware and clock truthfully
+- let a closed pipe end hfs quietly instead of aborting
+- measure catalog model freshness against their own listing
+- start registry models on the image their catalog names
+- hand a stalled download to the next method
+- download model files for every model and resume partial installs
+- give the client the context the server serves (AUDIT SET-L18)
+- let the catalog name the context length (AUDIT REG-L15)
+- read a vanished container as a stopped server (AUDIT SRV-L14)
+- stop forwarding signals to a finished container (AUDIT SRV-L13)
+- say one hour and one day in their singular (AUDIT SRV-L15)
+- keep an untracked changelog out of the release gate (AUDIT SET-L16)
+- read a release version as three numbers (AUDIT SET-L15)
+- read the integration paths from their owners (AUDIT SET-L10)
+- say what the claude plugin install answered (AUDIT SET-L09)
+- clear a repository path Claude Code no longer has (AUDIT SET-L07)
+- read the chat count as a u32 before checking its range (AUDIT SET-L04)
+- let the machine report its warnings once (AUDIT SET-D10)
+- try a file the NPU fetch could not bring once more (AUDIT NPU-L09)
+- read the fabric clock off the card that has it (AUDIT NPU-D02)
+- let the catalog listing decide how a file is checked (AUDIT WGT-L08)
+- check what systemd answers about autostart (AUDIT NPU-D06, NPU-L12)
+- tell an engine update apart from an unchecked one (AUDIT REG-L14, CLI-L09)
+- say when the running model is unknown (AUDIT REG-L13)
+- let MODELS_DIR move every model (AUDIT REG-L12)
+- take a loopback name as the bind address (AUDIT REG-L11)
+- report a manifest that does not add up (AUDIT REG-L10)
+- print each model by its own name (AUDIT MDL-L03)
+- read the model repository from the catalog
+- give the vision sidecar a size floor (AUDIT WGT-L07)
+- fail a model install when the download fails (AUDIT MDL-L01)
+- answer model list remote without local state (AUDIT MDL-L02)
+- name the weights folder once (AUDIT SET-D05)
+- give every setting key one owner (AUDIT CFG-D02, CFG-D03)
+- start the search service the same way everywhere (AUDIT SRV-L03)
+- write the OpenCode settings only when they change (AUDIT SET-L08)
+- refuse a plugin manifest that is not an object (AUDIT SET-L14)
+- check the memory before any model starts (AUDIT SRV-L10)
+- say a model is unknown, not ambiguous (AUDIT SRV-L08)
+- read every passthrough spelling (AUDIT SET-L12)
+- name the kernel path to grubby (AUDIT NPU-L02)
+- read the NPU manifest through one loader (AUDIT NPU-D03, NPU-L04)
+- decide device access by opening the nodes (AUDIT SET-D02)
+- let ShellKind name the shells (AUDIT CLI-L05)
+- accept both nushell names everywhere (AUDIT CLI-L04)
+- keep read-only commands from writing a configuration (AUDIT CLI-L03)
+- stop when GRUB carries no command line (AUDIT SET-L01)
+- parse config.env in one loop (AUDIT CFG-D11, CFG-L05)
+- say what the configuration fallback really does (AUDIT CLI-L06)
+- read and check the machine in one place (AUDIT CLI-D02)
+- name the release files by their constants (AUDIT WGT-D08)
+- miss the manifest cache when the image is gone (AUDIT MDL-L04)
+- show what a failed probe answered (AUDIT NPU-L11)
+- read the named NPU ids one time (AUDIT NPU-D04, NPU-L10)
+- fetch the files the check calls wrong (AUDIT REG-L08)
+- order image tags by version and embed a real snapshot (AUDIT REG-L02, REG-L04)
+- ask for an image instead of running without one (AUDIT REG-L05)
+- run git through one helper (AUDIT SET-D12)
+- search the path one time (AUDIT SET-D08)
+- name each kernel parameter once (AUDIT SET-D03)
+- read the kernel version through one parser (AUDIT SET-D01)
+- parse human sizes in one place (AUDIT WGT-D03, MDL-D04)
+- name the weights repository once (AUDIT WGT-D05)
+- read a tree JSON one time in hf_api (AUDIT WGT-D04)
+- keep one image pull probe in podman (AUDIT SRV-D02)
+- route server status calls through the shared http helpers (AUDIT SRV-D06)
+- keep one timestamped log-file helper (AUDIT SRV-D03)
+- keep one yes/no prompt (AUDIT CLI-D01)
+- guard the search port against overflow at 65535 (AUDIT CFG-L03)
+- keep one search port rule (AUDIT CFG-D06, CFG-L03, CFG-L04)
+- share settings file access between integrations (AUDIT SET-D06)
+- drop the duplicate weights_fresh in integrity (AUDIT WGT-D06)
+- keep one server_answers for the whole server module (AUDIT SRV-D01)
+- use shared GiB conversion in machine checks (AUDIT REG-D12)
+- wire container helpers into all constructors (AUDIT REG-D07, D08, D09, D10)
+- restore total_pinned_gib syntax in npu manifest
+- deduplicate container constructor helpers (AUDIT REG-D07, D08, D09, D10)
+- use shared SHA256 helper in NPU module (AUDIT REG-D16)
+- use enable_search_in_config helper in cmd_install (AUDIT CFG-D04)
+- share GiB conversion function (AUDIT REG-D12)
+- avoid spawning podman ps on every iteration (AUDIT REG-D14)
+- deduplicate home_dir path construction (AUDIT REG-D11)
+- deduplicate model key validation (AUDIT REG-D13)
+- remove unused by_key alias (AUDIT REG-D15)
+- avoid double-parsing cache in fresh check (AUDIT REG-D06)
+- deduplicate manifest→config→blob flow in registry (AUDIT REG-D04)
+- deduplicate HTTP client and token extraction in registry (AUDIT REG-D01, REG-D02)
+- use cached color scheme and filter log directories (AUDIT CLI-L06, CLI-L08)
+- add field_w for custom label width (AUDIT CLI-L03)
+- unify secret masking and fix length check (AUDIT CLI-L05, CLI-L07)
+- image size parsing and state docs (AUDIT CFG-L13, CFG-L14, CFG-L15)
+- search config improvements (AUDIT CFG-L09, CFG-L10, CFG-L11, CFG-L12, CFG-L18)
+- config loader improvements (AUDIT CFG-D05, CFG-L07, CFG-L16, CFG-L17)
+- report podman rm -f failures instead of swallowing them (AUDIT SRV-L11)
+- enforce API key when binding to 0.0.0.0 (AUDIT SET-L05)
+- map dead network keys to their alias fields (AUDIT CFG-L08)
+- deduplicate token-extraction logic in registry/upstream (AUDIT REG-D03)
+- remove dead Quant/QuantFiles parallel API (AUDIT WGT-D07)
+- gracefully handle unreadable systemd-boot entries (user system: no GRUB, systemd-boot)
+- only report a GRUB patch when the file was written (AUDIT NPU-L03)
+- use the configured bind host in integration URLs (AUDIT SET-L06)
+- remove duplicate keys from the config whitelist (AUDIT CFG-D01)
+- do not mark a partial registry refresh as fresh (AUDIT REG-L03)
+- implement the status detailed and watch flags (AUDIT CLI-L01)
+- seed setup prompts from the current config (AUDIT SET-L03)
+- keep a declined API key unset (AUDIT SET-L02)
+- degrade sidecar detection on HTTP failures (AUDIT SRV-L16, SRV-L17)
+- stream NPU downloads with a per-chunk timeout (AUDIT NPU-L08)
+- discard corrupt weights before resuming a download (AUDIT WGT-L06)
+- query the running server with the loaded config (AUDIT SRV-L09)
+- report failed git add and commit instead of success (AUDIT SET-L13)
+- only skip a start when the target model is really serving (AUDIT SRV-L04, SRV-L05, SRV-L06)
+- leave a running checkpointless server alone (AUDIT SRV-L01)
+- parse hf progress from stderr and the right tqdm field (AUDIT WGT-L04, WGT-L05)
+- drain download pipes while the child runs (AUDIT WGT-L03, WGT-D02)
+- discard partial files whose size is wrong (AUDIT NPU-L06)
+- forward composable context settings into the container (AUDIT REG-L01)
+- fall back on unparseable boolean env values (AUDIT CFG-L06)
+- remove the stale npu_ready probe (AUDIT REG-L07)
+- prefer HALOGEN_NPU_DEVICE over the detected device (AUDIT REG-L06)
+- honor READY_TIMEOUT in the model start loop (AUDIT SRV-L07)
+- make the NPU startup timeout measure elapsed time (AUDIT SRV-L02)
+- mask secrets in hfs config list (AUDIT CLI-L02)
+- check NPU host gates against the loaded config (AUDIT NPU-L01)
+- never append a full HTTP body to a resumed NPU download (AUDIT NPU-L05)
+- throttle piped download progress to one line per decade (AUDIT WGT-L02)
+- report large download sizes correctly (AUDIT WGT-L01, WGT-D01)
+- use the loaded config in search status and test (AUDIT CFG-L01, CFG-L02)
+- honest sizes, model names, and a status that names what runs
 - keep the network calls out of the async runtime
 - run.sh port guard, npu.sh grub if-else, init.sh anthro check
 - make opencode halogen command resolve repo root
@@ -108,6 +408,9 @@ All notable changes are generated from the commit history by `hfs dev changelog`
 
 
 ### Maintenance
+- commit all pending working tree changes
+- format
+- bump the halogen plugin to 1.1.3 [skip ci]
 - bump the halogen plugin to 1.1.2 [skip ci]
 - add release helper script
 - bump the halogen plugin to 1.0.3 [skip ci]
@@ -119,6 +422,7 @@ All notable changes are generated from the commit history by `hfs dev changelog`
 
 
 ### Other
+- format the engine update verdict signature
 - Merge branch 'main' of github.com:RAprogramm/fork-Qwen3.8-Halogen-Flash-Strix-Halo
 
 
