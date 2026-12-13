@@ -228,9 +228,7 @@ pub async fn stop_search_container() -> AppResult<()> {
         .args(["stop", "-t", "5", SEARCH_CONTAINER])
         .output()?;
 
-    if !output.status.success()
-        && !String::from_utf8_lossy(&output.stderr).contains("No such container")
-    {
+    if !output.status.success() && !podman_lacked_container(&output) {
         return Err(AppError::PodmanError {
             command: "podman stop".to_string(),
             message: String::from_utf8_lossy(&output.stderr).to_string()
@@ -241,9 +239,7 @@ pub async fn stop_search_container() -> AppResult<()> {
         .args(["rm", "-f", SEARCH_CONTAINER])
         .output()?;
 
-    if !output.status.success()
-        && !String::from_utf8_lossy(&output.stderr).contains("No such container")
-    {
+    if !output.status.success() && !podman_lacked_container(&output) {
         return Err(AppError::PodmanError {
             command: "podman rm".to_string(),
             message: String::from_utf8_lossy(&output.stderr).to_string()
@@ -251,6 +247,15 @@ pub async fn stop_search_container() -> AppResult<()> {
     }
 
     Ok(())
+}
+
+/// Whether a podman failure only says the container does not exist.
+///
+/// Podman spells the answer in lower case, so the check ignores case.
+fn podman_lacked_container(output: &std::process::Output) -> bool {
+    String::from_utf8_lossy(&output.stderr)
+        .to_lowercase()
+        .contains("no such container")
 }
 
 /// Show search service status.
@@ -295,7 +300,7 @@ pub async fn cmd_status(config: &crate::config::Config) -> AppResult<()> {
     } else {
         "no — run `hfs search install`".to_string()
     };
-    field("Halogen Flash", &pointed);
+    field("Configured", &pointed);
 
     match &ver {
         Some(version) => field(
@@ -503,7 +508,7 @@ async fn get_server_version() -> Option<String> {
 
     let names = String::from_utf8_lossy(&output.stdout);
     for name in names.lines() {
-        if name.starts_with("halogen-") {
+        if name.starts_with("halogen-") && name != SEARCH_CONTAINER {
             let output = tokio::process::Command::new("podman")
                 .args([
                     "inspect",
@@ -549,7 +554,7 @@ async fn get_running_model_container() -> AppResult<Option<String>> {
 
     let names = String::from_utf8_lossy(&output.stdout);
     for name in names.lines() {
-        if name.starts_with("halogen-") {
+        if name.starts_with("halogen-") && name != SEARCH_CONTAINER {
             return Ok(Some(name.to_string()));
         }
     }
@@ -627,6 +632,7 @@ pub fn search_configured(config: &crate::config::Config) -> bool {
     is_search_configured(config)
 }
 
+#[cfg(test)]
 mod tests {
     #[test]
     fn test_search_dir() {
@@ -654,5 +660,22 @@ mod tests {
         config.halogen_extra_env =
             Some("HALOGEN_WEB_SEARCH_URL=http://localhost:8732".to_string());
         assert!(super::is_search_configured(&config));
+    }
+
+    #[test]
+    fn a_missing_container_reads_as_lacking_whatever_the_case() {
+        let output = std::process::Output {
+            status: std::process::ExitStatus::default(),
+            stdout: Vec::new(),
+            stderr: b"Error: no container with name or ID \"x\" found: no such container".to_vec()
+        };
+        assert!(super::podman_lacked_container(&output));
+
+        let other = std::process::Output {
+            status: std::process::ExitStatus::default(),
+            stdout: Vec::new(),
+            stderr: b"Error: permission denied".to_vec()
+        };
+        assert!(!super::podman_lacked_container(&other));
     }
 }
