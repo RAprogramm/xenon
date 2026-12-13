@@ -111,6 +111,9 @@ All notable changes are generated from the commit history by `hfs dev changelog`
 
 
 ### Documentation
+- point the repository links at the new name
+- model list status wording matches the table
+- model use starts the last used model
 - record the four follow-up fixes
 - say the kernel requirement once (AUDIT SET-L17)
 - record SRV-L14 fix
