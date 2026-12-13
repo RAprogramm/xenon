@@ -59,7 +59,13 @@ pub fn write_search_settings() -> AppResult<()> {
     let secret_path = search_secret_path();
 
     std::fs::create_dir_all(&dir)?;
-    set_private_permissions(&dir)?;
+    if let Err(error) = set_private_permissions(&dir) {
+        if !lacks_rights(&error) {
+            return Err(error);
+        }
+        reclaim_search_dir(&dir)?;
+        set_private_permissions(&dir)?;
+    }
 
     let secret = if secret_path.exists() {
         std::fs::read_to_string(&secret_path)?.trim().to_string()
@@ -90,6 +96,42 @@ search:
 
     if let Some(parent) = secret_path.parent() {
         set_private_permissions(parent)?;
+    }
+
+    Ok(())
+}
+
+/// Whether an error says the operating system refused the right change.
+const fn lacks_rights(error: &AppError) -> bool {
+    matches!(
+        error,
+        AppError::IoError { code, .. }
+            if *code == libc::EPERM || *code == libc::EACCES
+    )
+}
+
+/// Take the settings directory back from the container's service user.
+///
+/// The `SearXNG` entrypoint chowns the mounted directory to its own user on
+/// every start, which leaves the tool unable to make the directory private
+/// or rewrite the settings inside it. Running the chown through
+/// `podman unshare` maps the files back to the invoking user, the same
+/// account the container runs as under rootless podman.
+///
+/// # Errors
+///
+/// Returns an error when `podman` refuses the chown.
+fn reclaim_search_dir(dir: &Path) -> AppResult<()> {
+    let output = std::process::Command::new("podman")
+        .args(["unshare", "chown", "-R", "0:0"])
+        .arg(dir)
+        .output()?;
+
+    if !output.status.success() {
+        return Err(AppError::PodmanError {
+            command: "podman unshare chown".to_string(),
+            message: String::from_utf8_lossy(&output.stderr).to_string()
+        });
     }
 
     Ok(())
@@ -394,6 +436,8 @@ pub async fn start_service(config: &crate::config::Config) -> AppResult<()> {
             &format!("SEARXNG_PORT={port}"),
             "-e",
             "SEARXNG_BIND_ADDRESS=127.0.0.1",
+            "-e",
+            "FORCE_OWNERSHIP=false",
             "-v",
             &format!("{}:{}", search_dir().display(), "/etc/searxng:z"),
             searxng_image()
@@ -660,6 +704,17 @@ mod tests {
         config.halogen_extra_env =
             Some("HALOGEN_WEB_SEARCH_URL=http://localhost:8732".to_string());
         assert!(super::is_search_configured(&config));
+    }
+
+    #[test]
+    fn a_refused_right_reads_as_one_and_anything_else_as_none() {
+        let refused = std::io::Error::from_raw_os_error(libc::EPERM);
+        assert!(super::lacks_rights(&refused.into()));
+        let denied = std::io::Error::from_raw_os_error(libc::EACCES);
+        assert!(super::lacks_rights(&denied.into()));
+
+        let missing = std::io::Error::from_raw_os_error(libc::ENOENT);
+        assert!(!super::lacks_rights(&missing.into()));
     }
 
     #[test]
