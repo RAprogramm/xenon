@@ -138,6 +138,23 @@ impl UpstreamModel {
     pub fn total_bytes(&self) -> u64 {
         self.files.iter().map(|file| file.size).sum()
     }
+
+    /// Reports whether every published file sits in the folder at its size.
+    ///
+    /// A folder where each file carries the size the catalog gives it holds a
+    /// complete download. A smaller or missing file means an interrupted one.
+    ///
+    /// # Arguments
+    ///
+    /// * `dir` — the folder that holds the weights.
+    #[must_use]
+    pub fn files_complete(&self, dir: &std::path::Path) -> bool {
+        self.files.iter().all(|file| {
+            dir.join(&file.path)
+                .metadata()
+                .is_ok_and(|meta| meta.len() == file.size)
+        })
+    }
 }
 
 /// What the upstream publishes about the images.
@@ -1320,6 +1337,43 @@ mod tests {
         assert!(is_stable_tag("0.22.3"));
         assert!(!is_stable_tag("0.21.0-flint-preview"));
         assert!(!is_stable_tag("latest"));
+    }
+
+    fn two_file_model() -> UpstreamModel {
+        UpstreamModel {
+            key:         "test-model".to_string(),
+            label:       "Test".to_string(),
+            hf_repo:     "owner/test".to_string(),
+            image_tag:   None,
+            checkpoint:  None,
+            context:     None,
+            serve_model: None,
+            files:       vec![
+                UpstreamFile {
+                    path:   "checkpoint.hgn".to_string(),
+                    size:   4,
+                    sha256: None
+                },
+                UpstreamFile {
+                    path:   "tokenizer/tok.json".to_string(),
+                    size:   2,
+                    sha256: None
+                },
+            ]
+        }
+    }
+
+    #[test]
+    fn files_complete_needs_every_file_at_its_size() {
+        let dir = tempfile::tempdir().unwrap();
+        let model = two_file_model();
+        std::fs::create_dir_all(dir.path().join("tokenizer")).unwrap();
+        std::fs::write(dir.path().join("checkpoint.hgn"), b"1234").unwrap();
+        assert!(!model.files_complete(dir.path()));
+        std::fs::write(dir.path().join("tokenizer/tok.json"), b"ab").unwrap();
+        assert!(model.files_complete(dir.path()));
+        std::fs::write(dir.path().join("checkpoint.hgn"), b"123").unwrap();
+        assert!(!model.files_complete(dir.path()));
     }
 
     #[test]

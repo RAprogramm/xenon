@@ -23,7 +23,7 @@ pub async fn install_model(config: &Config, model: ModelKey, yes: bool) -> AppRe
     let registry = crate::registry::ModelRegistry::from_key(model);
     let dir = model_dir(model, config);
 
-    if model_installed(model, config) {
+    if model_installed(model, config) && model_files_complete(model, config)? {
         ok(&format!(
             "{} already installed at {}",
             registry.label,
@@ -69,36 +69,85 @@ pub async fn install_model(config: &Config, model: ModelKey, yes: bool) -> AppRe
         let checkpoint = crate::weights::selected_checkpoint(config);
 
         let progress = crate::weights::progress::reporter(&checkpoint);
-        match download_weights(
-            &dir,
-            config.halogen_image.as_deref(),
-            vision,
-            &checkpoint,
-            progress
-        )
-        .await?
-        {
-            crate::weights::downloader::DownloadResult::Success => {
-                ok("The model files are downloaded.");
-            }
-            crate::weights::downloader::DownloadResult::Failed(e)
-            | crate::weights::downloader::DownloadResult::FailedUvx(e) => {
-                return Err(AppError::DownloadFailed {
-                    file:   "model files".to_string(),
-                    reason: e
-                });
-            }
-            crate::weights::downloader::DownloadResult::NoTool => {
-                return Err(AppError::Generic {
-                    message: "No download tool found. Install hf, uvx, podman, or curl."
-                        .to_string()
-                });
-            }
-        }
+        report_download(
+            download_weights(
+                &dir,
+                config.halogen_image.as_deref(),
+                vision,
+                &checkpoint,
+                progress
+            )
+            .await?
+        )?;
+    } else {
+        let entry = crate::registry::upstream::current()
+            .model(model.upstream_key())
+            .cloned()
+            .ok_or_else(|| AppError::Generic {
+                message: format!(
+                    "hfs can't download {}: the catalog has no entry for it. Run hfs update and try again.",
+                    registry.label
+                )
+            })?;
+
+        info("Downloading the model files...");
+        let progress = crate::weights::progress::reporter(
+            entry.checkpoint.as_deref().unwrap_or(model.as_str())
+        );
+        report_download(
+            crate::weights::download_repo(
+                &dir,
+                &entry.hf_repo,
+                &entry.files,
+                config.halogen_image.as_deref(),
+                progress
+            )
+            .await?
+        )?;
     }
 
     ok(&format!("{} is installed.", registry.label));
     Ok(())
+}
+
+/// Reports whether the installed files carry the sizes they are given.
+///
+/// The main model is measured against the floors its checkpoint sets, the
+/// catalog models against the sizes their repository publishes. A folder
+/// left by an interrupted download answers `false`, so the install resumes
+/// it instead of calling it complete.
+fn model_files_complete(model: ModelKey, config: &Config) -> AppResult<bool> {
+    let dir = model_dir(model, config);
+
+    if model == ModelKey::Qwen {
+        let vision = config.get_bool("HALOGEN_VISION_TOWER", "HALOGEN_VISION_TOWER", false);
+        let checkpoint = crate::weights::selected_checkpoint(config);
+        return Ok(crate::weights::weights_check(&dir, vision, &checkpoint, None)?.is_ok());
+    }
+
+    let catalog = crate::registry::upstream::current();
+    let Some(entry) = catalog.model(model.upstream_key()) else {
+        return Ok(true);
+    };
+    Ok(entry.files_complete(&dir))
+}
+
+/// Turn a download result into the outcome of the install command.
+fn report_download(result: crate::weights::DownloadResult) -> AppResult<()> {
+    match result {
+        crate::weights::DownloadResult::Success => {
+            ok("The model files are downloaded.");
+            Ok(())
+        }
+        crate::weights::DownloadResult::Failed(e)
+        | crate::weights::DownloadResult::FailedUvx(e) => Err(AppError::DownloadFailed {
+            file:   "model files".to_string(),
+            reason: e
+        }),
+        crate::weights::DownloadResult::NoTool => Err(AppError::Generic {
+            message: "No download tool found. Install hf, uvx, podman, or curl.".to_string()
+        })
+    }
 }
 
 /// Remove a model (delete weights, cleanup).
@@ -295,4 +344,25 @@ pub fn estimate_download_size(model: ModelKey, config: &Config) -> String {
 }
 
 #[cfg(test)]
-mod tests {}
+mod tests {
+    use super::*;
+
+    #[test]
+    fn success_is_ok() {
+        assert!(report_download(crate::weights::DownloadResult::Success).is_ok());
+    }
+
+    #[test]
+    fn failed_download_is_an_error() {
+        let result = report_download(crate::weights::DownloadResult::Failed(
+            "curl failed".to_string()
+        ));
+        assert!(matches!(result, Err(AppError::DownloadFailed { .. })));
+    }
+
+    #[test]
+    fn missing_tool_is_an_error() {
+        let result = report_download(crate::weights::DownloadResult::NoTool);
+        assert!(matches!(result, Err(AppError::Generic { .. })));
+    }
+}

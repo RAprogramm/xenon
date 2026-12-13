@@ -65,14 +65,14 @@ pub async fn download_weights(
     let excludes = hf_download_excludes(vision, checkpoint);
 
     if which::which("hf").is_ok() {
-        let result = download_with_hf_cli(dir, &excludes, progress.clone()).await?;
+        let result = download_with_hf_cli(HF_REPO_ID, dir, &excludes, progress.clone()).await?;
         if matches!(result, DownloadResult::Success | DownloadResult::Failed(_)) {
             return Ok(result);
         }
     }
 
     if which::which("uvx").is_ok() {
-        let result = download_with_uvx_hf(dir, &excludes, progress.clone()).await?;
+        let result = download_with_uvx_hf(HF_REPO_ID, dir, &excludes, progress.clone()).await?;
         if matches!(result, DownloadResult::Success | DownloadResult::Failed(_)) {
             return Ok(result);
         }
@@ -82,7 +82,8 @@ pub async fn download_weights(
         && which::which("podman").is_ok()
         && image_exists(img).await?
     {
-        let result = download_with_podman_hf(dir, img, &excludes, progress.clone()).await?;
+        let result =
+            download_with_podman_hf(HF_REPO_ID, dir, img, &excludes, progress.clone()).await?;
         if matches!(result, DownloadResult::Success) {
             return Ok(result);
         }
@@ -90,6 +91,69 @@ pub async fn download_weights(
 
     if which::which("curl").is_ok() {
         return download_with_curl(dir, vision, checkpoint, progress).await;
+    }
+
+    Err(AppError::Generic {
+        message: "No download tool found. Install hf, uvx, podman, or curl.".to_string()
+    })
+}
+
+/// Download every file a catalog model publishes into its own repository.
+///
+/// The methods are tried in the same order as [`download_weights`]. The
+/// `hf` methods copy the whole repository; the `curl` fallback walks the
+/// catalog file list, resuming what is already on disk and checking the
+/// size and the checksum the catalog publishes.
+///
+/// # Arguments
+///
+/// * `dir` — the folder the files land in.
+/// * `repo` — the weights repository on Hugging Face.
+/// * `files` — the files the repository carries, as the catalog lists them.
+/// * `image` — the engine image, used by the method that runs inside it.
+/// * `progress` — the callback that receives the progress.
+///
+/// # Errors
+///
+/// Returns an error when no download tool is available or the folder
+/// cannot be created.
+pub async fn download_repo(
+    dir: &Path,
+    repo: &str,
+    files: &[crate::registry::upstream::UpstreamFile],
+    image: Option<&str>,
+    progress: Option<ProgressCallback>
+) -> AppResult<DownloadResult> {
+    std::fs::create_dir_all(dir)?;
+    let no_excludes: Vec<String> = Vec::new();
+
+    if which::which("hf").is_ok() {
+        let result = download_with_hf_cli(repo, dir, &no_excludes, progress.clone()).await?;
+        if matches!(result, DownloadResult::Success | DownloadResult::Failed(_)) {
+            return Ok(result);
+        }
+    }
+
+    if which::which("uvx").is_ok() {
+        let result = download_with_uvx_hf(repo, dir, &no_excludes, progress.clone()).await?;
+        if matches!(result, DownloadResult::Success | DownloadResult::Failed(_)) {
+            return Ok(result);
+        }
+    }
+
+    if let Some(img) = image
+        && which::which("podman").is_ok()
+        && image_exists(img).await?
+    {
+        let result =
+            download_with_podman_hf(repo, dir, img, &no_excludes, progress.clone()).await?;
+        if matches!(result, DownloadResult::Success) {
+            return Ok(result);
+        }
+    }
+
+    if which::which("curl").is_ok() {
+        return download_repo_with_curl(dir, repo, files, progress).await;
     }
 
     Err(AppError::Generic {
@@ -145,17 +209,13 @@ async fn run_hf_child(
 }
 
 async fn download_with_hf_cli(
+    repo: &str,
     dir: &Path,
     excludes: &[String],
     progress: Option<ProgressCallback>
 ) -> AppResult<DownloadResult> {
     let mut cmd = Command::new("hf");
-    cmd.args([
-        "download",
-        HF_REPO_ID,
-        "--local-dir",
-        &dir.to_string_lossy()
-    ]);
+    cmd.args(["download", repo, "--local-dir", &dir.to_string_lossy()]);
     for excl in excludes {
         cmd.args(["--exclude", excl]);
     }
@@ -165,6 +225,7 @@ async fn download_with_hf_cli(
 }
 
 async fn download_with_uvx_hf(
+    repo: &str,
     dir: &Path,
     excludes: &[String],
     progress: Option<ProgressCallback>
@@ -173,7 +234,7 @@ async fn download_with_uvx_hf(
     cmd.args([
         "hf",
         "download",
-        HF_REPO_ID,
+        repo,
         "--local-dir",
         &dir.to_string_lossy()
     ]);
@@ -186,6 +247,7 @@ async fn download_with_uvx_hf(
 }
 
 async fn download_with_podman_hf(
+    repo: &str,
     dir: &Path,
     image: &str,
     excludes: &[String],
@@ -205,7 +267,7 @@ async fn download_with_podman_hf(
 
     cmd.args(["-v", &format!("{}:{}", dir.to_string_lossy(), "/models")]);
     cmd.arg(image);
-    cmd.args(["download", HF_REPO_ID, "--local-dir", "/models"]);
+    cmd.args(["download", repo, "--local-dir", "/models"]);
 
     for excl in excludes {
         cmd.args(["--exclude", excl]);
@@ -314,6 +376,76 @@ async fn download_with_curl(
             return Ok(DownloadResult::Failed(format!(
                 "curl failed for tokenizer {file}"
             )));
+        }
+    }
+
+    Ok(DownloadResult::Success)
+}
+
+/// Copy every catalog file of a repository with a resumable `curl`.
+///
+/// A file already on disk at the catalog size is skipped. A file whose
+/// size or checksum disagrees with the catalog fails the download.
+async fn download_repo_with_curl(
+    dir: &Path,
+    repo: &str,
+    files: &[crate::registry::upstream::UpstreamFile],
+    progress: Option<ProgressCallback>
+) -> AppResult<DownloadResult> {
+    for file in files {
+        let dest = dir.join(&file.path);
+        if dest.metadata().is_ok_and(|meta| meta.len() == file.size) {
+            continue;
+        }
+        if let Some(parent) = dest.parent() {
+            std::fs::create_dir_all(parent)?;
+        }
+
+        let url = format!("https://huggingface.co/{repo}/resolve/main/{}", file.path);
+        let status = Command::new("curl")
+            .args([
+                "-fL",
+                "-C",
+                "-",
+                "--retry",
+                "3",
+                "--retry-delay",
+                "5",
+                "-o",
+                &dest.to_string_lossy(),
+                &url
+            ])
+            .status()
+            .await?;
+        if !status.success() {
+            return Ok(DownloadResult::Failed(format!(
+                "curl failed for {}",
+                file.path
+            )));
+        }
+
+        let meta = dest.metadata()?;
+        if meta.len() != file.size {
+            return Ok(DownloadResult::Failed(format!(
+                "Size mismatch for {}: got {}, expected {}",
+                file.path,
+                meta.len(),
+                file.size
+            )));
+        }
+
+        if let Some(expected) = &file.sha256 {
+            let actual = crate::hash::verify_file_sha256(&dest)?;
+            if actual != *expected {
+                return Ok(DownloadResult::Failed(format!(
+                    "Checksum mismatch for {}",
+                    file.path
+                )));
+            }
+        }
+
+        if let Some(cb) = &progress {
+            cb(file.size, file.size);
         }
     }
 
