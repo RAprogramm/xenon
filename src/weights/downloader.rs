@@ -39,14 +39,100 @@ pub enum DownloadResult {
     NoTool
 }
 
-/// Download weights using the best available method.
+/// The `curl` fallback the ladder ends with.
+///
+/// The callers differ only in what the fallback walks: the main model names
+/// a checkpoint and the vision flag, a catalog model carries the file list
+/// and the repository itself.
+enum CurlPlan<'a> {
+    /// The main model: quant files, the vision sidecar, the tokenizer.
+    Main {
+        vision:     bool,
+        checkpoint: &'a str
+    },
+    /// A catalog model: the files the repository publishes.
+    Catalog {
+        repo:  &'a str,
+        files: &'a [crate::registry::upstream::UpstreamFile]
+    }
+}
+
+/// Try the download methods in order until one succeeds.
 ///
 /// The methods are tried in order: the `hf` command on the host, the `hf`
 /// command through `uvx`, the `hf` command inside the engine image, and
-/// `curl` with a resumable download. The first one that works wins. A
-/// method that fails or goes silent hands the work to the next one, so a
+/// `curl` with a resumable walk of the plan. The first one that works wins.
+/// A method that fails or goes silent hands the work to the next one, so a
 /// dead connection cannot strand the download. When no method succeeds the
 /// answer carries the failure of the last one that ran.
+async fn download_with_ladder(
+    dir: &Path,
+    excludes: &[String],
+    image: Option<&str>,
+    plan: CurlPlan<'_>,
+    progress: Option<ProgressCallback>
+) -> AppResult<DownloadResult> {
+    std::fs::create_dir_all(dir)?;
+    let mut failure = DownloadResult::NoTool;
+
+    let repo = match &plan {
+        CurlPlan::Main {
+            ..
+        } => HF_REPO_ID,
+        CurlPlan::Catalog {
+            repo, ..
+        } => repo
+    };
+
+    if which::which("hf").is_ok() {
+        failure = download_with_hf_cli(repo, dir, excludes, progress.clone()).await?;
+        if matches!(failure, DownloadResult::Success) {
+            return Ok(failure);
+        }
+    }
+
+    if which::which("uvx").is_ok() {
+        failure = download_with_uvx_hf(repo, dir, excludes, progress.clone()).await?;
+        if matches!(failure, DownloadResult::Success) {
+            return Ok(failure);
+        }
+    }
+
+    if let Some(img) = image
+        && which::which("podman").is_ok()
+        && image_exists(img).await?
+    {
+        failure = download_with_podman_hf(repo, dir, img, excludes, progress.clone()).await?;
+        if matches!(failure, DownloadResult::Success) {
+            return Ok(failure);
+        }
+    }
+
+    if which::which("curl").is_ok() {
+        return match plan {
+            CurlPlan::Main {
+                vision,
+                checkpoint
+            } => download_with_curl(dir, vision, checkpoint, progress).await,
+            CurlPlan::Catalog {
+                repo,
+                files
+            } => download_repo_with_curl(dir, repo, files, progress).await
+        };
+    }
+
+    if matches!(failure, DownloadResult::NoTool) {
+        return Err(AppError::Generic {
+            message: "No download tool found. Install hf, uvx, podman, or curl.".to_string()
+        });
+    }
+    Ok(failure)
+}
+
+/// Download weights using the best available method.
+///
+/// The methods are tried in order by [`download_with_ladder`]; the main
+/// model excludes the files its checkpoint does not read.
 ///
 /// # Arguments
 ///
@@ -70,46 +156,18 @@ pub async fn download_weights(
     checkpoint: &str,
     progress: Option<ProgressCallback>
 ) -> AppResult<DownloadResult> {
-    std::fs::create_dir_all(dir)?;
-
     let excludes = hf_download_excludes(vision, checkpoint);
-    let mut failure = DownloadResult::NoTool;
-
-    if which::which("hf").is_ok() {
-        failure = download_with_hf_cli(HF_REPO_ID, dir, &excludes, progress.clone()).await?;
-        if matches!(failure, DownloadResult::Success) {
-            return Ok(failure);
-        }
-    }
-
-    if which::which("uvx").is_ok() {
-        failure = download_with_uvx_hf(HF_REPO_ID, dir, &excludes, progress.clone()).await?;
-        if matches!(failure, DownloadResult::Success) {
-            return Ok(failure);
-        }
-    }
-
-    if let Some(img) = image
-        && which::which("podman").is_ok()
-        && image_exists(img).await?
-    {
-        failure =
-            download_with_podman_hf(HF_REPO_ID, dir, img, &excludes, progress.clone()).await?;
-        if matches!(failure, DownloadResult::Success) {
-            return Ok(failure);
-        }
-    }
-
-    if which::which("curl").is_ok() {
-        return download_with_curl(dir, vision, checkpoint, progress).await;
-    }
-
-    if matches!(failure, DownloadResult::NoTool) {
-        return Err(AppError::Generic {
-            message: "No download tool found. Install hf, uvx, podman, or curl.".to_string()
-        });
-    }
-    Ok(failure)
+    download_with_ladder(
+        dir,
+        &excludes,
+        image,
+        CurlPlan::Main {
+            vision,
+            checkpoint
+        },
+        progress
+    )
+    .await
 }
 
 /// Download every file a catalog model publishes into its own repository.
@@ -138,44 +196,17 @@ pub async fn download_repo(
     image: Option<&str>,
     progress: Option<ProgressCallback>
 ) -> AppResult<DownloadResult> {
-    std::fs::create_dir_all(dir)?;
-    let no_excludes: Vec<String> = Vec::new();
-    let mut failure = DownloadResult::NoTool;
-
-    if which::which("hf").is_ok() {
-        failure = download_with_hf_cli(repo, dir, &no_excludes, progress.clone()).await?;
-        if matches!(failure, DownloadResult::Success) {
-            return Ok(failure);
-        }
-    }
-
-    if which::which("uvx").is_ok() {
-        failure = download_with_uvx_hf(repo, dir, &no_excludes, progress.clone()).await?;
-        if matches!(failure, DownloadResult::Success) {
-            return Ok(failure);
-        }
-    }
-
-    if let Some(img) = image
-        && which::which("podman").is_ok()
-        && image_exists(img).await?
-    {
-        failure = download_with_podman_hf(repo, dir, img, &no_excludes, progress.clone()).await?;
-        if matches!(failure, DownloadResult::Success) {
-            return Ok(failure);
-        }
-    }
-
-    if which::which("curl").is_ok() {
-        return download_repo_with_curl(dir, repo, files, progress).await;
-    }
-
-    if matches!(failure, DownloadResult::NoTool) {
-        return Err(AppError::Generic {
-            message: "No download tool found. Install hf, uvx, podman, or curl.".to_string()
-        });
-    }
-    Ok(failure)
+    download_with_ladder(
+        dir,
+        &[],
+        image,
+        CurlPlan::Catalog {
+            repo,
+            files
+        },
+        progress
+    )
+    .await
 }
 
 /// Seconds a download tool may stay silent before hfs calls it stuck.
