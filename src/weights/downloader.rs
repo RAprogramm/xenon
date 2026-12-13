@@ -3,7 +3,15 @@
 
 //! Weights downloading — hf CLI ladder, podman hf, curl fallback.
 
-use std::{path::Path, process::Stdio, sync::Arc};
+use std::{
+    path::Path,
+    process::Stdio,
+    sync::{
+        Arc,
+        atomic::{AtomicU64, Ordering}
+    },
+    time::{Duration, Instant}
+};
 
 use tokio::{
     io::{AsyncBufReadExt, AsyncReadExt, BufReader},
@@ -34,9 +42,10 @@ pub enum DownloadResult {
 ///
 /// The methods are tried in order: the `hf` command on the host, the `hf`
 /// command through `uvx`, the `hf` command inside the engine image, and
-/// `curl` with a resumable download. The first one that works wins. The
-/// `hf` command on the host and through `uvx` hand over to the next method
-/// only when the tool is missing, not when the download itself failed.
+/// `curl` with a resumable download. The first one that works wins. A
+/// method that fails or goes silent hands the work to the next one, so a
+/// dead connection cannot strand the download. When no method succeeds the
+/// answer carries the failure of the last one that ran.
 ///
 /// # Arguments
 ///
@@ -63,18 +72,19 @@ pub async fn download_weights(
     std::fs::create_dir_all(dir)?;
 
     let excludes = hf_download_excludes(vision, checkpoint);
+    let mut failure = DownloadResult::NoTool;
 
     if which::which("hf").is_ok() {
-        let result = download_with_hf_cli(HF_REPO_ID, dir, &excludes, progress.clone()).await?;
-        if matches!(result, DownloadResult::Success | DownloadResult::Failed(_)) {
-            return Ok(result);
+        failure = download_with_hf_cli(HF_REPO_ID, dir, &excludes, progress.clone()).await?;
+        if matches!(failure, DownloadResult::Success) {
+            return Ok(failure);
         }
     }
 
     if which::which("uvx").is_ok() {
-        let result = download_with_uvx_hf(HF_REPO_ID, dir, &excludes, progress.clone()).await?;
-        if matches!(result, DownloadResult::Success | DownloadResult::Failed(_)) {
-            return Ok(result);
+        failure = download_with_uvx_hf(HF_REPO_ID, dir, &excludes, progress.clone()).await?;
+        if matches!(failure, DownloadResult::Success) {
+            return Ok(failure);
         }
     }
 
@@ -82,10 +92,10 @@ pub async fn download_weights(
         && which::which("podman").is_ok()
         && image_exists(img).await?
     {
-        let result =
+        failure =
             download_with_podman_hf(HF_REPO_ID, dir, img, &excludes, progress.clone()).await?;
-        if matches!(result, DownloadResult::Success) {
-            return Ok(result);
+        if matches!(failure, DownloadResult::Success) {
+            return Ok(failure);
         }
     }
 
@@ -93,9 +103,12 @@ pub async fn download_weights(
         return download_with_curl(dir, vision, checkpoint, progress).await;
     }
 
-    Err(AppError::Generic {
-        message: "No download tool found. Install hf, uvx, podman, or curl.".to_string()
-    })
+    if matches!(failure, DownloadResult::NoTool) {
+        return Err(AppError::Generic {
+            message: "No download tool found. Install hf, uvx, podman, or curl.".to_string()
+        });
+    }
+    Ok(failure)
 }
 
 /// Download every file a catalog model publishes into its own repository.
@@ -126,18 +139,19 @@ pub async fn download_repo(
 ) -> AppResult<DownloadResult> {
     std::fs::create_dir_all(dir)?;
     let no_excludes: Vec<String> = Vec::new();
+    let mut failure = DownloadResult::NoTool;
 
     if which::which("hf").is_ok() {
-        let result = download_with_hf_cli(repo, dir, &no_excludes, progress.clone()).await?;
-        if matches!(result, DownloadResult::Success | DownloadResult::Failed(_)) {
-            return Ok(result);
+        failure = download_with_hf_cli(repo, dir, &no_excludes, progress.clone()).await?;
+        if matches!(failure, DownloadResult::Success) {
+            return Ok(failure);
         }
     }
 
     if which::which("uvx").is_ok() {
-        let result = download_with_uvx_hf(repo, dir, &no_excludes, progress.clone()).await?;
-        if matches!(result, DownloadResult::Success | DownloadResult::Failed(_)) {
-            return Ok(result);
+        failure = download_with_uvx_hf(repo, dir, &no_excludes, progress.clone()).await?;
+        if matches!(failure, DownloadResult::Success) {
+            return Ok(failure);
         }
     }
 
@@ -145,10 +159,9 @@ pub async fn download_repo(
         && which::which("podman").is_ok()
         && image_exists(img).await?
     {
-        let result =
-            download_with_podman_hf(repo, dir, img, &no_excludes, progress.clone()).await?;
-        if matches!(result, DownloadResult::Success) {
-            return Ok(result);
+        failure = download_with_podman_hf(repo, dir, img, &no_excludes, progress.clone()).await?;
+        if matches!(failure, DownloadResult::Success) {
+            return Ok(failure);
         }
     }
 
@@ -156,11 +169,29 @@ pub async fn download_repo(
         return download_repo_with_curl(dir, repo, files, progress).await;
     }
 
-    Err(AppError::Generic {
-        message: "No download tool found. Install hf, uvx, podman, or curl.".to_string()
-    })
+    if matches!(failure, DownloadResult::NoTool) {
+        return Err(AppError::Generic {
+            message: "No download tool found. Install hf, uvx, podman, or curl.".to_string()
+        });
+    }
+    Ok(failure)
 }
 
+/// Seconds a download tool may stay silent before hfs calls it stuck.
+///
+/// A live tool prints progress every fraction of a second, so two minutes
+/// of complete silence means the connection died while the process slept.
+const STALL_LIMIT_SECS: u64 = 120;
+
+/// How often the stall watchdog looks at the silence clock.
+const STALL_POLL: Duration = Duration::from_secs(10);
+
+/// Run one download tool, reporting its progress and watching for a stall.
+///
+/// The tool dies when it exits on its own or when it stays silent for
+/// [`STALL_LIMIT_SECS`] — a dead connection can leave it sleeping forever.
+/// A killed tool answers like a failed one, so the ladder hands the work to
+/// the next method.
 async fn run_hf_child(
     mut cmd: Command,
     progress: Option<ProgressCallback>,
@@ -168,10 +199,14 @@ async fn run_hf_child(
 ) -> AppResult<DownloadResult> {
     let mut child = cmd.stdout(Stdio::piped()).stderr(Stdio::piped()).spawn()?;
 
+    let anchor = Instant::now();
+    let beat = Arc::new(AtomicU64::new(0));
+
     let mut stderr = child.stderr.take().ok_or_else(|| AppError::Generic {
         message: "the download process has no error stream".to_string()
     })?;
     let stderr_progress = progress.clone();
+    let stderr_beat = Arc::clone(&beat);
     let stderr_task = tokio::spawn(async move {
         let mut collected = String::new();
         let mut buffer = [0_u8; 8192];
@@ -179,6 +214,7 @@ async fn run_hf_child(
             match stderr.read(&mut buffer).await {
                 Ok(0) | Err(_) => break,
                 Ok(count) => {
+                    stderr_beat.store(anchor.elapsed().as_secs(), Ordering::Relaxed);
                     let text = String::from_utf8_lossy(&buffer[..count]);
                     report_progress(&text, stderr_progress.as_ref());
                     collected.push_str(&text);
@@ -191,18 +227,38 @@ async fn run_hf_child(
     let stdout = child.stdout.take().ok_or_else(|| AppError::Generic {
         message: "the download process has no output stream".to_string()
     })?;
+    let stdout_beat = Arc::clone(&beat);
     tokio::spawn(async move {
         let mut lines = BufReader::new(stdout).lines();
         while let Ok(Some(line)) = lines.next_line().await {
+            stdout_beat.store(anchor.elapsed().as_secs(), Ordering::Relaxed);
             report_progress(&line, progress.as_ref());
         }
     });
 
-    let status = child.wait().await?;
+    let mut stalled = false;
+    let status = loop {
+        tokio::select! {
+            status = child.wait() => break status?,
+            () = tokio::time::sleep(STALL_POLL) => {
+                if anchor.elapsed().as_secs() - beat.load(Ordering::Relaxed)
+                    >= STALL_LIMIT_SECS
+                {
+                    stalled = true;
+                    child.start_kill()?;
+                    break child.wait().await?;
+                }
+            }
+        }
+    };
     let stderr = stderr_task.await.unwrap_or_default();
 
     if status.success() {
         Ok(DownloadResult::Success)
+    } else if stalled {
+        Ok(on_fail(format!(
+            "the download tool went silent for {STALL_LIMIT_SECS} seconds and was stopped"
+        )))
     } else {
         Ok(on_fail(stderr))
     }
@@ -220,6 +276,7 @@ async fn download_with_hf_cli(
         cmd.args(["--exclude", excl]);
     }
     cmd.env("HF_HUB_OFFLINE", "0");
+    cmd.env("HF_HUB_DOWNLOAD_TIMEOUT", "30");
 
     run_hf_child(cmd, progress, DownloadResult::Failed).await
 }
@@ -242,6 +299,7 @@ async fn download_with_uvx_hf(
         cmd.args(["--exclude", excl]);
     }
     cmd.env("HF_HUB_OFFLINE", "0");
+    cmd.env("HF_HUB_DOWNLOAD_TIMEOUT", "30");
 
     run_hf_child(cmd, progress, DownloadResult::FailedUvx).await
 }
@@ -255,7 +313,7 @@ async fn download_with_podman_hf(
 ) -> AppResult<DownloadResult> {
     let mut cmd = Command::new("podman");
     cmd.args(["run", "--rm", "--entrypoint", "/usr/local/bin/hf"]);
-    cmd.args(["-e", "HF_HUB_OFFLINE=0"]);
+    cmd.args(["-e", "HF_HUB_OFFLINE=0", "-e", "HF_HUB_DOWNLOAD_TIMEOUT=30"]);
 
     if atty::is(atty::Stream::Stdout) {
         cmd.arg("-t");
