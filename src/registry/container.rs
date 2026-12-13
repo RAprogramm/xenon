@@ -439,6 +439,22 @@ impl ContainerSpec {
         if let Some(serve) = registry.serve_model {
             env.push(("HALOGEN_SERVE_MODEL".to_string(), serve));
         }
+
+        let catalog = crate::registry::upstream::current();
+        if let Some(entry) = catalog.model(key.upstream_key())
+            && let Some(checkpoint) = &entry.checkpoint
+        {
+            env.push((
+                "HALOGEN_CHECKPOINT".to_string(),
+                format!("/models/{checkpoint}")
+            ));
+            if config.get_bool("HALOGEN_VISION_TOWER", "HALOGEN_VISION_TOWER", false)
+                && entry.file_by_suffix("vision.hgn").is_some()
+            {
+                env.push(("HALOGEN_VISION_TOWER".to_string(), "1".to_string()));
+            }
+        }
+
         Self::push_common_env(&mut env, config);
 
         let volumes = vec![VolumeSpec {

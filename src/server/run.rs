@@ -286,7 +286,7 @@ pub async fn run_model(config: &Config, options: RunOptions) -> AppResult<()> {
 /// Run a registry model (inkling, flint).
 fn run_registry_model(config: &Config, options: &RunOptions) -> AppResult<()> {
     let registry = crate::registry::models::ModelRegistry::from_key(options.model);
-    let container_name = registry.container.clone();
+    let container_name = registry.container;
 
     for key in crate::registry::MODEL_KEYS {
         if container_running(key.container_name()) {
@@ -298,15 +298,12 @@ fn run_registry_model(config: &Config, options: &RunOptions) -> AppResult<()> {
         eprintln!("warning: failed to remove container {container_name}: {e}");
     }
 
-    let image = registry.image.as_deref().ok_or_else(|| AppError::Generic {
-        message: format!("the registry holds no image for {}", options.model.as_str())
-    })?;
-    crate::podman::pull_image_if_missing(
-        image,
-        &format!("The server is not here yet; fetching {image} ...")
-    )?;
-
     let spec = ContainerSpec::for_registry_model(options.model, config)?;
+
+    crate::podman::pull_image_if_missing(
+        &spec.image,
+        &format!("The server is not here yet; fetching {} ...", spec.image)
+    )?;
 
     let cmd = spec.to_command();
     let status = Command::new(&cmd[0]).args(&cmd[1..]).status()?;
