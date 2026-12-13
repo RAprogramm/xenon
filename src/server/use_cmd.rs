@@ -37,20 +37,25 @@ pub struct UseOptions {
 
 /// Use a model: choose it and load it into the server.
 ///
-/// Without a model the command reports the models that are available to use:
-/// the installed ones, with the current choice marked. A name selects the
-/// model and loads it; an ambiguous name is rejected with the matches.
+/// Without a model the last used one starts; when nothing was used yet, the
+/// command reports the models that are available to use: the installed ones,
+/// with the current choice marked. A name selects the model and loads it; an
+/// ambiguous name is rejected with the matches.
 ///
 /// # Errors
 ///
 /// Returns an error when the operation fails.
 pub async fn use_model(config: &Config, options: UseOptions) -> AppResult<()> {
-    let Some(spec) = options.model.as_deref() else {
+    let spec = options
+        .model
+        .clone()
+        .or_else(|| crate::server::last_used_model().map(|key| key.to_string()));
+    let Some(spec) = spec else {
         show_available(config)?;
         return Ok(());
     };
 
-    let target = resolve_model(spec)?;
+    let target = resolve_model(&spec)?;
     start_target(config, target, &options).await
 }
 
