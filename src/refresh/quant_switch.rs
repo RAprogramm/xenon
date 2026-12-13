@@ -115,9 +115,6 @@ pub async fn prompt_quant_switch(config: &mut Config, image: &str) -> AppResult<
                 reason: e
             });
         }
-        crate::weights::downloader::DownloadResult::FailedUvx(e) => {
-            warn(&format!("uvx hf failed: {e}"));
-        }
         crate::weights::downloader::DownloadResult::NoTool => {
             return Err(AppError::Generic {
                 message: "No download tool available. Install hf, uvx, podman, or curl."

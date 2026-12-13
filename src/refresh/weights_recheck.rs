@@ -66,7 +66,7 @@ pub async fn recheck_weights(config: &Config, verify: bool) -> AppResult<()> {
                         reason: e
                     });
                 }
-                _ => {}
+                crate::weights::downloader::DownloadResult::NoTool => {}
             }
         }
     } else {

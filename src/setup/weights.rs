@@ -15,7 +15,7 @@ use crate::{
 ///
 /// Returns an error when the operation fails.
 pub async fn download_weights_step(config: &Config, _lowvram: bool) -> AppResult<()> {
-    use crate::cli::output::{info, ok, warn};
+    use crate::cli::output::{info, ok};
 
     let models_dir = config.configured_models_dir()?;
     let checkpoint = selected_checkpoint(config);
@@ -48,10 +48,6 @@ pub async fn download_weights_step(config: &Config, _lowvram: bool) -> AppResult
                 file:   "model files".to_string(),
                 reason: e
             });
-        }
-        crate::weights::downloader::DownloadResult::FailedUvx(e) => {
-            warn(&format!("The uvx hf download did not finish: {e}"));
-            warn("The next method takes over.");
         }
         crate::weights::downloader::DownloadResult::NoTool => {
             return Err(AppError::Generic {

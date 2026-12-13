@@ -139,8 +139,7 @@ fn report_download(result: crate::weights::DownloadResult) -> AppResult<()> {
             ok("The model files are downloaded.");
             Ok(())
         }
-        crate::weights::DownloadResult::Failed(e)
-        | crate::weights::DownloadResult::FailedUvx(e) => Err(AppError::DownloadFailed {
+        crate::weights::DownloadResult::Failed(e) => Err(AppError::DownloadFailed {
             file:   "model files".to_string(),
             reason: e
         }),

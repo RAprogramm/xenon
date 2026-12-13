@@ -33,8 +33,9 @@ pub type ProgressCallback = Arc<dyn Fn(u64, u64) + Send + Sync>;
 #[derive(Debug, Clone)]
 pub enum DownloadResult {
     Success,
+    /// A method ran and failed; the message names the tool.
     Failed(String),
-    FailedUvx(String),
+    /// No download method is installed.
     NoTool
 }
 
@@ -195,7 +196,7 @@ const STALL_POLL: Duration = Duration::from_secs(10);
 async fn run_hf_child(
     mut cmd: Command,
     progress: Option<ProgressCallback>,
-    on_fail: fn(String) -> DownloadResult
+    tool: &'static str
 ) -> AppResult<DownloadResult> {
     let mut child = cmd.stdout(Stdio::piped()).stderr(Stdio::piped()).spawn()?;
 
@@ -256,11 +257,11 @@ async fn run_hf_child(
     if status.success() {
         Ok(DownloadResult::Success)
     } else if stalled {
-        Ok(on_fail(format!(
-            "the download tool went silent for {STALL_LIMIT_SECS} seconds and was stopped"
+        Ok(DownloadResult::Failed(format!(
+            "{tool} went silent for {STALL_LIMIT_SECS} seconds and was stopped"
         )))
     } else {
-        Ok(on_fail(stderr))
+        Ok(DownloadResult::Failed(format!("{tool}: {stderr}")))
     }
 }
 
@@ -278,7 +279,7 @@ async fn download_with_hf_cli(
     cmd.env("HF_HUB_OFFLINE", "0");
     cmd.env("HF_HUB_DOWNLOAD_TIMEOUT", "30");
 
-    run_hf_child(cmd, progress, DownloadResult::Failed).await
+    run_hf_child(cmd, progress, "hf").await
 }
 
 async fn download_with_uvx_hf(
@@ -301,7 +302,7 @@ async fn download_with_uvx_hf(
     cmd.env("HF_HUB_OFFLINE", "0");
     cmd.env("HF_HUB_DOWNLOAD_TIMEOUT", "30");
 
-    run_hf_child(cmd, progress, DownloadResult::FailedUvx).await
+    run_hf_child(cmd, progress, "uvx").await
 }
 
 async fn download_with_podman_hf(
@@ -331,7 +332,7 @@ async fn download_with_podman_hf(
         cmd.args(["--exclude", excl]);
     }
 
-    run_hf_child(cmd, progress, DownloadResult::Failed).await
+    run_hf_child(cmd, progress, "podman").await
 }
 
 async fn download_with_curl(
