@@ -528,6 +528,16 @@ pub async fn cmd_test(config: &crate::config::Config) -> AppResult<()> {
                     crate::cli::output::warn(&format!("The search failed: {err}"));
                     return Ok(());
                 }
+                if let Some(entries) = c.as_array() {
+                    let found = entries
+                        .iter()
+                        .filter(|entry| {
+                            entry.get("type").and_then(|t| t.as_str()) == Some("web_search_result")
+                        })
+                        .count();
+                    crate::cli::output::ok(&format!("The search works: {found} results."));
+                    return Ok(());
+                }
                 if let Some(c) = c.as_str() {
                     crate::cli::output::ok(&format!(
                         "The search works: {} lines of results.",
