@@ -99,16 +99,24 @@ async fn npu_status(config: &Config) -> AppResult<()> {
     let colors = scheme();
 
     let model_ids = configured_npu_ids(config);
-    let device = crate::registry::npu::npu_device_for_container(config);
+    let device = crate::registry::npu::NpuDevice::from_env()
+        .or_else(crate::registry::npu::NpuDevice::detect);
 
     println!("NPU — the models that run on the accelerator");
     println!();
     field(
         "Device",
-        &device.map_or_else(
-            || colors.colorize("yellow", "none found"),
-            |found| colors.colorize("green", &found)
-        )
+        &match (&device, model_ids.is_empty()) {
+            (Some(found), _) => colors.colorize("green", &found.path.to_string_lossy()),
+            (None, true) => colors.colorize(
+                "dim",
+                "none on the machine, and HALOGEN_NPU_MODELS names none"
+            ),
+            (None, false) => colors.colorize(
+                "yellow",
+                "none found — `hfs npu host-check` shows the gates that block it"
+            )
+        }
     );
     field(
         "Named",

@@ -9,7 +9,7 @@ use crate::{
     config::Config,
     error::{AppError, AppResult},
     npu::load_manifest,
-    registry::npu::{npu_device_for_container, npu_dir},
+    registry::npu::npu_dir,
     system::check::{PARAM_IOMMU_OFF, is_passthrough}
 };
 
@@ -36,10 +36,16 @@ pub async fn host_check(config: &Config) -> AppResult<()> {
     println!("NPU — the gates of the machine");
     println!();
 
-    field("IOMMU", &iommu_status()?);
+    let iommu = iommu_state()?;
+    field("IOMMU", &iommu_display(iommu, colors));
 
-    match npu_device_for_container(config) {
-        Some(device) => field("Device", &colors.colorize("green", &device)),
+    match crate::registry::npu::NpuDevice::from_env()
+        .or_else(crate::registry::npu::NpuDevice::detect)
+    {
+        Some(device) => {
+            let path = device.path.to_string_lossy();
+            field("Device", &colors.colorize("green", &path));
+        }
         None => field(
             "Device",
             &colors.colorize("red", "/dev/accel/accel0 is missing")
@@ -47,7 +53,8 @@ pub async fn host_check(config: &Config) -> AppResult<()> {
     }
 
     print_firmware();
-    print_fabric_clock();
+    let clock = fabric_clock_top();
+    print_fabric_clock(clock);
 
     println!();
 
@@ -65,11 +72,34 @@ pub async fn host_check(config: &Config) -> AppResult<()> {
         );
     }
 
-    println!();
-    println!("To clear both gates: sudo hfs npu host-install");
-    println!("Without sudo: pkexec hfs npu host-install");
+    let gates_clear = iommu.cleared() && clock.is_some_and(|top| top.held);
+    if !gates_clear {
+        println!();
+        println!("To clear the gates: sudo hfs npu host-install");
+        println!("Without sudo: pkexec hfs npu host-install");
+    }
 
     Ok(())
+}
+
+/// The state the IOMMU the NPU driver needs is in.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum IommuState {
+    /// The kernel turns the AMD IOMMU off entirely.
+    Off,
+    /// The IOMMU runs in passthrough mode.
+    Passthrough,
+    /// The IOMMU runs in translated mode.
+    Translated,
+    /// The machine reports no IOMMU groups at all.
+    Absent
+}
+
+impl IommuState {
+    /// Whether the state lets the NPU driver bind its device.
+    const fn cleared(self) -> bool {
+        matches!(self, Self::Passthrough | Self::Translated)
+    }
 }
 
 /// The state the IOMMU is in.
@@ -77,31 +107,42 @@ pub async fn host_check(config: &Config) -> AppResult<()> {
 /// # Errors
 ///
 /// Returns an error when the kernel command line cannot be read.
-fn iommu_status() -> AppResult<String> {
-    let colors = crate::cli::output::scheme();
+fn iommu_state() -> AppResult<IommuState> {
     let cmdline = std::fs::read_to_string("/proc/cmdline")?;
 
     if cmdline.contains(PARAM_IOMMU_OFF) {
-        Ok(colors.colorize(
-            "red",
-            &format!("off — {PARAM_IOMMU_OFF} is on the kernel command line, the driver cannot bind the NPU")
-        ))
+        Ok(IommuState::Off)
     } else if cmdline.split_whitespace().any(is_passthrough) {
-        Ok(colors.colorize(
-            "green",
-            "passthrough — the NPU runs and the GPU pays no address translation"
-        ))
+        Ok(IommuState::Passthrough)
     } else if std::path::Path::new("/sys/kernel/iommu_groups").exists()
         && std::fs::read_dir("/sys/kernel/iommu_groups")?
             .next()
             .is_some()
     {
-        Ok(colors.colorize(
+        Ok(IommuState::Translated)
+    } else {
+        Ok(IommuState::Absent)
+    }
+}
+
+/// The line the IOMMU state prints as.
+fn iommu_display(state: IommuState, colors: &crate::cli::output::ColorScheme) -> String {
+    match state {
+        IommuState::Off => colors.colorize(
+            "red",
+            &format!("{PARAM_IOMMU_OFF} is on the kernel command line — the driver cannot bind the NPU, remove it")
+        ),
+        IommuState::Passthrough => colors.colorize(
+            "green",
+            "passthrough — the NPU runs and the GPU pays no address translation"
+        ),
+        IommuState::Translated => colors.colorize(
             "green",
             "on (translated) — the NPU runs, the GPU pays for it"
-        ))
-    } else {
-        Ok(colors.colorize("red", "off and no groups — the NPU cannot run"))
+        ),
+        IommuState::Absent => {
+            colors.colorize("red", "off and no groups — the NPU cannot run")
+        }
     }
 }
 
@@ -111,31 +152,52 @@ fn print_firmware() {
     let colors = scheme();
 
     let firmware_dir = "/lib/firmware/amdnpu";
-    if std::path::Path::new(firmware_dir).exists() {
-        let files: Vec<_> = std::fs::read_dir(firmware_dir).map_or_else(
-            |_| Vec::new(),
-            |entries| {
-                entries
-                    .filter_map(std::result::Result::ok)
-                    .filter(|entry| entry.file_type().is_ok_and(|kind| kind.is_file()))
-                    .map(|entry| entry.file_name().to_string_lossy().to_string())
-                    .collect()
-            }
-        );
-        let count = files.len();
-        field(
-            "Firmware",
-            &colors.colorize(
-                "green",
-                &format!("present — {count} files in {firmware_dir}")
-            )
-        );
-    } else {
+    if !std::path::Path::new(firmware_dir).exists() {
         field(
             "Firmware",
             &colors.colorize("red", "missing — install linux-firmware")
         );
+        return;
     }
+
+    let count = count_files(firmware_dir);
+    field(
+        "Firmware",
+        &if count == 0 {
+            colors.colorize(
+                "red",
+                &format!("empty — {firmware_dir} holds no firmware, install linux-firmware")
+            )
+        } else {
+            colors.colorize(
+                "green",
+                &format!("present — {count} files under {firmware_dir}")
+            )
+        }
+    );
+}
+
+/// Count the files under a folder, at every depth.
+///
+/// The NPU firmware sits in per-device subfolders, so a top-level count
+/// reads zero even when the driver's firmware is all there.
+fn count_files(root: &str) -> usize {
+    let Ok(entries) = std::fs::read_dir(root) else {
+        return 0;
+    };
+
+    let mut total = 0;
+    for entry in entries.flatten() {
+        let Ok(kind) = entry.file_type() else {
+            continue;
+        };
+        if kind.is_dir() {
+            total += count_files(&entry.path().to_string_lossy());
+        } else {
+            total += 1;
+        }
+    }
+    total
 }
 
 /// Read one control of the cards the machine reports.
@@ -155,30 +217,66 @@ fn first_card_sysfs_file(name: &str) -> Option<String> {
         .find_map(|card| std::fs::read_to_string(card.join("device").join(name)).ok())
 }
 
+/// One level of the fabric clock control, parsed.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct FclkLevel {
+    /// The index of the level, as the control numbers it.
+    level: u32,
+    /// The clock the level runs at, in megahertz.
+    mhz:   u32,
+    /// Whether the control marks this level as the one in use.
+    held:  bool
+}
+
+/// Parse one line of the `pp_dpm_fclk` control, such as `7: 2000Mhz *`.
+#[must_use]
+fn parse_fclk_line(line: &str) -> Option<FclkLevel> {
+    let (number, rest) = line.split_once(':')?;
+    let level: u32 = number.trim().parse().ok()?;
+    let held = rest.contains('*');
+    let digits: String = rest
+        .trim_start()
+        .chars()
+        .take_while(char::is_ascii_digit)
+        .collect();
+    let mhz: u32 = digits.parse().ok()?;
+    Some(FclkLevel {
+        level,
+        mhz,
+        held
+    })
+}
+
+/// The highest level the fabric clock control lists, when it answers.
+#[must_use]
+fn fabric_clock_top() -> Option<FclkLevel> {
+    first_card_sysfs_file("pp_dpm_fclk")
+        .and_then(|text| text.lines().last().and_then(parse_fclk_line))
+}
+
 /// Report the fabric clock the NPU needs.
 ///
 /// `pp_dpm_fclk` lists the levels one per line and marks the level in use with
 /// `*`; the NPU needs the last, highest level marked.
-fn print_fabric_clock() {
-    let fclk = first_card_sysfs_file("pp_dpm_fclk")
-        .and_then(|text| text.lines().last().map(String::from));
-
+fn print_fabric_clock(top: Option<FclkLevel>) {
     let perf = first_card_sysfs_file("power_dpm_force_performance_level")
         .map(|text| text.trim().to_string());
 
     let colors = crate::cli::output::scheme();
-    let fabric_status = fclk.map_or_else(
+    let fabric_status = top.map_or_else(
         || colors.colorize("red", "no control under /sys/class/drm"),
-        |fclk| {
-            if fclk.contains('*') {
-                colors.colorize("green", &format!("held at {fclk}"))
+        |top| {
+            if top.held {
+                colors.colorize("green", &format!("held at {} MHz", top.mhz))
             } else {
+                let perf_text = perf
+                    .filter(|perf| !perf.is_empty())
+                    .unwrap_or_else(|| "unknown".to_string());
                 colors.colorize(
                     "yellow",
                     &format!(
-                        "{}, top level {} — the GPU and the NPU together need it held, or the server refuses to load the NPU model",
-                        perf.unwrap_or_default(),
-                        fclk
+                        "{perf_text}, top level {} MHz not marked — the GPU and the NPU together need it held, or the server refuses to load the NPU model",
+                        top.mhz
                     ),
                 )
             }
@@ -538,7 +636,7 @@ fn grub_rebuild_cmd() -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::kernels_hiding_iommu;
+    use super::{FclkLevel, kernels_hiding_iommu, parse_fclk_line};
 
     const INFO: &str = "\
 index=0
@@ -570,5 +668,34 @@ args=\"root=UUID=2f0a9c31-1f2f-4d3e-9b1a-6c2d5e8f7a10 ro quiet amd_iommu=off\"
     fn arguments_before_any_kernel_line_are_ignored() {
         let info = "args=\"amd_iommu=off\"\n";
         assert_eq!(kernels_hiding_iommu(info), Vec::<&str>::new());
+    }
+
+    #[test]
+    fn a_marked_fclk_line_reads_as_held() {
+        assert_eq!(
+            parse_fclk_line("7: 2000Mhz *"),
+            Some(FclkLevel {
+                level: 7,
+                mhz:   2000,
+                held:  true
+            })
+        );
+    }
+
+    #[test]
+    fn an_unmarked_fclk_line_reads_as_not_held() {
+        assert_eq!(
+            parse_fclk_line("6: 1850Mhz "),
+            Some(FclkLevel {
+                level: 6,
+                mhz:   1850,
+                held:  false
+            })
+        );
+    }
+
+    #[test]
+    fn a_line_without_a_level_reads_as_nothing() {
+        assert_eq!(parse_fclk_line("2000Mhz"), None);
     }
 }
