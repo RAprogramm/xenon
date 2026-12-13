@@ -280,21 +280,33 @@ pub fn installed_model_completer() -> ArgValueCompleter {
 
 /// The completer for a model argument the command needs missing.
 ///
-/// `model install` downloads the models that are not on disk, so those are
-/// the candidates.
+/// `model install` downloads the models that are not complete yet, so those
+/// are the candidates.
 #[must_use]
 pub fn available_model_completer() -> ArgValueCompleter {
     ArgValueCompleter::new(|current: &OsStr| model_candidates(current, false))
 }
 
 /// The model candidates that match `current` and sit in the wanted state.
+///
+/// The wanted state is `installed` for the commands that act on models the
+/// machine already holds, and "not complete" for the one that downloads: a
+/// partial model stays a candidate there, because installing it finishes
+/// the download instead of starting over.
 fn model_candidates(current: &OsStr, installed: bool) -> Vec<CompletionCandidate> {
     let prefix = current.to_string_lossy();
     let config = loaded_config();
 
     crate::registry::MODEL_KEYS
         .iter()
-        .filter(|key| crate::registry::model_installed(**key, &config) == installed)
+        .filter(|key| {
+            let state = crate::registry::model_state(**key, &config);
+            if installed {
+                state.on_disk()
+            } else {
+                state != crate::registry::ModelState::Complete
+            }
+        })
         .map(|key| {
             let state = if installed { "installed" } else { "available" };
             CompletionCandidate::new(key.as_str())

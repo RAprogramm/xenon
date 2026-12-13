@@ -69,7 +69,7 @@ fn show_available(config: &Config) -> AppResult<()> {
     println!("{}", colors.colorize("bold", "Models — available to use"));
 
     for key in crate::registry::MODEL_KEYS {
-        if !crate::registry::model_installed(*key, config) {
+        if crate::registry::model_state(*key, config) != crate::registry::ModelState::Complete {
             continue;
         }
         let state = if running == Some(*key) {

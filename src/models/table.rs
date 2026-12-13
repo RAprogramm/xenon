@@ -12,7 +12,7 @@ use crate::{
     config::Config,
     error::{AppError, AppResult},
     registry::{
-        model_dir, model_installed, model_size_human,
+        ModelState, model_dir, model_size_human, model_state,
         models::{ModelKey, ModelRegistry},
         npu::npu_dir
     },
@@ -26,7 +26,7 @@ pub struct ModelDisplay {
     /// the manifest id for the NPU sidecars.
     pub name:        String,
     pub group:       ModelGroup,
-    pub installed:   bool,
+    pub state:       ModelState,
     pub running:     bool,
     pub last_used:   bool,
     pub size:        String,
@@ -118,8 +118,8 @@ pub async fn print_models_table(
 const fn matches_filter(model: &ModelDisplay, filter: &crate::cli::args::ModelFilter) -> bool {
     match filter {
         crate::cli::args::ModelFilter::All | crate::cli::args::ModelFilter::Remote => true,
-        crate::cli::args::ModelFilter::Installed => model.installed,
-        crate::cli::args::ModelFilter::Available => !model.installed,
+        crate::cli::args::ModelFilter::Installed => model.state.on_disk(),
+        crate::cli::args::ModelFilter::Available => matches!(model.state, ModelState::Missing),
         crate::cli::args::ModelFilter::Running => model.running,
         crate::cli::args::ModelFilter::Gpu => {
             matches!(model.group, ModelGroup::GpuMain | ModelGroup::GpuPreview)
@@ -161,7 +161,7 @@ fn size_in_bytes(text: &str) -> u64 {
 const fn status_rank(model: &ModelDisplay) -> u8 {
     if model.running {
         0
-    } else if model.installed {
+    } else if model.state.on_disk() {
         1
     } else {
         2
@@ -211,7 +211,7 @@ fn print_grouped_by_status(models: &[ModelDisplay]) {
     for m in models {
         if m.running {
             running.push(m);
-        } else if m.installed {
+        } else if m.state.on_disk() {
             installed.push(m);
         } else {
             available.push(m);
@@ -270,7 +270,7 @@ fn format_status_cell(model: &ModelDisplay) -> Cell {
         Cell::new("● RUNNING")
             .fg(Color::Green)
             .add_attribute(Attribute::Bold)
-    } else if model.installed {
+    } else if model.state == ModelState::Complete {
         if model.last_used {
             Cell::new("★ INSTALLED")
                 .fg(Color::Yellow)
@@ -278,13 +278,15 @@ fn format_status_cell(model: &ModelDisplay) -> Cell {
         } else {
             Cell::new("○ INSTALLED").fg(Color::Cyan)
         }
+    } else if model.state == ModelState::Partial {
+        Cell::new("◐ PARTIAL").fg(Color::Yellow)
     } else {
         Cell::new("◯ AVAILABLE").fg(Color::DarkGrey)
     }
 }
 
 fn format_size_cell(model: &ModelDisplay) -> Cell {
-    if model.installed {
+    if model.state.on_disk() {
         Cell::new(model.size.clone()).fg(Color::Green)
     } else if model.size == "—" {
         Cell::new(model.size.clone()).fg(Color::DarkGrey)
@@ -295,7 +297,7 @@ fn format_size_cell(model: &ModelDisplay) -> Cell {
 }
 
 fn format_location_cell(model: &ModelDisplay) -> Cell {
-    if model.installed {
+    if model.state.on_disk() {
         model.local_path.as_ref().map_or_else(
             || Cell::new("—").fg(Color::DarkGrey),
             |path| {
@@ -401,8 +403,8 @@ fn display_for_key(
 ) -> ModelDisplay {
     let registry = ModelRegistry::from_key(key);
     let dir = model_dir(key, config);
-    let installed = model_installed(key, config);
-    let size = if installed {
+    let state = model_state(key, config);
+    let size = if state.on_disk() {
         model_size_human(&key, config)
     } else {
         crate::models::commands::estimate_download_size(key, config)
@@ -411,11 +413,11 @@ fn display_for_key(
     ModelDisplay {
         name: key.to_string(),
         group,
-        installed,
+        state,
         running: running == Some(key),
         last_used: last_used == key,
         size,
-        local_path: installed.then(|| dir.to_string_lossy().to_string()),
+        local_path: state.on_disk().then(|| dir.to_string_lossy().to_string()),
         remote_url: format!("https://huggingface.co/{}", key.source_repo()),
         image: registry.image,
         context: registry.context,
@@ -483,11 +485,16 @@ fn npu_model_displays(config: &Config) -> Vec<ModelDisplay> {
         .iter()
         .map(|(id, npu_model)| {
             let npu_model_dir = npu_dir().join(id);
-            let installed = npu_model_dir.exists()
+            let holds_files = npu_model_dir.exists()
                 && npu_model_dir
                     .read_dir()
                     .is_ok_and(|mut entries| entries.next().is_some());
-            let size = if installed {
+            let state = if holds_files {
+                ModelState::Complete
+            } else {
+                ModelState::Missing
+            };
+            let size = if state.on_disk() {
                 let measured = crate::registry::dir_size_human(&npu_model_dir);
                 if measured == "-" || measured.starts_with("0 ") {
                     let gib = npu_model.total_size_gib();
@@ -511,11 +518,13 @@ fn npu_model_displays(config: &Config) -> Vec<ModelDisplay> {
             ModelDisplay {
                 name: id.clone(),
                 group: ModelGroup::NpuSidecar,
-                installed,
+                state,
                 running: false,
                 last_used: false,
                 size,
-                local_path: installed.then(|| npu_model_dir.to_string_lossy().to_string()),
+                local_path: state
+                    .on_disk()
+                    .then(|| npu_model_dir.to_string_lossy().to_string()),
                 remote_url: format!("https://huggingface.co/{}", npu_model.repo),
                 image: None,
                 context: None,
@@ -566,7 +575,7 @@ mod tests {
         ModelDisplay {
             name:        name.to_string(),
             group:       ModelGroup::NpuSidecar,
-            installed:   false,
+            state:       ModelState::Missing,
             running:     false,
             last_used:   false,
             size:        String::new(),

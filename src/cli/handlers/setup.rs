@@ -144,18 +144,21 @@ pub async fn update(config: &Config) -> AppResult<()> {
     table.add_row(vec![Cell::new("Engine"), engine_row]);
 
     for key in crate::registry::MODEL_KEYS {
-        let installed = crate::registry::model_installed(*key, config);
+        let on_disk = crate::registry::model_state(*key, config);
         let catalog = registry.model(key.upstream_key()).is_some();
-        let state = match (installed, catalog) {
-            (true, _) => "installed".to_string(),
-            (false, true) => {
+        let state = match (on_disk, catalog) {
+            (crate::registry::ModelState::Complete, _) => "installed".to_string(),
+            (crate::registry::ModelState::Partial, _) => {
+                format!("partial — run `hfs model install {key}` to finish")
+            }
+            (crate::registry::ModelState::Missing, true) => {
                 format!("available — run `hfs model install {key}`")
             }
-            (false, false) => "not in the catalog".to_string()
+            (crate::registry::ModelState::Missing, false) => "not in the catalog".to_string()
         };
-        let cell = if installed {
+        let cell = if on_disk == crate::registry::ModelState::Complete {
             Cell::new(state).fg(Color::Green)
-        } else if catalog {
+        } else if on_disk == crate::registry::ModelState::Partial || catalog {
             Cell::new(state).fg(Color::Yellow)
         } else {
             Cell::new(state).fg(Color::DarkGrey)

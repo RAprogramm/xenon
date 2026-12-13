@@ -8,7 +8,7 @@ use crate::{
     config::Config,
     error::{AppError, AppResult},
     models::table::format_context,
-    registry::{model_dir, model_installed, models::ModelKey},
+    registry::{model_dir, model_state, models::ModelKey},
     server::{UseOptions, use_model},
     weights::download_weights
 };
@@ -23,7 +23,7 @@ pub async fn install_model(config: &Config, model: ModelKey, yes: bool) -> AppRe
     let registry = crate::registry::ModelRegistry::from_key(model);
     let dir = model_dir(model, config);
 
-    if model_installed(model, config) && model_files_complete(model, config)? {
+    if model_state(model, config) == crate::registry::ModelState::Complete {
         ok(&format!(
             "{} already installed at {}",
             registry.label,
@@ -108,28 +108,6 @@ pub async fn install_model(config: &Config, model: ModelKey, yes: bool) -> AppRe
 
     ok(&format!("{} is installed.", registry.label));
     Ok(())
-}
-
-/// Reports whether the installed files carry the sizes they are given.
-///
-/// The main model is measured against the floors its checkpoint sets, the
-/// catalog models against the sizes their repository publishes. A folder
-/// left by an interrupted download answers `false`, so the install resumes
-/// it instead of calling it complete.
-fn model_files_complete(model: ModelKey, config: &Config) -> AppResult<bool> {
-    let dir = model_dir(model, config);
-
-    if model == ModelKey::Qwen {
-        let vision = config.get_bool("HALOGEN_VISION_TOWER", "HALOGEN_VISION_TOWER", false);
-        let checkpoint = crate::weights::selected_checkpoint(config);
-        return Ok(crate::weights::weights_check(&dir, vision, &checkpoint, None)?.is_ok());
-    }
-
-    let catalog = crate::registry::upstream::current();
-    let Some(entry) = catalog.model(model.upstream_key()) else {
-        return Ok(true);
-    };
-    Ok(entry.files_complete(&dir))
 }
 
 /// Turn a download result into the outcome of the install command.
@@ -246,7 +224,7 @@ pub async fn detail_model(config: &Config, model: ModelKey) -> AppResult<()> {
 
     let registry = crate::registry::ModelRegistry::from_key(model);
     let dir = model_dir(model, config);
-    let installed = model_installed(model, config);
+    let state = model_state(model, config);
     let running = crate::server::running_model_key()? == Some(model);
 
     println!(
@@ -258,10 +236,12 @@ pub async fn detail_model(config: &Config, model: ModelKey) -> AppResult<()> {
         "Status",
         &if running {
             colors.colorize("green", "running")
-        } else if installed {
-            colors.colorize("yellow", "installed")
         } else {
-            colors.colorize("dim", "not installed")
+            match state {
+                crate::registry::ModelState::Complete => colors.colorize("yellow", "installed"),
+                crate::registry::ModelState::Partial => colors.colorize("yellow", "partial"),
+                crate::registry::ModelState::Missing => colors.colorize("dim", "not installed")
+            }
         }
     );
     field("Directory", &dir.display().to_string());
@@ -279,11 +259,27 @@ pub async fn detail_model(config: &Config, model: ModelKey) -> AppResult<()> {
         field("Context", &format_context(ctx));
     }
 
-    if installed {
+    if state.on_disk() {
         let size = crate::registry::model_size_human(&model, config);
-        field("Size", &colors.colorize("green", &size));
+        field(
+            "Size",
+            &colors.colorize(
+                if state == crate::registry::ModelState::Complete {
+                    "green"
+                } else {
+                    "yellow"
+                },
+                &size
+            )
+        );
     } else {
         field("Download size", &estimate_download_size(model, config));
+    }
+
+    if state == crate::registry::ModelState::Partial {
+        crate::cli::output::hint(&format!(
+            "Some files are missing or short — `hfs model install {model}` finishes them."
+        ));
     }
 
     field("Source", &format!("huggingface.co/{}", model.source_repo()));

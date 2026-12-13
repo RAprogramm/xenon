@@ -54,11 +54,78 @@ pub fn model_dir(key: ModelKey, config: &Config) -> PathBuf {
     home_relative(format!("models/halogen/{}", key.as_str()))
 }
 
-/// Check if a model is installed (directory exists and non-empty).
+/// What a model's folder on disk holds.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ModelState {
+    /// The folder is missing or empty.
+    Missing,
+    /// The folder holds files, but not every file the model needs, or not
+    /// at the size it should carry.
+    Partial,
+    /// Every file the model needs is in place.
+    Complete
+}
+
+impl ModelState {
+    /// Whether the folder holds anything at all.
+    #[must_use]
+    pub const fn on_disk(self) -> bool {
+        !matches!(self, Self::Missing)
+    }
+}
+
+/// Read the state of a model's folder.
+///
+/// A folder that holds files is measured against what the model needs: the
+/// catalog models against every file their entry publishes, the main model
+/// against the exact sizes the catalog gives the files its checkpoint
+/// reads. A folder left by an interrupted download reads `Partial`, so the
+/// install path resumes it instead of calling it done. A model the catalog
+/// carries no entry for counts as complete once its folder holds something.
+///
+/// # Arguments
+///
+/// * `key` — the model whose folder is read.
+/// * `config` — the configuration the folder and the checkpoint come from.
 #[must_use]
-pub fn model_installed(key: ModelKey, config: &Config) -> bool {
+pub fn model_state(key: ModelKey, config: &Config) -> ModelState {
     let dir = model_dir(key, config);
-    dir.exists() && dir.read_dir().is_ok_and(|mut d| d.next().is_some())
+    let holds_files = dir.exists() && dir.read_dir().is_ok_and(|mut d| d.next().is_some());
+    if !holds_files {
+        return ModelState::Missing;
+    }
+
+    let catalog = crate::registry::upstream::current();
+
+    if key == ModelKey::Qwen {
+        let Some(entry) = catalog.model(key.upstream_key()) else {
+            return ModelState::Complete;
+        };
+        let vision = config.get_bool("HALOGEN_VISION_TOWER", "HALOGEN_VISION_TOWER", false);
+        let checkpoint = crate::weights::selected_checkpoint(config);
+        let table: Vec<crate::weights::RemoteFileInfo> = entry
+            .files
+            .iter()
+            .map(|file| crate::weights::RemoteFileInfo {
+                path:   file.path.clone(),
+                sha256: file.sha256.clone().unwrap_or_default(),
+                size:   file.size
+            })
+            .collect();
+        let complete = crate::weights::weights_check(&dir, vision, &checkpoint, Some(&table))
+            .is_ok_and(|check| check.is_ok());
+        return if complete {
+            ModelState::Complete
+        } else {
+            ModelState::Partial
+        };
+    }
+
+    match catalog.model(key.upstream_key()) {
+        Some(entry) if entry.files_complete(&dir) => ModelState::Complete,
+        Some(_) => ModelState::Partial,
+        None => ModelState::Complete
+    }
 }
 
 /// Get human-readable size of installed model.
@@ -259,5 +326,79 @@ mod tests {
         let config = Config::default();
         let dir = model_dir(ModelKey::Flint, &config);
         assert!(dir.to_string_lossy().contains("models/halogen/flint"));
+    }
+
+    #[test]
+    fn model_state_reads_what_the_folder_holds() {
+        let root = tempfile::tempdir().unwrap();
+        let config = Config {
+            models_dir: Some(root.path().join("qwen")),
+            ..Config::default()
+        };
+        let dir = model_dir(ModelKey::Qwen27B, &config);
+
+        assert_eq!(model_state(ModelKey::Qwen27B, &config), ModelState::Missing);
+
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("stray"), b"x").unwrap();
+        assert_eq!(model_state(ModelKey::Qwen27B, &config), ModelState::Partial);
+
+        std::fs::remove_file(dir.join("stray")).unwrap();
+        let catalog = crate::registry::upstream::current();
+        let entry = catalog.model(ModelKey::Qwen27B.upstream_key()).unwrap();
+        for file in &entry.files {
+            let path = dir.join(&file.path);
+            if let Some(parent) = path.parent() {
+                std::fs::create_dir_all(parent).unwrap();
+            }
+            let handle = std::fs::File::create(&path).unwrap();
+            handle.set_len(file.size).unwrap();
+        }
+        assert_eq!(
+            model_state(ModelKey::Qwen27B, &config),
+            ModelState::Complete
+        );
+    }
+
+    #[test]
+    fn the_main_model_is_measured_against_the_catalog_sizes() {
+        let root = tempfile::tempdir().unwrap();
+        let config = Config {
+            models_dir: Some(root.path().join("qwen")),
+            ..Config::default()
+        };
+        let dir = model_dir(ModelKey::Qwen, &config);
+        std::fs::create_dir_all(&dir).unwrap();
+
+        let catalog = crate::registry::upstream::current();
+        let entry = catalog.model(ModelKey::Qwen.upstream_key()).unwrap();
+        let needed = [
+            crate::weights::CHECKPOINT_FILE_V2,
+            crate::weights::NGRAM_FILE,
+            crate::weights::TOKENIZER_REQUIRED[0],
+            crate::weights::TOKENIZER_REQUIRED[1]
+        ];
+
+        for name in needed {
+            let file = entry.files.iter().find(|f| f.path == name).unwrap();
+            let path = dir.join(name);
+            if let Some(parent) = path.parent() {
+                std::fs::create_dir_all(parent).unwrap();
+            }
+            std::fs::File::create(&path)
+                .unwrap()
+                .set_len(file.size)
+                .unwrap();
+        }
+        assert_eq!(model_state(ModelKey::Qwen, &config), ModelState::Complete);
+
+        let v2 = dir.join(crate::weights::CHECKPOINT_FILE_V2);
+        std::fs::OpenOptions::new()
+            .write(true)
+            .open(&v2)
+            .unwrap()
+            .set_len(1)
+            .unwrap();
+        assert_eq!(model_state(ModelKey::Qwen, &config), ModelState::Partial);
     }
 }
