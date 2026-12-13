@@ -165,6 +165,7 @@ pub async fn update(config: &Config) -> AppResult<()> {
 
     let freshness = crate::weights::freshness_for(
         config,
+        crate::registry::models::ModelKey::Qwen,
         crate::registry::model_dir(crate::registry::models::ModelKey::Qwen, config).as_path()
     )?;
     let files_cell = match freshness.as_deref() {

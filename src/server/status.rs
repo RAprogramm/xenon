@@ -132,7 +132,6 @@ async fn running_status(
         });
 
     let sidecars = crate::server::served_sidecars(config).await?;
-    let models_dir = config.models_dir.clone().unwrap_or_default();
 
     let mut output = StatusOutput::idle(port);
     output.model = Some(key);
@@ -151,7 +150,8 @@ async fn running_status(
     output.kv_pool_positions = health.kv_pool_positions;
     output.kv_used_positions = metrics.kv_used_positions;
     output.npu_sidecars = sidecars;
-    output.weights_freshness = freshness_for(config, &models_dir)?;
+    output.weights_freshness =
+        freshness_for(config, key, &crate::registry::model_dir(key, config))?;
 
     Ok(output)
 }

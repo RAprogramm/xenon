@@ -45,7 +45,9 @@ pub async fn show(config: &Config) -> AppResult<()> {
     );
 
     let models_dir = crate::registry::model_dir(crate::registry::models::ModelKey::Qwen, config);
-    if let Ok(Some(freshness)) = crate::weights::freshness_for(config, &models_dir) {
+    if let Ok(Some(freshness)) =
+        crate::weights::freshness_for(config, crate::registry::models::ModelKey::Qwen, &models_dir)
+    {
         let line = match freshness.as_str() {
             "current" => {
                 colors.colorize("green", "current — the same as the listing on Hugging Face")

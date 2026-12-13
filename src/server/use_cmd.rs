@@ -379,7 +379,7 @@ fn print_start_update_hints(config: &Config, model: ModelKey) {
     }
 
     let freshness =
-        crate::weights::freshness_for(config, &crate::registry::model_dir(model, config));
+        crate::weights::freshness_for(config, model, &crate::registry::model_dir(model, config));
     if let Ok(Some(freshness)) = freshness
         && freshness == "changed"
     {
