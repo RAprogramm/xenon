@@ -136,7 +136,7 @@ The `/hfs` surface, generated from the plugin's command files (`hfs dev readme` 
 | Server | `/hfs:npu [status\|list\|check\|update\|probe\|host-check\|host-install\|serve\|autostart ...]` | Manage NPU sidecar models (status/list/check/update/probe/serve/autostart) |
 | Models | `/hfs:install <model>` | Prepare an installed/ready model entry (does not start the model) |
 | Models | `/hfs:use [model] [--force] [--log] [--lowvram]` | Start the last used or a named installed model, or show the model table |
-| Models | `/hfs:models [filter] [--group] [--sort] [--reverse] [--names-only]` | List main and NPU models with installed/running/last-used status |
+| Models | `/hfs:models [filter] [--group] [--sort] [--reverse] [--names-only]` | List main and NPU models with installed/partial/running status |
 | Models | `/hfs:installed` | List installed main and NPU models |
 | Models | `/hfs:delete <model> [confirm]` | Delete a downloaded model (asks to confirm first) |
 | Setup | `/hfs:init` | Check this machine and set up Halogen Flash if missing |

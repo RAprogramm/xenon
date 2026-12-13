@@ -1,6 +1,6 @@
 ---
 category: Models
-description: List main and NPU models with installed/running/last-used status
+description: List main and NPU models with installed/partial/running status
 argument-hint: [filter] [--group] [--sort] [--reverse] [--names-only]
 order: 30
 ---
