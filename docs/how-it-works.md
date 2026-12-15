@@ -194,7 +194,7 @@ podman run --rm --name halogen-flash \
   [-e HALOGEN_KV_POOL_POSITIONS=...] [-e HALOGEN_CTX=...] \
   [-e HALOGEN_MODEL_ID=...] [-e HALOGEN_VISION_TOWER=1] \
   [-e HALOGEN_KV8=1] [-e HALOGEN_REASONING_EFFORT=...] [-e KEY=value ...] \
-  [-e HALOGEN_NPU_MODELS=... -e HSA_OVERRIDE_GFX_VERSION=11.5.1 -v ~/models/halogen/npu:/npu] \
+  [-e HALOGEN_NPU_MODELS=... -e HSA_OVERRIDE_GFX_VERSION=11.5.1] \
   -v ~/models/halogen-models:/models \
   ghcr.io/peonist-ai/halogen-flash-server:0.20.7
 ```
@@ -207,7 +207,9 @@ podman run --rm --name halogen-flash \
 - `--security-opt seccomp=unconfined` and `--ulimit memlock=-1:-1` are part of
   the standard GPU container args the binary uses.
 - NPU sidecar args are added only when NPU models are configured and the device
-  is available.
+  is available. The NPU weights from `~/models/halogen/npu` are copied into
+  `<models>/npu` at startup, so they land inside the `/models` volume and no
+  separate NPU mount is needed.
 - The engine's own port (8730) is **never published**: its protocol has no
   authentication. Only the API (8731, mapped to `$PORT` on the `BIND_HOST`
   address) is reachable.
