@@ -276,13 +276,15 @@ impl ContainerSpec {
     }
 
     /// Copy NPU weights from the host NPU folder into `<models_dir>/npu`, one
-    /// model at a time, whenever the model folder does not already hold it.
-    /// This avoids a nested bind mount (`/models` plus `/models/npu` inside
-    /// it), which runc cannot prepare when the overlay rootfs is read-only
-    /// at container init.
+    /// model at a time, whenever the model folder does not already hold a
+    /// matching copy. This avoids a nested bind mount (`/models` plus
+    /// `/models/npu` inside it), which runc cannot prepare when the overlay
+    /// rootfs is read-only at container init.
     ///
-    /// Each model lands through a staging folder and a rename, so an
-    /// interrupted copy never leaves a half-present model behind.
+    /// A copy that no longer matches the host (changed size or changed file
+    /// set) is replaced, so refreshed weights reach the container. Each model
+    /// lands through a staging path and a rename, so an interrupted copy never
+    /// leaves a half-present model behind.
     ///
     /// # Arguments
     ///
@@ -301,20 +303,68 @@ impl ContainerSpec {
         for entry in std::fs::read_dir(npu_dir)? {
             let entry = entry?;
             let dest = target.join(entry.file_name());
-            if dest.exists() {
+            if dest.exists() && Self::npu_entry_matches(&entry.path(), &dest)? {
                 continue;
             }
-            let staging = target.join(format!(".{}-copying", entry.file_name().to_string_lossy()));
-            if staging.exists() {
-                std::fs::remove_dir_all(&staging)?;
+            if dest.exists() {
+                if dest.is_dir() {
+                    std::fs::remove_dir_all(&dest)?;
+                } else {
+                    std::fs::remove_file(&dest)?;
+                }
             }
-            if entry.file_type()?.is_dir() {
+            let staging = target.join(format!(".{}-copying", entry.file_name().to_string_lossy()));
+            match std::fs::symlink_metadata(&staging) {
+                Ok(meta) if meta.is_dir() => std::fs::remove_dir_all(&staging)?,
+                Ok(_) => std::fs::remove_file(&staging)?,
+                Err(_) => {}
+            }
+            if entry.path().is_dir() {
                 Self::copy_dir_recursive(&entry.path(), &staging)?;
             } else {
-                std::fs::create_dir_all(&staging)?;
-                std::fs::copy(entry.path(), staging.join(entry.file_name()))?;
+                std::fs::copy(entry.path(), &staging)?;
             }
             std::fs::rename(&staging, &dest)?;
+        }
+        Ok(())
+    }
+
+    /// Whether the copy at `dest` still matches the host entry at `src`:
+    /// directories carry the same file set at the same sizes, files the same
+    /// size. Sizes stand in for checksums — cheap, and enough to catch a
+    /// refreshed or truncated weights folder.
+    fn npu_entry_matches(src: &Path, dest: &Path) -> AppResult<bool> {
+        if src.is_dir() != dest.is_dir() {
+            return Ok(false);
+        }
+        if src.is_dir() {
+            let mut src_files = Vec::new();
+            Self::collect_file_inventory(src, Path::new(""), &mut src_files)?;
+            let mut dest_files = Vec::new();
+            Self::collect_file_inventory(dest, Path::new(""), &mut dest_files)?;
+            src_files.sort();
+            dest_files.sort();
+            Ok(src_files == dest_files)
+        } else {
+            Ok(std::fs::metadata(src)?.len() == std::fs::metadata(dest)?.len())
+        }
+    }
+
+    /// Collect the files under `root` as relative paths with their sizes.
+    fn collect_file_inventory(
+        root: &Path,
+        prefix: &Path,
+        out: &mut Vec<(PathBuf, u64)>
+    ) -> AppResult<()> {
+        for entry in std::fs::read_dir(root)? {
+            let entry = entry?;
+            let rel = prefix.join(entry.file_name());
+            let path = entry.path();
+            if path.is_dir() {
+                Self::collect_file_inventory(&path, &rel, out)?;
+            } else {
+                out.push((rel, entry.metadata()?.len()));
+            }
         }
         Ok(())
     }
@@ -332,25 +382,6 @@ impl ContainerSpec {
             }
         }
         Ok(())
-    }
-
-    /// Push the NPU weights mount when the weights live outside the models
-    /// folder and were not copied into it.
-    ///
-    /// # Arguments
-    ///
-    /// * `volumes` — the volumes the container starts with.
-    /// * `npu_dir` — the folder that holds the NPU weights.
-    /// * `models_dir` — the folder that holds the model weights.
-    fn push_npu_volume(volumes: &mut Vec<VolumeSpec>, npu_dir: &Path, models_dir: &Path) {
-        let npu_in_model_dir = models_dir.join("npu");
-        if npu_dir.exists() && npu_dir != npu_in_model_dir && !npu_in_model_dir.exists() {
-            volumes.push(VolumeSpec {
-                source:   npu_dir.to_path_buf(),
-                target:   "/models/npu".to_string(),
-                readonly: true
-            });
-        }
     }
 
     /// Check for kv8 + composable context conflict.
@@ -428,7 +459,7 @@ impl ContainerSpec {
             devices.push(device.to_string());
         }
 
-        let mut volumes = vec![VolumeSpec {
+        let volumes = vec![VolumeSpec {
             source:   models_dir.clone(),
             target:   "/models".to_string(),
             readonly: false
@@ -437,7 +468,6 @@ impl ContainerSpec {
         if npu_models.is_some() && npu_device.is_some() {
             let npu_dir = crate::registry::npu::npu_dir();
             Self::copy_npu_weights_into_model_dir(&npu_dir, models_dir)?;
-            Self::push_npu_volume(&mut volumes, &npu_dir, models_dir);
         }
 
         Self::check_kv8_composable_conflict(&env, kv8)?;
@@ -534,7 +564,7 @@ impl ContainerSpec {
             devices.push(device.to_string());
         }
 
-        let mut volumes = vec![VolumeSpec {
+        let volumes = vec![VolumeSpec {
             source:   model_dir.clone(),
             target:   "/models".to_string(),
             readonly: registry.mount_readonly
@@ -543,7 +573,6 @@ impl ContainerSpec {
         if npu_models.is_some() && npu_device.is_some() {
             let npu_dir = crate::registry::npu::npu_dir();
             Self::copy_npu_weights_into_model_dir(&npu_dir, &model_dir)?;
-            Self::push_npu_volume(&mut volumes, &npu_dir, &model_dir);
         }
 
         Ok(Self {
@@ -594,19 +623,17 @@ impl ContainerSpec {
         let mut volumes = Vec::new();
 
         let models_dir = crate::registry::model_dir(ModelKey::Qwen, config);
-        if models_dir.exists() {
-            volumes.push(VolumeSpec {
-                source:   models_dir.clone(),
-                target:   "/models".to_string(),
-                readonly: true
-            });
-        }
-
         if let Some(mount) = npu {
             Self::push_npu_env(&mut env, &mount.ids, config);
             devices.push(mount.device.clone());
             Self::copy_npu_weights_into_model_dir(&mount.dir, &models_dir)?;
-            Self::push_npu_volume(&mut volumes, &mount.dir, &models_dir);
+        }
+        if models_dir.exists() {
+            volumes.push(VolumeSpec {
+                source:   models_dir,
+                target:   "/models".to_string(),
+                readonly: true
+            });
         }
 
         Ok(Self {
@@ -798,13 +825,13 @@ mod tests {
         std::fs::create_dir_all(npu_dir.join("model-b")).unwrap();
         std::fs::write(npu_dir.join("model-b/weights.hgn"), b"fresh-b").unwrap();
         std::fs::create_dir_all(models_dir.join("npu/model-a")).unwrap();
-        std::fs::write(models_dir.join("npu/model-a/weights.hgn"), b"kept-a").unwrap();
+        std::fs::write(models_dir.join("npu/model-a/weights.hgn"), b"fresh-a").unwrap();
 
         ContainerSpec::copy_npu_weights_into_model_dir(&npu_dir, &models_dir).unwrap();
 
         assert_eq!(
             std::fs::read(models_dir.join("npu/model-a/weights.hgn")).unwrap(),
-            b"kept-a"
+            b"fresh-a"
         );
         assert_eq!(
             std::fs::read(models_dir.join("npu/model-b/weights.hgn")).unwrap(),
@@ -816,6 +843,41 @@ mod tests {
             .collect();
         names.sort();
         assert_eq!(names, vec!["model-a".to_string(), "model-b".to_string()]);
+    }
+
+    #[test]
+    fn test_copy_npu_weights_refreshes_changed_model() {
+        let root = tempfile::TempDir::new().unwrap();
+        let npu_dir = root.path().join("npu-host");
+        let models_dir = root.path().join("models");
+        std::fs::create_dir_all(npu_dir.join("model-a")).unwrap();
+        std::fs::write(npu_dir.join("model-a/weights.hgn"), b"new-a-longer").unwrap();
+        std::fs::create_dir_all(models_dir.join("npu/model-a")).unwrap();
+        std::fs::write(models_dir.join("npu/model-a/weights.hgn"), b"old-a").unwrap();
+        std::fs::write(models_dir.join("npu/model-a/dropped.hgn"), b"gone").unwrap();
+
+        ContainerSpec::copy_npu_weights_into_model_dir(&npu_dir, &models_dir).unwrap();
+
+        assert_eq!(
+            std::fs::read(models_dir.join("npu/model-a/weights.hgn")).unwrap(),
+            b"new-a-longer"
+        );
+        assert!(!models_dir.join("npu/model-a/dropped.hgn").exists());
+    }
+
+    #[test]
+    fn test_copy_npu_weights_copies_a_bare_file_as_a_file() {
+        let root = tempfile::TempDir::new().unwrap();
+        let npu_dir = root.path().join("npu-host");
+        let models_dir = root.path().join("models");
+        std::fs::create_dir_all(&npu_dir).unwrap();
+        std::fs::write(npu_dir.join("notes.txt"), b"note").unwrap();
+
+        ContainerSpec::copy_npu_weights_into_model_dir(&npu_dir, &models_dir).unwrap();
+
+        let dest = models_dir.join("npu/notes.txt");
+        assert!(dest.is_file());
+        assert_eq!(std::fs::read(&dest).unwrap(), b"note");
     }
 
     #[test]
