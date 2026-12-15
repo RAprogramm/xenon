@@ -133,6 +133,71 @@ pub fn print_machine(info: &MachineInfo, colors: &ColorScheme) {
     println!("{table}");
 }
 
+/// Print what the machine is made of as a flat list of fields.
+///
+/// The machine facts are key: value pairs, so they read better without the
+/// table frames; the values keep their colors.
+///
+/// # Arguments
+///
+/// * `info` — what the machine is made of.
+/// * `colors` — the colors of the terminal.
+pub fn print_machine_flat(info: &MachineInfo, colors: &ColorScheme) {
+    use crate::cli::output::field;
+
+    println!("{}", colors.colorize("bold", "Machine"));
+
+    field(
+        "Processor",
+        &format!("{} · {} threads", info.cpu.model, info.cpu.threads)
+    );
+    field(
+        "Memory",
+        &format!(
+            "{} total · {} free",
+            gibibytes_text(info.memory.total),
+            gibibytes_text(info.memory.available)
+        )
+    );
+
+    match &info.gpu {
+        Some(gpu) => field(
+            "Graphics",
+            &format!(
+                "{} · {} unified · {}",
+                gpu.name,
+                gibibytes_text(gpu.gtt_total),
+                gpu.driver
+            )
+        ),
+        None => field("Graphics", &colors.colorize("yellow", "no card found"))
+    }
+
+    match &info.npu {
+        Some(npu) => field("Accelerator", &format!("{} · {}", npu.device, npu.driver)),
+        None => field("Accelerator", &colors.colorize("yellow", "no XDNA device"))
+    }
+
+    match &info.disk {
+        Some(disk) => field(
+            "Disk",
+            &format!(
+                "{} free of {}",
+                gibibytes_text(disk.free),
+                gibibytes_text(disk.total)
+            )
+        ),
+        None => field("Disk", &colors.colorize("yellow", "not readable"))
+    }
+
+    field("Kernel", &info.kernel.release);
+
+    match &info.runtime {
+        Some(runtime) => field("Runtime", &runtime.name),
+        None => field("Runtime", &colors.colorize("yellow", "podman not found"))
+    }
+}
+
 /// Print one requirement with its mark and its fix.
 ///
 /// # Arguments
@@ -143,9 +208,9 @@ pub fn print_machine(info: &MachineInfo, colors: &ColorScheme) {
 ///   already shows it, so the brief form prints the name and the fix only.
 fn print_requirement(requirement: &Requirement, colors: &ColorScheme, with_found: bool) {
     let mark = match requirement.state {
-        State::Met => colors.colorize("green", "✓"),
-        State::Warning => colors.colorize("yellow", "!"),
-        State::Missing => colors.colorize("red", "✗")
+        State::Met => colors.colorize("green", "●"),
+        State::Warning => colors.colorize("yellow", "▲"),
+        State::Missing => colors.colorize("red", "✖")
     };
     let found = if with_found {
         format!(" {}", requirement.found)
@@ -166,7 +231,7 @@ fn print_requirement(requirement: &Requirement, colors: &ColorScheme, with_found
 /// * `colors` — the colors of the terminal.
 pub fn print_requirements(result: &MachineCheck, colors: &ColorScheme) {
     let state = if result.failures().is_empty() {
-        colors.colorize("green", "✓ all requirements met")
+        colors.colorize("green", "● all requirements met")
     } else {
         unmet_heading(result, colors)
     };
@@ -189,7 +254,7 @@ fn unmet_heading(result: &MachineCheck, colors: &ColorScheme) -> String {
     colors.colorize(
         "yellow",
         &format!(
-            "! {unmet} of {} requirements unmet",
+            "▲ {unmet} of {} requirements unmet",
             result.requirements.len()
         )
     )

@@ -7,5 +7,6 @@ pub mod args;
 pub mod handlers;
 pub mod main;
 pub mod output;
+pub mod report;
 
 pub use args::Cli;

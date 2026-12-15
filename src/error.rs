@@ -117,6 +117,87 @@ pub enum AppError {
     InvalidArgument { details: String }
 }
 
+impl AppError {
+    /// The stable machine-readable code of the error.
+    ///
+    /// The `--json` mode prints these codes so scripts never parse the
+    /// message text.
+    #[must_use]
+    pub const fn code(&self) -> &'static str {
+        match self {
+            Self::ConfigNotFound {
+                ..
+            } => "config_not_found",
+            Self::ConfigInvalid {
+                ..
+            } => "config_invalid",
+            Self::UnknownKey {
+                ..
+            } => "unknown_key",
+            Self::ModelNotFound {
+                ..
+            } => "model_not_found",
+            Self::ModelAlreadyRunning {
+                ..
+            } => "model_already_running",
+            Self::PodmanError {
+                ..
+            } => "podman_error",
+            Self::WeightsDirMissing {
+                ..
+            } => "weights_dir_missing",
+            Self::WeightFileMissing {
+                ..
+            } => "weight_file_missing",
+            Self::NetworkError {
+                ..
+            } => "network_error",
+            Self::IoError {
+                ..
+            } => "io_error",
+            Self::ParseError {
+                ..
+            } => "parse_error",
+            Self::Generic {
+                ..
+            } => "generic",
+            Self::ContainerNotFound {
+                ..
+            } => "container_not_found",
+            Self::ImageNotFound {
+                ..
+            } => "image_not_found",
+            Self::NpuDeviceMissing {
+                ..
+            } => "npu_device_missing",
+            Self::InsufficientResources {
+                ..
+            } => "insufficient_resources",
+            Self::DownloadFailed {
+                ..
+            } => "download_failed",
+            Self::ChecksumMismatch {
+                ..
+            } => "checksum_mismatch",
+            Self::Cancelled => "cancelled",
+            Self::PermissionDenied {
+                ..
+            } => "permission_denied",
+            Self::VersionParseError {
+                ..
+            } => "version_parse_error",
+            Self::SetupRunning => "setup_running",
+            Self::ServerNotRunning => "server_not_running",
+            Self::SearchNotSupported {
+                ..
+            } => "search_not_supported",
+            Self::InvalidArgument {
+                ..
+            } => "invalid_argument"
+        }
+    }
+}
+
 impl From<std::io::Error> for AppError {
     fn from(source: std::io::Error) -> Self {
         Self::IoError {

@@ -69,29 +69,29 @@ pub fn run(options: CheckOptions) -> AppResult<bool> {
 
     for (name, arguments) in ALWAYS {
         if run_command("cargo", arguments)? {
-            println!("  {} {name}", colors.colorize("green", "✓"));
+            println!("  {} {name}", colors.colorize("green", "●"));
         } else {
-            println!("  {} {name}", colors.colorize("red", "✗"));
+            println!("  {} {name}", colors.colorize("red", "✖"));
             failed = true;
         }
     }
 
     if options.full {
         if crate::dev::changelog::matches_history()? {
-            println!("  {} CHANGELOG.md", colors.colorize("green", "✓"));
+            println!("  {} CHANGELOG.md", colors.colorize("green", "●"));
         } else {
             println!(
                 "  {} CHANGELOG.md is stale — run `hfs dev changelog` and commit it",
-                colors.colorize("red", "✗")
+                colors.colorize("red", "✖")
             );
             failed = true;
         }
 
         if let Err(error) = crate::dev::readme::run(true) {
-            println!("  {} {error}", colors.colorize("red", "✗"));
+            println!("  {} {error}", colors.colorize("red", "✖"));
             failed = true;
         } else {
-            println!("  {} README.md", colors.colorize("green", "✓"));
+            println!("  {} README.md", colors.colorize("green", "●"));
         }
     }
 

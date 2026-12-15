@@ -1,0 +1,123 @@
+// SPDX-FileCopyrightText: 2026 RAprogramm <andrey.rozanov.vl@gmail.com>
+// SPDX-License-Identifier: MIT
+
+//! The machine-readable report layer: the JSON schema version, the warning
+//! codes every command shares, and the error body the `--json` mode prints.
+
+use serde::Serialize;
+
+use crate::error::AppError;
+
+/// The version of the JSON contract every `--json` document carries.
+///
+/// Adding fields keeps the version; renaming or removing one bumps it.
+pub const SCHEMA_VERSION: u32 = 1;
+
+/// The code of one warning.
+///
+/// The codes live here, in one enum, so no command invents its own strings
+/// and scripts can match on them across the whole CLI.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum WarningCode {
+    /// The CLI binary is older than the source it was built from.
+    BinaryOutdated,
+    /// The engine image has a newer version upstream.
+    EngineUpdateAvailable,
+    /// The KV cache is nearly full.
+    KvCacheHigh,
+    /// One machine requirement the engine needs is not met.
+    RequirementUnmet
+}
+
+/// One warning: what is wrong, and what to do about it.
+#[derive(Debug, Clone, Serialize)]
+pub struct Warning {
+    /// The stable machine-readable code of the warning.
+    pub code:    WarningCode,
+    /// The warning in the words of the terminal.
+    pub message: String,
+    /// The command that fixes it, when there is one.
+    pub hint:    Option<String>
+}
+
+impl Warning {
+    /// Build one warning.
+    ///
+    /// # Arguments
+    ///
+    /// * `code` — the stable code of the warning.
+    /// * `message` — the warning in human words.
+    /// * `hint` — the command that fixes it, when there is one.
+    #[must_use]
+    pub const fn new(code: WarningCode, message: String, hint: Option<String>) -> Self {
+        Self {
+            code,
+            message,
+            hint
+        }
+    }
+}
+
+/// Print one error as a single JSON document on stdout.
+///
+/// The `--json` mode routes its failures through here: scripts read the
+/// machine-readable body from stdout while the terminal keeps its plain
+/// diagnostics on stderr.
+///
+/// # Arguments
+///
+/// * `error` — the error to print.
+pub fn print_error_json(error: &AppError) {
+    let body = serde_json::json!({
+        "error": {
+            "code": error.code(),
+            "message": error.to_string()
+        }
+    });
+    println!("{body}");
+}
+
+/// Print one JSON document on stdout, indented for the eye and the parser.
+///
+/// # Arguments
+///
+/// * `value` — the document to print.
+///
+/// # Errors
+///
+/// Returns an error when the value cannot be serialized.
+pub fn print_json<T: Serialize>(value: &T) -> crate::error::AppResult<()> {
+    let text = serde_json::to_string_pretty(value)?;
+    println!("{text}");
+    Ok(())
+}
+
+/// Print the warnings of a report at the top, each with the command that
+/// fixes it.
+///
+/// The warnings come first so the problems are the first thing the eye meets;
+/// the message already carries the fix when its text names the command.
+///
+/// # Arguments
+///
+/// * `warnings` — the warnings to print; an empty list prints nothing.
+/// * `colors` — the color scheme of the terminal.
+pub fn print_warnings(warnings: &[Warning], colors: &crate::cli::output::ColorScheme) {
+    if warnings.is_empty() {
+        return;
+    }
+
+    let count = warnings.len();
+    let noun = if count == 1 { "problem" } else { "problems" };
+    println!("  {} {count} {noun}", colors.colorize("yellow", "▲"));
+    for warning in warnings {
+        let line = match &warning.hint {
+            Some(hint) if !warning.message.contains(hint.as_str()) => {
+                format!("{} — {}", warning.message, colors.colorize("dim", hint))
+            }
+            _ => warning.message.clone()
+        };
+        println!("  {} {line}", colors.colorize("yellow", "▲"));
+    }
+}

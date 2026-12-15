@@ -269,7 +269,7 @@ fn style_pretty_line(
     }
 
     if trimmed.contains("Application startup complete") || trimmed.contains("Uvicorn running") {
-        return Some(colors.colorize("green", &format!("✓ {trimmed}")));
+        return Some(colors.colorize("green", &format!("● {trimmed}")));
     }
 
     if trimmed.contains("version 0.")
@@ -354,7 +354,7 @@ mod tests {
         let line = "Application startup complete";
         let trimmed = line;
         let styled = style_pretty_line(&colors, trimmed, line).expect("styled");
-        assert_eq!(styled, format!("✓ {trimmed}"));
+        assert_eq!(styled, format!("● {trimmed}"));
     }
 
     #[test]

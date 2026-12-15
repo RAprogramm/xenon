@@ -72,7 +72,7 @@ pub fn reporter(label: &str) -> Option<ProgressCallback> {
         };
 
         if percent >= 100 {
-            eprintln!("{} ✓", colors.colorize("green", &line));
+            eprintln!("{} ●", colors.colorize("green", &line));
         } else if tty {
             eprint!("{line}");
         } else {

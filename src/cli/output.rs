@@ -142,7 +142,7 @@ pub fn info(msg: &str) {
 /// * `msg` — what happened.
 pub fn ok(msg: &str) {
     let colors = scheme();
-    eprintln!("{} {msg}", colors.colorize("green", "✓"));
+    eprintln!("{} {msg}", colors.colorize("green", "●"));
 }
 
 /// Print a line that reports something the user should look at.
@@ -152,7 +152,7 @@ pub fn ok(msg: &str) {
 /// * `msg` — what to look at.
 pub fn warn(msg: &str) {
     let colors = scheme();
-    eprintln!("{} {msg}", colors.colorize("yellow", "!"));
+    eprintln!("{} {msg}", colors.colorize("yellow", "▲"));
 }
 
 /// Print a line that reports a failure and end the program.
@@ -162,8 +162,30 @@ pub fn warn(msg: &str) {
 /// * `msg` — what went wrong.
 pub fn err(msg: &str) -> ! {
     let colors = scheme();
-    eprintln!("{} {msg}", colors.colorize("red", "✗"));
+    eprintln!("{} {msg}", colors.colorize("red", "✖"));
     std::process::exit(1);
+}
+
+/// Format a number with thousands separators.
+///
+/// Every command formats its big numbers through this one helper, so the
+/// whole CLI reads the same.
+///
+/// # Arguments
+///
+/// * `n` — the number to format.
+#[must_use]
+pub fn fmt_num(n: u64) -> String {
+    let s = n.to_string();
+    let mut result = String::new();
+    let chars: Vec<char> = s.chars().rev().collect();
+    for (i, c) in chars.iter().enumerate() {
+        if i > 0 && i % 3 == 0 {
+            result.push(',');
+        }
+        result.push(*c);
+    }
+    result.chars().rev().collect()
 }
 
 /// Print a heading of a report.
