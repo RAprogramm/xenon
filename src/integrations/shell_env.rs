@@ -57,9 +57,27 @@ pub fn write_api_key(key: &str) -> AppResult<Option<PathBuf>> {
         if let Some(parent) = target.path.parent() {
             std::fs::create_dir_all(parent)?;
         }
-        std::fs::write(&target.path, updated)?;
+        write_private(&target.path, &updated)?;
     }
     Ok(Some(target.path))
+}
+
+/// Write the startup file atomically, with permissions that keep the key
+/// readable by its owner alone.
+///
+/// # Errors
+///
+/// Returns an error when the temporary file cannot be written or renamed.
+fn write_private(path: &Path, content: &str) -> AppResult<()> {
+    let temporary = path.with_extension("tmp");
+    std::fs::write(&temporary, content)?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(&temporary, std::fs::Permissions::from_mode(0o600))?;
+    }
+    std::fs::rename(&temporary, path)?;
+    Ok(())
 }
 
 /// The startup file and the managed line for one shell, when it has one.
