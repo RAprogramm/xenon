@@ -209,7 +209,7 @@ fn container_checkpoint(name: &str) -> Option<String> {
 /// the container name alone cannot tell them apart. The container's
 /// `HALOGEN_CHECKPOINT` is authoritative; the persisted last-used model is the
 /// fallback when the checkpoint cannot be inspected.
-fn resolve_shared_container_model() -> ModelKey {
+pub(crate) fn resolve_shared_container_model() -> ModelKey {
     if let Some(checkpoint) = container_checkpoint(MAIN_CONTAINER) {
         let lower = checkpoint.to_ascii_lowercase();
         if lower.contains("27b") {

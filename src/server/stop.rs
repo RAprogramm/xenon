@@ -6,12 +6,27 @@
 use crate::{
     cli::output::{info, ok},
     error::{AppError, AppResult},
-    registry::MODEL_KEYS,
+    registry::{MAIN_CONTAINER, MODEL_KEYS, models::ModelKey},
     server::{
         HFS_SEARCH_CONTAINER, container_exists, container_running, model_stop_name, stop_model,
         stop_search_service
     }
 };
+
+/// The name the stop messages use for one model key.
+///
+/// Qwen, `Qwen27B` and `Qwen4_35B` share the `halogen-flash` container, so
+/// the key the stop loop walks over can name a model the container does not
+/// run. The container's checkpoint decides the name instead.
+fn stop_label(key: ModelKey, container: &str) -> String {
+    if container == MAIN_CONTAINER {
+        crate::registry::resolve_shared_container_model()
+            .label()
+            .to_string()
+    } else {
+        key.label().to_string()
+    }
+}
 
 /// Stop all running Halogen Flash models.
 ///
@@ -35,7 +50,7 @@ pub async fn stop_server() -> AppResult<()> {
 
         if container_running(container) {
             found = true;
-            let label = key.label().to_string();
+            let label = stop_label(*key, container);
             info(&format!(
                 "Stopping {}...",
                 model_stop_name(container, &label)
@@ -43,7 +58,7 @@ pub async fn stop_server() -> AppResult<()> {
             stop_model(container)?;
         } else if container_exists(container) {
             found = true;
-            let label = key.label().to_string();
+            let label = stop_label(*key, container);
             info(&format!("Removing stopped {label}..."));
             let output = std::process::Command::new("podman")
                 .args(["rm", container])
