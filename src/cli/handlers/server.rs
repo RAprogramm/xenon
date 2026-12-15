@@ -66,7 +66,7 @@ async fn status_human(config: &Config, args: StatusArgs) -> AppResult<()> {
     let interval = args.watch.filter(|seconds| *seconds > 0);
     loop {
         let status = server_status(config).await?;
-        if interval.is_some() {
+        if interval.is_some() && atty::is(atty::Stream::Stdout) {
             print!("\x1b[2J\x1b[H");
             std::io::stdout().flush()?;
         }

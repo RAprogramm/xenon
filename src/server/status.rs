@@ -729,10 +729,10 @@ impl StatusOutput {
     /// The counters the short report leaves out.
     fn push_detailed_fields(&self) {
         if let Some(total) = self.prompt_tokens_total {
-            field("Prompt tokens", &fmt_num(total));
+            field("Prompt", &format!("{} tokens", fmt_num(total)));
         }
         if let Some(total) = self.generated_tokens_total {
-            field("Generated tokens", &fmt_num(total));
+            field("Generated", &format!("{} tokens", fmt_num(total)));
         }
         if !self.npu_sidecars.is_empty() {
             field("NPU sidecars", &self.npu_sidecars.join(", "));
