@@ -112,6 +112,7 @@ All notable changes are generated from the commit history by `hfs dev changelog`
 
 
 ### Documentation
+- describe the NPU weights copy instead of a separate mount
 - align user-facing wording with the message style
 - point the repository links at the new name
 - model list status wording matches the table
