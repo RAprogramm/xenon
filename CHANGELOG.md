@@ -249,6 +249,7 @@ All notable changes are generated from the commit history by `hfs dev changelog`
 
 
 ### Fixed
+- write the shell startup key with owner-only permissions
 - copy NPU weights into the model folder instead of a nested mount
 - search test counts the result entries the server sends
 - a bare model use starts the last model instead of listing
