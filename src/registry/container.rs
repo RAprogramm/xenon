@@ -275,10 +275,14 @@ impl ContainerSpec {
         }
     }
 
-    /// Copy NPU weights from the host NPU folder into `<models_dir>/npu` when
-    /// the model folder does not already hold them. This avoids a nested bind
-    /// mount (`/models` plus `/models/npu` inside it), which runc cannot
-    /// prepare when the overlay rootfs is read-only at container init.
+    /// Copy NPU weights from the host NPU folder into `<models_dir>/npu`, one
+    /// model at a time, whenever the model folder does not already hold it.
+    /// This avoids a nested bind mount (`/models` plus `/models/npu` inside
+    /// it), which runc cannot prepare when the overlay rootfs is read-only
+    /// at container init.
+    ///
+    /// Each model lands through a staging folder and a rename, so an
+    /// interrupted copy never leaves a half-present model behind.
     ///
     /// # Arguments
     ///
@@ -289,22 +293,28 @@ impl ContainerSpec {
     ///
     /// Returns an error when the files cannot be read or copied.
     fn copy_npu_weights_into_model_dir(npu_dir: &Path, models_dir: &Path) -> AppResult<()> {
-        let target = models_dir.join("npu");
-        if target.exists() {
-            return Ok(());
-        }
         if !npu_dir.exists() {
             return Ok(());
         }
+        let target = models_dir.join("npu");
         std::fs::create_dir_all(&target)?;
         for entry in std::fs::read_dir(npu_dir)? {
             let entry = entry?;
             let dest = target.join(entry.file_name());
-            if entry.file_type()?.is_dir() {
-                Self::copy_dir_recursive(&entry.path(), &dest)?;
-            } else {
-                std::fs::copy(entry.path(), &dest)?;
+            if dest.exists() {
+                continue;
             }
+            let staging = target.join(format!(".{}-copying", entry.file_name().to_string_lossy()));
+            if staging.exists() {
+                std::fs::remove_dir_all(&staging)?;
+            }
+            if entry.file_type()?.is_dir() {
+                Self::copy_dir_recursive(&entry.path(), &staging)?;
+            } else {
+                std::fs::create_dir_all(&staging)?;
+                std::fs::copy(entry.path(), staging.join(entry.file_name()))?;
+            }
+            std::fs::rename(&staging, &dest)?;
         }
         Ok(())
     }
@@ -776,5 +786,51 @@ mod tests {
         assert!(args.iter().any(|i| i == "/dev/dri"));
         assert!(args.iter().any(|i| i == "--ipc"));
         assert!(args.iter().any(|i| i == "host"));
+    }
+
+    #[test]
+    fn test_copy_npu_weights_adds_missing_models_only() {
+        let root = tempfile::TempDir::new().unwrap();
+        let npu_dir = root.path().join("npu-host");
+        let models_dir = root.path().join("models");
+        std::fs::create_dir_all(npu_dir.join("model-a")).unwrap();
+        std::fs::write(npu_dir.join("model-a/weights.hgn"), b"fresh-a").unwrap();
+        std::fs::create_dir_all(npu_dir.join("model-b")).unwrap();
+        std::fs::write(npu_dir.join("model-b/weights.hgn"), b"fresh-b").unwrap();
+        std::fs::create_dir_all(models_dir.join("npu/model-a")).unwrap();
+        std::fs::write(models_dir.join("npu/model-a/weights.hgn"), b"kept-a").unwrap();
+
+        ContainerSpec::copy_npu_weights_into_model_dir(&npu_dir, &models_dir).unwrap();
+
+        assert_eq!(
+            std::fs::read(models_dir.join("npu/model-a/weights.hgn")).unwrap(),
+            b"kept-a"
+        );
+        assert_eq!(
+            std::fs::read(models_dir.join("npu/model-b/weights.hgn")).unwrap(),
+            b"fresh-b"
+        );
+        let mut names: Vec<String> = std::fs::read_dir(models_dir.join("npu"))
+            .unwrap()
+            .map(|entry| entry.unwrap().file_name().to_string_lossy().to_string())
+            .collect();
+        names.sort();
+        assert_eq!(names, vec!["model-a".to_string(), "model-b".to_string()]);
+    }
+
+    #[test]
+    fn test_copy_npu_weights_cleans_stale_staging() {
+        let root = tempfile::TempDir::new().unwrap();
+        let npu_dir = root.path().join("npu-host");
+        let models_dir = root.path().join("models");
+        std::fs::create_dir_all(npu_dir.join("model-a")).unwrap();
+        std::fs::write(npu_dir.join("model-a/weights.hgn"), b"fresh-a").unwrap();
+        let target = models_dir.join("npu");
+        std::fs::create_dir_all(target.join(".model-a-copying")).unwrap();
+
+        ContainerSpec::copy_npu_weights_into_model_dir(&npu_dir, &models_dir).unwrap();
+
+        assert!(target.join("model-a/weights.hgn").exists());
+        assert!(!target.join(".model-a-copying").exists());
     }
 }
