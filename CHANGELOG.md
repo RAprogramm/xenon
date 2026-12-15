@@ -5,6 +5,7 @@ All notable changes are generated from the commit history by `hfs dev changelog`
 ## Unreleased
 
 ### Added
+- rotate the API key with hfs config rotate-key
 - make hfs log --pretty actually colorful
 - make hfs log follow live with Ctrl-C exit
 - machine and server reports in one table style, styled help
@@ -111,6 +112,10 @@ All notable changes are generated from the commit history by `hfs dev changelog`
 
 
 ### Documentation
+- align user-facing wording with the message style
+- point the repository links at the new name
+- model list status wording matches the table
+- model use starts the last used model
 - record the four follow-up fixes
 - say the kernel requirement once (AUDIT SET-L17)
 - record SRV-L14 fix
@@ -244,6 +249,7 @@ All notable changes are generated from the commit history by `hfs dev changelog`
 
 
 ### Fixed
+- copy NPU weights into the model folder instead of a nested mount
 - search test counts the result entries the server sends
 - a bare model use starts the last model instead of listing
 - search install survives the container taking its settings dir
