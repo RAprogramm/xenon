@@ -1,6 +1,6 @@
 ---
 category: Server
-description: Show the server status
+description: Show the status: the CLI itself, the machine, the server, and the loaded models with the memory each takes
 order: 10
 ---
 

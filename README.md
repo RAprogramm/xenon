@@ -128,7 +128,7 @@ The `/hfs` surface, generated from the plugin's command files (`hfs dev readme` 
 <!-- commands:start -->
 | Category | Command | Description |
 |---|---|---|
-| Server | `/hfs:status` | Show the server status |
+| Server | `/hfs:status` | Show the status: the CLI itself, the machine, the server, and the loaded models with the memory each takes |
 | Server | `/hfs:start (run)` | Start the server without a model |
 | Server | `/hfs:stop` | Stop the server and all models on it |
 | Server | `/hfs:restart (reload)` | Restart the running or last used model |

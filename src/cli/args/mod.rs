@@ -42,7 +42,8 @@ const CLI_STYLES: Styles = Styles::styled()
 /// Every command the binary understands.
 #[derive(Subcommand, Debug, Clone)]
 pub enum Commands {
-    /// Show the server status.
+    /// Show the status: the CLI itself, the machine, the server, and the
+    /// loaded models with the memory each takes.
     Status(StatusArgs),
 
     /// Start the server without a model.

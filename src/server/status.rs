@@ -1,7 +1,8 @@
 // SPDX-FileCopyrightText: 2026 RAprogramm <andrey.rozanov.vl@gmail.com>
 // SPDX-License-Identifier: MIT
 
-//! Server status — health, metrics, live tok/s, KV cache, NPU sidecars.
+//! Status — the CLI itself, the machine, the server, and the loaded models
+//! with the memory each takes.
 
 use std::{collections::HashMap, process::Command};
 
@@ -400,6 +401,85 @@ fn checked_ago(minutes: u64) -> String {
     }
 }
 
+/// Print the section about the CLI itself: the version and the install.
+pub fn print_cli(colors: &ColorScheme) {
+    let mut table = Table::new();
+    table
+        .load_style(presets::UTF8_FULL_CONDENSED)
+        .set_content_arrangement(ContentArrangement::Dynamic);
+    table.add_row(vec![
+        Cell::new("Version"),
+        Cell::new(env!("CARGO_PKG_VERSION")).fg(Color::Green),
+    ]);
+
+    let install = crate::dev::install::installed_path().display().to_string();
+    table.add_row(vec![
+        Cell::new("Install"),
+        crate::dev::install::staleness().map_or_else(
+            || Cell::new(format!("{install} · up to date")).fg(Color::Green),
+            |reason| Cell::new(format!("{install} · {reason}")).fg(Color::Yellow)
+        ),
+    ]);
+    println!("{}\n{table}", colors.colorize("bold", "hfs — the CLI"));
+}
+
+/// The memory the engine and the NPU service take, in kibibytes.
+#[derive(Debug, Default, PartialEq, Eq)]
+struct ServiceMemory {
+    engine: Option<u64>,
+    npu:    Option<u64>
+}
+
+/// The memory each service of a container takes right now.
+fn container_memory(container: &str) -> ServiceMemory {
+    let Ok(output) = Command::new("podman")
+        .args(["top", container, "-o", "rss,comm"])
+        .output()
+    else {
+        return ServiceMemory::default();
+    };
+    if !output.status.success() {
+        return ServiceMemory::default();
+    }
+    parse_container_top(&String::from_utf8_lossy(&output.stdout))
+}
+
+/// Split the `podman top` lines into the engine and the NPU service memory.
+fn parse_container_top(text: &str) -> ServiceMemory {
+    let mut memory = ServiceMemory::default();
+    for line in text.lines() {
+        let mut parts = line.split_whitespace();
+        let (Some(rss), Some(command)) = (parts.next(), parts.next()) else {
+            continue;
+        };
+        let Ok(rss) = rss.parse::<u64>() else {
+            continue;
+        };
+        if command.starts_with("flash_serve") {
+            memory.engine = Some(memory.engine.unwrap_or(0) + rss);
+        } else if command.starts_with("halogen-npu") {
+            memory.npu = Some(memory.npu.unwrap_or(0) + rss);
+        }
+    }
+    memory
+}
+
+/// The kibibytes as a size the user reads.
+fn memory_text(kib: u64) -> String {
+    format!(
+        "{:.1} GiB",
+        crate::weights::gibibytes(kib.saturating_mul(1024))
+    )
+}
+
+/// The memory cell of a models row: the size, or a dash when unknown.
+fn memory_cell(kib: Option<u64>) -> Cell {
+    kib.map_or_else(
+        || Cell::new("—").fg(Color::DarkGrey),
+        |kib| Cell::new(memory_text(kib)).fg(Color::Green)
+    )
+}
+
 impl StatusOutput {
     /// Print the report.
     ///
@@ -407,8 +487,10 @@ impl StatusOutput {
     ///
     /// * `colors` — the colour scheme the terminal uses.
     /// * `detailed` — whether to include the raw token and sidecar counters.
-    pub fn print(&self, _colors: &ColorScheme, detailed: bool) {
-        self.print_table(detailed);
+    pub fn print(&self, colors: &ColorScheme, detailed: bool) {
+        self.print_table(colors, detailed);
+        self.print_models(colors);
+        self.print_next_step();
     }
 
     /// Whether the server container runs at all.
@@ -420,7 +502,9 @@ impl StatusOutput {
     }
 
     /// Print the server report as one table.
-    fn print_table(&self, detailed: bool) {
+    fn print_table(&self, colors: &ColorScheme, detailed: bool) {
+        println!("{}", colors.colorize("bold", "Server"));
+
         let mut table = Table::new();
         table
             .load_style(presets::UTF8_FULL_CONDENSED)
@@ -444,7 +528,64 @@ impl StatusOutput {
         table.add_row(vec![Cell::new("Web search"), self.search_cell()]);
 
         println!("{table}");
-        self.print_next_step();
+    }
+
+    /// Print the models that are loaded and ready, the memory each takes,
+    /// and the command that stops them.
+    fn print_models(&self, colors: &ColorScheme) {
+        if !self.is_running() {
+            return;
+        }
+        let Some(key) = self.model else {
+            return;
+        };
+
+        let npu_only = self.container_status.contains("NPU-only");
+        let memory = container_memory(key.container_name());
+
+        let mut rows: Vec<Vec<Cell>> = Vec::new();
+        if !npu_only {
+            rows.push(vec![
+                Cell::new(key.label().to_string()),
+                Cell::new("ready · answers").fg(Color::Green),
+                memory_cell(memory.engine),
+                Cell::new("hfs stop"),
+            ]);
+        }
+        if !self.npu_sidecars.is_empty() {
+            let state = if npu_only {
+                "served · the NPU models only"
+            } else {
+                "served"
+            };
+            rows.push(vec![
+                Cell::new(format!("NPU sidecars · {}", self.npu_sidecars.len())),
+                Cell::new(state).fg(Color::Green),
+                memory_cell(memory.npu),
+                Cell::new("hfs stop"),
+            ]);
+        }
+        if rows.is_empty() {
+            return;
+        }
+
+        let mut table = Table::new();
+        table
+            .load_style(presets::UTF8_FULL_CONDENSED)
+            .set_content_arrangement(ContentArrangement::Dynamic);
+        table.set_header(vec![
+            Cell::new("Model"),
+            Cell::new("State"),
+            Cell::new("Memory"),
+            Cell::new("Stop"),
+        ]);
+        for row in rows {
+            table.add_row(row);
+        }
+        println!(
+            "\n{}\n{table}",
+            colors.colorize("bold", "Models — loaded and ready")
+        );
     }
 
     /// The state of the server itself.
@@ -669,6 +810,22 @@ fn config_exists() -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_top_lines_split_into_engine_and_npu() {
+        let memory = parse_container_top(
+            "32998364 flash_serve-qwe\n16606956 halogen-npu\n490348 python3\n"
+        );
+        assert_eq!(memory.engine, Some(32_998_364));
+        assert_eq!(memory.npu, Some(16_606_956));
+    }
+
+    #[test]
+    fn a_missing_service_stays_a_dash() {
+        let memory = parse_container_top("32998364 flash_serve-qwe\n");
+        assert_eq!(memory.engine, Some(32_998_364));
+        assert_eq!(memory.npu, None);
+    }
 
     #[test]
     fn a_container_that_vanished_is_not_running() {

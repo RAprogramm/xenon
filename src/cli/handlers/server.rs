@@ -29,6 +29,9 @@ use crate::{
 pub async fn status(config: &Config, args: StatusArgs) -> AppResult<()> {
     let colors = crate::cli::output::scheme();
 
+    crate::server::status::print_cli(colors);
+    println!();
+
     let (machine, check) = crate::system::report::detect_and_check(config.models_dir.as_deref());
     crate::system::report::print_machine(&machine, colors);
     println!();
