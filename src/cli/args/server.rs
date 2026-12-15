@@ -14,7 +14,11 @@ pub struct StatusArgs {
 
     /// Watch mode: refresh the status every given number of seconds.
     #[arg(long, short = 'w', value_name = "SECONDS")]
-    pub watch: Option<u64>
+    pub watch: Option<u64>,
+
+    /// Print one JSON document and exit. Watch mode does not apply.
+    #[arg(long)]
+    pub json: bool
 }
 
 /// The engine options of a start.

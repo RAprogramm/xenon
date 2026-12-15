@@ -16,36 +16,69 @@ use crate::{
 ///
 /// The report is about the machine and the engine: what the machine is,
 /// whether the server runs, which version, when the updates were checked
-/// last. The models have their own report, `hfs model status`.
+/// last. The models have their own report, `hfs model status`. With
+/// `--json` the same facts go out as one machine-readable document.
 ///
 /// # Arguments
 ///
 /// * `config` — the loaded configuration.
-/// * `args` — the detailed and watch flags.
+/// * `args` — the detailed, watch, and json flags.
 ///
 /// # Errors
 ///
 /// Returns an error when the server status cannot be read.
 pub async fn status(config: &Config, args: StatusArgs) -> AppResult<()> {
-    let colors = crate::cli::output::scheme();
-
-    crate::server::status::print_cli(colors);
-    println!();
-
-    let (machine, check) = crate::system::report::detect_and_check(config.models_dir.as_deref());
-    crate::system::report::print_machine(&machine, colors);
-    println!();
-    if crate::system::report::print_unmet(&check, colors) {
-        println!();
+    if args.json {
+        return status_json(config).await;
     }
+    status_human(config, args).await
+}
+
+/// Print the status as one JSON document and exit.
+///
+/// The document carries the schema version, the raw facts, and the warnings
+/// with their codes. A failure prints the error body on stdout, and the
+/// command still exits nonzero with its diagnostics on stderr.
+///
+/// # Errors
+///
+/// Returns an error when the report cannot be built.
+async fn status_json(config: &Config) -> AppResult<()> {
+    match crate::server::status::build_status_report(config).await {
+        Ok(report) => crate::cli::report::print_json(&report),
+        Err(error) => {
+            crate::cli::report::print_error_json(&error);
+            Err(error)
+        }
+    }
+}
+
+/// Print the status for the eye: the warnings on top, the flat sections
+/// below, and the watch loop when asked.
+///
+/// # Errors
+///
+/// Returns an error when the server status cannot be read.
+async fn status_human(config: &Config, args: StatusArgs) -> AppResult<()> {
+    let colors = crate::cli::output::scheme();
+    let (machine, check) = crate::system::report::detect_and_check(config.models_dir.as_deref());
 
     let interval = args.watch.filter(|seconds| *seconds > 0);
     loop {
+        let status = server_status(config).await?;
         if interval.is_some() {
             print!("\x1b[2J\x1b[H");
             std::io::stdout().flush()?;
         }
-        let status = server_status(config).await?;
+
+        crate::server::status::print_cli(colors);
+        let warnings = crate::server::status::collect_warnings(&status, &check);
+        crate::cli::report::print_warnings(&warnings, colors);
+        println!();
+
+        crate::system::report::print_machine_flat(&machine, colors);
+        println!();
+
         status.print(colors, args.detailed);
         let Some(seconds) = interval else {
             return Ok(());

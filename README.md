@@ -146,6 +146,10 @@ The `/hfs` surface, generated from the plugin's command files (`hfs dev readme` 
 
 Direct CLI beyond the commands above: `hfs init` (onboarding), `hfs update` (check what is new), `hfs upgrade` (apply it; `setup` and `refresh` still work as aliases), `hfs start` (the server without a model), `hfs model use --lowvram`, `hfs config rotate-key` (a new API key everywhere, then a restart), `hfs completions <shell>` (shell completion), `hfs dev check` (all repo checks), `hfs dev install` (build the release binary and install it into `~/.local/bin`).
 
+### JSON output
+
+`hfs status --json` prints one JSON document on stdout for scripts, with the diagnostics on stderr. The document carries a `schema_version` — an integer that adding fields keeps and renaming or removing a field bumps. The values are raw, with the unit in the field name (`memory_total_bytes`, `checked_minutes_ago`, `decode_tok_s`), and the missing ones are `null`. The `warnings` array holds `{code, message, hint}` objects with stable machine-readable codes such as `binary_outdated` and `kv_cache_high`. A failure prints `{"error": {"code", "message"}}` and exits nonzero. Watch mode does not apply to `--json`.
+
 ### Shell completion
 
 The model arguments complete themselves: `model use` offers the installed

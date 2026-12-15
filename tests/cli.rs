@@ -154,6 +154,45 @@ fn status_reports_a_stopped_server() {
 }
 
 #[test]
+fn status_json_is_one_clean_document() {
+    let sandbox = Sandbox::new("status-json");
+    let output = sandbox.run(&["status", "--json"]);
+
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    assert!(
+        !stdout.contains('\u{1b}'),
+        "the JSON document must not carry ANSI codes: {stdout}"
+    );
+    let document: serde_json::Value = serde_json::from_str(&stdout)
+        .unwrap_or_else(|error| panic!("the status JSON does not parse: {error}\n{stdout}"));
+
+    assert_eq!(
+        document["schema_version"], 1,
+        "the schema version is missing"
+    );
+    for section in ["cli", "machine", "server", "models", "warnings"] {
+        assert!(
+            document.get(section).is_some(),
+            "the {section} section is missing: {stdout}"
+        );
+    }
+    assert!(
+        document["warnings"].is_array(),
+        "the warnings must be an array: {stdout}"
+    );
+    assert!(
+        document["server"]["running"].is_boolean(),
+        "the server state must be a boolean: {stdout}"
+    );
+
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(
+        !stderr.contains("schema_version"),
+        "the document belongs to stdout alone, the diagnostics stay on stderr: {stderr}"
+    );
+}
+
+#[test]
 fn init_lists_the_machine_requirements() {
     let sandbox = Sandbox::new("init");
     let output = sandbox.run(&["init"]);

@@ -7,9 +7,13 @@
 use std::{collections::HashMap, process::Command};
 
 use comfy_table::{Cell, Color, ContentArrangement, Table, presets};
+use serde::Serialize;
 
 use crate::{
-    cli::output::ColorScheme,
+    cli::{
+        output::{ColorScheme, field, fmt_num},
+        report::{SCHEMA_VERSION, Warning, WarningCode}
+    },
     config::Config,
     error::{AppError, AppResult},
     podman::container_env,
@@ -18,21 +22,12 @@ use crate::{
         HFS_SEARCH_CONTAINER, container_running, last_used_model, running_model_key,
         server_without_checkpoint
     },
+    system::{
+        check::{MachineCheck, Requirement, State},
+        machine::MachineInfo
+    },
     weights::freshness_for
 };
-
-fn fmt_num(n: u64) -> String {
-    let s = n.to_string();
-    let mut result = String::new();
-    let chars: Vec<char> = s.chars().rev().collect();
-    for (i, c) in chars.iter().enumerate() {
-        if i > 0 && i % 3 == 0 {
-            result.push(',');
-        }
-        result.push(*c);
-    }
-    result.chars().rev().collect()
-}
 
 /// Status output structure.
 #[derive(Debug, Clone)]
@@ -401,26 +396,48 @@ fn checked_ago(minutes: u64) -> String {
     }
 }
 
+/// The age of the last registry check, in the words the status uses.
+fn update_checked_text() -> String {
+    crate::registry::upstream::load_cache().map_or_else(
+        || "never checked".to_string(),
+        |cache| {
+            let minutes = std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map_or(0, |now| now.as_secs().saturating_sub(cache.fetched_at) / 60);
+            checked_ago(minutes)
+        }
+    )
+}
+
+/// The age of the last registry check, in minutes, for the machine-readable
+/// report. `None` when the registry was never checked.
+fn update_checked_minutes() -> Option<u64> {
+    let cache = crate::registry::upstream::load_cache()?;
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |moment| moment.as_secs());
+    Some(now.saturating_sub(cache.fetched_at) / 60)
+}
+
 /// Print the section about the CLI itself: the version and the install.
 pub fn print_cli(colors: &ColorScheme) {
-    let mut table = Table::new();
-    table
-        .load_style(presets::UTF8_FULL_CONDENSED)
-        .set_content_arrangement(ContentArrangement::Dynamic);
-    table.add_row(vec![
-        Cell::new("Version"),
-        Cell::new(env!("CARGO_PKG_VERSION")).fg(Color::Green),
-    ]);
+    println!(
+        "{}",
+        colors.colorize("bold", &format!("hfs {}", env!("CARGO_PKG_VERSION")))
+    );
 
     let install = crate::dev::install::installed_path().display().to_string();
-    table.add_row(vec![
-        Cell::new("Install"),
-        crate::dev::install::staleness().map_or_else(
-            || Cell::new(format!("{install} · up to date")).fg(Color::Green),
-            |reason| Cell::new(format!("{install} · {reason}")).fg(Color::Yellow)
-        ),
-    ]);
-    println!("{}\n{table}", colors.colorize("bold", "hfs — the CLI"));
+    let stale = crate::dev::install::staleness();
+    let mark = if stale.is_none() {
+        colors.colorize("green", "●")
+    } else {
+        colors.colorize("yellow", "▲")
+    };
+    let value = stale.map_or_else(
+        || format!("{install} · up to date"),
+        |reason| format!("{install} · {reason}")
+    );
+    crate::cli::output::field("Install", &format!("{mark} {value}"));
 }
 
 /// The memory the engine and the NPU service take, in kibibytes.
@@ -509,33 +526,39 @@ impl StatusOutput {
         !self.container_status.is_empty() && !self.container_status.starts_with("not running")
     }
 
-    /// Print the server report as one table.
+    /// Print the server report as a flat list of fields.
     fn print_table(&self, colors: &ColorScheme, detailed: bool) {
-        println!("{}", colors.colorize("bold", "Server"));
+        println!(
+            "{}  {}",
+            colors.colorize("bold", "Server"),
+            self.server_state(colors)
+        );
 
-        let mut table = Table::new();
-        table
-            .load_style(presets::UTF8_FULL_CONDENSED)
-            .set_content_arrangement(ContentArrangement::Dynamic);
+        field("Version", &self.version_line(colors));
 
-        let running = self.is_running();
-        table.add_row(vec![Cell::new("Server"), self.server_cell(running)]);
-        table.add_row(vec![Cell::new("Version"), self.version_cell()]);
-
-        if running {
-            self.push_context_row(&mut table);
-            self.push_chats_row(&mut table);
-            self.push_rates_rows(&mut table);
-            self.push_kv_cache_row(&mut table);
+        if self.is_running() {
+            if let Some(text) = self.context_line() {
+                field("Context", &text);
+            }
+            if let Some(text) = self.chats_line(colors) {
+                field("Chats", &text);
+            }
+            if let Some(text) = self.decode_line(colors) {
+                field("Decode", &text);
+            }
+            if let Some(text) = self.served_line(colors) {
+                field("Served", &text);
+            }
+            if let Some(text) = self.kv_cache_line(colors) {
+                field("KV cache", &text);
+            }
             if detailed {
-                self.push_detailed_rows(&mut table);
+                self.push_detailed_fields();
             }
         }
 
-        table.add_row(vec![Cell::new("Update"), self.update_cell()]);
-        table.add_row(vec![Cell::new("Web search"), self.search_cell()]);
-
-        println!("{table}");
+        field("Update", &self.update_line(colors));
+        field("Web search", &self.search_line(colors));
     }
 
     /// Print the models that are loaded and ready, the memory each takes,
@@ -596,54 +619,51 @@ impl StatusOutput {
         );
     }
 
-    /// The state of the server itself.
+    /// The state of the server itself, with its status symbol.
     ///
     /// The server is the engine: installed and configured, it is ready even
     /// when nothing serves yet — a model that is not loaded is not a server
     /// that is gone.
-    fn server_cell(&self, running: bool) -> Cell {
-        if self.version.is_none() && !running {
-            return Cell::new("not installed — run `hfs init`").fg(Color::Yellow);
+    fn server_state(&self, colors: &ColorScheme) -> String {
+        if self.version.is_none() && !self.is_running() {
+            return colors.colorize("yellow", "▲ not installed — run `hfs init`");
         }
-        if running {
-            return Cell::new(&self.container_status).fg(Color::Green);
+        if self.is_running() {
+            return format!(
+                "{} {}",
+                colors.colorize("green", "●"),
+                self.container_status
+            );
         }
-        Cell::new("ready · idle").fg(Color::DarkGrey)
+        colors.colorize("dim", "ready · idle")
     }
 
     /// The engine version and the port it answers on.
-    fn version_cell(&self) -> Cell {
-        if !self.is_running() {
-            let installed = self.version.clone().map(|version| format!("v{version} · "));
-            let prefix = installed.unwrap_or_default();
-            return Cell::new(format!("{prefix}port {}", self.port)).fg(Color::DarkGrey);
-        }
+    fn version_line(&self, colors: &ColorScheme) -> String {
         let version = self
             .version
             .as_deref()
             .map_or_else(String::new, |version| format!("v{version} · "));
-        Cell::new(format!("{}port {}", version, self.port)).fg(Color::Green)
+        let text = format!("{version}port {}", self.port);
+        if self.is_running() {
+            colors.colorize("green", &text)
+        } else {
+            colors.colorize("dim", &text)
+        }
     }
 
     /// The context the engine was started with.
-    fn push_context_row(&self, table: &mut Table) {
-        let Some(ctx) = self.context else {
-            return;
-        };
+    fn context_line(&self) -> Option<String> {
+        let ctx = self.context?;
         let vision = self.vision.map_or_else(String::new, |on| {
             format!(" · vision {}", if on { "on" } else { "off" })
         });
-        table.add_row(vec![
-            Cell::new("Context"),
-            Cell::new(format!("{ctx} tokens{vision}")),
-        ]);
+        Some(format!("{} tokens{vision}", fmt_num(ctx)))
     }
 
-    /// The chats the engine serves right now.
-    fn push_chats_row(&self, table: &mut Table) {
-        let Some(slots) = self.slots else {
-            return;
-        };
+    /// The chats the engine serves right now, with the state symbol.
+    fn chats_line(&self, colors: &ColorScheme) -> Option<String> {
+        let slots = self.slots?;
         let in_flight = self.in_flight.unwrap_or(0);
         let queued = self.queued.unwrap_or(0);
         let waiting = if queued > 0 {
@@ -652,120 +672,101 @@ impl StatusOutput {
             String::new()
         };
         let text = format!("{in_flight} of {slots} in use{waiting}");
-        let cell = if in_flight > 0 || queued > 0 {
-            Cell::new(text).fg(Color::Yellow)
+        Some(if in_flight > 0 || queued > 0 {
+            format!("{} {text}", colors.colorize("yellow", "▲"))
         } else {
-            Cell::new(text).fg(Color::Green)
-        };
-        table.add_row(vec![Cell::new("Chats"), cell]);
+            format!("{} {text}", colors.colorize("green", "●"))
+        })
     }
 
-    /// The speeds the engine reports since its start.
-    fn push_rates_rows(&self, table: &mut Table) {
-        if let Some(tok_s) = self.decode_tok_s {
-            table.add_row(vec![
-                Cell::new("Decode"),
-                Cell::new(format!("{tok_s:.1} tok/s average")).fg(Color::Green),
-            ]);
-        }
-        if let (Some(prompt_tok_s), Some(prompt_total), Some(gen_total)) = (
-            self.prompt_tok_s,
-            self.prompt_tokens_total,
-            self.generated_tokens_total
-        ) {
-            let prompt_rate = format!("{prompt_tok_s:.0}");
-            table.add_row(vec![
-                Cell::new("Served"),
-                Cell::new(format!(
-                    "{} prompt at {} tok/s · {} generated",
-                    fmt_num(prompt_total),
-                    prompt_rate,
-                    fmt_num(gen_total)
-                )),
-            ]);
-        }
+    /// The decode speed the engine reports since its start.
+    fn decode_line(&self, colors: &ColorScheme) -> Option<String> {
+        let tok_s = self.decode_tok_s?;
+        Some(format!(
+            "{} {tok_s:.1} tok/s average",
+            colors.colorize("green", "●")
+        ))
     }
 
-    /// The KV cache fill level.
-    fn push_kv_cache_row(&self, table: &mut Table) {
-        let (Some(kv_type), Some(pool)) = (&self.kv_cache_type, self.kv_pool_positions) else {
-            return;
-        };
-        let cell = self.kv_used_positions.map_or_else(
-            || Cell::new(format!("{kv_type} · pool {} positions", fmt_num(pool))).fg(Color::Green),
-            |used| {
-                let percent = used.saturating_mul(100).checked_div(pool).unwrap_or(0);
-                let text = format!(
-                    "{} · {} of {} positions ({percent}%)",
-                    kv_type,
-                    fmt_num(used),
-                    fmt_num(pool)
-                );
-                if percent < 70 {
-                    Cell::new(text).fg(Color::Green)
-                } else if percent < 90 {
-                    Cell::new(text).fg(Color::Yellow)
-                } else {
-                    Cell::new(text).fg(Color::Red)
-                }
-            }
+    /// The prompt and generated counters with the prefill speed.
+    fn served_line(&self, colors: &ColorScheme) -> Option<String> {
+        let (prompt_tok_s, prompt_total, gen_total) = (
+            self.prompt_tok_s?,
+            self.prompt_tokens_total?,
+            self.generated_tokens_total?
         );
-        table.add_row(vec![Cell::new("KV cache"), cell]);
+        Some(format!(
+            "{} {} prompt at {:.0} tok/s · {} generated",
+            colors.colorize("green", "●"),
+            fmt_num(prompt_total),
+            prompt_tok_s,
+            fmt_num(gen_total)
+        ))
+    }
+
+    /// The KV cache fill level, with the state symbol and the 70/90 colors.
+    fn kv_cache_line(&self, colors: &ColorScheme) -> Option<String> {
+        let kv_type = self.kv_cache_type.as_deref()?;
+        let pool = self.kv_pool_positions?;
+        let Some(used) = self.kv_used_positions else {
+            let text = format!("{kv_type} · pool {} positions", fmt_num(pool));
+            return Some(format!("{} {text}", colors.colorize("green", "●")));
+        };
+        let percent = self.kv_percent().unwrap_or(0);
+        let text = format!(
+            "{} · {} of {} positions ({percent}%)",
+            kv_type,
+            fmt_num(used),
+            fmt_num(pool)
+        );
+        Some(match percent {
+            0..=69 => format!("{} {text}", colors.colorize("green", "●")),
+            70..=89 => format!("{} {text}", colors.colorize("yellow", "▲")),
+            _ => format!("{} {text}", colors.colorize("red", "▲"))
+        })
     }
 
     /// The counters the short report leaves out.
-    fn push_detailed_rows(&self, table: &mut Table) {
+    fn push_detailed_fields(&self) {
         if let Some(total) = self.prompt_tokens_total {
-            table.add_row(vec![Cell::new("Prompt tokens"), Cell::new(fmt_num(total))]);
+            field("Prompt tokens", &fmt_num(total));
         }
         if let Some(total) = self.generated_tokens_total {
-            table.add_row(vec![
-                Cell::new("Generated tokens"),
-                Cell::new(fmt_num(total)),
-            ]);
+            field("Generated tokens", &fmt_num(total));
         }
         if !self.npu_sidecars.is_empty() {
-            table.add_row(vec![
-                Cell::new("NPU sidecars"),
-                Cell::new(self.npu_sidecars.join(", ")),
-            ]);
+            field("NPU sidecars", &self.npu_sidecars.join(", "));
         }
         if let Some(freshness) = &self.weights_freshness {
-            table.add_row(vec![Cell::new("Weights"), Cell::new(freshness.clone())]);
+            field("Weights", freshness);
         }
     }
 
-    /// The state of the engine image against the upstream registry.
-    ///
-    /// One row: the verdict from the update check plus the time of the last
-    /// check. The verdict is green when up to date, yellow otherwise.
-    fn update_cell(&self) -> Cell {
-        let checked = crate::registry::upstream::load_cache().map_or_else(
-            || "never checked".to_string(),
-            |cache| {
-                let minutes = std::time::SystemTime::now()
-                    .duration_since(std::time::UNIX_EPOCH)
-                    .map_or(0, |now| now.as_secs().saturating_sub(cache.fetched_at) / 60);
-                checked_ago(minutes)
-            }
-        );
-
+    /// The state of the engine image against the upstream registry, with the
+    /// time of the last check.
+    fn update_line(&self, colors: &ColorScheme) -> String {
+        let checked = update_checked_text();
         self.update_hint.as_ref().map_or_else(
-            || Cell::new(format!("up to date · {checked}")).fg(Color::Green),
-            |hint| Cell::new(format!("{hint} · {checked}")).fg(Color::Yellow)
+            || format!("{} up to date · {checked}", colors.colorize("green", "●")),
+            |hint| format!("{} {hint} · {checked}", colors.colorize("yellow", "▲"))
         )
     }
 
-    /// The state of the local web search service.
-    fn search_cell(&self) -> Cell {
+    /// The state of the local web search service, with the state symbol.
+    fn search_line(&self, colors: &ColorScheme) -> String {
         match self.search_status {
-            SearchStatus::Running => Cell::new("on — the local service answers").fg(Color::Green),
-            SearchStatus::Stopped => {
-                Cell::new("off — stopped. Start it: hfs search start").fg(Color::Yellow)
-            }
-            SearchStatus::NotSetup => {
-                Cell::new("off — not set up: hfs search install").fg(Color::Yellow)
-            }
+            SearchStatus::Running => format!(
+                "{} on — the local service answers",
+                colors.colorize("green", "●")
+            ),
+            SearchStatus::Stopped => format!(
+                "{} off — stopped. Start it: hfs search start",
+                colors.colorize("yellow", "▲")
+            ),
+            SearchStatus::NotSetup => format!(
+                "{} off — not set up: hfs search install",
+                colors.colorize("yellow", "▲")
+            )
         }
     }
 
@@ -804,6 +805,359 @@ impl StatusOutput {
             crate::cli::output::hint("Next: load a model — `hfs model use <model>`");
             crate::cli::output::hint("Or serve the NPU models alone — `hfs npu serve`");
         }
+    }
+}
+
+/// Collect the warnings the status carries: the outdated binary, the engine
+/// update, the nearly full KV cache, and the requirements the machine
+/// misses.
+///
+/// The human report prints them at the top with the fixes; the JSON report
+/// carries them as the `warnings` array with the same codes.
+///
+/// # Arguments
+///
+/// * `status` — the server status the warnings come from.
+/// * `check` — the machine check the unmet requirements come from.
+#[must_use]
+pub fn collect_warnings(status: &StatusOutput, check: &MachineCheck) -> Vec<Warning> {
+    let mut warnings = Vec::new();
+
+    if let Some(reason) = crate::dev::install::staleness() {
+        warnings.push(Warning::new(
+            WarningCode::BinaryOutdated,
+            format!("The CLI binary is outdated — {reason}"),
+            Some("hfs dev install".to_string())
+        ));
+    }
+    if let Some(hint) = &status.update_hint {
+        warnings.push(Warning::new(
+            WarningCode::EngineUpdateAvailable,
+            hint.clone(),
+            Some("hfs upgrade --engine".to_string())
+        ));
+    }
+    if let Some(percent) = status.kv_percent()
+        && percent >= 90
+    {
+        warnings.push(Warning::new(
+            WarningCode::KvCacheHigh,
+            format!("The KV cache is {percent}% full — restart the model to clear it: `hfs model restart`"),
+            Some("hfs model restart".to_string())
+        ));
+    }
+    for requirement in &check.requirements {
+        if requirement.state != State::Met {
+            warnings.push(Warning::new(
+                WarningCode::RequirementUnmet,
+                format!("{} — {}", requirement.name, requirement.found),
+                requirement.fix.clone()
+            ));
+        }
+    }
+
+    warnings
+}
+
+/// Build the JSON status report from the machine and the server.
+///
+/// # Errors
+///
+/// Returns an error when the server status cannot be read.
+pub async fn build_status_report(config: &Config) -> AppResult<StatusReport> {
+    let (machine, check) = crate::system::report::detect_and_check(config.models_dir.as_deref());
+    let status = server_status(config).await?;
+    let warnings = collect_warnings(&status, &check);
+
+    Ok(StatusReport {
+        schema_version: SCHEMA_VERSION,
+        cli: CliReport {
+            version:      env!("CARGO_PKG_VERSION"),
+            install_path: crate::dev::install::installed_path().display().to_string(),
+            up_to_date:   crate::dev::install::staleness().is_none()
+        },
+        machine: MachineReport::new(&machine, &check),
+        server: status.to_server_report(),
+        models: model_reports(&status),
+        warnings
+    })
+}
+
+/// The JSON report of the status: the CLI, the machine, the server, the
+/// loaded models, and the warnings.
+#[derive(Debug, Serialize)]
+pub struct StatusReport {
+    /// The version of the JSON contract, for the scripts that read it.
+    schema_version: u32,
+    /// The CLI itself: its version and its install.
+    cli:            CliReport,
+    /// The machine and the requirements it meets.
+    machine:        MachineReport,
+    /// The server, its engine, and its counters.
+    server:         ServerReport,
+    /// The models loaded and ready.
+    models:         Vec<ModelReport>,
+    /// The warnings, each with its code and its fix.
+    warnings:       Vec<Warning>
+}
+
+/// The CLI section of the report.
+#[derive(Debug, Serialize)]
+struct CliReport {
+    /// The version of the CLI binary.
+    version:      &'static str,
+    /// Where the CLI binary lives.
+    install_path: String,
+    /// Whether the binary is up to date with the source.
+    up_to_date:   bool
+}
+
+/// The machine section of the report, in raw bytes and stable keys.
+#[derive(Debug, Serialize)]
+struct MachineReport {
+    /// The processor model.
+    cpu_model:              String,
+    /// The processor thread count.
+    cpu_threads:            usize,
+    /// The total memory, in bytes.
+    memory_total_bytes:     u64,
+    /// The memory free right now, in bytes.
+    memory_available_bytes: u64,
+    /// The graphics card name, when one was found.
+    gpu_name:               Option<String>,
+    /// The graphics driver, when one was found.
+    gpu_driver:             Option<String>,
+    /// The graphics memory, in bytes.
+    gpu_vram_total_bytes:   Option<u64>,
+    /// The unified graphics memory, in bytes.
+    gpu_gtt_total_bytes:    Option<u64>,
+    /// The accelerator device, when one was found.
+    npu_device:             Option<String>,
+    /// The accelerator driver, when one was found.
+    npu_driver:             Option<String>,
+    /// The free disk space, in bytes.
+    disk_free_bytes:        Option<u64>,
+    /// The total disk space, in bytes.
+    disk_total_bytes:       Option<u64>,
+    /// The kernel release.
+    kernel_release:         String,
+    /// The container runtime, when one was found.
+    runtime:                Option<String>,
+    /// Every requirement, with the state the machine meets it in.
+    requirements:           Vec<RequirementReport>
+}
+
+/// One machine requirement in the report.
+#[derive(Debug, Serialize)]
+struct RequirementReport {
+    /// What the requirement is.
+    name:  &'static str,
+    /// The state: `met`, `warning`, or `missing`.
+    state: &'static str,
+    /// What to do when the requirement is not met.
+    fix:   Option<String>
+}
+
+/// The server section of the report.
+#[derive(Debug, Serialize)]
+struct ServerReport {
+    /// Whether the server container runs.
+    running:                bool,
+    /// The container status text, when it runs.
+    container_status:       Option<String>,
+    /// The engine version.
+    version:                Option<String>,
+    /// The port the server answers on.
+    port:                   u16,
+    /// The last model the server served.
+    last_used_model:        Option<String>,
+    /// The context the engine started with, in tokens.
+    context_tokens:         Option<u64>,
+    /// Whether vision is enabled.
+    vision:                 Option<bool>,
+    /// The chat slots the engine serves.
+    slots:                  Option<u32>,
+    /// The requests in flight.
+    in_flight:              Option<u32>,
+    /// The requests queued.
+    queued:                 Option<u32>,
+    /// The decode speed, in tokens per second.
+    decode_tok_s:           Option<f64>,
+    /// The prefill speed, in tokens per second.
+    prompt_tok_s:           Option<f64>,
+    /// The prompt tokens served since the start.
+    prompt_tokens_total:    Option<u64>,
+    /// The tokens generated since the start.
+    generated_tokens_total: Option<u64>,
+    /// The KV cache dtype.
+    kv_cache_type:          Option<String>,
+    /// The KV cache pool, in positions.
+    kv_pool_positions:      Option<u64>,
+    /// The KV cache positions in use.
+    kv_used_positions:      Option<u64>,
+    /// The engine image against the upstream registry.
+    update:                 UpdateReport,
+    /// The web search service: `running`, `stopped`, or `not_setup`.
+    search:                 &'static str
+}
+
+/// The update section of the report.
+#[derive(Debug, Serialize)]
+struct UpdateReport {
+    /// Whether the engine image is up to date.
+    up_to_date:          bool,
+    /// The verdict of the update check, when an update exists.
+    hint:                Option<String>,
+    /// The age of the last registry check, in minutes.
+    checked_minutes_ago: Option<u64>
+}
+
+/// One loaded model in the report.
+#[derive(Debug, Serialize)]
+struct ModelReport {
+    /// The machine-readable id of the model.
+    id:           String,
+    /// The name the terminal shows.
+    label:        String,
+    /// The state: `ready` for the big model, `served` for a sidecar.
+    state:        &'static str,
+    /// The memory the model takes, in bytes.
+    memory_bytes: Option<u64>,
+    /// The command that stops the model.
+    stop_command: String
+}
+
+impl MachineReport {
+    /// Build the machine section from the facts and the check.
+    fn new(info: &MachineInfo, check: &MachineCheck) -> Self {
+        Self {
+            cpu_model:              info.cpu.model.clone(),
+            cpu_threads:            info.cpu.threads,
+            memory_total_bytes:     info.memory.total,
+            memory_available_bytes: info.memory.available,
+            gpu_name:               info.gpu.as_ref().map(|gpu| gpu.name.clone()),
+            gpu_driver:             info.gpu.as_ref().map(|gpu| gpu.driver.clone()),
+            gpu_vram_total_bytes:   info.gpu.as_ref().map(|gpu| gpu.vram_total),
+            gpu_gtt_total_bytes:    info.gpu.as_ref().map(|gpu| gpu.gtt_total),
+            npu_device:             info.npu.as_ref().map(|npu| npu.device.clone()),
+            npu_driver:             info.npu.as_ref().map(|npu| npu.driver.clone()),
+            disk_free_bytes:        info.disk.as_ref().map(|disk| disk.free),
+            disk_total_bytes:       info.disk.as_ref().map(|disk| disk.total),
+            kernel_release:         info.kernel.release.clone(),
+            runtime:                info.runtime.as_ref().map(|runtime| runtime.name.clone()),
+            requirements:           check
+                .requirements
+                .iter()
+                .map(RequirementReport::new)
+                .collect()
+        }
+    }
+}
+
+impl RequirementReport {
+    /// Build one requirement row from the checked requirement.
+    fn new(requirement: &Requirement) -> Self {
+        let state = match requirement.state {
+            State::Met => "met",
+            State::Missing => "missing",
+            State::Warning => "warning"
+        };
+        Self {
+            name: requirement.name,
+            state,
+            fix: requirement.fix.clone()
+        }
+    }
+}
+
+impl StatusOutput {
+    /// The server section of the report.
+    fn to_server_report(&self) -> ServerReport {
+        ServerReport {
+            running:                self.is_running(),
+            container_status:       (!self.container_status.is_empty())
+                .then(|| self.container_status.clone()),
+            version:                self.version.clone(),
+            port:                   self.port,
+            last_used_model:        self.last_used.map(|key| key.to_string()),
+            context_tokens:         self.context,
+            vision:                 self.vision,
+            slots:                  self.slots,
+            in_flight:              self.in_flight,
+            queued:                 self.queued,
+            decode_tok_s:           self.decode_tok_s,
+            prompt_tok_s:           self.prompt_tok_s,
+            prompt_tokens_total:    self.prompt_tokens_total,
+            generated_tokens_total: self.generated_tokens_total,
+            kv_cache_type:          self.kv_cache_type.clone(),
+            kv_pool_positions:      self.kv_pool_positions,
+            kv_used_positions:      self.kv_used_positions,
+            update:                 UpdateReport {
+                up_to_date:          self.update_hint.is_none(),
+                hint:                self.update_hint.clone(),
+                checked_minutes_ago: update_checked_minutes()
+            },
+            search:                 match self.search_status {
+                SearchStatus::Running => "running",
+                SearchStatus::Stopped => "stopped",
+                SearchStatus::NotSetup => "not_setup"
+            }
+        }
+    }
+
+    /// The KV cache fill level in percent, when both numbers are known.
+    fn kv_percent(&self) -> Option<u64> {
+        let used = self.kv_used_positions?;
+        let pool = self.kv_pool_positions?;
+        Some(used.saturating_mul(100).checked_div(pool).unwrap_or(0))
+    }
+}
+
+/// The loaded models of the report, with the memory and the stop command.
+fn model_reports(status: &StatusOutput) -> Vec<ModelReport> {
+    let mut reports = Vec::new();
+    if !status.is_running() {
+        return reports;
+    }
+    let Some(key) = status.model else {
+        return reports;
+    };
+
+    let npu_only = status.container_status.contains("NPU-only");
+    let memory = container_memory(key.container_name());
+
+    if !npu_only {
+        let stop = if status.npu_sidecars.is_empty() {
+            "hfs start"
+        } else {
+            "hfs npu serve"
+        };
+        reports.push(ModelReport {
+            id:           key.to_string(),
+            label:        key.label().to_string(),
+            state:        "ready",
+            memory_bytes: memory.engine.map(|kib| kib.saturating_mul(1024)),
+            stop_command: stop.to_string()
+        });
+    }
+    for id in &status.npu_sidecars {
+        reports.push(ModelReport {
+            id:           id.clone(),
+            label:        id.clone(),
+            state:        "served",
+            memory_bytes: crate::registry::npu::model_size_gib(id).map(gibibytes_to_bytes),
+            stop_command: format!("hfs npu stop {id}")
+        });
+    }
+
+    reports
+}
+
+/// The gibibytes of an NPU model as a count of bytes.
+fn gibibytes_to_bytes(gib: f64) -> u64 {
+    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+    {
+        (gib * 1_073_741_824.0).round() as u64
     }
 }
 
