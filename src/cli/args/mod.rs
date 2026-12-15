@@ -45,10 +45,15 @@ pub enum Commands {
     /// Show the server status.
     Status(StatusArgs),
 
-    /// Start the server alone, without a model.
+    /// Start the server without a model.
+    ///
+    /// The server comes up empty. Load a model with `hfs model use <model>`.
     Start,
 
-    /// Stop the server.
+    /// Stop the server and all models on it.
+    ///
+    /// The search service stops too. The server comes back with
+    /// `hfs model use <model>`.
     Stop,
 
     /// Manage the models: list, install, remove, switch.

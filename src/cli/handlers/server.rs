@@ -54,7 +54,7 @@ pub async fn status(config: &Config, args: StatusArgs) -> AppResult<()> {
 pub async fn stop(_config: &Config) -> AppResult<()> {
     crate::server::stop_server().await?;
     crate::cli::output::hint(
-        "Next: start the server alone — `hfs start`, or load a model — `hfs model use qwen4-35b`"
+        "Next: start the server without a model — `hfs start`, or load a model — `hfs model use qwen4-35b`"
     );
     Ok(())
 }

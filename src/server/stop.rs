@@ -80,7 +80,7 @@ pub async fn stop_server() -> AppResult<()> {
         return Ok(());
     }
 
-    ok("Stopped.");
+    ok("Server stopped.");
     Ok(())
 }
 

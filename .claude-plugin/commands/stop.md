@@ -1,6 +1,6 @@
 ---
 category: Server
-description: Stop the server
+description: Stop the server and all models on it
 order: 21
 ---
 

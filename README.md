@@ -129,8 +129,8 @@ The `/hfs` surface, generated from the plugin's command files (`hfs dev readme` 
 | Category | Command | Description |
 |---|---|---|
 | Server | `/hfs:status` | Show server status |
-| Server | `/hfs:start (run)` | Start the server alone, without a model |
-| Server | `/hfs:stop` | Stop the server |
+| Server | `/hfs:start (run)` | Start the server without a model |
+| Server | `/hfs:stop` | Stop the server and all models on it |
 | Server | `/hfs:restart (reload)` | Restart the running or last used model, detached, and wait until it answers |
 | Server | `/hfs:serve` | Serve only the NPU's small models — the big model stays on disk |
 | Server | `/hfs:npu [status\|list\|check\|update\|probe\|host-check\|host-install\|serve\|autostart ...]` | Manage NPU sidecar models (status/list/check/update/probe/serve/autostart) |
@@ -144,7 +144,7 @@ The `/hfs` surface, generated from the plugin's command files (`hfs dev readme` 
 
 <!-- commands:end -->
 
-Direct CLI beyond the commands above: `hfs init` (onboarding), `hfs update` (check what is new), `hfs upgrade` (apply it; `setup` and `refresh` still work as aliases), `hfs start` (the server alone, without a model), `hfs model use --lowvram`, `hfs config rotate-key` (a new API key everywhere, then a restart), `hfs completions <shell>` (shell completion), `hfs dev check` (all repo checks).
+Direct CLI beyond the commands above: `hfs init` (onboarding), `hfs update` (check what is new), `hfs upgrade` (apply it; `setup` and `refresh` still work as aliases), `hfs start` (the server without a model), `hfs model use --lowvram`, `hfs config rotate-key` (a new API key everywhere, then a restart), `hfs completions <shell>` (shell completion), `hfs dev check` (all repo checks).
 
 ### Shell completion
 
@@ -197,7 +197,7 @@ To use the commands from any folder, install the integration as a plugin from yo
 
 Then the commands are `/hfs:status`, `/hfs:start`, `/hfs:stop`, `/hfs:use <model>`, `/hfs:serve`, `/hfs:npu status`, `/hfs:models`, `/hfs:installed`, `/hfs:install <model>`, `/hfs:delete <model>`, `/hfs:restart`, `/hfs:init`, and `/hfs:help`.
 
-No clone needed: on a machine without Halogen Flash, `/hfs` says so, `/hfs init` starts setup in the background, `/hfs status` shows progress, and `/hfs start` boots the server alone once it is ready; the model loads with `/hfs use`. Use `/hfs models` to see installed/running models and pick one.
+No clone needed: on a machine without Halogen Flash, `/hfs` says so, `/hfs init` starts setup in the background, `/hfs status` shows progress, and `/hfs start` boots the server without a model once it is ready; the model loads with `/hfs use`. Use `/hfs models` to see installed/running models and pick one.
 
 ### Web search for Claude Code
 

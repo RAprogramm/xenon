@@ -255,7 +255,7 @@ fn stop_reports_the_stopped_server() {
 
     let output = sandbox.run(&["stop"]);
 
-    assert!(holds(&output, "Stopped"), "{}", text(&output));
+    assert!(holds(&output, "Server stopped"), "{}", text(&output));
     assert!(
         sandbox.calls().iter().any(|call| call.contains("stop")),
         "{:?}",

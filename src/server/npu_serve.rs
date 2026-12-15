@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 RAprogramm <andrey.rozanov.vl@gmail.com>
 // SPDX-License-Identifier: MIT
 
-//! Start the server without a big checkpoint — alone or with the NPU sidecars.
+//! Start the server without a model — empty or with the NPU sidecars.
 
 use crate::{
     cli::output::info,
@@ -175,7 +175,7 @@ pub async fn serve_npu(config: &Config) -> AppResult<()> {
     serve(config, Some(ids)).await
 }
 
-/// Start the server alone — no checkpoint, no NPU models.
+/// Start the server without a model — no NPU models either.
 ///
 /// # Errors
 ///
