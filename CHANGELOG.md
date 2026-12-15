@@ -426,6 +426,7 @@ All notable changes are generated from the commit history by `hfs dev changelog`
 
 
 ### Maintenance
+- bump the hfs plugin to 1.1.5 [skip ci]
 - bump the hfs plugin to 1.1.4 [skip ci]
 - up deps
 - commit all pending working tree changes
