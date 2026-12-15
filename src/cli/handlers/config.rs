@@ -96,16 +96,21 @@ pub async fn rotate_key(config: &mut Config) -> AppResult<()> {
     config.halogen_api_key = Some(key.clone());
     ok(&format!("New API key: {}", masked("HALOGEN_API_KEY", &key)));
     info(&format!(
-        "The key is in {}. The old file is backed up at {}.",
+        "The key is in {}. hfs backed up the old file to {}.",
         path.display(),
         backup.display()
     ));
 
     let repo_root = crate::integrations::install::recorded_repo_root();
-    if crate::integrations::claude::write_claude_config(config, repo_root.as_deref()).is_err()
-        && !crate::integrations::claude::update_api_key(&key)?
-    {
-        warn("Claude Code settings were not updated. Run `hfs integrations claude`.");
+    if crate::integrations::claude::settings_point_at_server() {
+        let synced =
+            match crate::integrations::claude::write_claude_config(config, repo_root.as_deref()) {
+                Ok(_) => true,
+                Err(_) => crate::integrations::claude::update_api_key(&key).unwrap_or(false)
+            };
+        if !synced {
+            warn("hfs could not update Claude Code settings. Run `hfs integrations claude`.");
+        }
     }
 
     match crate::integrations::shell_env::write_api_key(&key) {
@@ -116,7 +121,7 @@ pub async fn rotate_key(config: &mut Config) -> AppResult<()> {
         Ok(None) => {
             info("This shell has no startup file hfs knows. Set HALOGEN_API_KEY in it by hand.");
         }
-        Err(e) => warn(&format!("The shell startup file was not written: {e}"))
+        Err(e) => warn(&format!("hfs could not write the shell startup file: {e}"))
     }
 
     match crate::cli::handlers::models::restart(config).await {

@@ -51,7 +51,11 @@ pub fn write_api_key(key: &str) -> AppResult<Option<PathBuf>> {
     let Some(target) = target_for(kind, &home, key) else {
         return Ok(None);
     };
-    let content = std::fs::read_to_string(&target.path).unwrap_or_default();
+    let content = match std::fs::read_to_string(&target.path) {
+        Ok(content) => content,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => String::new(),
+        Err(error) => return Err(error.into())
+    };
     let updated = replace_or_append(&content, &target.marker, &target.line, COMMENT);
     if updated != content {
         if let Some(parent) = target.path.parent()
@@ -74,12 +78,23 @@ pub fn write_api_key(key: &str) -> AppResult<Option<PathBuf>> {
 ///
 /// The temporary file is created with mode 0600 from the start, under a name
 /// no one can guess, and renamed into place only after it is fully written.
+/// A failed write removes the temporary file, so the key never lands in a
+/// stray file next to the startup file.
 ///
 /// # Errors
 ///
 /// Returns an error when the temporary file cannot be written or renamed.
 fn write_private(path: &Path, content: &str) -> AppResult<()> {
     let temporary = path.with_extension(format!("tmp.{}", uuid::Uuid::new_v4().simple()));
+    let result = write_and_rename(&temporary, path, content);
+    if result.is_err() {
+        let _ = std::fs::remove_file(&temporary);
+    }
+    result
+}
+
+/// Write `content` to the temporary file, then rename it over `path`.
+fn write_and_rename(temporary: &Path, path: &Path, content: &str) -> AppResult<()> {
     #[cfg(unix)]
     {
         use std::{io::Write, os::unix::fs::OpenOptionsExt};
@@ -88,15 +103,15 @@ fn write_private(path: &Path, content: &str) -> AppResult<()> {
             .write(true)
             .truncate(true)
             .mode(0o600)
-            .open(&temporary)?;
+            .open(temporary)?;
         file.write_all(content.as_bytes())?;
         file.sync_all()?;
     }
     #[cfg(not(unix))]
     {
-        std::fs::write(&temporary, content)?;
+        std::fs::write(temporary, content)?;
     }
-    std::fs::rename(&temporary, path)?;
+    std::fs::rename(temporary, path)?;
     Ok(())
 }
 
@@ -130,11 +145,21 @@ fn target_for(kind: ShellKind, home: &Path, key: &str) -> Option<ShellTarget> {
 }
 
 /// Replace the managed line in place, or append it under the comment.
+///
+/// A line only counts as the managed one when the marker ends at a word
+/// boundary, so `HALOGEN_API_KEY_FILE` survives a rotation aimed at
+/// `HALOGEN_API_KEY`.
 fn replace_or_append(content: &str, marker: &str, line: &str, comment: &str) -> String {
     let mut out = String::with_capacity(content.len() + line.len() + comment.len() + 2);
     let mut replaced = false;
     for entry in content.lines() {
-        if entry.trim_start().starts_with(marker) {
+        let trimmed = entry.trim_start();
+        let managed = trimmed.starts_with(marker)
+            && matches!(
+                trimmed[marker.len()..].chars().next(),
+                None | Some('=' | ' ' | '\t')
+            );
+        if managed {
             out.push_str(line);
             out.push('\n');
             replaced = true;
@@ -227,6 +252,23 @@ mod tests {
             COMMENT
         );
         assert_eq!(out, format!("{COMMENT}\nexport {KEY_VAR}=\"new\"\n"));
+    }
+
+    #[test]
+    fn test_a_key_file_line_is_left_alone() {
+        let content = format!("set -gx {KEY_VAR}_FILE /run/secrets/halogen-key\n");
+        let out = replace_or_append(
+            &content,
+            &format!("set -gx {KEY_VAR}"),
+            &format!("set -gx {KEY_VAR} = \"new\""),
+            COMMENT
+        );
+        assert_eq!(
+            out,
+            format!(
+                "set -gx {KEY_VAR}_FILE /run/secrets/halogen-key\n{COMMENT}\nset -gx {KEY_VAR} = \"new\"\n"
+            )
+        );
     }
 
     #[test]

@@ -164,6 +164,23 @@ pub fn write_claude_config(config: &Config, repo_root: Option<&Path>) -> AppResu
     Ok(true)
 }
 
+/// Whether the Claude Code settings already point at the local server.
+///
+/// A rotation writes the settings only for a user who opted into the local
+/// server before; the guard keeps `settings.json` of a real-API user out of
+/// the way.
+#[must_use]
+pub fn settings_point_at_server() -> bool {
+    let Ok(data) = read_settings(&settings_path()) else {
+        return false;
+    };
+    data.get("env")
+        .and_then(Value::as_object)
+        .and_then(|env| env.get("ANTHROPIC_BASE_URL"))
+        .and_then(Value::as_str)
+        .is_some_and(|url| url.contains("127.0.0.1") || url.contains("localhost"))
+}
+
 /// Update only the API key inside an existing Claude Code settings file.
 ///
 /// The full integration sync needs the model id; a key rotation must not.
