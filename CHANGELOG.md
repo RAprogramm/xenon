@@ -5,6 +5,7 @@ All notable changes are generated from the commit history by `hfs dev changelog`
 ## Unreleased
 
 ### Added
+- bring the search service up with every model start
 - rotate the API key with hfs config rotate-key
 - make hfs log --pretty actually colorful
 - make hfs log follow live with Ctrl-C exit
@@ -250,6 +251,8 @@ All notable changes are generated from the commit history by `hfs dev changelog`
 
 
 ### Fixed
+- harden the rotated key writes and the settings sync
+- keep the NPU weight copies in the model folder fresh
 - copy every missing NPU model into the model folder, not just the first time
 - create the key temp file private and unique from the start
 - write the shell startup key with owner-only permissions
