@@ -1,15 +1,1 @@
-{
-  "hooks": {
-    "UserPromptSubmit": [
-      {
-        "hooks": [
-          {
-            "type": "command",
-            "command": "hfs hook claude",
-            "timeout": 600
-          }
-        ]
-      }
-    ]
-  }
-}
+{}
