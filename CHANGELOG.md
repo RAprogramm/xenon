@@ -422,6 +422,7 @@ All notable changes are generated from the commit history by `hfs dev changelog`
 
 
 ### Maintenance
+- bump the hfs plugin to 1.1.4 [skip ci]
 - up deps
 - commit all pending working tree changes
 - format
@@ -437,6 +438,7 @@ All notable changes are generated from the commit history by `hfs dev changelog`
 
 
 ### Other
+- Merge remote-tracking branch 'origin/main'
 - format the engine update verdict signature
 - Merge branch 'main' of github.com:RAprogramm/fork-Qwen3.8-Halogen-Flash-Strix-Halo
 
