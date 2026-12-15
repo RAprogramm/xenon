@@ -208,8 +208,13 @@ podman run --rm --name halogen-flash \
   the standard GPU container args the binary uses.
 - NPU sidecar args are added only when NPU models are configured and the device
   is available. The NPU weights from `~/models/halogen/npu` are copied into
-  `<models>/npu` at startup, so they land inside the `/models` volume and no
-  separate NPU mount is needed.
+  `<models>/npu` at startup, and a copy that no longer matches the host is
+  replaced, so refreshed weights reach the container. The weights land inside
+  the `/models` volume; no separate NPU mount is needed.
+- The web search service follows the model container: `hfs model use` starts it
+  once the model container is running, and every stop takes it down before the
+  model. It joins the model container's network, so it cannot run without the
+  model, and the server queries it per search — a restart is never needed.
 - The engine's own port (8730) is **never published**: its protocol has no
   authentication. Only the API (8731, mapped to `$PORT` on the `BIND_HOST`
   address) is reachable.

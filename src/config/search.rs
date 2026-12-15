@@ -327,10 +327,11 @@ pub async fn cmd_status(config: &crate::config::Config) -> AppResult<()> {
     let container = search_container_name();
     let running = is_container_running(container).await?;
     let exists = container_exists(container).await?;
+    let installed = search_dir().exists();
 
     let service = if running {
         "running".to_string()
-    } else if exists {
+    } else if exists || installed {
         "stopped — start it: `hfs search start`".to_string()
     } else {
         "not set up — set it up: `hfs search install`".to_string()
@@ -521,7 +522,7 @@ pub async fn cmd_test(config: &crate::config::Config) -> AppResult<()> {
                 if let Some(err) = c.get("error_code") {
                     if err.as_str() == Some("unavailable") {
                         crate::cli::output::warn(
-                            "The server looked for the search service when it started and did not find it. Start the service while the model is still loading (`hfs search start`), then restart the server: `hfs stop`, `hfs model use`."
+                            "The search service did not answer. Start it: `hfs search start` — the server queries it on every search, so no restart is needed."
                         );
                         return Ok(());
                     }

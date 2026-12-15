@@ -305,8 +305,12 @@ fn run_registry_model(config: &Config, options: &RunOptions) -> AppResult<()> {
         &format!("The server is not here yet; fetching {} ...", spec.image)
     )?;
 
+    let search = crate::server::spawn_search_when_up(config, &container_name);
+
     let cmd = spec.to_command();
     let status = Command::new(&cmd[0]).args(&cmd[1..]).status()?;
+
+    drop(search);
 
     if !status.success() {
         return Err(AppError::PodmanError {

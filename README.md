@@ -201,7 +201,7 @@ No clone needed: on a machine without Halogen Flash, `/hfs` says so, `/hfs init`
 
 ### Web search for Claude Code
 
-Claude Code's built-in web search answers through a search service of your own: run `hfs search install` once (needs Halogen Flash v0.21.0 or newer). Queries then go to your machine's search service and nowhere else. `hfs search status` shows the state and `hfs search test` runs one live search. After a server restart, run `hfs search start` while the model is still loading — the server checks for the service once at startup; `hfs model use` does it for you.
+Claude Code's built-in web search answers through a search service of your own: run `hfs search install` once (needs Halogen Flash v0.21.0 or newer). Queries then go to your machine's search service and nowhere else. `hfs search status` shows the state and `hfs search test` runs one live search. The service follows the model: `hfs model use` starts it once the model container is up, every stop takes it down first, and the server queries it per search — no restart needed.
 
 ---
 
