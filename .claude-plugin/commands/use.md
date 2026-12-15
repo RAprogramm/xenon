@@ -1,6 +1,6 @@
 ---
 category: Models
-description: Start the last used or a named installed model, or show the model table
+description: Switch to a model: stop the current one and wait for the new one
 argument-hint: [model] [--force] [--log] [--lowvram]
 order: 23
 ---

@@ -5,12 +5,15 @@
 
 use clap::{Subcommand, ValueEnum};
 
-use crate::{cli::args::server::EngineArgs, registry::models::ModelKey};
+use crate::{
+    cli::args::server::{EngineArgs, NpuCommand},
+    registry::models::ModelKey
+};
 
 /// The model commands.
 #[derive(Subcommand, Debug, Clone)]
 pub enum ModelsCmd {
-    /// List the models in a grouped table.
+    /// List the main and NPU models in a grouped table.
     #[command(alias = "ls")]
     List {
         /// Which models to show.
@@ -87,11 +90,15 @@ pub enum ModelsCmd {
     #[command(alias = "reload")]
     Restart,
 
+    /// The NPU sidecar models: status, list, check, update, probe, serve, autostart.
+    #[command(subcommand)]
+    Npu(NpuCommand),
+
     /// Report the models: what runs, what was used last, the files, the NPU
     /// sidecars.
     Status,
 
-    /// Show what is known about a model.
+    /// Show what is known about a model: files, context, vision, and NPU sidecars.
     #[command(alias = "info", alias = "show")]
     Detail {
         /// The model key or the number from the list.

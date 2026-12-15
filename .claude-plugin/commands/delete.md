@@ -1,6 +1,6 @@
 ---
 category: Models
-description: Delete a downloaded model (asks to confirm first)
+description: Remove a model: delete the weights and clean up
 argument-hint: <model> [confirm]
 order: 32
 ---

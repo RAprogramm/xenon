@@ -1,6 +1,6 @@
 ---
 category: Server
-description: Restart the running or last used model, detached, and wait until it answers
+description: Restart the running or last used model
 order: 22
 aliases: reload
 ---

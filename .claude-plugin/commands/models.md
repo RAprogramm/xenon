@@ -1,6 +1,6 @@
 ---
 category: Models
-description: List main and NPU models with installed/partial/running status
+description: List the main and NPU models in a grouped table
 argument-hint: [filter] [--group] [--sort] [--reverse] [--names-only]
 order: 30
 ---

@@ -128,18 +128,18 @@ The `/hfs` surface, generated from the plugin's command files (`hfs dev readme` 
 <!-- commands:start -->
 | Category | Command | Description |
 |---|---|---|
-| Server | `/hfs:status` | Show server status |
+| Server | `/hfs:status` | Show the server status |
 | Server | `/hfs:start (run)` | Start the server without a model |
 | Server | `/hfs:stop` | Stop the server and all models on it |
-| Server | `/hfs:restart (reload)` | Restart the running or last used model, detached, and wait until it answers |
-| Server | `/hfs:serve` | Serve only the NPU's small models — the big model stays on disk |
-| Server | `/hfs:npu [status\|list\|check\|update\|probe\|host-check\|host-install\|serve\|autostart ...]` | Manage NPU sidecar models (status/list/check/update/probe/serve/autostart) |
-| Models | `/hfs:install <model>` | Download and install a model without starting it |
-| Models | `/hfs:use [model] [--force] [--log] [--lowvram]` | Start the last used or a named installed model, or show the model table |
-| Models | `/hfs:models [filter] [--group] [--sort] [--reverse] [--names-only]` | List main and NPU models with installed/partial/running status |
+| Server | `/hfs:restart (reload)` | Restart the running or last used model |
+| Server | `/hfs:serve` | Serve the NPU models only — image generation, embeddings, speech — without the big model |
+| Server | `/hfs:npu [status\|list\|check\|update\|probe\|host-check\|host-install\|serve\|autostart ...]` | Manage the NPU sidecar models |
+| Models | `/hfs:install <model>` | Install a model: download the weights and pull the image |
+| Models | `/hfs:use [model] [--force] [--log] [--lowvram]` | Switch to a model: stop the current one and wait for the new one |
+| Models | `/hfs:models [filter] [--group] [--sort] [--reverse] [--names-only]` | List the main and NPU models in a grouped table |
 | Models | `/hfs:installed` | List installed main and NPU models |
-| Models | `/hfs:delete <model> [confirm]` | Delete a downloaded model (asks to confirm first) |
-| Setup | `/hfs:init` | Check this machine and set up Halogen Flash if missing |
+| Models | `/hfs:delete <model> [confirm]` | Remove a model: delete the weights and clean up |
+| Setup | `/hfs:init` | Check this machine and set up Halogen Flash when it is missing |
 | Help | `/hfs:help` | List all Halogen Flash commands with one line each |
 
 <!-- commands:end -->

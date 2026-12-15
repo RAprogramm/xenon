@@ -1,6 +1,6 @@
 ---
 category: Server
-description: Show server status
+description: Show the server status
 order: 10
 ---
 

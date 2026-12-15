@@ -15,6 +15,7 @@ pub mod hooks;
 pub mod prepush;
 pub mod readme;
 pub mod release;
+pub mod sync;
 
 use std::path::PathBuf;
 

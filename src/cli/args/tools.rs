@@ -72,6 +72,12 @@ pub enum DevCmd {
         #[arg(long)]
         check: bool
     },
+    /// Rewrite the plugin command descriptions from the CLI definition.
+    Sync {
+        /// Report whether the descriptions match instead of writing them.
+        #[arg(long)]
+        check: bool
+    },
     /// Rebuild CHANGELOG.md from the committed history.
     Changelog,
     /// Bump the plugin version and regenerate the generated files.

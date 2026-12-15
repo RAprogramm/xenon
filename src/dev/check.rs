@@ -38,6 +38,10 @@ const ALWAYS: &[(&str, &[&str])] = &[
     ),
     ("tests", &["test", "--all-features"]),
     ("documentation", &["doc", "--no-deps", "--all-features"]),
+    (
+        "command sync",
+        &["run", "--quiet", "--", "dev", "sync", "--check"]
+    ),
     ("release build", &["build", "--release", "--all-features"])
 ];
 

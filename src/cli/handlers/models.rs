@@ -54,6 +54,7 @@ pub async fn run(config: &Config, cmd: ModelsCmd, colors: &ColorScheme) -> AppRe
             .await
         }
         ModelsCmd::Restart => restart(config).await,
+        ModelsCmd::Npu(npu_cmd) => crate::npu::execute_npu(config, npu_cmd).await,
         ModelsCmd::Status => crate::models::status::show(config).await,
         ModelsCmd::Detail {
             model

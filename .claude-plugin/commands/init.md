@@ -1,6 +1,6 @@
 ---
 category: Setup
-description: Check this machine and set up Halogen Flash if missing
+description: Check this machine and set up Halogen Flash when it is missing
 order: 40
 ---
 

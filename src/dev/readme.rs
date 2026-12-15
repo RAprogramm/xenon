@@ -66,7 +66,7 @@ fn parse_front_matter(content: &str) -> Vec<(String, String)> {
 }
 
 /// Read one plugin command file.
-fn read_command(path: &Path) -> AppResult<PluginCommand> {
+pub(crate) fn read_command(path: &Path) -> AppResult<PluginCommand> {
     let content = std::fs::read_to_string(path)?;
     let fields = parse_front_matter(&content);
 

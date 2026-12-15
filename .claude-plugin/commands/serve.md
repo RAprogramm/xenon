@@ -1,6 +1,6 @@
 ---
 category: Server
-description: Serve only the NPU's small models — the big model stays on disk
+description: Serve the NPU models only — image generation, embeddings, speech — without the big model
 order: 24
 ---
 

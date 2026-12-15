@@ -56,7 +56,10 @@ pub enum Commands {
     /// `hfs model use <model>`.
     Stop,
 
-    /// Manage the models: list, install, remove, switch.
+    /// Manage the models: list, install, remove, switch, and the NPU sidecars.
+    ///
+    /// The NPU sidecars carry the small jobs: image generation, embeddings,
+    /// and speech. They live under `hfs model npu` and `hfs npu`.
     #[command(subcommand, name = "model", alias = "models")]
     Model(ModelsCmd),
 

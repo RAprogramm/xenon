@@ -131,6 +131,9 @@ fn load_config_for_cmd(cmd: &Commands) -> AppResult<Config> {
             | Commands::Integrations(IntegrationsCmd::Status)
             | Commands::Model(ModelsCmd::List { .. })
             | Commands::Npu(NpuCommand::List | NpuCommand::HostCheck | NpuCommand::HostInstall)
+            | Commands::Model(ModelsCmd::Npu(
+                NpuCommand::List | NpuCommand::HostCheck | NpuCommand::HostInstall
+            ))
     );
 
     let source = source_path();

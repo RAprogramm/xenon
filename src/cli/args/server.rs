@@ -34,7 +34,8 @@ pub struct EngineArgs {
 pub enum NpuCommand {
     /// Show the NPU status: device, configured models, loaded models.
     Status,
-    /// List every NPU model the image can serve.
+    /// List every NPU model the image can serve: image generation,
+    /// embeddings, speech, and decisions.
     List,
     /// Check the models against the manifest.
     Check {
@@ -57,7 +58,8 @@ pub enum NpuCommand {
     /// Install the host fixes. Needs root.
     #[command(name = "host-install")]
     HostInstall,
-    /// Serve the NPU models only, without the big checkpoint.
+    /// Serve the NPU models only — image generation, embeddings, speech —
+    /// without the big model.
     Serve,
     /// Manage the autostart at login.
     Autostart {
