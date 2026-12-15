@@ -110,7 +110,8 @@ async fn bootstrap(config: &Config, lowvram: bool, yes: bool) -> AppResult<()> {
     .await
 }
 
-/// Check the engine, the models, and the NPU sidecars for updates.
+/// Check the CLI itself, the engine, the models, and the NPU sidecars for
+/// updates.
 ///
 /// The upstream registry cache is refreshed; the report reads it and states
 /// what is new. Nothing is downloaded or replaced.
@@ -135,6 +136,12 @@ pub async fn update(config: &Config) -> AppResult<()> {
     table
         .load_style(presets::UTF8_FULL_CONDENSED)
         .set_content_arrangement(ContentArrangement::Dynamic);
+
+    let cli_cell = crate::dev::install::staleness().map_or_else(
+        || Cell::new("up to date").fg(Color::Green),
+        |reason| Cell::new(reason).fg(Color::Yellow)
+    );
+    table.add_row(vec![Cell::new("CLI"), cli_cell]);
 
     let engine_row = match crate::registry::upstream::engine_update(config) {
         EngineUpdate::Current => Cell::new("up to date").fg(Color::Green),
@@ -214,22 +221,50 @@ pub async fn upgrade(
     config: &mut Config,
     options: crate::refresh::UpgradeOptions
 ) -> AppResult<()> {
-    use crate::cli::output::{ok, scheme};
+    use crate::{
+        cli::output::{ok, scheme},
+        refresh::UpgradeScope
+    };
 
-    let everything = !options.scopes.engine && !options.scopes.models && !options.scopes.npu;
+    let everything = options.scopes.is_empty();
+    let scopes = if everything {
+        vec![
+            UpgradeScope::Engine,
+            UpgradeScope::Models,
+            UpgradeScope::Npu,
+            UpgradeScope::Cli,
+        ]
+    } else {
+        options.scopes.clone()
+    };
     let colors = scheme();
     println!("{}", colors.colorize("bold", "Upgrade"));
 
-    if options.scopes.engine || everything {
-        let image_override = options.image_override.clone();
-        crate::refresh::upgrade_engine(config, image_override, options.yes).await?;
-    }
-    if options.scopes.models || everything {
-        let image = config.halogen_image.clone().unwrap_or_default();
-        crate::refresh::upgrade_models(config, &image, options.yes).await?;
-    }
-    if options.scopes.npu || everything {
-        crate::refresh::upgrade_npu(config, options.yes).await?;
+    for scope in scopes {
+        match scope {
+            UpgradeScope::Engine => {
+                let image_override = options.image_override.clone();
+                crate::refresh::upgrade_engine(config, image_override, options.yes).await?;
+            }
+            UpgradeScope::Models => {
+                let image = config.halogen_image.clone().unwrap_or_default();
+                crate::refresh::upgrade_models(config, &image, options.yes).await?;
+            }
+            UpgradeScope::Npu => {
+                crate::refresh::upgrade_npu(config, options.yes).await?;
+            }
+            UpgradeScope::Cli => {
+                if let Err(error) = crate::dev::install::run() {
+                    if everything {
+                        crate::cli::output::warn(&format!(
+                            "The CLI binary did not install: {error}"
+                        ));
+                    } else {
+                        return Err(error);
+                    }
+                }
+            }
+        }
     }
 
     ok("The upgrade is done.");

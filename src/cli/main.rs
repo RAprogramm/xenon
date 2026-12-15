@@ -41,17 +41,27 @@ pub async fn run(cli: Cli) -> AppResult<()> {
             engine,
             models,
             npu,
+            cli,
             image,
             yes
         } => {
+            let mut scopes = Vec::new();
+            if engine {
+                scopes.push(crate::refresh::UpgradeScope::Engine);
+            }
+            if models {
+                scopes.push(crate::refresh::UpgradeScope::Models);
+            }
+            if npu {
+                scopes.push(crate::refresh::UpgradeScope::Npu);
+            }
+            if cli {
+                scopes.push(crate::refresh::UpgradeScope::Cli);
+            }
             handlers::setup::upgrade(
                 &mut config,
                 crate::refresh::UpgradeOptions {
-                    scopes: crate::refresh::UpgradeScopes {
-                        engine,
-                        models,
-                        npu
-                    },
+                    scopes,
                     image_override: image,
                     yes
                 }

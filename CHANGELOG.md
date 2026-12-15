@@ -5,6 +5,9 @@ All notable changes are generated from the commit history by `hfs dev changelog`
 ## Unreleased
 
 ### Added
+- install the CLI itself with hfs dev install
+- autoload the model at start, boot the server at login, and notify on errors
+- reach the NPU sidecars under model and sync plugin descriptions from the CLI
 - bring the search service up with every model start
 - rotate the API key with hfs config rotate-key
 - make hfs log --pretty actually colorful

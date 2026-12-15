@@ -1,7 +1,8 @@
 // SPDX-FileCopyrightText: 2026 RAprogramm <andrey.rozanov.vl@gmail.com>
 // SPDX-License-Identifier: MIT
 
-//! Upgrade — apply what `hfs update` found: engine, models, sidecars.
+//! Upgrade — apply what `hfs update` found: engine, models, sidecars, and
+//! the CLI binary.
 
 pub mod api_key;
 pub mod engine;
@@ -17,21 +18,23 @@ pub use models::upgrade_models;
 pub use sidecars::upgrade_npu;
 
 /// The parts of the machine an upgrade covers.
-#[derive(Debug, Clone, Default)]
-pub struct UpgradeScopes {
-    /// Update the engine image.
-    pub engine: bool,
-    /// Update the model files.
-    pub models: bool,
-    /// Fetch the missing NPU models.
-    pub npu:    bool
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum UpgradeScope {
+    /// The engine image.
+    Engine,
+    /// The model files.
+    Models,
+    /// The NPU sidecar models.
+    Npu,
+    /// The CLI binary.
+    Cli
 }
 
 /// What an upgrade covers.
 #[derive(Debug, Clone, Default)]
 pub struct UpgradeOptions {
-    /// The parts the upgrade touches.
-    pub scopes:         UpgradeScopes,
+    /// The parts the upgrade touches. An empty list covers everything.
+    pub scopes:         Vec<UpgradeScope>,
     /// A specific image tag to pull.
     pub image_override: Option<String>,
     /// Apply without the questions.

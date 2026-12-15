@@ -90,7 +90,8 @@ pub enum Commands {
         yes: bool
     },
 
-    /// Check the engine, the models, and the NPU sidecars for updates.
+    /// Check the CLI itself, the engine, the models, and the NPU sidecars
+    /// for updates.
     ///
     /// The command refreshes the upstream registry cache and reports what is
     /// new. Nothing is downloaded or replaced.
@@ -98,7 +99,8 @@ pub enum Commands {
 
     /// Apply the updates the update command found.
     ///
-    /// Without a scope flag every part comes up to date.
+    /// Without a scope flag every part comes up to date, the CLI binary
+    /// included.
     #[command(alias = "refresh")]
     Upgrade {
         /// Update the engine image only.
@@ -112,6 +114,10 @@ pub enum Commands {
         /// Fetch the missing NPU models only.
         #[arg(long)]
         npu: bool,
+
+        /// Rebuild and install the hfs binary only.
+        #[arg(long)]
+        cli: bool,
 
         /// Pull a specific image tag instead of the configured one.
         #[arg(long, value_name = "TAG")]
