@@ -61,6 +61,11 @@ pub enum NpuCommand {
     /// Serve the NPU models only — image generation, embeddings, speech —
     /// without the big model.
     Serve,
+    /// Stop one NPU model: drop it from the named list and reload.
+    Stop {
+        /// The model id to stop.
+        model: String
+    },
     /// Manage the autostart at login.
     Autostart {
         /// The action to perform.

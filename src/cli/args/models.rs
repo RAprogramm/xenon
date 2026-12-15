@@ -91,7 +91,7 @@ pub enum ModelsCmd {
     Restart,
 
     /// The NPU sidecar models: status, list, check, update, probe, serve,
-    /// autostart.
+    /// stop, autostart.
     #[command(subcommand)]
     Npu(NpuCommand),
 

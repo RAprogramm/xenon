@@ -440,6 +440,17 @@ pub fn task_for_model(model: &NpuModel) -> &'static str {
     }
 }
 
+/// The size one NPU model takes on disk, in gibibytes.
+///
+/// The accelerator loads the weights whole, so the disk size is the memory
+/// the model takes while it serves. `None` when the model has no directory.
+#[must_use]
+pub fn model_size_gib(id: &str) -> Option<f64> {
+    let dir = npu_dir().join(id);
+    dir.exists()
+        .then(|| crate::weights::gibibytes(dir_size_recursive(&dir)))
+}
+
 /// NPU directory path.
 #[must_use]
 pub fn npu_dir() -> PathBuf {

@@ -464,6 +464,14 @@ fn parse_container_top(text: &str) -> ServiceMemory {
     memory
 }
 
+/// The size cell of a models row: the gibibytes, or a dash when unknown.
+fn size_cell(gib: Option<f64>) -> Cell {
+    gib.map_or_else(
+        || Cell::new("—").fg(Color::DarkGrey),
+        |gib| Cell::new(format!("{gib:.1} GiB")).fg(Color::Green)
+    )
+}
+
 /// The kibibytes as a size the user reads.
 fn memory_text(kib: u64) -> String {
     format!(
@@ -545,24 +553,24 @@ impl StatusOutput {
 
         let mut rows: Vec<Vec<Cell>> = Vec::new();
         if !npu_only {
+            let stop = if self.npu_sidecars.is_empty() {
+                "hfs start"
+            } else {
+                "hfs npu serve"
+            };
             rows.push(vec![
                 Cell::new(key.label().to_string()),
                 Cell::new("ready · answers").fg(Color::Green),
                 memory_cell(memory.engine),
-                Cell::new("hfs stop"),
+                Cell::new(stop),
             ]);
         }
-        if !self.npu_sidecars.is_empty() {
-            let state = if npu_only {
-                "served · the NPU models only"
-            } else {
-                "served"
-            };
+        for id in &self.npu_sidecars {
             rows.push(vec![
-                Cell::new(format!("NPU sidecars · {}", self.npu_sidecars.len())),
-                Cell::new(state).fg(Color::Green),
-                memory_cell(memory.npu),
-                Cell::new("hfs stop"),
+                Cell::new(id.clone()),
+                Cell::new("served").fg(Color::Green),
+                size_cell(crate::registry::npu::model_size_gib(id)),
+                Cell::new(format!("hfs npu stop {id}")),
             ]);
         }
         if rows.is_empty() {
