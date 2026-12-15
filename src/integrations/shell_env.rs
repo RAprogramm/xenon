@@ -54,8 +54,15 @@ pub fn write_api_key(key: &str) -> AppResult<Option<PathBuf>> {
     let content = std::fs::read_to_string(&target.path).unwrap_or_default();
     let updated = replace_or_append(&content, &target.marker, &target.line, COMMENT);
     if updated != content {
-        if let Some(parent) = target.path.parent() {
+        if let Some(parent) = target.path.parent()
+            && !parent.exists()
+        {
             std::fs::create_dir_all(parent)?;
+            #[cfg(unix)]
+            {
+                use std::os::unix::fs::PermissionsExt;
+                std::fs::set_permissions(parent, std::fs::Permissions::from_mode(0o700))?;
+            }
         }
         write_private(&target.path, &updated)?;
     }
@@ -65,16 +72,29 @@ pub fn write_api_key(key: &str) -> AppResult<Option<PathBuf>> {
 /// Write the startup file atomically, with permissions that keep the key
 /// readable by its owner alone.
 ///
+/// The temporary file is created with mode 0600 from the start, under a name
+/// no one can guess, and renamed into place only after it is fully written.
+///
 /// # Errors
 ///
 /// Returns an error when the temporary file cannot be written or renamed.
 fn write_private(path: &Path, content: &str) -> AppResult<()> {
-    let temporary = path.with_extension("tmp");
-    std::fs::write(&temporary, content)?;
+    let temporary = path.with_extension(format!("tmp.{}", uuid::Uuid::new_v4().simple()));
     #[cfg(unix)]
     {
-        use std::os::unix::fs::PermissionsExt;
-        std::fs::set_permissions(&temporary, std::fs::Permissions::from_mode(0o600))?;
+        use std::{io::Write, os::unix::fs::OpenOptionsExt};
+        let mut file = std::fs::OpenOptions::new()
+            .create(true)
+            .write(true)
+            .truncate(true)
+            .mode(0o600)
+            .open(&temporary)?;
+        file.write_all(content.as_bytes())?;
+        file.sync_all()?;
+    }
+    #[cfg(not(unix))]
+    {
+        std::fs::write(&temporary, content)?;
     }
     std::fs::rename(&temporary, path)?;
     Ok(())
