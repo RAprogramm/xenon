@@ -113,6 +113,7 @@ All notable changes are generated from the commit history by `hfs dev changelog`
 
 
 ### Documentation
+- align the start and stop wording with what the commands do
 - describe the NPU weights copy instead of a separate mount
 - align user-facing wording with the message style
 - point the repository links at the new name
