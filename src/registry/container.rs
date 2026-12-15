@@ -275,8 +275,57 @@ impl ContainerSpec {
         }
     }
 
+    /// Copy NPU weights from the host NPU folder into `<models_dir>/npu` when
+    /// the model folder does not already hold them. This avoids a nested bind
+    /// mount (`/models` plus `/models/npu` inside it), which runc cannot
+    /// prepare when the overlay rootfs is read-only at container init.
+    ///
+    /// # Arguments
+    ///
+    /// * `npu_dir` — the folder that holds the NPU weights on the host.
+    /// * `models_dir` — the folder that holds the model weights.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the files cannot be read or copied.
+    fn copy_npu_weights_into_model_dir(npu_dir: &Path, models_dir: &Path) -> AppResult<()> {
+        let target = models_dir.join("npu");
+        if target.exists() {
+            return Ok(());
+        }
+        if !npu_dir.exists() {
+            return Ok(());
+        }
+        std::fs::create_dir_all(&target)?;
+        for entry in std::fs::read_dir(npu_dir)? {
+            let entry = entry?;
+            let dest = target.join(entry.file_name());
+            if entry.file_type()?.is_dir() {
+                Self::copy_dir_recursive(&entry.path(), &dest)?;
+            } else {
+                std::fs::copy(entry.path(), &dest)?;
+            }
+        }
+        Ok(())
+    }
+
+    /// Recursively copy a directory tree.
+    fn copy_dir_recursive(src: &Path, dest: &Path) -> AppResult<()> {
+        std::fs::create_dir_all(dest)?;
+        for entry in std::fs::read_dir(src)? {
+            let entry = entry?;
+            let dest_child = dest.join(entry.file_name());
+            if entry.file_type()?.is_dir() {
+                Self::copy_dir_recursive(&entry.path(), &dest_child)?;
+            } else {
+                std::fs::copy(entry.path(), &dest_child)?;
+            }
+        }
+        Ok(())
+    }
+
     /// Push the NPU weights mount when the weights live outside the models
-    /// folder.
+    /// folder and were not copied into it.
     ///
     /// # Arguments
     ///
@@ -284,7 +333,8 @@ impl ContainerSpec {
     /// * `npu_dir` — the folder that holds the NPU weights.
     /// * `models_dir` — the folder that holds the model weights.
     fn push_npu_volume(volumes: &mut Vec<VolumeSpec>, npu_dir: &Path, models_dir: &Path) {
-        if npu_dir.exists() && npu_dir != models_dir.join("npu") {
+        let npu_in_model_dir = models_dir.join("npu");
+        if npu_dir.exists() && npu_dir != npu_in_model_dir && !npu_in_model_dir.exists() {
             volumes.push(VolumeSpec {
                 source:   npu_dir.to_path_buf(),
                 target:   "/models/npu".to_string(),
@@ -375,7 +425,9 @@ impl ContainerSpec {
         }];
 
         if npu_models.is_some() && npu_device.is_some() {
-            Self::push_npu_volume(&mut volumes, &crate::registry::npu::npu_dir(), models_dir);
+            let npu_dir = crate::registry::npu::npu_dir();
+            Self::copy_npu_weights_into_model_dir(&npu_dir, models_dir)?;
+            Self::push_npu_volume(&mut volumes, &npu_dir, models_dir);
         }
 
         Self::check_kv8_composable_conflict(&env, kv8)?;
@@ -457,11 +509,32 @@ impl ContainerSpec {
 
         Self::push_common_env(&mut env, config);
 
-        let volumes = vec![VolumeSpec {
-            source:   model_dir,
+        let npu_models = crate::registry::npu::npu_models(config);
+        let npu_device = if npu_models.is_some() {
+            crate::registry::npu::npu_device_for_container(config)
+        } else {
+            None
+        };
+
+        let mut devices = Vec::new();
+        if let Some(models) = npu_models.as_deref()
+            && let Some(device) = npu_device.as_deref()
+        {
+            Self::push_npu_env(&mut env, models, config);
+            devices.push(device.to_string());
+        }
+
+        let mut volumes = vec![VolumeSpec {
+            source:   model_dir.clone(),
             target:   "/models".to_string(),
             readonly: registry.mount_readonly
         }];
+
+        if npu_models.is_some() && npu_device.is_some() {
+            let npu_dir = crate::registry::npu::npu_dir();
+            Self::copy_npu_weights_into_model_dir(&npu_dir, &model_dir)?;
+            Self::push_npu_volume(&mut volumes, &npu_dir, &model_dir);
+        }
 
         Ok(Self {
             name: registry.container.clone(),
@@ -470,7 +543,7 @@ impl ContainerSpec {
             publish_args: publish,
             env,
             volumes,
-            devices: Vec::new(),
+            devices,
             extra_args: Vec::new(),
             rm: true,
             detach: false,
@@ -522,6 +595,7 @@ impl ContainerSpec {
         if let Some(mount) = npu {
             Self::push_npu_env(&mut env, &mount.ids, config);
             devices.push(mount.device.clone());
+            Self::copy_npu_weights_into_model_dir(&mount.dir, &models_dir)?;
             Self::push_npu_volume(&mut volumes, &mount.dir, &models_dir);
         }
 
