@@ -251,6 +251,7 @@ All notable changes are generated from the commit history by `hfs dev changelog`
 
 
 ### Fixed
+- name the model the shared container actually runs when stopping
 - harden the rotated key writes and the settings sync
 - keep the NPU weight copies in the model folder fresh
 - copy every missing NPU model into the model folder, not just the first time
@@ -421,6 +422,7 @@ All notable changes are generated from the commit history by `hfs dev changelog`
 
 
 ### Maintenance
+- up deps
 - commit all pending working tree changes
 - format
 - bump the halogen plugin to 1.1.3 [skip ci]
