@@ -9,3 +9,4 @@ pub mod hook;
 pub mod install;
 pub mod opencode;
 pub mod settings;
+pub mod shell_env;

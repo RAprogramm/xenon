@@ -81,6 +81,9 @@ pub async fn run(cli: Cli) -> AppResult<()> {
                 key,
                 value
             } => handlers::config::set(&mut config, &key, &value),
+            crate::cli::args::ConfigCmd::RotateKey => {
+                handlers::config::rotate_key(&mut config).await
+            }
             crate::cli::args::ConfigCmd::Path => {
                 handlers::config::path();
                 Ok(())

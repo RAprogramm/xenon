@@ -164,7 +164,7 @@ HALOGEN_VISION_TOWER=1
 | `VISION_SHA256` | *(written by setup, vision only)* | Same idea for the vision sidecar. |
 | `HALOGEN_IMAGE` | set by setup | The image (and tag) hfs model use starts. A pinned tag; `hfs upgrade` resolves a moving tag to its number and updates it. |
 | `HALOGEN_CHECKPOINT` | `/models/qwen38-flash-next-v2.hgn` | The checkpoint the engine loads, as a path inside the container's `/models` volume. hfs init writes the v2 path, or the ht43 path with `--lowvram`. The binary reads the base name to decide which files to check and which to leave out of a download, so a v2 volume never pulls w4b. Unset, the engine picks its own default. |
-| `HALOGEN_API_KEY` | *(setup offers one; unset = no key)* | Require an API key on the API port. Clients send it as `Authorization: Bearer <key>` (OpenAI-shaped clients) or `x-api-key: <key>` (Anthropic-shaped ones). `/health` stays open; every other route answers 401 without the key. Several keys may be comma-separated. **Set but empty refuses to start**, so `hfs model use` drops an empty value rather than forwarding it. hfs init generates `hl-gn-` plus 24 hex characters and asks before replacing an existing key on a re-run. `HALOGEN_API_KEY_FILE` is the alternative that reads the key from a mounted file so it stays out of the container's environment; set that one *or* `HALOGEN_API_KEY`, not both. |
+| `HALOGEN_API_KEY` | *(setup offers one; unset = no key)* | Require an API key on the API port. Clients send it as `Authorization: Bearer <key>` (OpenAI-shaped clients) or `x-api-key: <key>` (Anthropic-shaped ones). `/health` stays open; every other route answers 401 without the key. Several keys may be comma-separated. **Set but empty refuses to start**, so `hfs model use` drops an empty value rather than forwarding it. `hfs init` generates `hl-gn-` plus 24 hex characters only when no key exists. `hfs config rotate-key` generates a new key, writes it to the settings file, the Claude Code settings, and the detected shell's startup file, then restarts the server so the new key takes effect. `HALOGEN_API_KEY_FILE` is the alternative that reads the key from a mounted file so it stays out of the container's environment; set that one *or* `HALOGEN_API_KEY`, not both. |
 | `HALOGEN_KV_SLOTS` | `4` | Conversations generating at once. Each stream runs at its own speed; past 8 total throughput stops growing. |
 | `HALOGEN_KV8` | *(unset = off)* | The 8-bit KV cache: the attention cache's keys and values are kept in 8 bits instead of 16, which nearly halves its memory for a decode cost of about 1–2%. `hfs init --lowvram` writes `1`; `hfs model use --lowvram` forces it on for one start whatever the config says. Needs Halogen Flash 0.18.9 or newer. |
 | `HALOGEN_KV_POOL_POSITIONS` | *(unset = the image's default)* | Advanced: the KV pool's size in positions — one pool shared by all slots. Unset uses the image's own sizing. |
@@ -350,8 +350,8 @@ After `git pull`, run `hfs update`, then `hfs upgrade`:
    `HALOGEN_API_KEY` in `config.env`, one prompt offers to generate a key and
    write it into the Engine section. A key that already exists is reported and
    left alone: rotating it would 401 every client and agent configured with
-   the old value, which an upgrade never does on its own. Rotate by running
-   `hfs init` or editing `config.env`.
+   the old value, which an upgrade never does on its own. Rotate with
+   `hfs config rotate-key`.
 5. Re-checks the checkpoint and the vision sidecar against the repo
    (Weights integrity above)
 

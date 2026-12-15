@@ -4,7 +4,7 @@
 //! The command that reads and changes the settings.
 
 use crate::{
-    cli::output::{field, field_w, hint, ok, scheme},
+    cli::output::{field, field_w, hint, info, ok, scheme, warn},
     config::{Config, fields, source_path},
     error::{AppError, AppResult}
 };
@@ -80,6 +80,52 @@ pub fn set(config: &mut Config, key: &str, value: &str) -> AppResult<()> {
 
     ok(&format!("{key} = {}", masked(key, value)));
     hint("Next: apply it — restart the model: `hfs model restart`");
+    Ok(())
+}
+
+/// Generate a new API key, write it everywhere, and restart the server.
+///
+/// # Errors
+///
+/// Returns an error when the new key cannot be written to the settings file.
+pub async fn rotate_key(config: &mut Config) -> AppResult<()> {
+    info("The server reads the API key when it starts. Rotating it restarts the server.");
+    let key = crate::config::loader::generate_api_key()?;
+    let path = source_path();
+    let backup = crate::config::loader::rewrite_config_key(&path, "HALOGEN_API_KEY", &key, None)?;
+    config.halogen_api_key = Some(key.clone());
+    ok(&format!("New API key: {}", masked("HALOGEN_API_KEY", &key)));
+    info(&format!(
+        "The key is in {}. The old file is backed up at {}.",
+        path.display(),
+        backup.display()
+    ));
+
+    let repo_root = crate::integrations::install::recorded_repo_root();
+    if crate::integrations::claude::write_claude_config(config, repo_root.as_deref()).is_err()
+        && !crate::integrations::claude::update_api_key(&key)?
+    {
+        warn("Claude Code settings were not updated. Run `hfs integrations claude`.");
+    }
+
+    match crate::integrations::shell_env::write_api_key(&key) {
+        Ok(Some(file)) => ok(&format!(
+            "The key is in {} — new shells pick it up.",
+            file.display()
+        )),
+        Ok(None) => {
+            info("This shell has no startup file hfs knows. Set HALOGEN_API_KEY in it by hand.");
+        }
+        Err(e) => warn(&format!("The shell startup file was not written: {e}"))
+    }
+
+    match crate::cli::handlers::models::restart(config).await {
+        Ok(()) => ok("The server is back and answers with the new key."),
+        Err(e) => {
+            warn(&format!("The restart failed: {e}"));
+            hint("Start the model when ready: `hfs model use`");
+        }
+    }
     Ok(())
 }
 

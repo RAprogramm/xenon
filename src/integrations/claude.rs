@@ -163,3 +163,43 @@ pub fn write_claude_config(config: &Config, repo_root: Option<&Path>) -> AppResu
 
     Ok(true)
 }
+
+/// Update only the API key inside an existing Claude Code settings file.
+///
+/// The full integration sync needs the model id; a key rotation must not.
+/// This rewrites the key in place when the settings already carry one.
+///
+/// # Arguments
+///
+/// * `api_key` — the key the server answers with now.
+///
+/// # Returns
+///
+/// `Ok(true)` when the settings carry the new key, `Ok(false)` when no
+/// settings file or no key entry exists to update.
+///
+/// # Errors
+///
+/// Returns an error when the settings cannot be read or written.
+pub fn update_api_key(api_key: &str) -> AppResult<bool> {
+    let path = settings_path();
+    if !path.exists() {
+        return Ok(false);
+    }
+    let mut data = read_settings(&path)?;
+    let Some(env) = data.get_mut("env").and_then(Value::as_object_mut) else {
+        return Ok(false);
+    };
+    if !env.contains_key("ANTHROPIC_API_KEY") {
+        return Ok(false);
+    }
+    let backup = backup_settings(&path)?;
+    crate::cli::output::info(&format!("The old settings are in {}.", backup.display()));
+    env.insert(
+        "ANTHROPIC_API_KEY".to_string(),
+        Value::String(api_key.to_string())
+    );
+    write_settings(&path, &data)?;
+    crate::cli::output::ok("Set ANTHROPIC_API_KEY = <the server key>");
+    Ok(true)
+}

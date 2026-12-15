@@ -283,6 +283,8 @@ pub enum ConfigCmd {
         /// The value to write.
         value: String
     },
+    /// Generate a new API key, write it everywhere, and restart the server.
+    RotateKey,
     /// Show the file the settings live in.
     Path
 }

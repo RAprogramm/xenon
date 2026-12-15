@@ -53,27 +53,33 @@ pub async fn run(config: &Config, cmd: ModelsCmd, colors: &ColorScheme) -> AppRe
             )
             .await
         }
-        ModelsCmd::Restart => {
-            let running = crate::server::running_model_key()?;
-            let target = running
-                .or_else(crate::server::last_used_model)
-                .ok_or_else(|| crate::error::AppError::Generic {
-                    message: "Nothing to restart. Start a model: `hfs model use <model>`"
-                        .to_string()
-                })?;
-            crate::server::stop_server().await?;
-            switch_model(
-                config,
-                Some(target.to_string()),
-                true,
-                false,
-                crate::server::EngineOptions::default()
-            )
-            .await
-        }
+        ModelsCmd::Restart => restart(config).await,
         ModelsCmd::Status => crate::models::status::show(config).await,
         ModelsCmd::Detail {
             model
         } => detail_model(config, model).await
     }
+}
+
+/// Restart the running model, or the last used one, and wait until it answers.
+///
+/// # Errors
+///
+/// Returns an error when no model exists to restart or the restart fails.
+pub async fn restart(config: &Config) -> AppResult<()> {
+    let running = crate::server::running_model_key()?;
+    let target = running
+        .or_else(crate::server::last_used_model)
+        .ok_or_else(|| crate::error::AppError::Generic {
+            message: "Nothing to restart. Start a model: `hfs model use <model>`".to_string()
+        })?;
+    crate::server::stop_server().await?;
+    switch_model(
+        config,
+        Some(target.to_string()),
+        true,
+        false,
+        crate::server::EngineOptions::default()
+    )
+    .await
 }
