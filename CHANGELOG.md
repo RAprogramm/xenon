@@ -249,6 +249,7 @@ All notable changes are generated from the commit history by `hfs dev changelog`
 
 
 ### Fixed
+- copy every missing NPU model into the model folder, not just the first time
 - create the key temp file private and unique from the start
 - write the shell startup key with owner-only permissions
 - copy NPU weights into the model folder instead of a nested mount
