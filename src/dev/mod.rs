@@ -12,6 +12,7 @@ pub mod check;
 pub mod ci;
 pub mod git_cliff;
 pub mod hooks;
+pub mod install;
 pub mod prepush;
 pub mod readme;
 pub mod release;

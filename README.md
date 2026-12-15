@@ -144,7 +144,7 @@ The `/hfs` surface, generated from the plugin's command files (`hfs dev readme` 
 
 <!-- commands:end -->
 
-Direct CLI beyond the commands above: `hfs init` (onboarding), `hfs update` (check what is new), `hfs upgrade` (apply it; `setup` and `refresh` still work as aliases), `hfs start` (the server without a model), `hfs model use --lowvram`, `hfs config rotate-key` (a new API key everywhere, then a restart), `hfs completions <shell>` (shell completion), `hfs dev check` (all repo checks).
+Direct CLI beyond the commands above: `hfs init` (onboarding), `hfs update` (check what is new), `hfs upgrade` (apply it; `setup` and `refresh` still work as aliases), `hfs start` (the server without a model), `hfs model use --lowvram`, `hfs config rotate-key` (a new API key everywhere, then a restart), `hfs completions <shell>` (shell completion), `hfs dev check` (all repo checks), `hfs dev install` (build the release binary and install it into `~/.local/bin` — the one command to update the CLI itself).
 
 ### Shell completion
 

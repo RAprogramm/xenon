@@ -19,7 +19,11 @@ impl BehaviorFields {
     #[must_use]
     #[allow(clippy::missing_const_for_fn)]
     pub fn keys() -> &'static [&'static str] {
-        &["HALOGEN_AUTOLOAD_MODEL", "HALOGEN_START_AT_BOOT", "HALOGEN_NOTIFY"]
+        &[
+            "HALOGEN_AUTOLOAD_MODEL",
+            "HALOGEN_START_AT_BOOT",
+            "HALOGEN_NOTIFY"
+        ]
     }
 
     /// Set a field in this group.

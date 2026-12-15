@@ -80,6 +80,8 @@ pub enum DevCmd {
     },
     /// Rebuild CHANGELOG.md from the committed history.
     Changelog,
+    /// Build the release binary and install it into ~/.local/bin.
+    Install,
     /// Bump the plugin version and regenerate the generated files.
     Release {
         /// The version change: patch, minor, major, or x.y.z.

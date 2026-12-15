@@ -60,9 +60,7 @@ pub async fn start(config: &Config) -> AppResult<()> {
     let autoload = config.halogen_autoload_model.unwrap_or(false)
         && crate::server::running_model_key()?.is_none();
 
-    if autoload
-        && let Some(key) = crate::server::last_used_model()
-    {
+    if autoload && let Some(key) = crate::server::last_used_model() {
         crate::cli::output::info(&format!(
             "Autoload: the server starts with {} — the last used model.",
             key.label()
@@ -70,8 +68,8 @@ pub async fn start(config: &Config) -> AppResult<()> {
         return crate::cli::handlers::models::run(
             config,
             ModelsCmd::Use {
-                model: Some(key.to_string()),
-                force: false,
+                model:  Some(key.to_string()),
+                force:  false,
                 detach: false,
                 engine: EngineArgs::default()
             },

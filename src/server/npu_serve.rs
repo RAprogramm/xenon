@@ -148,10 +148,7 @@ pub async fn serve(config: &Config, npu_ids: Option<String>) -> AppResult<()> {
                 crate::notify::notify("Halogen Flash", &format!("Served: {}", mount.ids));
             } else {
                 info("Served: the server without a model.");
-                crate::notify::notify(
-                    "Halogen Flash",
-                    "Served: the server without a model."
-                );
+                crate::notify::notify("Halogen Flash", "Served: the server without a model.");
                 crate::cli::output::hint("Next: load a model — `hfs model use <model>`");
             }
             Ok(())

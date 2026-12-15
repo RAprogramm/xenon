@@ -11,7 +11,10 @@
 use clap::{Command as ClapCommand, CommandFactory};
 
 use crate::{
-    cli::{args::Cli, output::ok, output::warn},
+    cli::{
+        args::Cli,
+        output::{ok, warn}
+    },
     dev::readme,
     error::{AppError, AppResult}
 };
@@ -23,9 +26,9 @@ use crate::{
 /// the whole surface instead of a single command.
 struct Source {
     /// The file stem in the plugin command folder.
-    file: &'static str,
+    file:  &'static str,
     /// The path of the CLI command the description comes from.
-    path: &'static [&'static str],
+    path:  &'static [&'static str],
     /// The description the plugin command keeps instead of the CLI one.
     fixed: Option<&'static str>
 }
@@ -33,68 +36,68 @@ struct Source {
 /// Every plugin command file and where its description comes from.
 const SOURCES: &[Source] = &[
     Source {
-        file: "status",
-        path: &["status"],
+        file:  "status",
+        path:  &["status"],
         fixed: None
     },
     Source {
-        file: "start",
-        path: &["start"],
+        file:  "start",
+        path:  &["start"],
         fixed: None
     },
     Source {
-        file: "stop",
-        path: &["stop"],
+        file:  "stop",
+        path:  &["stop"],
         fixed: None
     },
     Source {
-        file: "npu",
-        path: &["npu"],
+        file:  "npu",
+        path:  &["npu"],
         fixed: None
     },
     Source {
-        file: "models",
-        path: &["model", "list"],
+        file:  "models",
+        path:  &["model", "list"],
         fixed: None
     },
     Source {
-        file: "installed",
-        path: &["model", "list"],
+        file:  "installed",
+        path:  &["model", "list"],
         fixed: Some("List installed main and NPU models")
     },
     Source {
-        file: "install",
-        path: &["model", "install"],
+        file:  "install",
+        path:  &["model", "install"],
         fixed: None
     },
     Source {
-        file: "delete",
-        path: &["model", "remove"],
+        file:  "delete",
+        path:  &["model", "remove"],
         fixed: None
     },
     Source {
-        file: "use",
-        path: &["model", "use"],
+        file:  "use",
+        path:  &["model", "use"],
         fixed: None
     },
     Source {
-        file: "restart",
-        path: &["model", "restart"],
+        file:  "restart",
+        path:  &["model", "restart"],
         fixed: None
     },
     Source {
-        file: "serve",
-        path: &["npu", "serve"],
+        file:  "serve",
+        path:  &["npu", "serve"],
         fixed: None
     },
     Source {
-        file: "init",
-        path: &["init"],
+        file:  "init",
+        path:  &["init"],
         fixed: None
     },
     Source {
-        file: "help",
-        path: &[],
+        file:  "help",
+        path:  &[],
         fixed: Some("List all Halogen Flash commands with one line each")
     }
 ];
@@ -173,9 +176,7 @@ fn report_uncovered() {
 
     let missing = Cli::command()
         .get_subcommands()
-        .filter(|sub| {
-            !sub.is_hide_set() && !covered.iter().any(|name| *name == sub.get_name())
-        })
+        .filter(|sub| !sub.is_hide_set() && !covered.iter().any(|name| *name == sub.get_name()))
         .map(|sub| sub.get_name().to_string())
         .collect::<Vec<_>>();
 
@@ -213,7 +214,10 @@ pub fn run(check: bool) -> AppResult<bool> {
             .join(format!("{}.md", source.file));
 
         if !path.exists() {
-            drifted.push(format!("{}: the plugin command file is missing", source.file));
+            drifted.push(format!(
+                "{}: the plugin command file is missing",
+                source.file
+            ));
             continue;
         }
 

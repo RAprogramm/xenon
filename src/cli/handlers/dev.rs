@@ -48,6 +48,9 @@ pub fn run(cmd: DevCmd) -> AppResult<()> {
         DevCmd::Changelog => {
             crate::dev::changelog::run()?;
         }
+        DevCmd::Install => {
+            crate::dev::install::run()?;
+        }
         DevCmd::Release {
             bump,
             skip_checks

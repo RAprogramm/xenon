@@ -90,7 +90,8 @@ pub enum ModelsCmd {
     #[command(alias = "reload")]
     Restart,
 
-    /// The NPU sidecar models: status, list, check, update, probe, serve, autostart.
+    /// The NPU sidecar models: status, list, check, update, probe, serve,
+    /// autostart.
     #[command(subcommand)]
     Npu(NpuCommand),
 
@@ -98,7 +99,8 @@ pub enum ModelsCmd {
     /// sidecars.
     Status,
 
-    /// Show what is known about a model: files, context, vision, and NPU sidecars.
+    /// Show what is known about a model: files, context, vision, and NPU
+    /// sidecars.
     #[command(alias = "info", alias = "show")]
     Detail {
         /// The model key or the number from the list.
