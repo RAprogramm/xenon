@@ -4,6 +4,7 @@
 //! Unified config field handling — each field group provides static methods.
 
 pub mod alias;
+pub mod behavior;
 pub mod cache;
 pub mod context;
 pub mod core;
@@ -120,11 +121,16 @@ struct Group {
 /// Every group of settings, in the order the settings are read.
 ///
 /// A key belongs to exactly one group; the test over the groups keeps it so.
-const GROUPS: [Group; 12] = [
+const GROUPS: [Group; 13] = [
     Group {
         keys: core::CoreFields::keys,
         set:  core::CoreFields::set,
         get:  core::CoreFields::get
+    },
+    Group {
+        keys: behavior::BehaviorFields::keys,
+        set:  behavior::BehaviorFields::set,
+        get:  behavior::BehaviorFields::get
     },
     Group {
         keys: alias::AliasFields::keys,

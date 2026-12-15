@@ -1,26 +1,52 @@
 // SPDX-FileCopyrightText: 2026 RAprogramm <andrey.rozanov.vl@gmail.com>
 // SPDX-License-Identifier: MIT
 
-//! Desktop notifications for long-running operations.
+//! Desktop notifications for the messages that matter.
 //!
-//! Uses `notify-send` when available and silently does nothing otherwise, so
-//! headless hosts and CI are unaffected.
+//! Uses `notify-send` when the machine carries it and silently does nothing
+//! otherwise, so headless hosts and CI are unaffected. The settings key
+//! `HALOGEN_NOTIFY` silences the notices.
 
-use std::process::Command;
+use std::{
+    process::{Command, Stdio},
+    sync::OnceLock
+};
+
+use crate::config::{Config, source_path};
+
+/// The app name the notices carry.
+const APP_NAME: &str = "halogen";
+
+/// Whether the machine sends desktop notices.
+fn enabled() -> bool {
+    static ENABLED: OnceLock<bool> = OnceLock::new();
+
+    *ENABLED.get_or_init(|| {
+        let path = source_path();
+        if !path.exists() {
+            return true;
+        }
+
+        Config::load_ignoring_unknown_keys(&path)
+            .map_or(true, |config| config.halogen_notify.unwrap_or(true))
+    })
+}
 
 /// Send a desktop notification with a title and body.
 ///
-/// Falls back to a plain line on stderr when `notify-send` is not installed,
-/// so the message is never lost.
+/// A missing daemon, a headless machine, or a refused call never fails the
+/// command that reports.
 pub fn notify(title: &str, message: &str) {
-    let args = ["--app-name=halogen", title, message];
-    let status = Command::new("notify-send").args(args).status();
-    match status {
-        Ok(status) if status.success() => {}
-        _ => {
-            eprintln!("{title}: {message}");
-        }
+    if !enabled() {
+        return;
     }
+
+    let _ = Command::new("notify-send")
+        .args(["--app-name", APP_NAME, title, message])
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .status();
 }
 
 /// Send a success or failure notification for a long-running operation.

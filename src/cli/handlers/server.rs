@@ -5,7 +5,12 @@
 
 use std::io::Write;
 
-use crate::{cli::args::StatusArgs, config::Config, error::AppResult, server::server_status};
+use crate::{
+    cli::args::{ModelsCmd, StatusArgs, server::EngineArgs},
+    config::Config,
+    error::AppResult,
+    server::server_status
+};
 
 /// Show the server status.
 ///
@@ -44,6 +49,38 @@ pub async fn status(config: &Config, args: StatusArgs) -> AppResult<()> {
         };
         tokio::time::sleep(std::time::Duration::from_secs(seconds)).await;
     }
+}
+
+/// Start the server, with the last used model when the settings autoload it.
+///
+/// # Errors
+///
+/// Returns an error when the server cannot be started.
+pub async fn start(config: &Config) -> AppResult<()> {
+    let autoload = config.halogen_autoload_model.unwrap_or(false)
+        && crate::server::running_model_key()?.is_none();
+
+    if autoload
+        && let Some(key) = crate::server::last_used_model()
+    {
+        crate::cli::output::info(&format!(
+            "Autoload: the server starts with {} — the last used model.",
+            key.label()
+        ));
+        return crate::cli::handlers::models::run(
+            config,
+            ModelsCmd::Use {
+                model: Some(key.to_string()),
+                force: false,
+                detach: false,
+                engine: EngineArgs::default()
+            },
+            crate::cli::output::scheme()
+        )
+        .await;
+    }
+
+    crate::server::start_server_only(config).await
 }
 
 /// Stop the running server.

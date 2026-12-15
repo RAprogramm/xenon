@@ -68,7 +68,7 @@ pub fn get(config: &Config, key: &str) -> AppResult<()> {
 /// # Errors
 ///
 /// Returns an error when the key is unknown or the value does not fit.
-pub fn set(config: &mut Config, key: &str, value: &str) -> AppResult<()> {
+pub async fn set(config: &mut Config, key: &str, value: &str) -> AppResult<()> {
     let path = source_path();
     if !fields::try_set_all(config, key, value, &path.display().to_string())? {
         return Err(AppError::Generic {
@@ -78,9 +78,32 @@ pub fn set(config: &mut Config, key: &str, value: &str) -> AppResult<()> {
     config.source_path = Some(path);
     crate::setup::writer::write_config(config)?;
 
+    if key == "HALOGEN_START_AT_BOOT" {
+        reconcile_boot(config).await;
+    }
+
     ok(&format!("{key} = {}", masked(key, value)));
     hint("Next: apply it — restart the model: `hfs model restart`");
     Ok(())
+}
+
+/// Bring the boot unit in line with the setting.
+///
+/// # Arguments
+///
+/// * `config` — the configuration that holds the setting.
+async fn reconcile_boot(config: &Config) {
+    let result = if config.halogen_start_at_boot.unwrap_or(false) {
+        crate::npu::autostart_enable(config).await
+    } else {
+        crate::npu::autostart_disable().await
+    };
+
+    if let Err(error) = result {
+        warn(&format!(
+            "The setting is saved but the boot unit did not change: {error}"
+        ));
+    }
 }
 
 /// Generate a new API key, write it everywhere, and restart the server.

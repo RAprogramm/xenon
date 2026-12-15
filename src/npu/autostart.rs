@@ -76,12 +76,12 @@ pub async fn autostart_status(_config: &Config) -> AppResult<()> {
 
     let path = unit_path();
 
-    heading(scheme(), "Autostart — the NPU models at login");
+    heading(scheme(), "Autostart — the server at login");
 
     if !path.exists() {
         field(
             "Autostart",
-            "off — start them yourself after a boot: `hfs npu serve`"
+            "off — start it yourself after a boot: `hfs start`"
         );
         return Ok(());
     }
@@ -114,7 +114,7 @@ pub async fn autostart_status(_config: &Config) -> AppResult<()> {
     }
 
     if systemctl(&["is-enabled", SERVICE_NAME]).await.is_ok() {
-        field("Autostart", "on — the NPU models start at login");
+        field("Autostart", "on — the server starts at login");
     } else {
         field("Autostart", "the unit is there but not enabled");
         crate::cli::output::info("Enable it: `hfs npu autostart on`");
@@ -145,7 +145,7 @@ pub async fn autostart_enable(_config: &Config) -> AppResult<()> {
 
     let content = format!(
         "[Unit]
-Description=Halogen Flash (starts the NPU models named in config.env)
+Description=Halogen Flash (starts the server at login)
 Wants=network-online.target
 After=network-online.target
 StartLimitIntervalSec=600
@@ -154,7 +154,7 @@ StartLimitBurst=4
 [Service]
 Type=oneshot
 RemainAfterExit=yes
-ExecStart={script_path} npu serve
+ExecStart={script_path} start
 TimeoutStartSec=900
 Restart=on-failure
 RestartSec=30
@@ -170,11 +170,11 @@ WantedBy=default.target
     systemctl(&["enable", SERVICE_NAME]).await?;
 
     if crate::server::running_model_key()?.is_some() {
-        info("The NPU models start at login now. Undo: `hfs npu autostart off`");
-        info("A full model runs now, so nothing changed until the next boot.");
+        info("The server starts at login now. Undo: `hfs npu autostart off`");
+        info("A full model runs now, so nothing changes until the next boot.");
     } else {
         systemctl(&["start", SERVICE_NAME]).await?;
-        ok("The NPU models are served now and at every login. Undo: `hfs npu autostart off`");
+        ok("The server is up now and at every login. Undo: `hfs npu autostart off`");
     }
 
     Ok(())

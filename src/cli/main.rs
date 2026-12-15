@@ -26,7 +26,7 @@ pub async fn run(cli: Cli) -> AppResult<()> {
 
     match cmd {
         Commands::Status(args) => handlers::server::status(&config, args).await,
-        Commands::Start => crate::server::start_server_only(&config).await,
+        Commands::Start => handlers::server::start(&config).await,
         Commands::Stop => handlers::server::stop(&config).await,
         Commands::Model(models_cmd) => handlers::models::run(&config, models_cmd, &colors).await,
         Commands::Npu(npu_cmd) => crate::npu::execute_npu(&config, npu_cmd).await,
@@ -80,7 +80,7 @@ pub async fn run(cli: Cli) -> AppResult<()> {
             crate::cli::args::ConfigCmd::Set {
                 key,
                 value
-            } => handlers::config::set(&mut config, &key, &value),
+            } => handlers::config::set(&mut config, &key, &value).await,
             crate::cli::args::ConfigCmd::RotateKey => {
                 handlers::config::rotate_key(&mut config).await
             }
@@ -129,11 +129,13 @@ fn load_config_for_cmd(cmd: &Commands) -> AppResult<Config> {
             | Commands::Config(ConfigCmd::List | ConfigCmd::Path | ConfigCmd::Get { .. })
             | Commands::Search(SearchCommand::Status)
             | Commands::Integrations(IntegrationsCmd::Status)
-            | Commands::Model(ModelsCmd::List { .. })
+            | Commands::Model(
+                ModelsCmd::List { .. }
+                    | ModelsCmd::Npu(
+                        NpuCommand::List | NpuCommand::HostCheck | NpuCommand::HostInstall
+                    )
+            )
             | Commands::Npu(NpuCommand::List | NpuCommand::HostCheck | NpuCommand::HostInstall)
-            | Commands::Model(ModelsCmd::Npu(
-                NpuCommand::List | NpuCommand::HostCheck | NpuCommand::HostInstall
-            ))
     );
 
     let source = source_path();

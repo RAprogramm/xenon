@@ -63,6 +63,11 @@ pub struct Config {
     pub halogen_flint_image:        Option<String>,
     pub halogen_qwen_hf_url:        Option<String>,
 
+    /// Machine behaviour — autoload the model, start at boot, desktop notices
+    pub halogen_autoload_model: Option<bool>,
+    pub halogen_start_at_boot:  Option<bool>,
+    pub halogen_notify:         Option<bool>,
+
     /// Hugging Face token
     pub hf_token: Option<String>,
 

@@ -81,6 +81,7 @@ pub async fn stop_server() -> AppResult<()> {
     }
 
     ok("Server stopped.");
+    crate::notify::notify("Halogen Flash", "Server stopped.");
     Ok(())
 }
 

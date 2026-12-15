@@ -36,6 +36,7 @@ async fn main() -> ExitCode {
     match run(cli).await {
         Ok(()) => ExitCode::SUCCESS,
         Err(err) => {
+            hfs::notify::notify("Halogen Flash", &format!("Error: {err}"));
             let _ = writeln!(std::io::stderr(), "Error: {err}");
             ExitCode::FAILURE
         }
