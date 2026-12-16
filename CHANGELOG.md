@@ -434,6 +434,7 @@ All notable changes are generated from the commit history by `xenon dev changelo
 
 
 ### Maintenance
+- format with the nightly rustfmt
 - format the lines the rename touched
 - bump the hfs plugin to 1.1.5 [skip ci]
 - drop the per-message prompt hook from the project settings
