@@ -1,0 +1,314 @@
+// SPDX-FileCopyrightText: 2026 RAprogramm <andrey.rozanov.vl@gmail.com>
+// SPDX-License-Identifier: MIT
+
+//! The command that feeds the Mandara widget: the status and the log tail
+//! as two plain files in the state directory.
+
+use std::{
+    io::{Read, Seek, SeekFrom},
+    path::PathBuf,
+    time::{SystemTime, UNIX_EPOCH}
+};
+
+use crate::{
+    cli::output::ok,
+    config::Config,
+    error::{AppError, AppResult},
+    server::{self, status::SearchStatus}
+};
+
+/// The unit the refresh runs under.
+const SERVICE_NAME: &str = "xenon-widget.service";
+/// The timer that triggers the refresh.
+const TIMER_NAME: &str = "xenon-widget.timer";
+/// How many bytes of the newest log the widget file carries.
+const LOG_TAIL_BYTES: u64 = 8192;
+
+/// Write the widget files, and manage the refresh timer when asked.
+///
+/// # Arguments
+///
+/// * `config` — the loaded configuration.
+/// * `timer` — install the timer that refreshes the files every 10 seconds.
+/// * `no_timer` — remove the timer.
+///
+/// # Errors
+///
+/// Returns an error when the files cannot be written or systemd refuses.
+pub async fn run(config: &Config, timer: bool, no_timer: bool) -> AppResult<()> {
+    if no_timer {
+        return remove_timer().await;
+    }
+
+    write_files(config).await?;
+
+    if timer {
+        install_timer().await
+    } else {
+        ok(&format!(
+            "The widget files are in {}.",
+            server::widget_dir().display()
+        ));
+        Ok(())
+    }
+}
+
+/// Write the status document and the log tail into the widget directory.
+///
+/// # Arguments
+///
+/// * `config` — the loaded configuration.
+///
+/// # Errors
+///
+/// Returns an error when the status cannot be read or a file cannot be
+/// written.
+async fn write_files(config: &Config) -> AppResult<()> {
+    let dir = server::widget_dir();
+    std::fs::create_dir_all(&dir)?;
+
+    let status = server::server_status(config).await?;
+    let (log_name, log_tail) = log_tail()?;
+
+    write_atomic(&dir.join("status.env"), &status_env(&status, &log_name))?;
+    write_atomic(&dir.join("log.txt"), &log_tail)
+}
+
+/// The flat `KEY=value` document the widget reads.
+fn status_env(status: &server::status::StatusOutput, log_name: &str) -> String {
+    let running = !status.container_status.is_empty() && status.container_status != "not running";
+    let search = match status.search_status {
+        SearchStatus::Running => "running",
+        SearchStatus::Stopped => "stopped",
+        SearchStatus::NotSetup => "not-setup"
+    };
+
+    let mut out = String::new();
+    put(&mut out, "SCHEMA", "1");
+    put(&mut out, "UPDATED_MS", &now_ms().to_string());
+    put(&mut out, "RUNNING", if running { "1" } else { "0" });
+    put(
+        &mut out,
+        "MODEL",
+        &status
+            .model
+            .map_or_else(String::new, |model| model.as_str().to_string())
+    );
+    put(&mut out, "VERSION", &show(status.version.as_ref()));
+    put(&mut out, "PORT", &status.port.to_string());
+    put(&mut out, "CONTAINER", &status.container_status);
+    put(&mut out, "CONTEXT", &show(status.context.as_ref()));
+    put(&mut out, "VISION", yes_no(status.vision));
+    put(&mut out, "SLOTS", &show(status.slots.as_ref()));
+    put(&mut out, "IN_FLIGHT", &show(status.in_flight.as_ref()));
+    put(&mut out, "QUEUED", &show(status.queued.as_ref()));
+    put(
+        &mut out,
+        "DECODE_TOK_S",
+        &decimal(status.decode_tok_s.as_ref())
+    );
+    put(
+        &mut out,
+        "PROMPT_TOK_S",
+        &decimal(status.prompt_tok_s.as_ref())
+    );
+    put(
+        &mut out,
+        "GENERATED",
+        &show(status.generated_tokens_total.as_ref())
+    );
+    put(
+        &mut out,
+        "KV_USED",
+        &show(status.kv_used_positions.as_ref())
+    );
+    put(
+        &mut out,
+        "KV_TOTAL",
+        &show(status.kv_pool_positions.as_ref())
+    );
+    put(&mut out, "KV_TYPE", &show(status.kv_cache_type.as_ref()));
+    put(&mut out, "SEARCH", search);
+    put(&mut out, "NPU", &status.npu_sidecars.join(","));
+    put(&mut out, "LOG", log_name);
+    out
+}
+
+/// Append one `KEY=value` line.
+fn put(out: &mut String, key: &str, value: &str) {
+    out.push_str(key);
+    out.push('=');
+    out.push_str(value);
+    out.push('\n');
+}
+
+/// The value of an optional field, empty when it is missing.
+fn show<T: std::fmt::Display>(value: Option<&T>) -> String {
+    value.map_or_else(String::new, ToString::to_string)
+}
+
+/// A rate with one decimal, empty when it is missing.
+fn decimal(value: Option<&f64>) -> String {
+    value.map_or_else(String::new, |value| format!("{value:.1}"))
+}
+
+/// `1` or `0` for an optional flag.
+fn yes_no(value: Option<bool>) -> &'static str {
+    if value == Some(true) { "1" } else { "0" }
+}
+
+/// The name and the tail of the newest log file.
+fn log_tail() -> AppResult<(String, String)> {
+    let Some(path) = crate::cli::handlers::log::newest_log_path(&server::log_dir())? else {
+        return Ok((String::new(), String::new()));
+    };
+
+    let mut file = std::fs::File::open(&path)?;
+    let len = file.metadata()?.len();
+    let clipped = len > LOG_TAIL_BYTES;
+    if clipped {
+        file.seek(SeekFrom::Start(len - LOG_TAIL_BYTES))?;
+    }
+    let mut bytes = Vec::new();
+    file.read_to_end(&mut bytes)?;
+
+    let name = path
+        .file_name()
+        .map_or_else(String::new, |name| name.to_string_lossy().to_string());
+    let mut text = String::from_utf8_lossy(&bytes).to_string();
+    if clipped && let Some(at) = text.find('\n') {
+        text.drain(..=at);
+    }
+
+    Ok((name, text))
+}
+
+/// Write a file through a temporary one, so a reader never sees half of it.
+///
+/// # Arguments
+///
+/// * `path` — the file to write.
+/// * `content` — what it holds.
+///
+/// # Errors
+///
+/// Returns an error when the file cannot be written or renamed.
+fn write_atomic(path: &std::path::Path, content: &str) -> AppResult<()> {
+    let tmp = path.with_extension("new");
+    std::fs::write(&tmp, content)?;
+    std::fs::rename(&tmp, path)?;
+    Ok(())
+}
+
+/// Milliseconds since the Unix epoch.
+fn now_ms() -> u64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_or(0, |elapsed| {
+            u64::try_from(elapsed.as_millis()).unwrap_or_default()
+        })
+}
+
+/// The directory the user units of systemd live in.
+fn unit_dir() -> PathBuf {
+    dirs::home_dir()
+        .unwrap_or_else(|| PathBuf::from("/"))
+        .join(".config/systemd/user")
+}
+
+/// Whether the machine answers as a user systemd instance.
+async fn user_systemd_reachable() -> bool {
+    tokio::process::Command::new("systemctl")
+        .args(["--user", "show-environment"])
+        .output()
+        .await
+        .is_ok_and(|output| output.status.success())
+}
+
+/// Run one `systemctl --user` command and fail when it does not work.
+///
+/// # Arguments
+///
+/// * `args` — the command and its arguments, without `--user`.
+///
+/// # Errors
+///
+/// Returns an error when systemd cannot be reached or answers with a failure.
+async fn systemctl(args: &[&str]) -> AppResult<()> {
+    let output = tokio::process::Command::new("systemctl")
+        .arg("--user")
+        .args(args)
+        .output()
+        .await
+        .map_err(|error| AppError::Generic {
+            message: format!("systemctl did not answer: {error}")
+        })?;
+
+    if !output.status.success() {
+        return Err(AppError::Generic {
+            message: format!(
+                "`systemctl --user {}` did not work: {}",
+                args.join(" "),
+                String::from_utf8_lossy(&output.stderr).trim()
+            )
+        });
+    }
+
+    Ok(())
+}
+
+/// Install the timer that refreshes the widget files every 10 seconds.
+///
+/// # Errors
+///
+/// Returns an error when systemd cannot be reached or the units cannot be
+/// written or enabled.
+async fn install_timer() -> AppResult<()> {
+    if !user_systemd_reachable().await {
+        return Err(AppError::Generic {
+            message: "This machine has no user systemd, so the widget timer cannot be set up."
+                .to_string()
+        });
+    }
+
+    let exe = std::env::current_exe()?.to_string_lossy().to_string();
+    std::fs::create_dir_all(unit_dir())?;
+
+    let service = format!(
+        "[Unit]\nDescription=Xenon (writes the widget status files)\n\n[Service]\nType=oneshot\nExecStart={exe} widget\n"
+    );
+    let timer = "[Unit]\nDescription=Xenon widget refresh\n\n[Timer]\nOnBootSec=10s\nOnUnitActiveSec=10s\nAccuracySec=1s\n\n[Install]\nWantedBy=timers.target\n";
+
+    std::fs::write(unit_dir().join(SERVICE_NAME), service)?;
+    std::fs::write(unit_dir().join(TIMER_NAME), timer)?;
+
+    systemctl(&["daemon-reload"]).await?;
+    systemctl(&["enable", "--now", TIMER_NAME]).await?;
+
+    ok("The widget files refresh every 10 seconds. Undo: `xenon widget --no-timer`");
+    Ok(())
+}
+
+/// Remove the widget refresh timer and its units.
+///
+/// # Errors
+///
+/// Returns an error when systemd refuses or the units cannot be removed.
+async fn remove_timer() -> AppResult<()> {
+    if !unit_dir().join(TIMER_NAME).exists() {
+        crate::cli::output::info("The widget timer is not installed.");
+        return Ok(());
+    }
+
+    systemctl(&["disable", "--now", TIMER_NAME]).await?;
+    for unit in [SERVICE_NAME, TIMER_NAME] {
+        let path = unit_dir().join(unit);
+        if path.exists() {
+            std::fs::remove_file(&path)?;
+        }
+    }
+    systemctl(&["daemon-reload"]).await?;
+
+    ok("The widget timer is removed. The files keep the last status they got.");
+    Ok(())
+}

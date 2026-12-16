@@ -99,6 +99,19 @@ pub fn log_dir() -> std::path::PathBuf {
         .join("xenon/logs")
 }
 
+/// The folder the widget files land in.
+///
+/// # Returns
+///
+/// The state directory of the user with the `xenon/widget` suffix.
+#[must_use]
+pub fn widget_dir() -> std::path::PathBuf {
+    dirs::state_dir()
+        .or_else(|| dirs::home_dir().map(|home| home.join(".local/state")))
+        .unwrap_or_else(|| std::path::PathBuf::from(".local/state"))
+        .join("xenon/widget")
+}
+
 /// A fresh timestamped log file name under the log directory.
 ///
 /// # Arguments

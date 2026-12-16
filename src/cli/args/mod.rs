@@ -138,6 +138,20 @@ pub enum Commands {
         pretty: bool
     },
 
+    /// Write the status and log files the Mandara widget reads.
+    ///
+    /// The files land in the state directory under `xenon/widget`. The
+    /// timer keeps them fresh while the server runs.
+    Widget {
+        /// Install the timer that refreshes the files every 10 seconds.
+        #[arg(long)]
+        timer: bool,
+
+        /// Remove the timer that refreshes the files.
+        #[arg(long)]
+        no_timer: bool
+    },
+
     /// Print the shell completion, or install it where the shell reads it.
     #[command(subcommand)]
     Completions(CompletionsAction),

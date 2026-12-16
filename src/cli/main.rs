@@ -71,6 +71,10 @@ pub async fn run(cli: Cli) -> AppResult<()> {
         Commands::Log {
             pretty
         } => handlers::log::show(pretty).await,
+        Commands::Widget {
+            timer,
+            no_timer
+        } => handlers::widget::run(&config, timer, no_timer).await,
         Commands::Completions(action) => match action {
             crate::cli::args::CompletionsAction::Install {
                 shell
@@ -135,6 +139,7 @@ fn load_config_for_cmd(cmd: &Commands) -> AppResult<Config> {
             | Commands::System
             | Commands::Stop
             | Commands::Log { .. }
+            | Commands::Widget { .. }
             | Commands::Completions(_)
             | Commands::Config(ConfigCmd::List | ConfigCmd::Path | ConfigCmd::Get { .. })
             | Commands::Search(SearchCommand::Status)

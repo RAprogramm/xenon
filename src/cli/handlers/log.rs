@@ -51,6 +51,22 @@ pub async fn show(pretty: bool) -> AppResult<()> {
 ///
 /// Returns an error when the folder or file cannot be read.
 fn newest_log_in(directory: &std::path::Path) -> AppResult<Option<(PathBuf, String)>> {
+    match newest_log_path(directory)? {
+        Some(path) => Ok(Some((path.clone(), std::fs::read_to_string(&path)?))),
+        None => Ok(None)
+    }
+}
+
+/// The path of the newest log file in a directory, without reading it.
+///
+/// # Arguments
+///
+/// * `directory` — the folder the log files live in.
+///
+/// # Errors
+///
+/// Returns an error when the folder cannot be read.
+pub(crate) fn newest_log_path(directory: &std::path::Path) -> AppResult<Option<PathBuf>> {
     if !directory.exists() {
         return Ok(None);
     }
@@ -62,11 +78,7 @@ fn newest_log_in(directory: &std::path::Path) -> AppResult<Option<(PathBuf, Stri
         .collect();
     files.sort_by_key(|entry| entry.metadata().and_then(|meta| meta.modified()).ok());
 
-    let Some(last) = files.last() else {
-        return Ok(None);
-    };
-
-    Ok(Some((last.path(), std::fs::read_to_string(last.path())?)))
+    Ok(files.last().map(std::fs::DirEntry::path))
 }
 
 /// Read the newest log file and return its path and content.
