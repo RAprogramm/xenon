@@ -5,6 +5,7 @@ All notable changes are generated from the commit history by `xenon dev changelo
 ## Unreleased
 
 ### Added
+- add the widget command for the Mandara status plugin
 - machine-readable status output and the flat status report
 - unified status symbols and the shared report layer
 - name each NPU model in the status with its size, its own stop command, and add hfs npu stop
