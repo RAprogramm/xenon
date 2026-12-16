@@ -27,7 +27,7 @@ fn cache_dir() -> PathBuf {
     dirs::cache_dir()
         .or_else(|| dirs::home_dir().map(|home| home.join(".cache")))
         .unwrap_or_else(|| PathBuf::from(".cache"))
-        .join("halogen-flash")
+        .join("xenon")
 }
 
 /// The digest the local image carries.
@@ -197,6 +197,6 @@ mod tests {
 
     #[test]
     fn test_the_cache_folder_is_the_halogen_one() {
-        assert!(cache_dir().to_string_lossy().contains("halogen-flash"));
+        assert!(cache_dir().to_string_lossy().contains("xenon"));
     }
 }

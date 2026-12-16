@@ -90,13 +90,13 @@ pub(crate) fn spawn_search_when_up(
 ///
 /// # Returns
 ///
-/// The state directory of the user with the `halogen-flash/logs` suffix.
+/// The state directory of the user with the `xenon/logs` suffix.
 #[must_use]
 pub fn log_dir() -> std::path::PathBuf {
     dirs::state_dir()
         .or_else(|| dirs::home_dir().map(|home| home.join(".local/state")))
         .unwrap_or_else(|| std::path::PathBuf::from(".local/state"))
-        .join("halogen-flash/logs")
+        .join("xenon/logs")
 }
 
 /// A fresh timestamped log file name under the log directory.

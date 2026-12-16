@@ -343,7 +343,7 @@ fn cache_dir() -> PathBuf {
     dirs::cache_dir()
         .or_else(|| dirs::home_dir().map(|home| home.join(".cache")))
         .unwrap_or_else(|| PathBuf::from(".cache"))
-        .join("halogen-flash")
+        .join("xenon")
 }
 
 /// Path of the cache file.
@@ -699,7 +699,7 @@ async fn fetch_image_tags(client: &reqwest::Client) -> AppResult<Vec<String>> {
 fn http_client() -> AppResult<reqwest::Client> {
     reqwest::Client::builder()
         .timeout(std::time::Duration::from_secs(30))
-        .user_agent("halogen-flash-registry/1.0")
+        .user_agent("xenon-registry/1.0")
         .build()
         .map_err(AppError::from)
 }
