@@ -8,17 +8,17 @@ use std::path::{Path, PathBuf};
 use crate::{
     config::Config,
     error::{AppError, AppResult},
-    registry::{MAIN_CONTAINER, models::ModelKey}
+    registry::{MAIN_CONTAINER, models::ModelKey},
 };
 
 /// GPU device and isolation arguments for engine containers.
 #[derive(Debug, Clone, Default)]
 pub struct GpuArgs {
-    pub devices:        Vec<String>,
-    pub group_add:      Vec<String>,
-    pub security_opt:   Vec<String>,
-    pub ipc:            String,
-    pub ulimit_memlock: String
+    pub devices: Vec<String>,
+    pub group_add: Vec<String>,
+    pub security_opt: Vec<String>,
+    pub ipc: String,
+    pub ulimit_memlock: String,
 }
 
 impl GpuArgs {
@@ -26,11 +26,11 @@ impl GpuArgs {
     #[must_use]
     pub fn engine_defaults() -> Self {
         Self {
-            devices:        vec!["/dev/kfd".to_string(), "/dev/dri".to_string()],
-            group_add:      vec!["keep-groups".to_string()],
-            security_opt:   vec!["seccomp=unconfined".to_string()],
-            ipc:            "host".to_string(),
-            ulimit_memlock: "-1:-1".to_string()
+            devices: vec!["/dev/kfd".to_string(), "/dev/dri".to_string()],
+            group_add: vec!["keep-groups".to_string()],
+            security_opt: vec!["seccomp=unconfined".to_string()],
+            ipc: "host".to_string(),
+            ulimit_memlock: "-1:-1".to_string(),
         }
     }
 
@@ -61,11 +61,11 @@ impl GpuArgs {
 #[derive(Debug, Clone)]
 pub struct PublishArgs {
     /// The address the port is published on.
-    pub bind_host:      String,
+    pub bind_host: String,
     /// The port on the host.
-    pub host_port:      u16,
+    pub host_port: u16,
     /// The port inside the container, which is always 8731 for Halogen Flash.
-    pub container_port: u16
+    pub container_port: u16,
 }
 
 /// The names that always mean this machine.
@@ -95,14 +95,14 @@ impl PublishArgs {
             && !is_local_ipv4(&bind_host)?
         {
             return Err(AppError::InvalidArgument {
-                details: format!("BIND_HOST '{bind_host}' is not an address on this machine")
+                details: format!("BIND_HOST '{bind_host}' is not an address on this machine"),
             });
         }
 
         Ok(Self {
             bind_host,
             host_port,
-            container_port: 8731
+            container_port: 8731,
         })
     }
 
@@ -157,35 +157,35 @@ fn is_local_ipv4(ip: &str) -> AppResult<bool> {
 #[derive(Debug, Clone)]
 pub struct NpuMount {
     /// The NPU model ids the server serves.
-    pub ids:    String,
+    pub ids: String,
     /// The NPU device the container uses.
     pub device: String,
     /// The folder that holds the NPU weights.
-    pub dir:    PathBuf
+    pub dir: PathBuf,
 }
 
 /// Container specification for a model.
 #[derive(Debug, Clone)]
 pub struct ContainerSpec {
-    pub name:         String,
-    pub image:        String,
-    pub gpu_args:     GpuArgs,
+    pub name: String,
+    pub image: String,
+    pub gpu_args: GpuArgs,
     pub publish_args: PublishArgs,
-    pub env:          Vec<(String, String)>,
-    pub volumes:      Vec<VolumeSpec>,
-    pub devices:      Vec<String>,
-    pub extra_args:   Vec<String>,
-    pub rm:           bool,
-    pub detach:       bool,
-    pub log_driver:   Option<String>,
-    pub log_path:     Option<PathBuf>
+    pub env: Vec<(String, String)>,
+    pub volumes: Vec<VolumeSpec>,
+    pub devices: Vec<String>,
+    pub extra_args: Vec<String>,
+    pub rm: bool,
+    pub detach: bool,
+    pub log_driver: Option<String>,
+    pub log_path: Option<PathBuf>,
 }
 
 #[derive(Debug, Clone)]
 pub struct VolumeSpec {
-    pub source:   PathBuf,
-    pub target:   String,
-    pub readonly: bool
+    pub source: PathBuf,
+    pub target: String,
+    pub readonly: bool,
 }
 
 impl ContainerSpec {
@@ -194,13 +194,13 @@ impl ContainerSpec {
         let mut env = vec![
             (
                 "HALOGEN_DOWNLOAD".to_string(),
-                crate::weights::HF_REPO_ID.to_string()
+                crate::weights::HF_REPO_ID.to_string(),
             ),
             (
                 "HALOGEN_KV_SLOTS".to_string(),
                 config
                     .get::<u32>("HALOGEN_KV_SLOTS", "HALOGEN_KV_SLOTS", 4)
-                    .to_string()
+                    .to_string(),
             ),
         ];
 
@@ -231,13 +231,13 @@ impl ContainerSpec {
             if let Some(value) = config.halogen_composable_context_floor {
                 env.push((
                     "HALOGEN_COMPOSABLE_CONTEXT_FLOOR".to_string(),
-                    value.to_string()
+                    value.to_string(),
                 ));
             }
             if let Some(value) = config.halogen_composable_context_bytes {
                 env.push((
                     "HALOGEN_COMPOSABLE_CONTEXT_BYTES".to_string(),
-                    value.to_string()
+                    value.to_string(),
                 ));
             }
         }
@@ -354,7 +354,7 @@ impl ContainerSpec {
     fn collect_file_inventory(
         root: &Path,
         prefix: &Path,
-        out: &mut Vec<(PathBuf, u64)>
+        out: &mut Vec<(PathBuf, u64)>,
     ) -> AppResult<()> {
         for entry in std::fs::read_dir(root)? {
             let entry = entry?;
@@ -393,7 +393,7 @@ impl ContainerSpec {
         {
             return Err(AppError::InvalidArgument {
                 details: "8-bit KV cache and HALOGEN_COMPOSABLE_CONTEXT=1 cannot be combined"
-                    .to_string()
+                    .to_string(),
             });
         }
         Ok(())
@@ -405,11 +405,11 @@ impl ContainerSpec {
             .halogen_image
             .clone()
             .ok_or_else(|| AppError::ConfigInvalid {
-                path:   config
+                path: config
                     .source_path
                     .as_ref()
                     .map_or_default(|p| p.display().to_string()),
-                reason: "HALOGEN_IMAGE not set".to_string()
+                reason: "HALOGEN_IMAGE not set".to_string(),
             })
     }
 
@@ -434,7 +434,7 @@ impl ContainerSpec {
         config: &Config,
         kv8: bool,
         npu_models: Option<&str>,
-        npu_device: Option<&str>
+        npu_device: Option<&str>,
     ) -> AppResult<Self> {
         let publish = PublishArgs::from_config(config)?;
         let gpu = GpuArgs::engine_defaults();
@@ -442,11 +442,11 @@ impl ContainerSpec {
             .models_dir
             .as_ref()
             .ok_or_else(|| AppError::ConfigInvalid {
-                path:   config
+                path: config
                     .source_path
                     .as_ref()
                     .map_or_default(|p| p.display().to_string()),
-                reason: "MODELS_DIR not set".to_string()
+                reason: "MODELS_DIR not set".to_string(),
             })?;
 
         let mut env = Self::main_model_env(config, kv8);
@@ -460,9 +460,9 @@ impl ContainerSpec {
         }
 
         let volumes = vec![VolumeSpec {
-            source:   models_dir.clone(),
-            target:   "/models".to_string(),
-            readonly: false
+            source: models_dir.clone(),
+            target: "/models".to_string(),
+            readonly: false,
         }];
 
         if npu_models.is_some() && npu_device.is_some() {
@@ -484,7 +484,7 @@ impl ContainerSpec {
             rm: true,
             detach: false,
             log_driver: None,
-            log_path: None
+            log_path: None,
         })
     }
 
@@ -511,7 +511,7 @@ impl ContainerSpec {
 
         if !model_dir.exists() && !registry.create_dir {
             return Err(AppError::WeightsDirMissing {
-                path: model_dir.display().to_string()
+                path: model_dir.display().to_string(),
             });
         }
 
@@ -520,7 +520,7 @@ impl ContainerSpec {
             .or(registry.image)
         {
             Some(image) => image,
-            None => Self::image_or_error(config)?
+            None => Self::image_or_error(config)?,
         };
 
         let mut env = Vec::new();
@@ -538,7 +538,7 @@ impl ContainerSpec {
         {
             env.push((
                 "HALOGEN_CHECKPOINT".to_string(),
-                format!("/models/{checkpoint}")
+                format!("/models/{checkpoint}"),
             ));
             if config.get_bool("HALOGEN_VISION_TOWER", "HALOGEN_VISION_TOWER", false)
                 && entry.file_by_suffix("vision.hgn").is_some()
@@ -565,9 +565,9 @@ impl ContainerSpec {
         }
 
         let volumes = vec![VolumeSpec {
-            source:   model_dir.clone(),
-            target:   "/models".to_string(),
-            readonly: registry.mount_readonly
+            source: model_dir.clone(),
+            target: "/models".to_string(),
+            readonly: registry.mount_readonly,
         }];
 
         if npu_models.is_some() && npu_device.is_some() {
@@ -587,7 +587,7 @@ impl ContainerSpec {
             rm: true,
             detach: false,
             log_driver: None,
-            log_path: None
+            log_path: None,
         })
     }
 
@@ -610,7 +610,7 @@ impl ContainerSpec {
     pub fn for_checkpointless(
         config: &Config,
         npu: Option<&NpuMount>,
-        log_path: PathBuf
+        log_path: PathBuf,
     ) -> AppResult<Self> {
         let publish = PublishArgs::from_config(config)?;
         let gpu = GpuArgs::engine_defaults();
@@ -630,9 +630,9 @@ impl ContainerSpec {
         }
         if models_dir.exists() {
             volumes.push(VolumeSpec {
-                source:   models_dir,
-                target:   "/models".to_string(),
-                readonly: true
+                source: models_dir,
+                target: "/models".to_string(),
+                readonly: true,
             });
         }
 
@@ -648,7 +648,7 @@ impl ContainerSpec {
             rm: true,
             detach: true,
             log_driver: Some("k8s-file".to_string()),
-            log_path: Some(log_path)
+            log_path: Some(log_path),
         })
     }
 
@@ -715,9 +715,9 @@ mod tests {
     /// The publishing arguments for one bind address.
     fn publish(bind_host: &str) -> PublishArgs {
         PublishArgs {
-            bind_host:      bind_host.to_string(),
-            host_port:      8731,
-            container_port: 8731
+            bind_host: bind_host.to_string(),
+            host_port: 8731,
+            container_port: 8731,
         }
     }
 

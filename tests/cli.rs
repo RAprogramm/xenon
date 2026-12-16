@@ -10,7 +10,7 @@
 use std::{
     io::Write,
     path::{Path, PathBuf},
-    process::{Command, Output}
+    process::{Command, Output},
 };
 
 /// The binary under test.
@@ -19,7 +19,7 @@ const XENON: &str = env!("CARGO_BIN_EXE_xenon");
 /// A sandbox that holds the stand-ins, the configuration, and the state files.
 struct Sandbox {
     /// The sandbox root.
-    root: PathBuf
+    root: PathBuf,
 }
 
 impl Sandbox {
@@ -43,9 +43,7 @@ impl Sandbox {
 
         std::fs::create_dir_all(root.join("models")).expect("models dir");
 
-        Self {
-            root
-        }
+        Self { root }
     }
 
     /// Write the test configuration.
@@ -197,11 +195,7 @@ fn init_lists_the_machine_requirements() {
     let sandbox = Sandbox::new("init");
     let output = sandbox.run(&["init"]);
 
-    assert!(
-        holds(&output, "Xenon — the machine"),
-        "{}",
-        text(&output)
-    );
+    assert!(holds(&output, "Xenon — the machine"), "{}", text(&output));
     assert!(holds(&output, "podman"), "{}", text(&output));
     assert!(holds(&output, "requirements unmet"), "{}", text(&output));
     assert!(holds(&output, "Processor"), "{}", text(&output));
@@ -307,7 +301,7 @@ fn stop_clears_the_search_service_before_the_model() {
     let sandbox = Sandbox::new("stop-search");
     std::fs::write(
         sandbox.state_file(),
-        "halogen-flash running -\nhalogen-search running -\n"
+        "halogen-flash running -\nhalogen-search running -\n",
     )
     .expect("state");
 

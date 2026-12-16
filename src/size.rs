@@ -22,7 +22,7 @@ const SIZE_UNITS: [(&str, u64); 10] = [
     ("B", 1),
     ("G", 1_073_741_824),
     ("M", 1_048_576),
-    ("K", 1_024)
+    ("K", 1_024),
 ];
 
 /// The size in bytes of a human-readable size like `12.5 GiB`.
@@ -52,12 +52,12 @@ fn scale_decimal(value: &str, unit: u64, original: &str) -> AppResult<u64> {
     let (whole_str, frac_str) = value.split_once('.').unwrap_or((value, ""));
 
     let whole: u64 = whole_str.parse().map_err(|_| AppError::ParseError {
-        message: format!("Invalid size: {original}")
+        message: format!("Invalid size: {original}"),
     })?;
     let whole_bytes = whole
         .checked_mul(unit)
         .ok_or_else(|| AppError::ParseError {
-            message: format!("Size out of range: {original}")
+            message: format!("Size out of range: {original}"),
         })?;
 
     if frac_str.is_empty() {
@@ -65,7 +65,7 @@ fn scale_decimal(value: &str, unit: u64, original: &str) -> AppResult<u64> {
     }
     if !frac_str.chars().all(|c| c.is_ascii_digit()) {
         return Err(AppError::ParseError {
-            message: format!("Invalid size: {original}")
+            message: format!("Invalid size: {original}"),
         });
     }
 
@@ -73,21 +73,21 @@ fn scale_decimal(value: &str, unit: u64, original: &str) -> AppResult<u64> {
         .ok()
         .and_then(|digits| 10_u64.checked_pow(digits))
         .ok_or_else(|| AppError::ParseError {
-            message: format!("Invalid size: {original}")
+            message: format!("Invalid size: {original}"),
         })?;
     let fraction: u64 = frac_str.parse().map_err(|_| AppError::ParseError {
-        message: format!("Invalid size: {original}")
+        message: format!("Invalid size: {original}"),
     })?;
     let fraction_bytes = fraction
         .checked_mul(unit)
         .ok_or_else(|| AppError::ParseError {
-            message: format!("Size out of range: {original}")
+            message: format!("Size out of range: {original}"),
         })?
         / scale;
 
     whole_bytes
         .checked_add(fraction_bytes)
         .ok_or_else(|| AppError::ParseError {
-            message: format!("Size out of range: {original}")
+            message: format!("Size out of range: {original}"),
         })
 }

@@ -9,8 +9,8 @@ use crate::{
     error::AppResult,
     weights::{
         RemoteFileInfo, TOKENIZER_REQUIRED, VISION_FILE, quant_files_for_checkpoint,
-        quant_floor_gib
-    }
+        quant_floor_gib,
+    },
 };
 
 /// Result of a single file check.
@@ -24,25 +24,25 @@ pub enum FileStatus {
     Missing { file: String },
     /// Present but wrong size (truncated/partial).
     Incomplete {
-        file:         String,
-        actual_gib:   f64,
-        expected_gib: f64
-    }
+        file: String,
+        actual_gib: f64,
+        expected_gib: f64,
+    },
 }
 
 /// Weights check result.
 #[derive(Debug, Clone)]
 pub struct WeightsCheck {
-    pub results:    Vec<FileStatus>,
-    pub has_errors: bool
+    pub results: Vec<FileStatus>,
+    pub has_errors: bool,
 }
 
 impl WeightsCheck {
     #[must_use]
     pub const fn new() -> Self {
         Self {
-            results:    Vec::new(),
-            has_errors: false
+            results: Vec::new(),
+            has_errors: false,
         }
     }
 
@@ -66,15 +66,13 @@ impl WeightsCheck {
     pub fn print_status(&self) {
         for status in &self.results {
             match status {
-                FileStatus::Missing {
-                    file
-                } => {
+                FileStatus::Missing { file } => {
                     crate::cli::output::warn(&format!("Missing model file: {file}"));
                 }
                 FileStatus::Incomplete {
                     file,
                     actual_gib,
-                    expected_gib
+                    expected_gib,
                 } => {
                     crate::cli::output::warn(&format!(
                         "Incomplete model file: {file} ({actual_gib:.1} GiB of {expected_gib:.1} GiB)"
@@ -85,16 +83,10 @@ impl WeightsCheck {
         }
         for status in &self.results {
             match status {
-                FileStatus::Ok {
-                    file,
-                    size_gib
-                } => {
+                FileStatus::Ok { file, size_gib } => {
                     crate::cli::output::ok(&format!("Model file: {file} ({size_gib:.1} GiB)"));
                 }
-                FileStatus::Unverified {
-                    file,
-                    size_gib
-                } => {
+                FileStatus::Unverified { file, size_gib } => {
                     crate::cli::output::ok(&format!(
                         "Model file: {file} ({size_gib:.1} GiB, the size is not checked against the catalog)"
                     ));
@@ -124,7 +116,7 @@ pub fn weights_check(
     dir: &std::path::Path,
     vision: bool,
     checkpoint: &str,
-    remote_table: Option<&Vec<RemoteFileInfo>>
+    remote_table: Option<&Vec<RemoteFileInfo>>,
 ) -> AppResult<WeightsCheck> {
     let mut check = WeightsCheck::new();
     let remote_map: HashMap<String, &RemoteFileInfo> =
@@ -142,7 +134,7 @@ pub fn weights_check(
             &mut check,
             VISION_FILE,
             &path,
-            remote_map.get(VISION_FILE).copied()
+            remote_map.get(VISION_FILE).copied(),
         )?;
     }
 
@@ -150,7 +142,7 @@ pub fn weights_check(
         let path = dir.join(file);
         if !path.exists() || path.metadata().map_or(true, |m| m.len() == 0) {
             check.add(FileStatus::Missing {
-                file: file.to_string()
+                file: file.to_string(),
             });
         }
     }
@@ -162,11 +154,11 @@ fn check_file(
     check: &mut WeightsCheck,
     file: &str,
     path: &Path,
-    remote: Option<&RemoteFileInfo>
+    remote: Option<&RemoteFileInfo>,
 ) -> AppResult<()> {
     if !path.exists() {
         check.add(FileStatus::Missing {
-            file: file.to_string()
+            file: file.to_string(),
         });
         return Ok(());
     }
@@ -176,9 +168,9 @@ fn check_file(
 
     if actual == 0 {
         check.add(FileStatus::Incomplete {
-            file:         file.to_string(),
-            actual_gib:   0.0,
-            expected_gib: remote.map_or(0.0, |file| crate::weights::gibibytes(file.size))
+            file: file.to_string(),
+            actual_gib: 0.0,
+            expected_gib: remote.map_or(0.0, |file| crate::weights::gibibytes(file.size)),
         });
         return Ok(());
     }
@@ -187,28 +179,28 @@ fn check_file(
         let expected = remote.size;
         if actual == expected {
             check.add(FileStatus::Ok {
-                file:     file.to_string(),
-                size_gib: crate::weights::gibibytes(actual)
+                file: file.to_string(),
+                size_gib: crate::weights::gibibytes(actual),
             });
         } else {
             check.add(FileStatus::Incomplete {
-                file:         file.to_string(),
-                actual_gib:   crate::weights::gibibytes(actual),
-                expected_gib: crate::weights::gibibytes(expected)
+                file: file.to_string(),
+                actual_gib: crate::weights::gibibytes(actual),
+                expected_gib: crate::weights::gibibytes(expected),
             });
         }
     } else {
         let floor = quant_floor_gib(file) * 1024 * 1024 * 1024;
         if actual < floor {
             check.add(FileStatus::Incomplete {
-                file:         file.to_string(),
-                actual_gib:   crate::weights::gibibytes(actual),
-                expected_gib: crate::weights::gibibytes(floor)
+                file: file.to_string(),
+                actual_gib: crate::weights::gibibytes(actual),
+                expected_gib: crate::weights::gibibytes(floor),
             });
         } else {
             check.add(FileStatus::Unverified {
-                file:     file.to_string(),
-                size_gib: crate::weights::gibibytes(actual)
+                file: file.to_string(),
+                size_gib: crate::weights::gibibytes(actual),
             });
         }
     }
@@ -306,15 +298,15 @@ mod tests {
         );
 
         let listing = vec![RemoteFileInfo {
-            path:   "qwen38-flash-next-v2.hgn".to_string(),
+            path: "qwen38-flash-next-v2.hgn".to_string(),
             sha256: "abc".to_string(),
-            size:   62_u64 * 1024 * 1024 * 1024
+            size: 62_u64 * 1024 * 1024 * 1024,
         }];
         let with_listing = weights_check(
             dir.path(),
             false,
             "qwen38-flash-next-v2.hgn",
-            Some(&listing)
+            Some(&listing),
         )
         .unwrap();
         assert!(
@@ -348,14 +340,14 @@ mod tests {
 
         let remote = vec![
             RemoteFileInfo {
-                path:   "qwen38-flash-next-v2.hgn".to_string(),
+                path: "qwen38-flash-next-v2.hgn".to_string(),
                 sha256: "abc".to_string(),
-                size:   checkpoint_size
+                size: checkpoint_size,
             },
             RemoteFileInfo {
-                path:   "qwen38-flash-next-ngram.hgn".to_string(),
+                path: "qwen38-flash-next-ngram.hgn".to_string(),
                 sha256: "def".to_string(),
-                size:   ngram_size
+                size: ngram_size,
             },
         ];
 
@@ -374,20 +366,20 @@ mod tests {
     fn test_file_status_printing() {
         let mut check = WeightsCheck::new();
         check.add(FileStatus::Missing {
-            file: "test.hgn".to_string()
+            file: "test.hgn".to_string(),
         });
         check.add(FileStatus::Ok {
-            file:     "ok.hgn".to_string(),
-            size_gib: 62.0
+            file: "ok.hgn".to_string(),
+            size_gib: 62.0,
         });
         check.add(FileStatus::Unverified {
-            file:     "unverified.hgn".to_string(),
-            size_gib: 50.0
+            file: "unverified.hgn".to_string(),
+            size_gib: 50.0,
         });
         check.add(FileStatus::Incomplete {
-            file:         "bad.hgn".to_string(),
-            actual_gib:   10.0,
-            expected_gib: 62.0
+            file: "bad.hgn".to_string(),
+            actual_gib: 10.0,
+            expected_gib: 62.0,
         });
 
         check.print_status();

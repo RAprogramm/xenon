@@ -8,22 +8,22 @@ use std::{
     process::Stdio,
     sync::{
         Arc,
-        atomic::{AtomicU64, Ordering}
+        atomic::{AtomicU64, Ordering},
     },
-    time::{Duration, Instant}
+    time::{Duration, Instant},
 };
 
 use tokio::{
     io::{AsyncBufReadExt, AsyncReadExt, BufReader},
-    process::Command
+    process::Command,
 };
 
 use crate::{
     error::{AppError, AppResult},
     hash::verify_file_sha256,
     weights::{
-        HF_REPO_ID, HF_RESOLVE_URL, VISION_FILE, hf_download_excludes, quant_files_for_checkpoint
-    }
+        HF_REPO_ID, HF_RESOLVE_URL, VISION_FILE, hf_download_excludes, quant_files_for_checkpoint,
+    },
 };
 
 /// Download progress callback.
@@ -36,7 +36,7 @@ pub enum DownloadResult {
     /// A method ran and failed; the message names the tool.
     Failed(String),
     /// No download method is installed.
-    NoTool
+    NoTool,
 }
 
 /// The `curl` fallback the ladder ends with.
@@ -46,15 +46,12 @@ pub enum DownloadResult {
 /// and the repository itself.
 enum CurlPlan<'a> {
     /// The main model: quant files, the vision sidecar, the tokenizer.
-    Main {
-        vision:     bool,
-        checkpoint: &'a str
-    },
+    Main { vision: bool, checkpoint: &'a str },
     /// A catalog model: the files the repository publishes.
     Catalog {
-        repo:  &'a str,
-        files: &'a [crate::registry::upstream::UpstreamFile]
-    }
+        repo: &'a str,
+        files: &'a [crate::registry::upstream::UpstreamFile],
+    },
 }
 
 /// Try the download methods in order until one succeeds.
@@ -70,18 +67,14 @@ async fn download_with_ladder(
     excludes: &[String],
     image: Option<&str>,
     plan: CurlPlan<'_>,
-    progress: Option<ProgressCallback>
+    progress: Option<ProgressCallback>,
 ) -> AppResult<DownloadResult> {
     std::fs::create_dir_all(dir)?;
     let mut failure = DownloadResult::NoTool;
 
     let repo = match &plan {
-        CurlPlan::Main {
-            ..
-        } => HF_REPO_ID,
-        CurlPlan::Catalog {
-            repo, ..
-        } => repo
+        CurlPlan::Main { .. } => HF_REPO_ID,
+        CurlPlan::Catalog { repo, .. } => repo,
     };
 
     if which::which("hf").is_ok() {
@@ -110,20 +103,18 @@ async fn download_with_ladder(
 
     if which::which("curl").is_ok() {
         return match plan {
-            CurlPlan::Main {
-                vision,
-                checkpoint
-            } => download_with_curl(dir, vision, checkpoint, progress).await,
-            CurlPlan::Catalog {
-                repo,
-                files
-            } => download_repo_with_curl(dir, repo, files, progress).await
+            CurlPlan::Main { vision, checkpoint } => {
+                download_with_curl(dir, vision, checkpoint, progress).await
+            }
+            CurlPlan::Catalog { repo, files } => {
+                download_repo_with_curl(dir, repo, files, progress).await
+            }
         };
     }
 
     if matches!(failure, DownloadResult::NoTool) {
         return Err(AppError::Generic {
-            message: "No download tool found. Install hf, uvx, podman, or curl.".to_string()
+            message: "No download tool found. Install hf, uvx, podman, or curl.".to_string(),
         });
     }
     Ok(failure)
@@ -154,18 +145,15 @@ pub async fn download_weights(
     image: Option<&str>,
     vision: bool,
     checkpoint: &str,
-    progress: Option<ProgressCallback>
+    progress: Option<ProgressCallback>,
 ) -> AppResult<DownloadResult> {
     let excludes = hf_download_excludes(vision, checkpoint);
     download_with_ladder(
         dir,
         &excludes,
         image,
-        CurlPlan::Main {
-            vision,
-            checkpoint
-        },
-        progress
+        CurlPlan::Main { vision, checkpoint },
+        progress,
     )
     .await
 }
@@ -194,19 +182,9 @@ pub async fn download_repo(
     repo: &str,
     files: &[crate::registry::upstream::UpstreamFile],
     image: Option<&str>,
-    progress: Option<ProgressCallback>
+    progress: Option<ProgressCallback>,
 ) -> AppResult<DownloadResult> {
-    download_with_ladder(
-        dir,
-        &[],
-        image,
-        CurlPlan::Catalog {
-            repo,
-            files
-        },
-        progress
-    )
-    .await
+    download_with_ladder(dir, &[], image, CurlPlan::Catalog { repo, files }, progress).await
 }
 
 /// Seconds a download tool may stay silent before xenon calls it stuck.
@@ -227,7 +205,7 @@ const STALL_POLL: Duration = Duration::from_secs(10);
 async fn run_hf_child(
     mut cmd: Command,
     progress: Option<ProgressCallback>,
-    tool: &'static str
+    tool: &'static str,
 ) -> AppResult<DownloadResult> {
     let mut child = cmd.stdout(Stdio::piped()).stderr(Stdio::piped()).spawn()?;
 
@@ -235,7 +213,7 @@ async fn run_hf_child(
     let beat = Arc::new(AtomicU64::new(0));
 
     let mut stderr = child.stderr.take().ok_or_else(|| AppError::Generic {
-        message: "the download process has no error stream".to_string()
+        message: "the download process has no error stream".to_string(),
     })?;
     let stderr_progress = progress.clone();
     let stderr_beat = Arc::clone(&beat);
@@ -257,7 +235,7 @@ async fn run_hf_child(
     });
 
     let stdout = child.stdout.take().ok_or_else(|| AppError::Generic {
-        message: "the download process has no output stream".to_string()
+        message: "the download process has no output stream".to_string(),
     })?;
     let stdout_beat = Arc::clone(&beat);
     tokio::spawn(async move {
@@ -300,7 +278,7 @@ async fn download_with_hf_cli(
     repo: &str,
     dir: &Path,
     excludes: &[String],
-    progress: Option<ProgressCallback>
+    progress: Option<ProgressCallback>,
 ) -> AppResult<DownloadResult> {
     let mut cmd = Command::new("hf");
     cmd.args(["download", repo, "--local-dir", &dir.to_string_lossy()]);
@@ -317,7 +295,7 @@ async fn download_with_uvx_hf(
     repo: &str,
     dir: &Path,
     excludes: &[String],
-    progress: Option<ProgressCallback>
+    progress: Option<ProgressCallback>,
 ) -> AppResult<DownloadResult> {
     let mut cmd = Command::new("uvx");
     cmd.args([
@@ -325,7 +303,7 @@ async fn download_with_uvx_hf(
         "download",
         repo,
         "--local-dir",
-        &dir.to_string_lossy()
+        &dir.to_string_lossy(),
     ]);
     for excl in excludes {
         cmd.args(["--exclude", excl]);
@@ -341,7 +319,7 @@ async fn download_with_podman_hf(
     dir: &Path,
     image: &str,
     excludes: &[String],
-    progress: Option<ProgressCallback>
+    progress: Option<ProgressCallback>,
 ) -> AppResult<DownloadResult> {
     let mut cmd = Command::new("podman");
     cmd.args(["run", "--rm", "--entrypoint", "/usr/local/bin/hf"]);
@@ -370,7 +348,7 @@ async fn download_with_curl(
     dir: &Path,
     vision: bool,
     checkpoint: &str,
-    progress: Option<ProgressCallback>
+    progress: Option<ProgressCallback>,
 ) -> AppResult<DownloadResult> {
     let api = crate::weights::hf_api::HfApi::new();
     let remote_table = api.fetch_tree().ok();
@@ -418,7 +396,7 @@ async fn download_with_curl(
             "5",
             "-o",
             &dest.to_string_lossy(),
-            &url
+            &url,
         ]);
 
         let mut child = cmd.stdout(Stdio::piped()).stderr(Stdio::piped()).spawn()?;
@@ -480,7 +458,7 @@ async fn download_repo_with_curl(
     dir: &Path,
     repo: &str,
     files: &[crate::registry::upstream::UpstreamFile],
-    progress: Option<ProgressCallback>
+    progress: Option<ProgressCallback>,
 ) -> AppResult<DownloadResult> {
     for file in files {
         let dest = dir.join(&file.path);
@@ -503,7 +481,7 @@ async fn download_repo_with_curl(
                 "5",
                 "-o",
                 &dest.to_string_lossy(),
-                &url
+                &url,
             ])
             .status()
             .await?;
@@ -617,7 +595,7 @@ pub async fn download_single_file(file: &str, expected_sha256: &str, dir: &Path)
                 HF_REPO_ID,
                 file,
                 "--local-dir",
-                &dir.to_string_lossy()
+                &dir.to_string_lossy(),
             ])
             .env("HF_HUB_OFFLINE", "0")
             .status()
@@ -642,15 +620,15 @@ pub async fn download_single_file(file: &str, expected_sha256: &str, dir: &Path)
             "3",
             "-o",
             &dest.to_string_lossy(),
-            &url
+            &url,
         ])
         .status()
         .await?;
 
     if !status.success() {
         return Err(AppError::DownloadFailed {
-            file:   file.to_string(),
-            reason: "curl failed".to_string()
+            file: file.to_string(),
+            reason: "curl failed".to_string(),
         });
     }
 
@@ -659,7 +637,7 @@ pub async fn download_single_file(file: &str, expected_sha256: &str, dir: &Path)
         return Err(AppError::ChecksumMismatch {
             file: file.to_string(),
             expected: expected_sha256.to_string(),
-            actual
+            actual,
         });
     }
 

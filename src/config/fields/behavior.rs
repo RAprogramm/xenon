@@ -7,9 +7,9 @@
 use crate::{
     config::{
         Config,
-        fields::{get_bool, set_bool}
+        fields::{get_bool, set_bool},
     },
-    error::AppResult
+    error::AppResult,
 };
 
 pub struct BehaviorFields;
@@ -22,7 +22,7 @@ impl BehaviorFields {
         &[
             "HALOGEN_AUTOLOAD_MODEL",
             "HALOGEN_START_AT_BOOT",
-            "HALOGEN_NOTIFY"
+            "HALOGEN_NOTIFY",
         ]
     }
 
@@ -36,7 +36,7 @@ impl BehaviorFields {
             "HALOGEN_AUTOLOAD_MODEL" => Ok(set_bool(&mut config.halogen_autoload_model, value)),
             "HALOGEN_START_AT_BOOT" => Ok(set_bool(&mut config.halogen_start_at_boot, value)),
             "HALOGEN_NOTIFY" => Ok(set_bool(&mut config.halogen_notify, value)),
-            _ => Ok(false)
+            _ => Ok(false),
         }
     }
 
@@ -47,7 +47,7 @@ impl BehaviorFields {
             "HALOGEN_AUTOLOAD_MODEL" => get_bool(&config.halogen_autoload_model),
             "HALOGEN_START_AT_BOOT" => get_bool(&config.halogen_start_at_boot),
             "HALOGEN_NOTIFY" => get_bool(&config.halogen_notify),
-            _ => None
+            _ => None,
         }
     }
 }

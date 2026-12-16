@@ -7,9 +7,9 @@ use crate::{
     cli::args::SearchCommand,
     config::{
         Config,
-        search::{cmd_install, cmd_status, cmd_test, start_service, stop_search_container}
+        search::{cmd_install, cmd_status, cmd_test, start_service, stop_search_container},
     },
-    error::AppResult
+    error::AppResult,
 };
 
 /// Run the search command the caller chose.

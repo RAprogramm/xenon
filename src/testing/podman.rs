@@ -16,7 +16,7 @@ use std::{
     fs::{OpenOptions, write},
     io::Write,
     path::PathBuf,
-    process::ExitCode
+    process::ExitCode,
 };
 
 /// The container state file.
@@ -48,8 +48,8 @@ fn read_state() -> HashMap<String, Container> {
                 Container {
                     state,
                     removable,
-                    alone
-                }
+                    alone,
+                },
             );
         }
     }
@@ -74,11 +74,11 @@ fn write_state(containers: &HashMap<String, Container>) {
 #[derive(Debug, Clone)]
 struct Container {
     /// `running` or `exited`.
-    state:     String,
+    state: String,
     /// Whether the container was started with `--rm`.
     removable: bool,
     /// Whether the container runs without a checkpoint.
-    alone:     bool
+    alone: bool,
 }
 
 /// Record the call.
@@ -162,7 +162,7 @@ fn command_inspect(rest: &[String], containers: &HashMap<String, Container>) {
 fn command_stop_or_rm(
     command: &str,
     rest: &[String],
-    containers: &mut HashMap<String, Container>
+    containers: &mut HashMap<String, Container>,
 ) -> ExitCode {
     let Some(name) = rest.last() else {
         return ExitCode::SUCCESS;
@@ -209,8 +209,8 @@ fn command_run(rest: &[String], containers: &mut HashMap<String, Container>) {
             Container {
                 state: "running".to_string(),
                 removable,
-                alone: false
-            }
+                alone: false,
+            },
         );
         write_state(containers);
     }

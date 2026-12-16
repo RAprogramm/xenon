@@ -6,9 +6,9 @@
 use crate::{
     config::{
         Config,
-        fields::{get_bool, get_number, get_string, set_bool, set_number, set_string}
+        fields::{get_bool, get_number, get_string, set_bool, set_number, set_string},
     },
-    error::AppResult
+    error::AppResult,
 };
 
 pub struct SpeedFields;
@@ -23,7 +23,7 @@ impl SpeedFields {
             "HALOGEN_MATMUL_TUNING_FILE",
             "HALOGEN_COMPOSABLE_CONTEXT",
             "HALOGEN_COMPOSABLE_CONTEXT_FLOOR",
-            "HALOGEN_COMPOSABLE_CONTEXT_BYTES"
+            "HALOGEN_COMPOSABLE_CONTEXT_BYTES",
         ]
     }
 
@@ -46,16 +46,16 @@ impl SpeedFields {
                 path,
                 value,
                 "HALOGEN_COMPOSABLE_CONTEXT_FLOOR",
-                "u64"
+                "u64",
             ),
             "HALOGEN_COMPOSABLE_CONTEXT_BYTES" => set_number(
                 &mut config.halogen_composable_context_bytes,
                 path,
                 value,
                 "HALOGEN_COMPOSABLE_CONTEXT_BYTES",
-                "u64"
+                "u64",
             ),
-            _ => Ok(false)
+            _ => Ok(false),
         }
     }
 
@@ -72,7 +72,7 @@ impl SpeedFields {
             "HALOGEN_COMPOSABLE_CONTEXT_BYTES" => {
                 get_number(&config.halogen_composable_context_bytes)
             }
-            _ => None
+            _ => None,
         }
     }
 }

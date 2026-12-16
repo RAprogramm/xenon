@@ -7,12 +7,12 @@ use std::{path::PathBuf, time::Duration};
 
 use tokio::{
     fs::File,
-    io::{self, AsyncReadExt, AsyncSeekExt, SeekFrom}
+    io::{self, AsyncReadExt, AsyncSeekExt, SeekFrom},
 };
 
 use crate::{
     cli::output::{hint, scheme},
-    error::{AppError, AppResult}
+    error::{AppError, AppResult},
 };
 
 /// Show the newest log file, then follow it as it grows.
@@ -83,7 +83,7 @@ fn print_current(
     path: &std::path::Path,
     content: &str,
     pretty: bool,
-    colors: &crate::cli::output::ColorScheme
+    colors: &crate::cli::output::ColorScheme,
 ) {
     println!("Log — {}", path.display());
     println!();
@@ -107,28 +107,28 @@ fn print_current(
 async fn follow(
     path: PathBuf,
     pretty: bool,
-    colors: &crate::cli::output::ColorScheme
+    colors: &crate::cli::output::ColorScheme,
 ) -> AppResult<()> {
     let mut file = File::open(&path)
         .await
         .map_err(|source| AppError::IoError {
-            code:    source.raw_os_error().unwrap_or(-1),
-            message: source.to_string()
+            code: source.raw_os_error().unwrap_or(-1),
+            message: source.to_string(),
         })?;
 
     file.seek(SeekFrom::End(0))
         .await
         .map_err(|source| AppError::IoError {
-            code:    source.raw_os_error().unwrap_or(-1),
-            message: source.to_string()
+            code: source.raw_os_error().unwrap_or(-1),
+            message: source.to_string(),
         })?;
 
     let mut position = file
         .stream_position()
         .await
         .map_err(|source| AppError::IoError {
-            code:    source.raw_os_error().unwrap_or(-1),
-            message: source.to_string()
+            code: source.raw_os_error().unwrap_or(-1),
+            message: source.to_string(),
         })? as u64;
 
     let mut partial = String::new();
@@ -145,7 +145,7 @@ async fn follow(
 
         let len = match path.metadata() {
             Ok(meta) => meta.len(),
-            Err(_) => continue
+            Err(_) => continue,
         };
         if len <= position {
             continue;
@@ -154,16 +154,16 @@ async fn follow(
         file.seek(SeekFrom::Start(position))
             .await
             .map_err(|source| AppError::IoError {
-                code:    source.raw_os_error().unwrap_or(-1),
-                message: source.to_string()
+                code: source.raw_os_error().unwrap_or(-1),
+                message: source.to_string(),
             })?;
 
         let mut buf = Vec::new();
         file.read_to_end(&mut buf)
             .await
             .map_err(|source: io::Error| AppError::IoError {
-                code:    source.raw_os_error().unwrap_or(-1),
-                message: source.to_string()
+                code: source.raw_os_error().unwrap_or(-1),
+                message: source.to_string(),
             })?;
 
         position = len;
@@ -258,7 +258,7 @@ fn print_pretty_line(line: &str, colors: &crate::cli::output::ColorScheme) {
 fn style_pretty_line(
     colors: &crate::cli::output::ColorScheme,
     trimmed: &str,
-    line: &str
+    line: &str,
 ) -> Option<String> {
     if trimmed.contains("ERROR") || trimmed.contains("Traceback") {
         return Some(colors.colorize("red", line));

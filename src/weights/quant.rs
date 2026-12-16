@@ -7,8 +7,8 @@ use super::{
     checkpoint::selected_checkpoint,
     constants::{
         CHECKPOINT_FILE_HT43, CHECKPOINT_FILE_LEGACY, CHECKPOINT_FILE_V2, LEGACY_OVERLAY_FILE,
-        MTP_FILE, NGRAM_FILE, SPEED_OVERLAY_FILE, VISION_FILE
-    }
+        MTP_FILE, NGRAM_FILE, SPEED_OVERLAY_FILE, VISION_FILE,
+    },
 };
 use crate::config::Config;
 

@@ -8,7 +8,7 @@ use std::path::PathBuf;
 use crate::{
     cli::output::{info, ok},
     config::Config,
-    error::{AppError, AppResult}
+    error::{AppError, AppResult},
 };
 
 const SERVICE_NAME: &str = "halogen-flash.service";
@@ -50,7 +50,7 @@ async fn systemctl(args: &[&str]) -> AppResult<()> {
         .output()
         .await
         .map_err(|error| AppError::Generic {
-            message: format!("systemctl did not answer: {error}")
+            message: format!("systemctl did not answer: {error}"),
         })?;
 
     if !output.status.success() {
@@ -59,7 +59,7 @@ async fn systemctl(args: &[&str]) -> AppResult<()> {
                 "`systemctl --user {}` did not work: {}",
                 args.join(" "),
                 String::from_utf8_lossy(&output.stderr).trim()
-            )
+            ),
         });
     }
 
@@ -81,7 +81,7 @@ pub async fn autostart_status(_config: &Config) -> AppResult<()> {
     if !path.exists() {
         field(
             "Autostart",
-            "off — start it yourself after a boot: `xenon start`"
+            "off — start it yourself after a boot: `xenon start`",
         );
         return Ok(());
     }
@@ -99,7 +99,7 @@ pub async fn autostart_status(_config: &Config) -> AppResult<()> {
     {
         field(
             "Autostart",
-            &format!("on, but it starts {target}, which is not there anymore")
+            &format!("on, but it starts {target}, which is not there anymore"),
         );
         crate::cli::output::info("Rewrite it: `xenon npu autostart on`");
         return Ok(());
@@ -108,7 +108,7 @@ pub async fn autostart_status(_config: &Config) -> AppResult<()> {
     if !user_systemd_reachable().await {
         field(
             "Autostart",
-            "the unit is there, but this machine has no user systemd"
+            "the unit is there, but this machine has no user systemd",
         );
         return Ok(());
     }
@@ -132,7 +132,7 @@ pub async fn autostart_enable(_config: &Config) -> AppResult<()> {
     if !user_systemd_reachable().await {
         return Err(AppError::Generic {
             message: "This machine has no user systemd, so autostart cannot be set up."
-                .to_string()
+                .to_string(),
         });
     }
 

@@ -6,15 +6,15 @@
 use std::{
     collections::HashSet,
     fs,
-    path::{Path, PathBuf}
+    path::{Path, PathBuf},
 };
 
 use crate::{
     config::{
         Config,
-        fields::{all_keys, try_set_all}
+        fields::{all_keys, try_set_all},
     },
-    error::{AppError, AppResult}
+    error::{AppError, AppResult},
 };
 
 /// Load config.env as pure data — never evaluated, never expanded.
@@ -33,7 +33,7 @@ enum LinePolicy {
     /// Stop and report the line as an error.
     Fail,
     /// Warn about the line and go on without it.
-    Skip
+    Skip,
 }
 
 /// A line the parser cannot use, and why.
@@ -43,7 +43,7 @@ enum LineProblem<'a> {
     /// The name cannot be a variable name.
     InvalidName(&'a str),
     /// The key is not one this program knows.
-    Unknown(&'a str)
+    Unknown(&'a str),
 }
 
 /// Read one line of config.env.
@@ -58,7 +58,7 @@ enum LineProblem<'a> {
 /// The key and the value, or the problem that stopped the line.
 fn parse_line<'a>(
     line: &'a str,
-    allowed: &HashSet<&str>
+    allowed: &HashSet<&str>,
 ) -> Result<(&'a str, &'a str), LineProblem<'a>> {
     let Some((key, value)) = line.split_once('=') else {
         return Err(LineProblem::NotAnAssignment);
@@ -101,12 +101,12 @@ fn parse_line<'a>(
 /// used and the policy is `LinePolicy::Fail`.
 fn parse_config_env<F>(path: &Path, lookup: F, policy: LinePolicy) -> AppResult<Config>
 where
-    F: Fn(&str) -> Option<String>
+    F: Fn(&str) -> Option<String>,
 {
     let content = fs::read_to_string(path).map_err(|e| {
         if e.kind() == std::io::ErrorKind::NotFound {
             AppError::ConfigNotFound {
-                path: path.display().to_string()
+                path: path.display().to_string(),
             }
         } else {
             AppError::from(e)
@@ -134,19 +134,19 @@ where
             Err(problem) => match (problem, policy) {
                 (LineProblem::NotAnAssignment, LinePolicy::Fail) => {
                     return Err(AppError::ConfigInvalid {
-                        path:   path_text.clone(),
-                        reason: format!("line {line_num}: expected KEY=value, got: {line}")
+                        path: path_text.clone(),
+                        reason: format!("line {line_num}: expected KEY=value, got: {line}"),
                     });
                 }
                 (LineProblem::InvalidName(name), LinePolicy::Fail) => {
                     return Err(AppError::ConfigInvalid {
-                        path:   path_text.clone(),
-                        reason: format!("line {line_num}: invalid variable name: {name}")
+                        path: path_text.clone(),
+                        reason: format!("line {line_num}: invalid variable name: {name}"),
                     });
                 }
                 (LineProblem::Unknown(key), LinePolicy::Fail) => {
                     return Err(AppError::UnknownKey {
-                        key: key.to_string()
+                        key: key.to_string(),
                     });
                 }
                 (LineProblem::NotAnAssignment, LinePolicy::Skip) => {
@@ -167,7 +167,7 @@ where
                     ));
                     continue;
                 }
-            }
+            },
         };
 
         let effective = lookup(key)
@@ -179,7 +179,7 @@ where
                 LinePolicy::Fail => return Err(error),
                 LinePolicy::Skip => crate::cli::output::warn(&format!(
                     "Line {line_num} of config.env holds a value this key does not take — it was left out: {error}"
-                ))
+                )),
             }
         }
     }
@@ -212,7 +212,7 @@ where
 /// Returns an error when the operation fails.
 pub fn load_config_with_env<F>(path: &Path, lookup: F) -> AppResult<Config>
 where
-    F: Fn(&str) -> Option<String>
+    F: Fn(&str) -> Option<String>,
 {
     parse_config_env(path, lookup, LinePolicy::Fail)
 }
@@ -249,7 +249,7 @@ pub fn set_config_field(config: &mut Config, key: &str, value: &str, path: &str)
     }
 
     Err(AppError::UnknownKey {
-        key: key.to_string()
+        key: key.to_string(),
     })
 }
 
@@ -263,13 +263,13 @@ pub fn rewrite_config_key(
     path: &Path,
     key: &str,
     value: &str,
-    insert_after: Option<&str>
+    insert_after: Option<&str>,
 ) -> AppResult<PathBuf> {
     use std::os::unix::fs::PermissionsExt;
     let content = fs::read_to_string(path).map_err(|e| {
         if e.kind() == std::io::ErrorKind::NotFound {
             AppError::ConfigNotFound {
-                path: path.display().to_string()
+                path: path.display().to_string(),
             }
         } else {
             AppError::from(e)
@@ -279,8 +279,8 @@ pub fn rewrite_config_key(
     let backup_dir = path
         .parent()
         .ok_or_else(|| AppError::ConfigInvalid {
-            path:   path.display().to_string(),
-            reason: "no parent directory".to_string()
+            path: path.display().to_string(),
+            reason: "no parent directory".to_string(),
         })?
         .join("backups");
     fs::create_dir_all(&backup_dir)?;
@@ -335,7 +335,7 @@ pub fn rewrite_config_key(
 pub fn generate_api_key() -> AppResult<String> {
     let mut bytes = [0u8; 12];
     getrandom::fill(&mut bytes).map_err(|e| AppError::Generic {
-        message: format!("failed to generate API key: {e}")
+        message: format!("failed to generate API key: {e}"),
     })?;
     Ok(format!("hl-gn-{}", hex::encode(bytes)))
 }

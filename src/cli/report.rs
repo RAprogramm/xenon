@@ -27,18 +27,18 @@ pub enum WarningCode {
     /// The KV cache is nearly full.
     KvCacheHigh,
     /// One machine requirement the engine needs is not met.
-    RequirementUnmet
+    RequirementUnmet,
 }
 
 /// One warning: what is wrong, and what to do about it.
 #[derive(Debug, Clone, Serialize)]
 pub struct Warning {
     /// The stable machine-readable code of the warning.
-    pub code:    WarningCode,
+    pub code: WarningCode,
     /// The warning in the words of the terminal.
     pub message: String,
     /// The command that fixes it, when there is one.
-    pub hint:    Option<String>
+    pub hint: Option<String>,
 }
 
 impl Warning {
@@ -54,7 +54,7 @@ impl Warning {
         Self {
             code,
             message,
-            hint
+            hint,
         }
     }
 }
@@ -116,7 +116,7 @@ pub fn print_warnings(warnings: &[Warning], colors: &crate::cli::output::ColorSc
             Some(hint) if !warning.message.contains(hint.as_str()) => {
                 format!("{} — {}", warning.message, colors.colorize("dim", hint))
             }
-            _ => warning.message.clone()
+            _ => warning.message.clone(),
         };
         println!("  {} {line}", colors.colorize("yellow", "▲"));
     }

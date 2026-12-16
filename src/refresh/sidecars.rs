@@ -6,7 +6,7 @@
 use crate::{
     cli::output::{info, ok, warn},
     config::Config,
-    error::AppResult
+    error::AppResult,
 };
 
 /// Fetch the NPU models the configuration names and the disk misses.

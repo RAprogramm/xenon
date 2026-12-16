@@ -12,8 +12,8 @@ use crate::{
     registry::gibibytes,
     system::{
         check::{MachineCheck, Requirement, State},
-        machine::MachineInfo
-    }
+        machine::MachineInfo,
+    },
 };
 
 /// The gibibytes of a number of bytes, for the user to read.
@@ -63,7 +63,7 @@ pub fn print_machine(info: &MachineInfo, colors: &ColorScheme) {
     row(
         &mut table,
         "Processor",
-        Cell::new(format!("{} · {} threads", info.cpu.model, info.cpu.threads))
+        Cell::new(format!("{} · {} threads", info.cpu.model, info.cpu.threads)),
     );
     row(
         &mut table,
@@ -72,7 +72,7 @@ pub fn print_machine(info: &MachineInfo, colors: &ColorScheme) {
             "{} total · {} free",
             gibibytes_text(info.memory.total),
             gibibytes_text(info.memory.available)
-        ))
+        )),
     );
 
     match &info.gpu {
@@ -84,22 +84,22 @@ pub fn print_machine(info: &MachineInfo, colors: &ColorScheme) {
                 gpu.name,
                 gibibytes_text(gpu.gtt_total),
                 gpu.driver
-            ))
+            )),
         ),
-        None => row(&mut table, "Graphics", dim("no card found"))
+        None => row(&mut table, "Graphics", dim("no card found")),
     }
 
     match &info.npu {
         Some(npu) => row(
             &mut table,
             "Accelerator",
-            Cell::new(format!("{} · {}", npu.device, npu.driver))
+            Cell::new(format!("{} · {}", npu.device, npu.driver)),
         ),
         None => row(
             &mut table,
             "Accelerator",
-            Cell::new("no XDNA device").fg(Color::Yellow)
-        )
+            Cell::new("no XDNA device").fg(Color::Yellow),
+        ),
     }
 
     match &info.disk {
@@ -110,13 +110,13 @@ pub fn print_machine(info: &MachineInfo, colors: &ColorScheme) {
                 "{} free of {}",
                 gibibytes_text(disk.free),
                 gibibytes_text(disk.total)
-            ))
+            )),
         ),
         None => row(
             &mut table,
             "Disk",
-            Cell::new("not readable").fg(Color::Yellow)
-        )
+            Cell::new("not readable").fg(Color::Yellow),
+        ),
     }
 
     row(&mut table, "Kernel", Cell::new(&info.kernel.release));
@@ -126,8 +126,8 @@ pub fn print_machine(info: &MachineInfo, colors: &ColorScheme) {
         None => row(
             &mut table,
             "Runtime",
-            Cell::new("podman not found").fg(Color::Yellow)
-        )
+            Cell::new("podman not found").fg(Color::Yellow),
+        ),
     }
 
     println!("{table}");
@@ -149,7 +149,7 @@ pub fn print_machine_flat(info: &MachineInfo, colors: &ColorScheme) {
 
     field(
         "Processor",
-        &format!("{} · {} threads", info.cpu.model, info.cpu.threads)
+        &format!("{} · {} threads", info.cpu.model, info.cpu.threads),
     );
     field(
         "Memory",
@@ -157,7 +157,7 @@ pub fn print_machine_flat(info: &MachineInfo, colors: &ColorScheme) {
             "{} total · {} free",
             gibibytes_text(info.memory.total),
             gibibytes_text(info.memory.available)
-        )
+        ),
     );
 
     match &info.gpu {
@@ -168,14 +168,14 @@ pub fn print_machine_flat(info: &MachineInfo, colors: &ColorScheme) {
                 gpu.name,
                 gibibytes_text(gpu.gtt_total),
                 gpu.driver
-            )
+            ),
         ),
-        None => field("Graphics", &colors.colorize("yellow", "no card found"))
+        None => field("Graphics", &colors.colorize("yellow", "no card found")),
     }
 
     match &info.npu {
         Some(npu) => field("Accelerator", &format!("{} · {}", npu.device, npu.driver)),
-        None => field("Accelerator", &colors.colorize("yellow", "no XDNA device"))
+        None => field("Accelerator", &colors.colorize("yellow", "no XDNA device")),
     }
 
     match &info.disk {
@@ -185,16 +185,16 @@ pub fn print_machine_flat(info: &MachineInfo, colors: &ColorScheme) {
                 "{} free of {}",
                 gibibytes_text(disk.free),
                 gibibytes_text(disk.total)
-            )
+            ),
         ),
-        None => field("Disk", &colors.colorize("yellow", "not readable"))
+        None => field("Disk", &colors.colorize("yellow", "not readable")),
     }
 
     field("Kernel", &info.kernel.release);
 
     match &info.runtime {
         Some(runtime) => field("Runtime", &runtime.name),
-        None => field("Runtime", &colors.colorize("yellow", "podman not found"))
+        None => field("Runtime", &colors.colorize("yellow", "podman not found")),
     }
 }
 
@@ -210,7 +210,7 @@ fn print_requirement(requirement: &Requirement, colors: &ColorScheme, with_found
     let mark = match requirement.state {
         State::Met => colors.colorize("green", "●"),
         State::Warning => colors.colorize("yellow", "▲"),
-        State::Missing => colors.colorize("red", "✖")
+        State::Missing => colors.colorize("red", "✖"),
     };
     let found = if with_found {
         format!(" {}", requirement.found)
@@ -256,7 +256,7 @@ fn unmet_heading(result: &MachineCheck, colors: &ColorScheme) -> String {
         &format!(
             "▲ {unmet} of {} requirements unmet",
             result.requirements.len()
-        )
+        ),
     )
 }
 

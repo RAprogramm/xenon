@@ -7,9 +7,9 @@
 use crate::{
     config::{
         Config,
-        fields::{get_bool, get_number, get_string, set_bool, set_number, set_string}
+        fields::{get_bool, get_number, get_string, set_bool, set_number, set_string},
     },
-    error::AppResult
+    error::AppResult,
 };
 
 pub struct ThinkingFields;
@@ -33,7 +33,7 @@ impl ThinkingFields {
             "HALOGEN_TOKENIZER_NATIVE",
             "HALOGEN_CHAT_TEMPLATE",
             "HALOGEN_TEMPLATE_CHECK",
-            "HALOGEN_CLIENT_MARKERS"
+            "HALOGEN_CLIENT_MARKERS",
         ]
     }
 
@@ -50,32 +50,32 @@ impl ThinkingFields {
                 path,
                 value,
                 "HALOGEN_MAX_THINKING_TOKENS",
-                "u64"
+                "u64",
             ),
             "HALOGEN_THINKING_BUDGET_MESSAGE" => Ok(set_string(
                 &mut config.halogen_thinking_budget_message,
-                value
+                value,
             )),
             "HALOGEN_THINKING_ANSWER_ROOM" => set_number(
                 &mut config.halogen_thinking_answer_room,
                 path,
                 value,
                 "HALOGEN_THINKING_ANSWER_ROOM",
-                "u64"
+                "u64",
             ),
             "HALOGEN_DRAFTER_DEFAULT" => set_number(
                 &mut config.halogen_drafter_default,
                 path,
                 value,
                 "HALOGEN_DRAFTER_DEFAULT",
-                "u8"
+                "u8",
             ),
             "HALOGEN_SPEC_GROUP" => set_number(
                 &mut config.halogen_spec_group,
                 path,
                 value,
                 "HALOGEN_SPEC_GROUP",
-                "u32"
+                "u32",
             ),
             "HALOGEN_PLD" => Ok(set_string(&mut config.halogen_pld, value)),
             "HALOGEN_SPEC_ADAPT" => Ok(set_string(&mut config.halogen_spec_adapt, value)),
@@ -87,7 +87,7 @@ impl ThinkingFields {
             "HALOGEN_CHAT_TEMPLATE" => Ok(set_string(&mut config.halogen_chat_template, value)),
             "HALOGEN_TEMPLATE_CHECK" => Ok(set_string(&mut config.halogen_template_check, value)),
             "HALOGEN_CLIENT_MARKERS" => Ok(set_string(&mut config.halogen_client_markers, value)),
-            _ => Ok(false)
+            _ => Ok(false),
         }
     }
 
@@ -111,7 +111,7 @@ impl ThinkingFields {
             "HALOGEN_CHAT_TEMPLATE" => get_string(&config.halogen_chat_template),
             "HALOGEN_TEMPLATE_CHECK" => get_string(&config.halogen_template_check),
             "HALOGEN_CLIENT_MARKERS" => get_string(&config.halogen_client_markers),
-            _ => None
+            _ => None,
         }
     }
 }

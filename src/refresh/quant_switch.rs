@@ -6,14 +6,14 @@
 use crate::{
     config::{
         Config,
-        images::{V2_MIN_IMAGE, image_tag_ge, image_version_local}
+        images::{V2_MIN_IMAGE, image_tag_ge, image_version_local},
     },
     error::{AppError, AppResult},
     server::stop_model,
     weights::{
         CHECKPOINT_FILE_LEGACY, CHECKPOINT_FILE_V2, LEGACY_OVERLAY_FILE,
-        checker::weights_check_auto, downloader::download_weights, quant_download_gib
-    }
+        checker::weights_check_auto, downloader::download_weights, quant_download_gib,
+    },
 };
 
 /// Prompt for quant switch if applicable.
@@ -34,7 +34,7 @@ pub async fn prompt_quant_switch(config: &mut Config, image: &str) -> AppResult<
 
     if !supports_v2 {
         info(
-            "This Halogen Flash version predates v2 support (0.15.0). Skipping the model switch."
+            "This Halogen Flash version predates v2 support (0.15.0). Skipping the model switch.",
         );
         return Ok(());
     }
@@ -43,11 +43,11 @@ pub async fn prompt_quant_switch(config: &mut Config, image: &str) -> AppResult<
         .models_dir
         .as_ref()
         .ok_or_else(|| AppError::ConfigInvalid {
-            path:   config
+            path: config
                 .source_path
                 .as_ref()
                 .map_or_default(|p| p.display().to_string()),
-            reason: "MODELS_DIR not set".to_string()
+            reason: "MODELS_DIR not set".to_string(),
         })?;
 
     let has_w4b = models_dir.join(CHECKPOINT_FILE_LEGACY).exists();
@@ -87,12 +87,12 @@ pub async fn prompt_quant_switch(config: &mut Config, image: &str) -> AppResult<
             .source_path
             .as_deref()
             .ok_or_else(|| AppError::ConfigInvalid {
-                path:   "unknown".to_string(),
-                reason: "the configuration has no source path".to_string()
+                path: "unknown".to_string(),
+                reason: "the configuration has no source path".to_string(),
             })?,
         "HALOGEN_CHECKPOINT",
         "/models/qwen38-flash-next-v2.hgn",
-        None
+        None,
     )?;
 
     let vision = config.get_bool("HALOGEN_VISION_TOWER", "HALOGEN_VISION_TOWER", false);
@@ -102,7 +102,7 @@ pub async fn prompt_quant_switch(config: &mut Config, image: &str) -> AppResult<
         Some(image),
         vision,
         CHECKPOINT_FILE_V2,
-        progress
+        progress,
     )
     .await?
     {
@@ -111,14 +111,14 @@ pub async fn prompt_quant_switch(config: &mut Config, image: &str) -> AppResult<
         }
         crate::weights::downloader::DownloadResult::Failed(e) => {
             return Err(AppError::DownloadFailed {
-                file:   "v2 model files".to_string(),
-                reason: e
+                file: "v2 model files".to_string(),
+                reason: e,
             });
         }
         crate::weights::downloader::DownloadResult::NoTool => {
             return Err(AppError::Generic {
                 message: "No download tool available. Install hf, uvx, podman, or curl."
-                    .to_string()
+                    .to_string(),
             });
         }
     }
@@ -150,7 +150,7 @@ fn switch_confirmed() -> AppResult<bool> {
         &format!(
             "Switch to v2 now? This deletes the w4b files and downloads ~{download_gib} GiB. Halogen Flash stays stopped until the download finishes."
         ),
-        false
+        false,
     )
 }
 

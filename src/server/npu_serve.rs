@@ -10,9 +10,9 @@ use crate::{
     registry::{
         ContainerSpec, MAIN_CONTAINER,
         container::NpuMount,
-        npu::{host_memory_gib, npu_device_for_container, npu_dir, npu_models}
+        npu::{host_memory_gib, npu_device_for_container, npu_dir, npu_models},
     },
-    server::{container_exists, container_running, search_down, server_without_checkpoint}
+    server::{container_exists, container_running, search_down, server_without_checkpoint},
 };
 
 /// Report what holds the port a checkpointless server needs.
@@ -34,7 +34,7 @@ fn ensure_port_free(config: &Config) -> AppResult<bool> {
             return Ok(true);
         }
         return Err(AppError::Generic {
-            message: format!("A full model runs and holds port {port}. Run `xenon stop` first.")
+            message: format!("A full model runs and holds port {port}. Run `xenon stop` first."),
         });
     }
 
@@ -45,7 +45,7 @@ fn ensure_port_free(config: &Config) -> AppResult<bool> {
                 message: format!(
                     "The {} model ({container}) already holds port {port}. Run `xenon stop` first.",
                     key.label()
-                )
+                ),
             });
         }
     }
@@ -61,7 +61,7 @@ fn ensure_port_free(config: &Config) -> AppResult<bool> {
 /// or the host memory does not fit the pinned models.
 fn prepare_npu(config: &Config, ids: &str) -> AppResult<NpuMount> {
     let device = npu_device_for_container(config).ok_or_else(|| AppError::NpuDeviceMissing {
-        device: "/dev/accel/accel0".to_string()
+        device: "/dev/accel/accel0".to_string(),
     })?;
 
     let manifest = crate::npu::manifest::load_manifest_sync(config)?;
@@ -72,15 +72,15 @@ fn prepare_npu(config: &Config, ids: &str) -> AppResult<NpuMount> {
     if free_gib > 0 && free_gib < pinned_gib + 8 {
         return Err(AppError::InsufficientResources {
             resource: "host memory".to_string(),
-            have:     free_gib,
-            need:     pinned_gib + 8
+            have: free_gib,
+            need: pinned_gib + 8,
         });
     }
 
     Ok(NpuMount {
         ids: ids.to_string(),
         device,
-        dir: npu_dir()
+        dir: npu_dir(),
     })
 }
 
@@ -95,7 +95,7 @@ fn prepare_npu(config: &Config, ids: &str) -> AppResult<NpuMount> {
 pub async fn serve(config: &Config, npu_ids: Option<String>) -> AppResult<()> {
     let npu = match npu_ids.as_deref() {
         Some(ids) => Some(prepare_npu(config, ids)?),
-        None => None
+        None => None,
     };
 
     if ensure_port_free(config)? {
@@ -158,8 +158,8 @@ pub async fn serve(config: &Config, npu_ids: Option<String>) -> AppResult<()> {
                 "The server did not answer within {}s.\nLook: {}",
                 timeout.as_secs(),
                 log_file.display()
-            )
-        })
+            ),
+        }),
     }
 }
 
@@ -171,7 +171,7 @@ pub async fn serve(config: &Config, npu_ids: Option<String>) -> AppResult<()> {
 pub async fn serve_npu(config: &Config) -> AppResult<()> {
     let ids = npu_models(config).ok_or_else(|| AppError::Generic {
         message: "config.env names no NPU models. Name them in HALOGEN_NPU_MODELS first."
-            .to_string()
+            .to_string(),
     })?;
 
     serve(config, Some(ids)).await

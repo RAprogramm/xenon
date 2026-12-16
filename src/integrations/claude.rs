@@ -14,7 +14,7 @@ use serde_json::{Map, Value};
 use crate::{
     config::Config,
     error::{AppError, AppResult},
-    integrations::settings::{backup_settings, read_settings, write_settings}
+    integrations::settings::{backup_settings, read_settings, write_settings},
 };
 
 /// The settings file Claude Code reads.
@@ -60,7 +60,7 @@ pub fn write_claude_config(config: &Config, repo_root: Option<&Path>) -> AppResu
     if port == 0 || api_key.is_empty() {
         return Err(AppError::Generic {
             message: "Xenon is not configured on this machine yet. Run `xenon init` first."
-                .to_string()
+                .to_string(),
         });
     }
 
@@ -68,7 +68,7 @@ pub fn write_claude_config(config: &Config, repo_root: Option<&Path>) -> AppResu
         message:
             "Can't tell which model the server answers with. Start it (`xenon model use`) and run \
                   `xenon integrations claude` again."
-                .to_string()
+                .to_string(),
     })?;
 
     let base_url = format!("http://{}:{port}", config.client_host());
@@ -79,21 +79,21 @@ pub fn write_claude_config(config: &Config, repo_root: Option<&Path>) -> AppResu
     environment.insert("ANTHROPIC_API_KEY".to_string(), Value::String(api_key));
     environment.insert(
         "ANTHROPIC_DEFAULT_SONNET_MODEL".to_string(),
-        Value::String(model.clone())
+        Value::String(model.clone()),
     );
     environment.insert(
         "ANTHROPIC_DEFAULT_OPUS_MODEL".to_string(),
-        Value::String(model.clone())
+        Value::String(model.clone()),
     );
     environment.insert(
         "ANTHROPIC_DEFAULT_HAIKU_MODEL".to_string(),
-        Value::String(model.clone())
+        Value::String(model.clone()),
     );
 
     if let Some(root) = repo_root {
         environment.insert(
             "XENON_REPO_DIR".to_string(),
-            Value::String(root.display().to_string())
+            Value::String(root.display().to_string()),
         );
     }
 
@@ -130,7 +130,7 @@ pub fn write_claude_config(config: &Config, repo_root: Option<&Path>) -> AppResu
     }
 
     let target = data.as_object_mut().ok_or_else(|| AppError::Generic {
-        message: format!("{} is not a JSON object.", path.display())
+        message: format!("{} is not a JSON object.", path.display()),
     })?;
 
     let environment_entry = target
@@ -140,7 +140,7 @@ pub fn write_claude_config(config: &Config, repo_root: Option<&Path>) -> AppResu
         environment_entry
             .as_object_mut()
             .ok_or_else(|| AppError::Generic {
-                message: format!("{} has a non-object env entry.", path.display())
+                message: format!("{} has a non-object env entry.", path.display()),
             })?;
     environment_entry.extend(environment);
     if stale_repo_dir {
@@ -214,7 +214,7 @@ pub fn update_api_key(api_key: &str) -> AppResult<bool> {
     crate::cli::output::info(&format!("The old settings are in {}.", backup.display()));
     env.insert(
         "ANTHROPIC_API_KEY".to_string(),
-        Value::String(api_key.to_string())
+        Value::String(api_key.to_string()),
     );
     write_settings(&path, &data)?;
     crate::cli::output::ok("Set ANTHROPIC_API_KEY = <the server key>");

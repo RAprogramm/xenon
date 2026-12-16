@@ -24,7 +24,7 @@ pub enum CheckpointType {
     /// Qwen3.8-27B checkpoint (since 0.21.0)
     Qwen27B,
     /// Qwen4-35B-A3B checkpoint (since 0.22.0)
-    Qwen4_35B
+    Qwen4_35B,
 }
 
 /// Get the checkpoint base name for the current deployment.

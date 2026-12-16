@@ -38,7 +38,7 @@ pub async fn pull_image(image: &str) -> AppResult<()> {
     if !status.success() {
         return Err(AppError::PodmanError {
             command: "podman pull".to_string(),
-            message: "the Halogen Flash download did not finish".to_string()
+            message: "the Halogen Flash download did not finish".to_string(),
         });
     }
 
@@ -68,7 +68,7 @@ pub async fn image_version_local(image: &str) -> AppResult<Option<String>> {
             "inspect",
             image,
             "--format",
-            "{{ index .Config.Labels \"org.opencontainers.image.version\" }}"
+            "{{ index .Config.Labels \"org.opencontainers.image.version\" }}",
         ])
         .output()
         .await?;

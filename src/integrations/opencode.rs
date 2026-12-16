@@ -14,7 +14,7 @@ use crate::{
     config::Config,
     error::{AppError, AppResult},
     integrations::settings::{backup_settings, read_settings, write_settings},
-    registry::models::{ModelKey, ModelRegistry}
+    registry::models::{ModelKey, ModelRegistry},
 };
 
 /// The settings file `OpenCode` reads.
@@ -42,7 +42,7 @@ fn known_models() -> Vec<(&'static str, &'static str, u64, u64)> {
     [
         ("qwen", ModelKey::Qwen, "Qwen3.8-Flash-Next (Halogen)"),
         ("inkling", ModelKey::Inkling, "Inkling (Halogen)"),
-        ("flint", ModelKey::Flint, "Flint (Halogen)")
+        ("flint", ModelKey::Flint, "Flint (Halogen)"),
     ]
     .into_iter()
     .map(|(id, key, name)| {
@@ -52,7 +52,7 @@ fn known_models() -> Vec<(&'static str, &'static str, u64, u64)> {
             ModelRegistry::from_key(key)
                 .context
                 .unwrap_or(DEFAULT_CONTEXT),
-            DEFAULT_OUTPUT
+            DEFAULT_OUTPUT,
         )
     })
     .collect()
@@ -64,19 +64,16 @@ pub enum SyncAction {
     /// Register the provider and, optionally, one model.
     Sync,
     /// Remove one model from the provider.
-    Remove
+    Remove,
 }
 
 /// The provider skeleton with the name, the package, and the server address.
 fn provider_skeleton(base_url: &str) -> Map<String, Value> {
     let mut provider = Map::new();
-    provider.insert(
-        "name".to_string(),
-        Value::String("Xenon".to_string())
-    );
+    provider.insert("name".to_string(), Value::String("Xenon".to_string()));
     provider.insert(
         "package".to_string(),
-        Value::String("@opencode/ai/providers/openai-compatible".to_string())
+        Value::String("@opencode/ai/providers/openai-compatible".to_string()),
     );
 
     let mut settings = Map::new();
@@ -101,7 +98,7 @@ fn provider_credentials(provider: &mut Map<String, Value>, api_key: &str) {
     } else {
         headers.insert(
             "Authorization".to_string(),
-            Value::String(format!("Bearer {{env:{API_KEY_ENV}}}"))
+            Value::String(format!("Bearer {{env:{API_KEY_ENV}}}")),
         );
     }
 
@@ -116,7 +113,7 @@ fn provider_credentials(provider: &mut Map<String, Value>, api_key: &str) {
     } else {
         provider.insert(
             "env".to_string(),
-            Value::Array(vec![Value::String(API_KEY_ENV.to_string())])
+            Value::Array(vec![Value::String(API_KEY_ENV.to_string())]),
         );
     }
 }
@@ -128,7 +125,7 @@ fn model_limits(key: &str) -> (String, u64, u64) {
         .find(|(known, ..)| *known == key)
         .map_or_else(
             || (format!("{key} (Halogen)"), DEFAULT_CONTEXT, DEFAULT_OUTPUT),
-            |(_, name, context, output)| (name.to_string(), context, output)
+            |(_, name, context, output)| (name.to_string(), context, output),
         )
 }
 
@@ -147,7 +144,7 @@ fn register_model(root: &mut Map<String, Value>, models: &mut Map<String, Value>
         serde_json::json!({
             "context": limit_context,
             "output": limit_output,
-        })
+        }),
     );
     models.insert(key.to_string(), Value::Object(entry));
 
@@ -158,7 +155,7 @@ fn register_model(root: &mut Map<String, Value>, models: &mut Map<String, Value>
 fn unregister_model(
     root: &mut Map<String, Value>,
     models: &mut Map<String, Value>,
-    key: &str
+    key: &str,
 ) -> bool {
     let removed = models.remove(key).is_some();
 
@@ -196,14 +193,14 @@ fn unregister_model(
 pub fn sync_opencode_config(
     config: &Config,
     action: SyncAction,
-    model: Option<&str>
+    model: Option<&str>,
 ) -> AppResult<bool> {
     let path = settings_path();
 
     let port = config.get::<u16>("PORT", "PORT", 0);
     if port == 0 {
         return Err(AppError::Generic {
-            message: "Xenon is not configured yet. Run `xenon init` first.".to_string()
+            message: "Xenon is not configured yet. Run `xenon init` first.".to_string(),
         });
     }
 
@@ -212,13 +209,13 @@ pub fn sync_opencode_config(
 
     let data = read_settings(&path)?;
     let mut root = data.as_object().cloned().ok_or_else(|| AppError::Generic {
-        message: format!("{} is not a JSON object.", path.display())
+        message: format!("{} is not a JSON object.", path.display()),
     })?;
     let before = data;
 
     root.insert(
         "$schema".to_string(),
-        Value::String("https://opencode.ai/config.json".to_string())
+        Value::String("https://opencode.ai/config.json".to_string()),
     );
 
     let mut providers = root
@@ -254,7 +251,7 @@ pub fn sync_opencode_config(
         SyncAction::Remove => {
             let Some(key) = model else {
                 return Err(AppError::Generic {
-                    message: "Usage: xenon integrations opencode remove <model>".to_string()
+                    message: "Usage: xenon integrations opencode remove <model>".to_string(),
                 });
             };
 
@@ -296,7 +293,7 @@ mod tests {
         for (id, key) in [
             ("qwen", ModelKey::Qwen),
             ("inkling", ModelKey::Inkling),
-            ("flint", ModelKey::Flint)
+            ("flint", ModelKey::Flint),
         ] {
             let (_, context, output) = model_limits(id);
             assert_eq!(Some(context), ModelRegistry::from_key(key).context);
