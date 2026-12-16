@@ -9,7 +9,7 @@ use crate::{
     cli::args::{ModelsCmd, StatusArgs, server::EngineArgs},
     config::Config,
     error::AppResult,
-    server::server_status,
+    server::server_status
 };
 
 /// Show the server status.
@@ -104,12 +104,12 @@ pub async fn start(config: &Config) -> AppResult<()> {
         return crate::cli::handlers::models::run(
             config,
             ModelsCmd::Use {
-                model: Some(key.to_string()),
-                force: false,
+                model:  Some(key.to_string()),
+                force:  false,
                 detach: false,
-                engine: EngineArgs::default(),
+                engine: EngineArgs::default()
             },
-            crate::cli::output::scheme(),
+            crate::cli::output::scheme()
         )
         .await;
     }
@@ -125,7 +125,7 @@ pub async fn start(config: &Config) -> AppResult<()> {
 pub async fn stop(_config: &Config) -> AppResult<()> {
     crate::server::stop_server().await?;
     crate::cli::output::hint(
-        "Next: start the server without a model — `xenon start`, or load a model — `xenon model use qwen4-35b`",
+        "Next: start the server without a model — `xenon start`, or load a model — `xenon model use qwen4-35b`"
     );
     Ok(())
 }

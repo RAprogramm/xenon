@@ -14,7 +14,7 @@ use crate::{config::Config, error::AppResult};
 /// Setup options.
 #[derive(Debug, Clone, Default)]
 pub struct SetupOptions {
-    pub lowvram: bool,
+    pub lowvram: bool
 }
 
 /// Run the full setup flow.
@@ -60,14 +60,14 @@ fn print_setup_complete(config: &Config, lowvram: bool) {
         &config
             .models_dir
             .as_ref()
-            .map_or_else(|| "not set".to_string(), |p| p.display().to_string()),
+            .map_or_else(|| "not set".to_string(), |p| p.display().to_string())
     );
     field(
         "Settings",
         &config
             .source_path
             .as_ref()
-            .map_or_else(|| "config.env".to_string(), |p| p.display().to_string()),
+            .map_or_else(|| "config.env".to_string(), |p| p.display().to_string())
     );
 
     if config.halogen_api_key.is_some() {
@@ -78,7 +78,7 @@ fn print_setup_complete(config: &Config, lowvram: bool) {
     let bind_host = config.bind_host.as_deref().unwrap_or("127.0.0.1");
     field(
         "Endpoint",
-        &format!("http://{bind_host}:{port}/v1/chat/completions"),
+        &format!("http://{bind_host}:{port}/v1/chat/completions")
     );
 
     info("Run `xenon model use` to start the model.");

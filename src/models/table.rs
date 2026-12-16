@@ -14,9 +14,9 @@ use crate::{
     registry::{
         ModelState, model_dir, model_size_human, model_state,
         models::{ModelKey, ModelRegistry},
-        npu::npu_dir,
+        npu::npu_dir
     },
-    server::{last_used_model, running_model_key},
+    server::{last_used_model, running_model_key}
 };
 
 /// Model display info — populated from manifests
@@ -24,27 +24,27 @@ use crate::{
 pub struct ModelDisplay {
     /// The name the MODEL column prints: the key for the registry models,
     /// the manifest id for the NPU sidecars.
-    pub name: String,
-    pub group: ModelGroup,
-    pub state: ModelState,
-    pub running: bool,
-    pub last_used: bool,
-    pub size: String,
-    pub local_path: Option<String>,
-    pub remote_url: String,
-    pub image: Option<String>,
-    pub context: Option<u64>,
+    pub name:        String,
+    pub group:       ModelGroup,
+    pub state:       ModelState,
+    pub running:     bool,
+    pub last_used:   bool,
+    pub size:        String,
+    pub local_path:  Option<String>,
+    pub remote_url:  String,
+    pub image:       Option<String>,
+    pub context:     Option<u64>,
     pub description: String,
-    pub npu_info: Option<NpuModelInfo>,
+    pub npu_info:    Option<NpuModelInfo>
 }
 
 /// NPU model info from manifest
 #[derive(Debug, Clone)]
 pub struct NpuModelInfo {
-    pub task: String,
-    pub devices: String,
-    pub repo: String,
-    pub revision: String,
+    pub task:     String,
+    pub devices:  String,
+    pub repo:     String,
+    pub revision: String
 }
 
 /// Model group for grouping
@@ -52,7 +52,7 @@ pub struct NpuModelInfo {
 pub enum ModelGroup {
     GpuMain,
     GpuPreview,
-    NpuSidecar,
+    NpuSidecar
 }
 
 /// Print professional models table.
@@ -68,7 +68,7 @@ pub async fn print_models_table(
     sort_by: crate::cli::args::SortBy,
     reverse: bool,
     names_only: bool,
-    _colors: &ColorScheme,
+    _colors: &ColorScheme
 ) -> AppResult<()> {
     if filter == crate::cli::args::ModelFilter::Remote {
         return print_remote_catalog().await;
@@ -105,11 +105,11 @@ pub async fn print_models_table(
         crate::cli::args::GroupBy::Name => {
             print_single_table(&sorted_refs, "All Models (by Name)");
         }
-        crate::cli::args::GroupBy::Status => print_grouped_by_status(&sorted),
+        crate::cli::args::GroupBy::Status => print_grouped_by_status(&sorted)
     }
 
     crate::cli::output::hint(
-        "Next: install a model — `xenon model install <model>`, the report — `xenon model status`",
+        "Next: install a model — `xenon model install <model>`, the report — `xenon model status`"
     );
 
     Ok(())
@@ -124,7 +124,7 @@ const fn matches_filter(model: &ModelDisplay, filter: &crate::cli::args::ModelFi
         crate::cli::args::ModelFilter::Gpu => {
             matches!(model.group, ModelGroup::GpuMain | ModelGroup::GpuPreview)
         }
-        crate::cli::args::ModelFilter::Npu => matches!(model.group, ModelGroup::NpuSidecar),
+        crate::cli::args::ModelFilter::Npu => matches!(model.group, ModelGroup::NpuSidecar)
     }
 }
 
@@ -136,7 +136,7 @@ async fn print_remote_catalog() -> AppResult<()> {
             message: format!(
                 "Couldn't reach Hugging Face. Check your internet connection and run `xenon model \
                  list remote` again: {error}"
-            ),
+            )
         })?;
 
     println!("Models — the catalog of peonist-ai on Hugging Face");
@@ -191,7 +191,7 @@ fn print_grouped_by_type(models: &[ModelDisplay]) {
     let group_order = [
         (ModelGroup::GpuMain, "Models on the graphics processor"),
         (ModelGroup::GpuPreview, "Preview models"),
-        (ModelGroup::NpuSidecar, "Models on the accelerator"),
+        (ModelGroup::NpuSidecar, "Models on the accelerator")
     ];
 
     for (group, title) in group_order {
@@ -305,7 +305,7 @@ fn format_location_cell(model: &ModelDisplay) -> Cell {
                 let home_str = home.to_string_lossy();
                 let short = path.replace(&*home_str, "~");
                 Cell::new(short).fg(Color::Cyan)
-            },
+            }
         )
     } else {
         Cell::new(short_repo(&model.remote_url)).fg(Color::Blue)
@@ -399,7 +399,7 @@ fn display_for_key(
     description: String,
     config: &Config,
     running: Option<ModelKey>,
-    last_used: ModelKey,
+    last_used: ModelKey
 ) -> ModelDisplay {
     let registry = ModelRegistry::from_key(key);
     let dir = model_dir(key, config);
@@ -422,7 +422,7 @@ fn display_for_key(
         image: registry.image,
         context: registry.context,
         description,
-        npu_info: None,
+        npu_info: None
     }
 }
 
@@ -430,12 +430,12 @@ fn display_for_key(
 fn main_model_displays(
     config: &Config,
     running: Option<ModelKey>,
-    last_used: ModelKey,
+    last_used: ModelKey
 ) -> Vec<ModelDisplay> {
     let main_models = [
         (ModelKey::Qwen, "qwen38-flash-next-v2.hgn"),
         (ModelKey::Qwen27B, "qwen38-27b-ht4.hgn"),
-        (ModelKey::Qwen4_35B, "qwen4-35b-a3b-ht4.hgn"),
+        (ModelKey::Qwen4_35B, "qwen4-35b-a3b-ht4.hgn")
     ];
 
     main_models
@@ -447,7 +447,7 @@ fn main_model_displays(
                 get_quant_info_for_checkpoint(default_checkpoint),
                 config,
                 running,
-                last_used,
+                last_used
             )
         })
         .collect()
@@ -457,7 +457,7 @@ fn main_model_displays(
 fn preview_model_displays(
     config: &Config,
     running: Option<ModelKey>,
-    last_used: ModelKey,
+    last_used: ModelKey
 ) -> Vec<ModelDisplay> {
     [ModelKey::Inkling, ModelKey::Flint]
         .into_iter()
@@ -468,7 +468,7 @@ fn preview_model_displays(
                 String::new(),
                 config,
                 running,
-                last_used,
+                last_used
             )
         })
         .collect()
@@ -530,11 +530,11 @@ fn npu_model_displays(config: &Config) -> Vec<ModelDisplay> {
                 context: None,
                 description: String::new(),
                 npu_info: Some(NpuModelInfo {
-                    task: npu_model.task.clone(),
-                    devices: npu_model.devices.clone(),
-                    repo: npu_model.repo.clone(),
-                    revision: npu_model.revision.clone(),
-                }),
+                    task:     npu_model.task.clone(),
+                    devices:  npu_model.devices.clone(),
+                    repo:     npu_model.repo.clone(),
+                    revision: npu_model.revision.clone()
+                })
             }
         })
         .collect()
@@ -573,18 +573,18 @@ mod tests {
     /// A row that carries only the printed name, enough for the name order.
     fn row(name: &str) -> ModelDisplay {
         ModelDisplay {
-            name: name.to_string(),
-            group: ModelGroup::NpuSidecar,
-            state: ModelState::Missing,
-            running: false,
-            last_used: false,
-            size: String::new(),
-            local_path: None,
-            remote_url: String::new(),
-            image: None,
-            context: None,
+            name:        name.to_string(),
+            group:       ModelGroup::NpuSidecar,
+            state:       ModelState::Missing,
+            running:     false,
+            last_used:   false,
+            size:        String::new(),
+            local_path:  None,
+            remote_url:  String::new(),
+            image:       None,
+            context:     None,
             description: String::new(),
-            npu_info: None,
+            npu_info:    None
         }
     }
 

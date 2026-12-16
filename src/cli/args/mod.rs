@@ -9,7 +9,7 @@ pub mod tools;
 
 use clap::{
     Parser, Subcommand, ValueEnum,
-    builder::styling::{AnsiColor, Effects, Styles},
+    builder::styling::{AnsiColor, Effects, Styles}
 };
 pub use models::{GroupBy, ModelFilter, ModelsCmd, SortBy};
 pub use server::{AutostartAction, EngineArgs, NpuCommand, StatusArgs};
@@ -26,7 +26,7 @@ pub use tools::{DevCmd, HooksAction, IntegrationsCmd, OpencodeAction, SearchComm
 pub struct Cli {
     /// The command to run. Without it, the status is shown.
     #[command(subcommand)]
-    pub command: Option<Commands>,
+    pub command: Option<Commands>
 }
 
 /// The palette of the help and the errors: cargo-grade, brand green.
@@ -88,7 +88,7 @@ pub enum Commands {
 
         /// Bootstrap without the questions.
         #[arg(long)]
-        yes: bool,
+        yes: bool
     },
 
     /// Check the CLI itself, the engine, the models, and the NPU sidecars
@@ -126,7 +126,7 @@ pub enum Commands {
 
         /// Apply without the questions.
         #[arg(long)]
-        yes: bool,
+        yes: bool
     },
 
     /// Show the newest log file and follow it as it grows.
@@ -135,7 +135,7 @@ pub enum Commands {
     Log {
         /// Filter the noise and color the lines by meaning.
         #[arg(long)]
-        pretty: bool,
+        pretty: bool
     },
 
     /// Print the shell completion, or install it where the shell reads it.
@@ -155,19 +155,19 @@ pub enum Commands {
     Hook {
         /// The hook that runs.
         #[arg(value_enum, default_value = "claude")]
-        kind: HookKind,
+        kind: HookKind
     },
 
     /// Repository development tools.
     #[command(subcommand)]
-    Dev(DevCmd),
+    Dev(DevCmd)
 }
 
 /// The supported hook kinds.
 #[derive(Debug, Clone, ValueEnum)]
 pub enum HookKind {
     /// The Claude Code `UserPromptSubmit` hook.
-    Claude,
+    Claude
 }
 
 /// The shells the completion registration exists for.
@@ -185,7 +185,7 @@ pub enum ShellKind {
     /// PowerShell.
     Powershell,
     /// The Z shell.
-    Zsh,
+    Zsh
 }
 
 impl ShellKind {
@@ -196,7 +196,7 @@ impl ShellKind {
         Self::Fish,
         Self::Nushell,
         Self::Powershell,
-        Self::Zsh,
+        Self::Zsh
     ];
 
     /// The name the completion module knows the shell by.
@@ -208,7 +208,7 @@ impl ShellKind {
             Self::Fish => "fish",
             Self::Nushell => "nu",
             Self::Powershell => "powershell",
-            Self::Zsh => "zsh",
+            Self::Zsh => "zsh"
         }
     }
 
@@ -222,7 +222,7 @@ impl ShellKind {
             "nu" | "nushell" => Some(Self::Nushell),
             "pwsh" | "powershell" => Some(Self::Powershell),
             "zsh" => Some(Self::Zsh),
-            _ => None,
+            _ => None
         }
     }
 }
@@ -248,8 +248,8 @@ pub enum CompletionsAction {
         /// The shell the completion is installed for. Detected from $SHELL
         /// when missing.
         #[arg(value_enum)]
-        shell: Option<ShellKind>,
-    },
+        shell: Option<ShellKind>
+    }
 }
 
 impl CompletionsAction {
@@ -265,7 +265,9 @@ impl CompletionsAction {
             Self::Nushell => Some(ShellKind::Nushell),
             Self::Powershell => Some(ShellKind::Powershell),
             Self::Zsh => Some(ShellKind::Zsh),
-            Self::Install { .. } => None,
+            Self::Install {
+                ..
+            } => None
         }
     }
 
@@ -274,7 +276,7 @@ impl CompletionsAction {
     pub const fn shell(&self) -> Option<&'static str> {
         match Self::shell_kind(self) {
             Some(kind) => Some(kind.as_str()),
-            None => None,
+            None => None
         }
     }
 }
@@ -287,19 +289,19 @@ pub enum ConfigCmd {
     /// Show one setting.
     Get {
         /// The setting key, for example PORT.
-        key: String,
+        key: String
     },
     /// Set one setting.
     Set {
         /// The setting key, for example PORT.
-        key: String,
+        key:   String,
         /// The value to write.
-        value: String,
+        value: String
     },
     /// Generate a new API key, write it everywhere, and restart the server.
     RotateKey,
     /// Show the file the settings live in.
-    Path,
+    Path
 }
 
 impl Cli {

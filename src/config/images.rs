@@ -46,20 +46,20 @@ pub fn image_version_local(image: &str) -> AppResult<String> {
             "inspect",
             image,
             "--format",
-            "{{ index .Config.Labels \"org.opencontainers.image.version\" }}",
+            "{{ index .Config.Labels \"org.opencontainers.image.version\" }}"
         ])
         .output()?;
 
     if !output.status.success() {
         return Err(AppError::ImageNotFound {
-            reference: image.to_string(),
+            reference: image.to_string()
         });
     }
 
     let version = String::from_utf8_lossy(&output.stdout).trim().to_string();
     if !version.starts_with(|c: char| c.is_ascii_digit()) {
         return Err(AppError::VersionParseError {
-            details: "No version label".to_string(),
+            details: "No version label".to_string()
         });
     }
 
@@ -122,7 +122,7 @@ fn numeric_tag(image: &str) -> Option<&str> {
 /// implemented.
 pub fn image_version_upstream(_image: &str) -> AppResult<String> {
     Err(AppError::NetworkError {
-        message: "Upstream version check not implemented".to_string(),
+        message: "Upstream version check not implemented".to_string()
     })
 }
 
@@ -211,7 +211,7 @@ pub fn installed_versions() -> Vec<String> {
             versions.sort_by(|a, b| version_compare(b, a).cmp(&0));
             versions
         }
-        _ => Vec::new(),
+        _ => Vec::new()
     }
 }
 
@@ -240,12 +240,12 @@ pub fn image_unique_bytes(version: &str) -> AppResult<u64> {
                 "inspect",
                 &format!("{HALOGEN_IMAGE_REPO}:{version}"),
                 "--format",
-                "{{.Size}}",
+                "{{.Size}}"
             ])
             .output()?;
         let size_str = String::from_utf8_lossy(&output.stdout).trim().to_string();
         let size = size_str.parse().map_err(|_| AppError::ParseError {
-            message: format!("podman image inspect size not an integer: {size_str}"),
+            message: format!("podman image inspect size not an integer: {size_str}")
         })?;
         return Ok(size);
     }
@@ -268,7 +268,7 @@ pub fn image_unique_bytes(version: &str) -> AppResult<u64> {
             "inspect",
             &format!("{HALOGEN_IMAGE_REPO}:{version}"),
             "--format",
-            "{{.Size}}",
+            "{{.Size}}"
         ])
         .output()?;
     let size = String::from_utf8_lossy(&output.stdout)

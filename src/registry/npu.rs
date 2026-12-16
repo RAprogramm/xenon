@@ -6,7 +6,7 @@
 
 use std::{
     collections::HashMap,
-    path::{Path, PathBuf},
+    path::{Path, PathBuf}
 };
 
 use serde::{Deserialize, Serialize};
@@ -16,7 +16,7 @@ use crate::error::AppResult;
 /// NPU device path.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct NpuDevice {
-    pub path: PathBuf,
+    pub path: PathBuf
 }
 
 impl NpuDevice {
@@ -25,7 +25,9 @@ impl NpuDevice {
     pub fn detect() -> Option<Self> {
         let path = PathBuf::from("/dev/accel/accel0");
         if path.exists() {
-            Some(Self { path })
+            Some(Self {
+                path
+            })
         } else {
             None
         }
@@ -38,7 +40,9 @@ impl NpuDevice {
             .ok()
             .map(PathBuf::from)
             .filter(|p| p.exists())
-            .map(|path| Self { path })
+            .map(|path| Self {
+                path
+            })
     }
 
     /// Whether the device is present on this machine.
@@ -51,19 +55,19 @@ impl NpuDevice {
 /// NPU model entry from the image manifest.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct NpuModel {
-    pub id: String,
-    pub repo: String,
+    pub id:       String,
+    pub repo:     String,
     pub revision: String,
-    pub task: String,
-    pub devices: String,
-    pub files: Vec<NpuModelFile>,
+    pub task:     String,
+    pub devices:  String,
+    pub files:    Vec<NpuModelFile>
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct NpuModelFile {
-    pub path: String,
-    pub size: u64,
-    pub sha256: String,
+    pub path:   String,
+    pub size:   u64,
+    pub sha256: String
 }
 
 impl NpuModel {
@@ -82,7 +86,7 @@ impl NpuModel {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct NpuManifest {
     pub models: HashMap<String, NpuModel>,
-    pub order: Vec<String>,
+    pub order:  Vec<String>
 }
 
 /// Recursively calculate directory size in bytes.
@@ -127,12 +131,12 @@ impl NpuManifest {
                 "model" if parts.len() >= 3 => {
                     let id = parts[1].to_string();
                     let mut model = NpuModel {
-                        id: id.clone(),
-                        repo: String::new(),
+                        id:       id.clone(),
+                        repo:     String::new(),
                         revision: String::new(),
-                        task: String::new(),
-                        devices: String::new(),
-                        files: Vec::new(),
+                        task:     String::new(),
+                        devices:  String::new(),
+                        files:    Vec::new()
                     };
 
                     for kv in &parts[2..] {
@@ -169,7 +173,7 @@ impl NpuManifest {
                         model.files.push(NpuModelFile {
                             path: parts[2].to_string(),
                             size,
-                            sha256: parts[4].to_string(),
+                            sha256: parts[4].to_string()
                         });
                     } else {
                         crate::cli::output::warn(&format!(
@@ -181,7 +185,10 @@ impl NpuManifest {
             }
         }
 
-        Ok(Self { models, order })
+        Ok(Self {
+            models,
+            order
+        })
     }
 
     /// List all models with task and size.
@@ -292,7 +299,7 @@ impl NpuManifest {
                     total: model.files.len(),
                     size_gib: model.total_size_gib(),
                     missing,
-                    wrong,
+                    wrong
                 });
             }
         }
@@ -317,7 +324,7 @@ impl NpuManifest {
                             path: file.path.clone(),
                             size: file.size,
                             sha256: file.sha256.clone(),
-                            dest,
+                            dest
                         });
                     }
                 }
@@ -331,24 +338,24 @@ impl NpuManifest {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 
 pub struct ModelCheckResult {
-    pub id: String,
-    pub state: String,
-    pub good: usize,
-    pub total: usize,
+    pub id:       String,
+    pub state:    String,
+    pub good:     usize,
+    pub total:    usize,
     pub size_gib: f64,
-    pub missing: usize,
-    pub wrong: usize,
+    pub missing:  usize,
+    pub wrong:    usize
 }
 
 #[derive(Debug, Clone)]
 pub struct FetchTask {
     pub model_id: String,
-    pub repo: String,
+    pub repo:     String,
     pub revision: String,
-    pub path: String,
-    pub size: u64,
-    pub sha256: String,
-    pub dest: PathBuf,
+    pub path:     String,
+    pub size:     u64,
+    pub sha256:   String,
+    pub dest:     PathBuf
 }
 
 /// NPU models configured in config.env.
@@ -389,7 +396,7 @@ pub fn host_memory_gib() -> Option<u64> {
     let output = std::process::Command::new("awk")
         .args([
             "/^MemAvailable:/ { printf \"%d\", $2 / 1048576 }",
-            "/proc/meminfo",
+            "/proc/meminfo"
         ])
         .output()
         .ok()?;
@@ -429,7 +436,7 @@ pub fn task_for_model(model: &NpuModel) -> &'static str {
         "transcribe" => "transcribe",
         "speak" => "speak",
         "image" => "image",
-        _ => "unknown",
+        _ => "unknown"
     }
 }
 

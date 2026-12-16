@@ -8,7 +8,7 @@ use std::path::{Path, PathBuf};
 
 use crate::{
     config::{base_config_dir, set_private_permissions},
-    error::{AppError, AppResult},
+    error::{AppError, AppResult}
 };
 
 const STATE_FILE_NAME: &str = "state.env";
@@ -72,7 +72,7 @@ fn state_content(existing: Option<String>, key: &str, value: &str) -> String {
 pub fn write_state(key: &str, value: &str) -> AppResult<()> {
     if !ALLOWED_STATE_KEYS.contains(&key) {
         return Err(AppError::InvalidArgument {
-            details: format!("unknown state key: {key}"),
+            details: format!("unknown state key: {key}")
         });
     }
 
@@ -81,7 +81,7 @@ pub fn write_state(key: &str, value: &str) -> AppResult<()> {
         .all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '-'))
     {
         return Err(AppError::InvalidArgument {
-            details: format!("invalid value for {key}: {value}"),
+            details: format!("invalid value for {key}: {value}")
         });
     }
 

@@ -10,7 +10,7 @@ use crate::{
     error::{AppError, AppResult},
     npu::load_manifest,
     registry::npu::npu_dir,
-    system::check::{PARAM_IOMMU_OFF, is_passthrough},
+    system::check::{PARAM_IOMMU_OFF, is_passthrough}
 };
 
 /// The upstream folder that holds the fabric clock files.
@@ -51,8 +51,8 @@ pub async fn host_check(config: &Config) -> AppResult<()> {
         }
         None => field(
             "Device",
-            &colors.colorize("red", "/dev/accel/accel0 is missing"),
-        ),
+            &colors.colorize("red", "/dev/accel/accel0 is missing")
+        )
     }
 
     print_firmware();
@@ -95,7 +95,7 @@ enum IommuState {
     /// The IOMMU runs in translated mode.
     Translated,
     /// The machine reports no IOMMU groups at all.
-    Absent,
+    Absent
 }
 
 impl IommuState {
@@ -158,7 +158,7 @@ fn print_firmware() {
     if !std::path::Path::new(firmware_dir).exists() {
         field(
             "Firmware",
-            &colors.colorize("red", "missing — install linux-firmware"),
+            &colors.colorize("red", "missing — install linux-firmware")
         );
         return;
     }
@@ -169,14 +169,14 @@ fn print_firmware() {
         &if count == 0 {
             colors.colorize(
                 "red",
-                &format!("empty — {firmware_dir} holds no firmware, install linux-firmware"),
+                &format!("empty — {firmware_dir} holds no firmware, install linux-firmware")
             )
         } else {
             colors.colorize(
                 "green",
-                &format!("present — {count} files under {firmware_dir}"),
+                &format!("present — {count} files under {firmware_dir}")
             )
-        },
+        }
     );
 }
 
@@ -226,9 +226,9 @@ struct FclkLevel {
     /// The index of the level, as the control numbers it.
     level: u32,
     /// The clock the level runs at, in megahertz.
-    mhz: u32,
+    mhz:   u32,
     /// Whether the control marks this level as the one in use.
-    held: bool,
+    held:  bool
 }
 
 /// Parse one line of the `pp_dpm_fclk` control, such as `7: 2000Mhz *`.
@@ -243,7 +243,11 @@ fn parse_fclk_line(line: &str) -> Option<FclkLevel> {
         .take_while(char::is_ascii_digit)
         .collect();
     let mhz: u32 = digits.parse().ok()?;
-    Some(FclkLevel { level, mhz, held })
+    Some(FclkLevel {
+        level,
+        mhz,
+        held
+    })
 }
 
 /// The highest level the fabric clock control lists, when it answers.
@@ -326,7 +330,7 @@ fn ensure_root() -> AppResult<()> {
         return Err(AppError::PermissionDenied {
             details:
                 "Run it as root: sudo xenon npu host-install (or pkexec xenon npu host-install)."
-                    .to_string(),
+                    .to_string()
         });
     }
     Ok(())
@@ -581,7 +585,7 @@ fn patch_grub() -> AppResult<bool> {
         format!(
             "/etc/default/grub.bak.{}",
             chrono::Local::now().format("%Y%m%d-%H%M%S")
-        ),
+        )
     )?;
     content = content.replace(PARAM_IOMMU_OFF, "");
 
@@ -617,7 +621,7 @@ fn install_fabric_clock_unit() -> AppResult<()> {
             .status()?;
         if !status.success() {
             return Err(AppError::Generic {
-                message: format!("Could not fetch {file} from upstream"),
+                message: format!("Could not fetch {file} from upstream")
             });
         }
     }
@@ -625,17 +629,17 @@ fn install_fabric_clock_unit() -> AppResult<()> {
     let script_content = std::fs::read_to_string(tmp_dir.path().join("halogen-fabric-clock"))?;
     if !script_content.starts_with("#!") {
         return Err(AppError::Generic {
-            message: "The fetched clock script is not a script.".to_string(),
+            message: "The fetched clock script is not a script.".to_string()
         });
     }
 
     std::fs::copy(
         tmp_dir.path().join("halogen-fabric-clock"),
-        "/usr/local/sbin/halogen-fabric-clock",
+        "/usr/local/sbin/halogen-fabric-clock"
     )?;
     std::fs::copy(
         tmp_dir.path().join("halogen-fabric-clock.service"),
-        "/etc/systemd/system/halogen-fabric-clock.service",
+        "/etc/systemd/system/halogen-fabric-clock.service"
     )?;
 
     let mut perms = std::fs::metadata("/usr/local/sbin/halogen-fabric-clock")?.permissions();
@@ -673,7 +677,7 @@ fn patch_cmdline_file(path: &str) -> AppResult<()> {
 
     content = content.replace(
         &format!(" {PARAM_IOMMU_OFF} "),
-        &format!(" {IOMMU_ARGUMENT} "),
+        &format!(" {IOMMU_ARGUMENT} ")
     );
     content = content.replace(PARAM_IOMMU_OFF, IOMMU_ARGUMENT);
 
@@ -797,8 +801,8 @@ args=\"root=UUID=2f0a9c31-1f2f-4d3e-9b1a-6c2d5e8f7a10 ro quiet amd_iommu=off\"
             parse_fclk_line("7: 2000Mhz *"),
             Some(FclkLevel {
                 level: 7,
-                mhz: 2000,
-                held: true
+                mhz:   2000,
+                held:  true
             })
         );
     }
@@ -809,8 +813,8 @@ args=\"root=UUID=2f0a9c31-1f2f-4d3e-9b1a-6c2d5e8f7a10 ro quiet amd_iommu=off\"
             parse_fclk_line("6: 1850Mhz "),
             Some(FclkLevel {
                 level: 6,
-                mhz: 1850,
-                held: false
+                mhz:   1850,
+                held:  false
             })
         );
     }

@@ -5,7 +5,7 @@
 
 use std::{
     path::PathBuf,
-    sync::{Arc, LazyLock},
+    sync::{Arc, LazyLock}
 };
 
 use tokio::sync::Mutex;
@@ -13,7 +13,7 @@ use tokio::sync::Mutex;
 use crate::{
     config::Config,
     error::{AppError, AppResult},
-    registry::npu::NpuManifest,
+    registry::npu::NpuManifest
 };
 
 /// The file the cached manifest text lives in.
@@ -47,7 +47,7 @@ fn image_digest(image: &str) -> AppResult<String> {
 
     if !output.status.success() {
         return Err(AppError::ImageNotFound {
-            reference: image.to_string(),
+            reference: image.to_string()
         });
     }
 
@@ -74,13 +74,13 @@ fn manifest_text(image: &str) -> AppResult<String> {
             "--entrypoint",
             "/bin/cat",
             image,
-            "/opt/halogen/npu/models.txt",
+            "/opt/halogen/npu/models.txt"
         ])
         .output()?;
 
     if !output.status.success() {
         return Err(AppError::Generic {
-            message: format!("the image {image} carries no NPU manifest"),
+            message: format!("the image {image} carries no NPU manifest")
         });
     }
 
@@ -125,16 +125,16 @@ pub fn load_manifest_sync(config: &Config) -> AppResult<NpuManifest> {
 
 /// Manifest cache with image digest tracking.
 pub struct ManifestCache {
-    manifest: Arc<Mutex<Option<NpuManifest>>>,
-    current_image_digest: Arc<Mutex<Option<String>>>,
+    manifest:             Arc<Mutex<Option<NpuManifest>>>,
+    current_image_digest: Arc<Mutex<Option<String>>>
 }
 
 impl ManifestCache {
     #[must_use]
     pub fn new() -> Self {
         Self {
-            manifest: Arc::new(Mutex::new(None)),
-            current_image_digest: Arc::new(Mutex::new(None)),
+            manifest:             Arc::new(Mutex::new(None)),
+            current_image_digest: Arc::new(Mutex::new(None))
         }
     }
 

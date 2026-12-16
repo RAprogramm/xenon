@@ -26,12 +26,12 @@ mod sizes;
 pub use checker::{WeightsCheck, weights_check, weights_check_auto, weights_fresh};
 pub use checkpoint::{
     CheckpointType, detect_checkpoint_type, is_gguf_checkpoint, is_legacy_quant,
-    selected_checkpoint, weights_dir,
+    selected_checkpoint, weights_dir
 };
 pub use constants::{
     CHECKPOINT_FILE_HT43, CHECKPOINT_FILE_LEGACY, CHECKPOINT_FILE_V2, HF_REPO_ID, HF_RESOLVE_URL,
     HF_TREE_API, HT43_MIN_IMAGE, KV8_MIN_IMAGE, LEGACY_OVERLAY_FILE, MTP_FILE, NGRAM_FILE,
-    SPEED_OVERLAY_FILE, TOKENIZER_FILES, TOKENIZER_REQUIRED, V2_MIN_IMAGE, VISION_FILE,
+    SPEED_OVERLAY_FILE, TOKENIZER_FILES, TOKENIZER_REQUIRED, V2_MIN_IMAGE, VISION_FILE
 };
 pub use downloader::{DownloadResult, download_repo, download_weights};
 pub use freshness::freshness_for;
@@ -41,7 +41,7 @@ pub(crate) use quant::quant_files_for_checkpoint;
 pub use quant::{hf_download_excludes, other_quant_files, quant_files};
 pub use sizes::{
     gibibytes, quant_download_gib, quant_expected_gib, quant_floor_gib, v2_installed,
-    weights_remaining_gib,
+    weights_remaining_gib
 };
 
 pub use crate::hash::verify_file_sha256;

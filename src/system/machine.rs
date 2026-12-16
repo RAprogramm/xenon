@@ -14,36 +14,36 @@ use std::path::{Path, PathBuf};
 #[derive(Debug, Clone)]
 pub struct CpuInfo {
     /// The marketing name the kernel reports.
-    pub model: String,
+    pub model:   String,
     /// The number of logical processors.
-    pub threads: usize,
+    pub threads: usize
 }
 
 /// The memory of the machine.
 #[derive(Debug, Clone)]
 pub struct MemoryInfo {
     /// The installed memory in bytes.
-    pub total: u64,
+    pub total:     u64,
     /// The memory the kernel can hand out right now, in bytes.
     pub available: u64,
     /// The swap space in bytes.
-    pub swap: u64,
+    pub swap:      u64
 }
 
 /// The graphics processor of the machine.
 #[derive(Debug, Clone)]
 pub struct GpuInfo {
     /// The name of the card.
-    pub name: String,
+    pub name:       String,
     /// The video memory in bytes.
     pub vram_total: u64,
     /// The video memory in use, in bytes.
-    pub vram_used: u64,
+    pub vram_used:  u64,
     /// The graphics translation table in bytes: the memory the engine maps
     /// the model into, which on Strix Halo is the memory of the machine.
-    pub gtt_total: u64,
+    pub gtt_total:  u64,
     /// The driver the card runs on.
-    pub driver: String,
+    pub driver:     String
 }
 
 /// The accelerator of the machine.
@@ -52,53 +52,53 @@ pub struct NpuInfo {
     /// The device node of the accelerator.
     pub device: String,
     /// The driver the accelerator runs on.
-    pub driver: String,
+    pub driver: String
 }
 
 /// The disk the weights live on.
 #[derive(Debug, Clone)]
 pub struct DiskInfo {
     /// The path the reading is about.
-    pub path: String,
+    pub path:  String,
     /// The free space in bytes.
-    pub free: u64,
+    pub free:  u64,
     /// The whole space in bytes.
-    pub total: u64,
+    pub total: u64
 }
 
 /// The kernel of the machine.
 #[derive(Debug, Clone)]
 pub struct KernelInfo {
     /// The release of the running kernel.
-    pub release: String,
+    pub release:    String,
     /// The parameters that decide how the accelerator is reached.
-    pub parameters: Vec<String>,
+    pub parameters: Vec<String>
 }
 
 /// The container runtime of the machine.
 #[derive(Debug, Clone)]
 pub struct RuntimeInfo {
     /// The name and the version of the runtime.
-    pub name: String,
+    pub name: String
 }
 
 /// Everything the engine needs from the machine.
 #[derive(Debug, Clone)]
 pub struct MachineInfo {
     /// The processor.
-    pub cpu: CpuInfo,
+    pub cpu:     CpuInfo,
     /// The memory.
-    pub memory: MemoryInfo,
+    pub memory:  MemoryInfo,
     /// The graphics processor, when the machine has one.
-    pub gpu: Option<GpuInfo>,
+    pub gpu:     Option<GpuInfo>,
     /// The accelerator, when the machine has one.
-    pub npu: Option<NpuInfo>,
+    pub npu:     Option<NpuInfo>,
     /// The disk the weights live on.
-    pub disk: Option<DiskInfo>,
+    pub disk:    Option<DiskInfo>,
     /// The kernel.
-    pub kernel: KernelInfo,
+    pub kernel:  KernelInfo,
     /// The container runtime, when the machine has one.
-    pub runtime: Option<RuntimeInfo>,
+    pub runtime: Option<RuntimeInfo>
 }
 
 /// Read the number the kernel reports for a key of `/proc/meminfo`.
@@ -130,9 +130,9 @@ fn meminfo_kib(key: &str) -> Option<u64> {
 pub fn memory() -> MemoryInfo {
     let kib = |key: &str| meminfo_kib(key).unwrap_or(0);
     MemoryInfo {
-        total: kib("MemTotal").saturating_mul(1024),
+        total:     kib("MemTotal").saturating_mul(1024),
         available: kib("MemAvailable").saturating_mul(1024),
-        swap: kib("SwapTotal").saturating_mul(1024),
+        swap:      kib("SwapTotal").saturating_mul(1024)
     }
 }
 
@@ -162,7 +162,7 @@ pub fn cpu() -> CpuInfo {
 
     CpuInfo {
         model,
-        threads: threads.max(1),
+        threads: threads.max(1)
     }
 }
 
@@ -276,7 +276,7 @@ pub fn gpu() -> Option<GpuInfo> {
             vram_total,
             vram_used,
             gtt_total,
-            driver,
+            driver
         });
     }
 
@@ -315,7 +315,7 @@ pub fn npu() -> Option<NpuInfo> {
 
     Some(NpuInfo {
         device: device.to_string_lossy().to_string(),
-        driver,
+        driver
     })
 }
 
@@ -333,14 +333,14 @@ pub fn npu() -> Option<NpuInfo> {
 pub fn disk(path: Option<&Path>) -> Option<DiskInfo> {
     let target = path.map_or_else(
         || dirs::home_dir().unwrap_or_else(|| PathBuf::from("/")),
-        Path::to_path_buf,
+        Path::to_path_buf
     );
 
     let output = std::process::Command::new("df")
         .args([
             "-B1",
             "--output=size,avail,target",
-            &target.to_string_lossy(),
+            &target.to_string_lossy()
         ])
         .output()
         .ok()?;
@@ -357,7 +357,7 @@ pub fn disk(path: Option<&Path>) -> Option<DiskInfo> {
     Some(DiskInfo {
         path: target.to_string_lossy().to_string(),
         free,
-        total,
+        total
     })
 }
 
@@ -374,7 +374,7 @@ pub fn kernel() -> KernelInfo {
         .ok()
         .map_or_else(
             || "unknown".to_string(),
-            |output| String::from_utf8_lossy(&output.stdout).trim().to_string(),
+            |output| String::from_utf8_lossy(&output.stdout).trim().to_string()
         );
 
     let cmdline = std::fs::read_to_string("/proc/cmdline").unwrap_or_default();
@@ -390,7 +390,7 @@ pub fn kernel() -> KernelInfo {
 
     KernelInfo {
         release,
-        parameters,
+        parameters
     }
 }
 
@@ -414,7 +414,9 @@ pub fn runtime() -> Option<RuntimeInfo> {
         return None;
     }
 
-    Some(RuntimeInfo { name })
+    Some(RuntimeInfo {
+        name
+    })
 }
 
 /// Read everything the engine needs from the machine.
@@ -430,12 +432,12 @@ pub fn runtime() -> Option<RuntimeInfo> {
 #[must_use]
 pub fn detect(weights_path: Option<&Path>) -> MachineInfo {
     MachineInfo {
-        cpu: cpu(),
-        memory: memory(),
-        gpu: gpu(),
-        npu: npu(),
-        disk: disk(weights_path),
-        kernel: kernel(),
-        runtime: runtime(),
+        cpu:     cpu(),
+        memory:  memory(),
+        gpu:     gpu(),
+        npu:     npu(),
+        disk:    disk(weights_path),
+        kernel:  kernel(),
+        runtime: runtime()
     }
 }

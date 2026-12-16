@@ -123,7 +123,7 @@ pub fn run() -> AppResult<()> {
         .current_dir(&root)
         .output()
         .map_err(|error| AppError::Generic {
-            message: format!("cannot run {}: {error}", binary.display()),
+            message: format!("cannot run {}: {error}", binary.display())
         })?;
 
     let mut report = String::from_utf8_lossy(&output.stdout).to_string();

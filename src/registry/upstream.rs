@@ -21,7 +21,7 @@ use std::{
     collections::BTreeMap,
     path::PathBuf,
     sync::{OnceLock, RwLock},
-    time::{SystemTime, UNIX_EPOCH},
+    time::{SystemTime, UNIX_EPOCH}
 };
 
 use serde::{Deserialize, Serialize};
@@ -48,39 +48,39 @@ const MODEL_PAGES: &[(&str, &str, &str)] = &[
     ("qwen27b", "Qwen3.8-27B", "qwen3.8-27b"),
     ("qwen4-35b", "Qwen4-35B-A3B", "qwen4-35b-a3b"),
     ("inkling", "Inkling-2-Mini", "inkling-preview"),
-    ("flint", "Flint", "flint-preview"),
+    ("flint", "Flint", "flint-preview")
 ];
 
 /// One file in a weights repository.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct UpstreamFile {
     /// Path inside the repository.
-    pub path: String,
+    pub path:   String,
     /// Size in bytes.
-    pub size: u64,
+    pub size:   u64,
     /// SHA256 of the file, when the repository publishes one.
-    pub sha256: Option<String>,
+    pub sha256: Option<String>
 }
 
 /// What the upstream publishes about one model.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct UpstreamModel {
     /// Registry key of the model.
-    pub key: String,
+    pub key:         String,
     /// Human-readable name.
-    pub label: String,
+    pub label:       String,
     /// Weights repository on Hugging Face.
-    pub hf_repo: String,
+    pub hf_repo:     String,
     /// Image tag the model runs in, when it has one of its own.
-    pub image_tag: Option<String>,
+    pub image_tag:   Option<String>,
     /// Checkpoint file the model runs.
-    pub checkpoint: Option<String>,
+    pub checkpoint:  Option<String>,
     /// Context length in tokens.
-    pub context: Option<u64>,
+    pub context:     Option<u64>,
     /// Model name the engine serves when the model runs alone.
     pub serve_model: Option<String>,
     /// Files the weights repository carries.
-    pub files: Vec<UpstreamFile>,
+    pub files:       Vec<UpstreamFile>
 }
 
 impl UpstreamModel {
@@ -163,11 +163,11 @@ pub struct UpstreamImage {
     /// Repository the images live in.
     pub repository: String,
     /// Every tag the repository publishes.
-    pub tags: Vec<String>,
+    pub tags:       Vec<String>,
     /// Version the newest stable image carries.
-    pub version: Option<String>,
+    pub version:    Option<String>,
     /// Default environment the newest stable image ships with.
-    pub env: BTreeMap<String, String>,
+    pub env:        BTreeMap<String, String>
 }
 
 /// Everything the upstream publishes, gathered in one place.
@@ -176,9 +176,9 @@ pub struct UpstreamRegistry {
     /// When the answer was gathered, in seconds since the Unix epoch.
     pub fetched_at: u64,
     /// Image facts.
-    pub image: UpstreamImage,
+    pub image:      UpstreamImage,
     /// Model facts, keyed by registry key.
-    pub models: BTreeMap<String, UpstreamModel>,
+    pub models:     BTreeMap<String, UpstreamModel>
 }
 
 impl UpstreamRegistry {
@@ -320,7 +320,7 @@ fn initial_registry() -> UpstreamRegistry {
 /// Returns an error when the embedded snapshot does not parse.
 pub fn embedded() -> AppResult<UpstreamRegistry> {
     serde_json::from_str(EMBEDDED_SNAPSHOT).map_err(|error| AppError::Generic {
-        message: format!("the embedded upstream snapshot does not parse: {error}"),
+        message: format!("the embedded upstream snapshot does not parse: {error}")
     })
 }
 
@@ -328,13 +328,13 @@ pub fn embedded() -> AppResult<UpstreamRegistry> {
 fn empty_registry() -> UpstreamRegistry {
     UpstreamRegistry {
         fetched_at: 0,
-        image: UpstreamImage {
+        image:      UpstreamImage {
             repository: IMAGE_REPOSITORY.to_string(),
-            tags: Vec::new(),
-            version: None,
-            env: BTreeMap::new(),
+            tags:       Vec::new(),
+            version:    None,
+            env:        BTreeMap::new()
         },
-        models: BTreeMap::new(),
+        models:     BTreeMap::new()
     }
 }
 
@@ -366,7 +366,7 @@ pub enum EngineUpdate {
     /// The registry publishes a newer image; the text names it and the command.
     Available(String),
     /// The registry was not asked recently enough to tell.
-    NotChecked,
+    NotChecked
 }
 
 impl EngineUpdate {
@@ -375,7 +375,7 @@ impl EngineUpdate {
     pub fn available(self) -> Option<String> {
         match self {
             Self::Available(text) => Some(text),
-            Self::Current | Self::NotChecked => None,
+            Self::Current | Self::NotChecked => None
         }
     }
 }
@@ -520,9 +520,9 @@ pub async fn refresh() -> AppResult<UpstreamRegistry> {
             repository: IMAGE_REPOSITORY.to_string(),
             tags,
             version,
-            env,
+            env
         },
-        models,
+        models
     };
 
     let _ = save_cache(&registry);
@@ -576,13 +576,13 @@ async fn fetch_model(
     key: &str,
     label: &str,
     page: &str,
-    tags: &[String],
+    tags: &[String]
 ) -> AppResult<UpstreamModel> {
     let url = format!("{DOCS_ROOT}/{page}.md");
     let text = client.get(&url).send().await?.text().await?;
 
     let hf_repo = find_hf_repo(&text).ok_or_else(|| AppError::NetworkError {
-        message: format!("no weights repository in {page}.md"),
+        message: format!("no weights repository in {page}.md")
     })?;
 
     let files = fetch_hf_files(client, &hf_repo).await?;
@@ -606,7 +606,7 @@ async fn fetch_model(
         checkpoint: find_checkpoint(&text),
         context: find_context(&text),
         serve_model: find_serve_model(&text),
-        files,
+        files
     })
 }
 
@@ -628,7 +628,7 @@ async fn fetch_hf_files(client: &reqwest::Client, repo: &str) -> AppResult<Vec<U
         .get("siblings")
         .and_then(|value| value.as_array())
         .ok_or_else(|| AppError::ParseError {
-            message: format!("no file list for {repo}"),
+            message: format!("no file list for {repo}")
         })?;
 
     let mut files = Vec::with_capacity(siblings.len());
@@ -653,7 +653,7 @@ async fn fetch_hf_files(client: &reqwest::Client, repo: &str) -> AppResult<Vec<U
         files.push(UpstreamFile {
             path: path.to_string(),
             size,
-            sha256,
+            sha256
         });
     }
 
@@ -711,7 +711,7 @@ fn extract_token(payload: &serde_json::Value) -> AppResult<String> {
         .and_then(|value| value.as_str())
         .map(String::from)
         .ok_or_else(|| AppError::NetworkError {
-            message: "the registry handed out no token".to_string(),
+            message: "the registry handed out no token".to_string()
         })
 }
 
@@ -736,7 +736,7 @@ async fn fetch_registry_token(client: &reqwest::Client) -> AppResult<String> {
 /// The version, or `None` when the tag carries none.
 async fn fetch_image_version(
     client: &reqwest::Client,
-    tag: Option<&str>,
+    tag: Option<&str>
 ) -> AppResult<Option<String>> {
     let Some(config) = fetch_image_config(client, tag).await? else {
         return Ok(None);
@@ -759,7 +759,7 @@ async fn fetch_image_version(
 /// The environment variables, empty when the tag carries none.
 async fn fetch_image_env(
     client: &reqwest::Client,
-    tag: Option<&str>,
+    tag: Option<&str>
 ) -> AppResult<BTreeMap<String, String>> {
     let Some(config) = fetch_image_config(client, tag).await? else {
         return Ok(BTreeMap::new());
@@ -771,7 +771,7 @@ async fn fetch_image_env(
 #[derive(Debug, Default)]
 struct ImageConfig {
     labels: BTreeMap<String, String>,
-    env: BTreeMap<String, String>,
+    env:    BTreeMap<String, String>
 }
 
 /// Read the configuration of one image tag.
@@ -786,7 +786,7 @@ struct ImageConfig {
 /// The configuration, or `None` when the registry does not publish one.
 async fn fetch_image_config(
     client: &reqwest::Client,
-    tag: Option<&str>,
+    tag: Option<&str>
 ) -> AppResult<Option<ImageConfig>> {
     let token = fetch_registry_token(client).await?;
     let tag = tag.unwrap_or("latest");
@@ -848,7 +848,10 @@ application/vnd.docker.distribution.manifest.v2+json";
                 .collect()
         });
 
-    Ok(Some(ImageConfig { labels, env }))
+    Ok(Some(ImageConfig {
+        labels,
+        env
+    }))
 }
 
 /// Read the version an image reference points at in the registry.
@@ -922,19 +925,19 @@ async fn version_from_manifest(
     host: &str,
     repo: &str,
     token: &str,
-    manifest: &serde_json::Value,
+    manifest: &serde_json::Value
 ) -> AppResult<String> {
     let config = fetch_blob_config(client, host, repo, token, manifest)
         .await?
         .ok_or_else(|| AppError::NetworkError {
-            message: "the registry manifest names no configuration".to_string(),
+            message: "the registry manifest names no configuration".to_string()
         })?;
     config
         .labels
         .get("org.opencontainers.image.version")
         .cloned()
         .ok_or_else(|| AppError::NetworkError {
-            message: "the image configuration names no version".to_string(),
+            message: "the image configuration names no version".to_string()
         })
 }
 
@@ -957,14 +960,14 @@ async fn fetch_blob_config(
     host: &str,
     repo: &str,
     token: &str,
-    manifest: &serde_json::Value,
+    manifest: &serde_json::Value
 ) -> AppResult<Option<ImageConfig>> {
     let digest = manifest
         .get("config")
         .and_then(|value| value.get("digest"))
         .and_then(|value| value.as_str())
         .ok_or_else(|| AppError::NetworkError {
-            message: "the registry manifest names no configuration".to_string(),
+            message: "the registry manifest names no configuration".to_string()
         })?;
 
     let blob_url = format!("https://{host}/v2/{repo}/blobs/{digest}");
@@ -1002,7 +1005,10 @@ async fn fetch_blob_config(
                 .collect()
         });
 
-    Ok(Some(ImageConfig { labels, env }))
+    Ok(Some(ImageConfig {
+        labels,
+        env
+    }))
 }
 
 /// Read the token a registry asks for.
@@ -1021,7 +1027,7 @@ async fn fetch_challenge_token(
     client: &reqwest::Client,
     host: &str,
     repo: &str,
-    challenge: &str,
+    challenge: &str
 ) -> AppResult<String> {
     let realm =
         challenge_value(challenge, "realm").unwrap_or_else(|| format!("https://{host}/token"));
@@ -1065,12 +1071,12 @@ fn split_image_reference(image: &str) -> AppResult<(String, String, String)> {
     let (rest, tag) = image
         .rsplit_once(':')
         .ok_or_else(|| AppError::InvalidArgument {
-            details: format!("image reference {image} names no tag"),
+            details: format!("image reference {image} names no tag")
         })?;
     let (host, repo) = rest
         .split_once('/')
         .ok_or_else(|| AppError::InvalidArgument {
-            details: format!("image reference {image} names no repository"),
+            details: format!("image reference {image} names no repository")
         })?;
     Ok((host.to_string(), repo.to_string(), tag.to_string()))
 }
@@ -1098,7 +1104,7 @@ fn find_hf_repo(text: &str) -> Option<String> {
     for marker in [
         "hf download ",
         "huggingface-cli download ",
-        "HALOGEN_DOWNLOAD=",
+        "HALOGEN_DOWNLOAD="
     ] {
         let mut search = text;
         while let Some(position) = search.find(marker) {
@@ -1320,7 +1326,7 @@ mod tests {
     fn test_version_key_reads_preview_tags() {
         let mut tags = [
             "0.18.14-flint-preview".to_string(),
-            "0.21.0-flint-preview".to_string(),
+            "0.21.0-flint-preview".to_string()
         ];
         tags.sort_by_key(|tag| version_key(tag));
         assert_eq!(tags[1], "0.21.0-flint-preview");
@@ -1335,25 +1341,25 @@ mod tests {
 
     fn two_file_model() -> UpstreamModel {
         UpstreamModel {
-            key: "test-model".to_string(),
-            label: "Test".to_string(),
-            hf_repo: "owner/test".to_string(),
-            image_tag: None,
-            checkpoint: None,
-            context: None,
+            key:         "test-model".to_string(),
+            label:       "Test".to_string(),
+            hf_repo:     "owner/test".to_string(),
+            image_tag:   None,
+            checkpoint:  None,
+            context:     None,
             serve_model: None,
-            files: vec![
+            files:       vec![
                 UpstreamFile {
-                    path: "checkpoint.hgn".to_string(),
-                    size: 4,
-                    sha256: None,
+                    path:   "checkpoint.hgn".to_string(),
+                    size:   4,
+                    sha256: None
                 },
                 UpstreamFile {
-                    path: "tokenizer/tok.json".to_string(),
-                    size: 2,
-                    sha256: None,
+                    path:   "tokenizer/tok.json".to_string(),
+                    size:   2,
+                    sha256: None
                 },
-            ],
+            ]
         }
     }
 

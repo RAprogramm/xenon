@@ -7,9 +7,9 @@
 use crate::{
     config::{
         Config,
-        fields::{get_bool, get_number, get_string, set_bool, set_number, set_string},
+        fields::{get_bool, get_number, get_string, set_bool, set_number, set_string}
     },
-    error::AppResult,
+    error::AppResult
 };
 
 pub struct CacheFields;
@@ -31,7 +31,7 @@ impl CacheFields {
             "HALOGEN_CACHE_FILE",
             "HALOGEN_CACHE_STAGE",
             "HALOGEN_ROPE_YARN",
-            "HALOGEN_INDEXER_BUDGET",
+            "HALOGEN_INDEXER_BUDGET"
         ]
     }
 
@@ -47,14 +47,14 @@ impl CacheFields {
                 path,
                 value,
                 "HALOGEN_CACHE_ENTRIES",
-                "u32",
+                "u32"
             ),
             "HALOGEN_CACHE_EVICT" => set_number(
                 &mut config.halogen_cache_evict,
                 path,
                 value,
                 "HALOGEN_CACHE_EVICT",
-                "u8",
+                "u8"
             ),
             "HALOGEN_CACHE_LEAD" => Ok(set_bool(&mut config.halogen_cache_lead, value)),
             "HALOGEN_CACHE_BRANCHES" => set_number(
@@ -62,7 +62,7 @@ impl CacheFields {
                 path,
                 value,
                 "HALOGEN_CACHE_BRANCHES",
-                "u32",
+                "u32"
             ),
             "HALOGEN_CACHE_SNAP3" => Ok(set_bool(&mut config.halogen_cache_snap3, value)),
             "HALOGEN_CACHE_FULL" => Ok(set_bool(&mut config.halogen_cache_full, value)),
@@ -71,7 +71,7 @@ impl CacheFields {
                 path,
                 value,
                 "HALOGEN_MAX_TOK",
-                "u32",
+                "u32"
             ),
             "HALOGEN_CACHE_INPLACE" => Ok(set_bool(&mut config.halogen_cache_inplace, value)),
             "HALOGEN_CACHE_FILE" => Ok(set_string(&mut config.halogen_cache_file, value)),
@@ -80,23 +80,23 @@ impl CacheFields {
                 path,
                 value,
                 "HALOGEN_CACHE_STAGE",
-                "u8",
+                "u8"
             ),
             "HALOGEN_ROPE_YARN" => set_number(
                 &mut config.halogen_rope_yarn,
                 path,
                 value,
                 "HALOGEN_ROPE_YARN",
-                "u32",
+                "u32"
             ),
             "HALOGEN_INDEXER_BUDGET" => set_number(
                 &mut config.halogen_indexer_budget,
                 path,
                 value,
                 "HALOGEN_INDEXER_BUDGET",
-                "u32",
+                "u32"
             ),
-            _ => Ok(false),
+            _ => Ok(false)
         }
     }
 
@@ -116,7 +116,7 @@ impl CacheFields {
             "HALOGEN_CACHE_STAGE" => get_number(&config.halogen_cache_stage),
             "HALOGEN_ROPE_YARN" => get_number(&config.halogen_rope_yarn),
             "HALOGEN_INDEXER_BUDGET" => get_number(&config.halogen_indexer_budget),
-            _ => None,
+            _ => None
         }
     }
 }

@@ -9,7 +9,7 @@ use tokio::process::Command;
 
 use crate::{
     config::{base_config_dir, set_private_permissions},
-    error::{AppError, AppResult},
+    error::{AppError, AppResult}
 };
 
 const SEARCH_DIR_NAME: &str = "search";
@@ -130,7 +130,7 @@ fn reclaim_search_dir(dir: &Path) -> AppResult<()> {
     if !output.status.success() {
         return Err(AppError::PodmanError {
             command: "podman unshare chown".to_string(),
-            message: String::from_utf8_lossy(&output.stderr).to_string(),
+            message: String::from_utf8_lossy(&output.stderr).to_string()
         });
     }
 
@@ -148,7 +148,7 @@ pub async fn migrate_search_settings(project_root: &Path) -> AppResult<()> {
 
     let old_dirs = [
         project_root.join("search"),
-        project_root.join("bin").join("search"),
+        project_root.join("bin").join("search")
     ];
 
     for old_dir in &old_dirs {
@@ -163,7 +163,7 @@ pub async fn migrate_search_settings(project_root: &Path) -> AppResult<()> {
 
     let old_secrets = [
         project_root.join(".search-secret"),
-        project_root.join("bin").join(".search-secret"),
+        project_root.join("bin").join(".search-secret")
     ];
 
     for old_secret in &old_secrets {
@@ -255,7 +255,7 @@ pub fn enable_search_in_config(config_path: &Path, search_url: &str) -> AppResul
 fn generate_secret() -> AppResult<String> {
     let mut bytes = [0u8; 32];
     getrandom::fill(&mut bytes).map_err(|e| AppError::Generic {
-        message: format!("failed to generate search secret: {e}"),
+        message: format!("failed to generate search secret: {e}")
     })?;
     Ok(hex::encode(bytes))
 }
@@ -273,7 +273,7 @@ pub async fn stop_search_container() -> AppResult<()> {
     if !output.status.success() && !podman_lacked_container(&output) {
         return Err(AppError::PodmanError {
             command: "podman stop".to_string(),
-            message: String::from_utf8_lossy(&output.stderr).to_string(),
+            message: String::from_utf8_lossy(&output.stderr).to_string()
         });
     }
 
@@ -284,7 +284,7 @@ pub async fn stop_search_container() -> AppResult<()> {
     if !output.status.success() && !podman_lacked_container(&output) {
         return Err(AppError::PodmanError {
             command: "podman rm".to_string(),
-            message: String::from_utf8_lossy(&output.stderr).to_string(),
+            message: String::from_utf8_lossy(&output.stderr).to_string()
         });
     }
 
@@ -316,9 +316,9 @@ pub async fn cmd_status(config: &crate::config::Config) -> AppResult<()> {
         match &ver {
             Some(version) => field(
                 "Halogen Flash",
-                &format!("v{version} does not know about search yet"),
+                &format!("v{version} does not know about search yet")
             ),
-            None => field("Halogen Flash", "not running"),
+            None => field("Halogen Flash", "not running")
         }
         crate::cli::output::info("Update it: `xenon upgrade --engine --yes`");
         return Ok(());
@@ -348,9 +348,9 @@ pub async fn cmd_status(config: &crate::config::Config) -> AppResult<()> {
     match &ver {
         Some(version) => field(
             "Halogen Flash",
-            &format!("v{version} — check it answers: `xenon search test`"),
+            &format!("v{version} — check it answers: `xenon search test`")
         ),
-        None => field("Halogen Flash", "not running"),
+        None => field("Halogen Flash", "not running")
     }
 
     Ok(())
@@ -367,7 +367,7 @@ pub async fn cmd_install(config: &crate::config::Config) -> AppResult<()> {
     let path = if local.exists() { &local } else { &fallback };
     if !path.exists() {
         return Err(AppError::ConfigNotFound {
-            path: "config.env (run `xenon init` first)".to_string(),
+            path: "config.env (run `xenon init` first)".to_string()
         });
     }
 
@@ -377,7 +377,7 @@ pub async fn cmd_install(config: &crate::config::Config) -> AppResult<()> {
         return Err(AppError::SearchNotSupported {
             reason: format!(
                 "Halogen Flash v{shown} doesn't know about search yet. Update: `xenon upgrade --engine --yes`"
-            ),
+            )
         });
     }
 
@@ -391,11 +391,11 @@ pub async fn cmd_install(config: &crate::config::Config) -> AppResult<()> {
     if get_server_version().await.is_some() {
         start_service(config).await?;
         crate::cli::output::info(
-            "Restart Halogen Flash to apply: `xenon stop`, then `xenon model use`.",
+            "Restart Halogen Flash to apply: `xenon stop`, then `xenon model use`."
         );
     } else {
         crate::cli::output::info(
-            "Start the server: `xenon model use`, then `xenon search start`.",
+            "Start the server: `xenon model use`, then `xenon search start`."
         );
     }
 
@@ -410,7 +410,7 @@ pub async fn cmd_install(config: &crate::config::Config) -> AppResult<()> {
 pub async fn start_service(config: &crate::config::Config) -> AppResult<()> {
     let Some(container) = get_running_model_container().await? else {
         crate::cli::output::info(
-            "Halogen Flash is not running. Run `xenon model use`, then `xenon search start`.",
+            "Halogen Flash is not running. Run `xenon model use`, then `xenon search start`."
         );
         return Ok(());
     };
@@ -443,7 +443,7 @@ pub async fn start_service(config: &crate::config::Config) -> AppResult<()> {
             "FORCE_OWNERSHIP=false",
             "-v",
             &format!("{}:{}", search_dir().display(), "/etc/searxng:z"),
-            searxng_image(),
+            searxng_image()
         ])
         .output()
         .await?;
@@ -451,7 +451,7 @@ pub async fn start_service(config: &crate::config::Config) -> AppResult<()> {
     if !output.status.success() {
         return Err(AppError::PodmanError {
             command: "podman run".to_string(),
-            message: String::from_utf8_lossy(&output.stderr).to_string(),
+            message: String::from_utf8_lossy(&output.stderr).to_string()
         });
     }
 
@@ -472,20 +472,20 @@ pub async fn cmd_test(config: &crate::config::Config) -> AppResult<()> {
 
     if !is_search_supported(Some(&version)) {
         return Err(AppError::SearchNotSupported {
-            reason: format!("Halogen Flash v{version} doesn't know about search yet"),
+            reason: format!("Halogen Flash v{version} doesn't know about search yet")
         });
     }
 
     if !is_search_configured(config) {
         return Err(AppError::SearchNotSupported {
             reason: "Halogen Flash is not pointed at the service yet. Run `xenon search install`"
-                .to_string(),
+                .to_string()
         });
     }
 
     if !is_container_running(search_container_name()).await? {
         return Err(AppError::SearchNotSupported {
-            reason: "The search service is stopped. Run `xenon search start`.".to_string(),
+            reason: "The search service is stopped. Run `xenon search start`.".to_string()
         });
     }
 
@@ -510,7 +510,7 @@ pub async fn cmd_test(config: &crate::config::Config) -> AppResult<()> {
 
     if !response.status().is_success() {
         return Err(AppError::NetworkError {
-            message: format!("Search request failed: {}", response.status()),
+            message: format!("Search request failed: {}", response.status())
         });
     }
 
@@ -524,7 +524,7 @@ pub async fn cmd_test(config: &crate::config::Config) -> AppResult<()> {
                 if let Some(err) = c.get("error_code") {
                     if err.as_str() == Some("unavailable") {
                         crate::cli::output::warn(
-                            "The search service did not answer. Start it: `xenon search start` — the server queries it on every search, so no restart is needed.",
+                            "The search service did not answer. Start it: `xenon search start` — the server queries it on every search, so no restart is needed."
                         );
                         return Ok(());
                     }
@@ -571,7 +571,7 @@ async fn get_server_version() -> Option<String> {
                     "inspect",
                     name,
                     "--format",
-                    "{{range .Config.Env}}{{println .}}{{end}}",
+                    "{{range .Config.Env}}{{println .}}{{end}}"
                 ])
                 .output()
                 .await
@@ -657,7 +657,7 @@ async fn get_first_model(port: u16, api_key: &str) -> AppResult<String> {
 
     if !response.status().is_success() {
         return Err(AppError::NetworkError {
-            message: format!("Failed to get models: {}", response.status()),
+            message: format!("Failed to get models: {}", response.status())
         });
     }
 
@@ -669,7 +669,7 @@ async fn get_first_model(port: u16, api_key: &str) -> AppResult<String> {
         .and_then(|m| m.get("id"))
         .and_then(|v| v.as_str())
         .ok_or_else(|| AppError::NetworkError {
-            message: "No model found".to_string(),
+            message: "No model found".to_string()
         })?;
 
     Ok(model.to_string())
@@ -735,14 +735,14 @@ mod tests {
         let output = std::process::Output {
             status: std::process::ExitStatus::default(),
             stdout: Vec::new(),
-            stderr: b"Error: no container with name or ID \"x\" found: no such container".to_vec(),
+            stderr: b"Error: no container with name or ID \"x\" found: no such container".to_vec()
         };
         assert!(super::podman_lacked_container(&output));
 
         let other = std::process::Output {
             status: std::process::ExitStatus::default(),
             stdout: Vec::new(),
-            stderr: b"Error: permission denied".to_vec(),
+            stderr: b"Error: permission denied".to_vec()
         };
         assert!(!super::podman_lacked_container(&other));
     }

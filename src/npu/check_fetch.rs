@@ -10,7 +10,7 @@ use crate::{
     error::{AppError, AppResult},
     hash::verify_file_sha256,
     npu::{manifest::load_manifest, print_model_check_results},
-    registry::npu::npu_dir,
+    registry::npu::npu_dir
 };
 
 /// Whether a resumed request returned the whole file instead of the requested
@@ -37,7 +37,7 @@ pub async fn check_npu_models(config: &Config, ids: &[String]) -> AppResult<()> 
     if target_ids.is_empty() {
         return Err(AppError::Generic {
             message: "Nothing named: put HALOGEN_NPU_MODELS in config.env or pass the ids."
-                .to_string(),
+                .to_string()
         });
     }
 
@@ -62,7 +62,7 @@ pub async fn check_npu_models(config: &Config, ids: &[String]) -> AppResult<()> 
             names.join(", ")
         );
         return Err(AppError::Generic {
-            message: "NPU models incomplete".to_string(),
+            message: "NPU models incomplete".to_string()
         });
     }
 
@@ -86,7 +86,7 @@ pub async fn fetch_npu_models(config: &Config, ids: &[String]) -> AppResult<()> 
     if target_ids.is_empty() {
         return Err(AppError::Generic {
             message: "Nothing named: put HALOGEN_NPU_MODELS in config.env or pass the ids."
-                .to_string(),
+                .to_string()
         });
     }
 
@@ -191,7 +191,7 @@ async fn fetch_one(task: &crate::registry::npu::FetchTask) -> AppResult<bool> {
         let chunk = tokio::time::timeout(std::time::Duration::from_secs(120), response.chunk())
             .await
             .map_err(|_| AppError::Generic {
-                message: format!("the download of {} stalled", task.path),
+                message: format!("the download of {} stalled", task.path)
             })??;
         let Some(chunk) = chunk else {
             break;

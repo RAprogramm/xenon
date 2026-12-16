@@ -6,12 +6,12 @@
 
 use std::{
     path::{Path, PathBuf},
-    time::SystemTime,
+    time::SystemTime
 };
 
 use crate::{
     dev::run_command,
-    error::{AppError, AppResult},
+    error::{AppError, AppResult}
 };
 
 /// The path the CLI is installed at.
@@ -88,7 +88,7 @@ fn newest_touch(path: &Path, newest: &mut Option<SystemTime>) {
 pub fn run() -> AppResult<()> {
     if !run_command("cargo", &["build", "--release", "--quiet"])? {
         return Err(AppError::Generic {
-            message: "the release build failed".to_string(),
+            message: "the release build failed".to_string()
         });
     }
 
@@ -96,7 +96,7 @@ pub fn run() -> AppResult<()> {
     let dest = installed_path();
     let dest_dir = dest.parent().map_or_else(
         || std::path::PathBuf::from("/"),
-        std::path::Path::to_path_buf,
+        std::path::Path::to_path_buf
     );
     std::fs::create_dir_all(&dest_dir)?;
     let temp = dest_dir.join("xenon.tmp");
@@ -106,7 +106,7 @@ pub fn run() -> AppResult<()> {
     if let Err(error) = std::fs::rename(&temp, &dest) {
         let _ = std::fs::remove_file(&temp);
         return Err(AppError::Generic {
-            message: format!("cannot install the binary into {}: {error}", dest.display()),
+            message: format!("cannot install the binary into {}: {error}", dest.display())
         });
     }
 

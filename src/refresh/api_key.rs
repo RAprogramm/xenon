@@ -6,9 +6,9 @@
 use crate::{
     config::{
         Config,
-        loader::{generate_api_key, rewrite_config_key},
+        loader::{generate_api_key, rewrite_config_key}
     },
-    error::{AppError, AppResult},
+    error::{AppError, AppResult}
 };
 
 /// Prompt for API key if missing.
@@ -63,7 +63,7 @@ fn source_path(config: &Config) -> AppResult<&std::path::Path> {
         .source_path
         .as_deref()
         .ok_or_else(|| AppError::ConfigInvalid {
-            path: "unknown".to_string(),
-            reason: "the configuration has no source path".to_string(),
+            path:   "unknown".to_string(),
+            reason: "the configuration has no source path".to_string()
         })
 }

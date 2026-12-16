@@ -9,7 +9,7 @@
 
 use std::{
     process::{Command, Stdio},
-    sync::OnceLock,
+    sync::OnceLock
 };
 
 use crate::config::{Config, source_path};

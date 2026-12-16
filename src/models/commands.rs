@@ -10,7 +10,7 @@ use crate::{
     models::table::format_context,
     registry::{model_dir, model_state, models::ModelKey},
     server::{UseOptions, use_model},
-    weights::download_weights,
+    weights::download_weights
 };
 
 /// Install a model (download weights, pull image).
@@ -58,7 +58,7 @@ pub async fn install_model(config: &Config, model: ModelKey, yes: bool) -> AppRe
         if !status.success() {
             return Err(AppError::PodmanError {
                 command: "podman pull".to_string(),
-                message: "the Halogen Flash download did not finish".to_string(),
+                message: "the Halogen Flash download did not finish".to_string()
             });
         }
         ok(&format!("Halogen Flash {tag} is on disk."));
@@ -76,9 +76,9 @@ pub async fn install_model(config: &Config, model: ModelKey, yes: bool) -> AppRe
                 config.halogen_image.as_deref(),
                 vision,
                 &checkpoint,
-                progress,
+                progress
             )
-            .await?,
+            .await?
         )?;
     } else {
         let entry = crate::registry::upstream::current()
@@ -93,7 +93,7 @@ pub async fn install_model(config: &Config, model: ModelKey, yes: bool) -> AppRe
 
         info("Downloading the model files...");
         let progress = crate::weights::progress::reporter(
-            entry.checkpoint.as_deref().unwrap_or(model.as_str()),
+            entry.checkpoint.as_deref().unwrap_or(model.as_str())
         );
         report_download(
             crate::weights::download_repo(
@@ -101,9 +101,9 @@ pub async fn install_model(config: &Config, model: ModelKey, yes: bool) -> AppRe
                 &entry.hf_repo,
                 &entry.files,
                 config.halogen_image.as_deref(),
-                progress,
+                progress
             )
-            .await?,
+            .await?
         )?;
     }
 
@@ -119,12 +119,12 @@ fn report_download(result: crate::weights::DownloadResult) -> AppResult<()> {
             Ok(())
         }
         crate::weights::DownloadResult::Failed(e) => Err(AppError::DownloadFailed {
-            file: "model files".to_string(),
-            reason: e,
+            file:   "model files".to_string(),
+            reason: e
         }),
         crate::weights::DownloadResult::NoTool => Err(AppError::Generic {
-            message: "No download tool found. Install hf, uvx, podman, or curl.".to_string(),
-        }),
+            message: "No download tool found. Install hf, uvx, podman, or curl.".to_string()
+        })
     }
 }
 
@@ -152,7 +152,7 @@ pub async fn remove_model(config: &Config, model: ModelKey, yes: bool) -> AppRes
             message: format!(
                 "{} is running. Stop it first with `xenon stop`.",
                 registry.label
-            ),
+            )
         });
     }
 
@@ -177,7 +177,7 @@ pub async fn remove_model(config: &Config, model: ModelKey, yes: bool) -> AppRes
     let _ = crate::integrations::opencode::sync_opencode_config(
         config,
         crate::integrations::opencode::SyncAction::Remove,
-        Some(&model.to_string()),
+        Some(&model.to_string())
     );
 
     ok(&format!(
@@ -200,7 +200,7 @@ pub async fn switch_model(
     model: Option<String>,
     force: bool,
     detach: bool,
-    engine: crate::server::EngineOptions,
+    engine: crate::server::EngineOptions
 ) -> AppResult<()> {
     use_model(
         config,
@@ -208,8 +208,8 @@ pub async fn switch_model(
             model,
             force,
             detach,
-            engine,
-        },
+            engine
+        }
     )
     .await
 }
@@ -241,9 +241,9 @@ pub async fn detail_model(config: &Config, model: ModelKey) -> AppResult<()> {
             match state {
                 crate::registry::ModelState::Complete => colors.colorize("yellow", "installed"),
                 crate::registry::ModelState::Partial => colors.colorize("yellow", "partial"),
-                crate::registry::ModelState::Missing => colors.colorize("dim", "not installed"),
+                crate::registry::ModelState::Missing => colors.colorize("dim", "not installed")
             }
-        },
+        }
     );
     field("Directory", &dir.display().to_string());
 
@@ -252,7 +252,7 @@ pub async fn detail_model(config: &Config, model: ModelKey) -> AppResult<()> {
     } else {
         field(
             "Version",
-            &colors.colorize("dim", "the one HALOGEN_IMAGE names"),
+            &colors.colorize("dim", "the one HALOGEN_IMAGE names")
         );
     }
 
@@ -270,8 +270,8 @@ pub async fn detail_model(config: &Config, model: ModelKey) -> AppResult<()> {
                 } else {
                     "yellow"
                 },
-                &size,
-            ),
+                &size
+            )
         );
     } else {
         field("Download size", &estimate_download_size(model, config));
@@ -359,7 +359,7 @@ mod tests {
     #[test]
     fn failed_download_is_an_error() {
         let result = report_download(crate::weights::DownloadResult::Failed(
-            "curl failed".to_string(),
+            "curl failed".to_string()
         ));
         assert!(matches!(result, Err(AppError::DownloadFailed { .. })));
     }

@@ -21,11 +21,11 @@ use crate::{
     config::Config,
     error::{AppError, AppResult},
     podman::{model_stop_name, stop_search_service},
-    registry::models::ModelKey,
+    registry::models::ModelKey
 };
 pub use crate::{
     podman::{container_exists, container_running, server_without_checkpoint},
-    registry::{running_model_key, server_running},
+    registry::{running_model_key, server_running}
 };
 
 /// Grace period for model stop (seconds).
@@ -48,7 +48,7 @@ pub const HFS_GRACE: u32 = 60;
 /// The task that waits and starts.
 pub(crate) fn spawn_search_when_up(
     config: &Config,
-    container_name: &str,
+    container_name: &str
 ) -> tokio::task::JoinHandle<()> {
     use crate::config::search::{search_configured, start_service};
 
@@ -73,7 +73,7 @@ pub(crate) fn spawn_search_when_up(
 
         if !crate::config::search::search_dir().exists() {
             crate::cli::output::info(
-                "Web search is configured but not installed. Run `xenon search install`.",
+                "Web search is configured but not installed. Run `xenon search install`."
             );
             return;
         }
@@ -151,8 +151,8 @@ pub fn check_start_preflight(model: ModelKey) -> AppResult<()> {
     {
         return Err(AppError::InsufficientResources {
             resource: "host memory".to_string(),
-            have: free_gib,
-            need: min_mem,
+            have:     free_gib,
+            need:     min_mem
         });
     }
 
@@ -163,7 +163,7 @@ const fn min_free_mem_gib_for_model(model: ModelKey) -> u64 {
     match model {
         ModelKey::Inkling | ModelKey::Flint => 8,
         ModelKey::Qwen | ModelKey::Qwen27B => 16,
-        ModelKey::Qwen4_35B => 32,
+        ModelKey::Qwen4_35B => 32
     }
 }
 
@@ -227,7 +227,7 @@ pub fn detached_alive(pid: u32) -> bool {
             let state = String::from_utf8_lossy(&out.stdout).trim().to_string();
             !state.starts_with('Z')
         }
-        _ => false,
+        _ => false
     }
 }
 
@@ -281,7 +281,7 @@ pub enum WaitEnded {
     /// The process that starts the server stopped before the answer.
     StarterStopped,
     /// The wait ran out of time.
-    TimedOut,
+    TimedOut
 }
 
 /// Poll the server until it answers, its starter stops, or time runs out.
@@ -300,7 +300,7 @@ pub async fn wait_until_answers(
     port: u16,
     api_key: &str,
     timeout: Duration,
-    alive: impl Fn() -> bool,
+    alive: impl Fn() -> bool
 ) -> AppResult<WaitEnded> {
     let started = Instant::now();
 

@@ -7,10 +7,10 @@ use crate::{
     cli::{
         args::{Cli, Commands, ConfigCmd, IntegrationsCmd, ModelsCmd, NpuCommand, SearchCommand},
         handlers,
-        output::init_colors,
+        output::init_colors
     },
     config::{Config, config_fallback_path, source_path},
-    error::AppResult,
+    error::AppResult
 };
 
 /// Run the CLI.
@@ -32,7 +32,10 @@ pub async fn run(cli: Cli) -> AppResult<()> {
         Commands::Npu(npu_cmd) => crate::npu::execute_npu(&config, npu_cmd).await,
         Commands::Search(search_cmd) => handlers::search::run(&config, search_cmd).await,
         Commands::System => handlers::system::system(&config),
-        Commands::Init { lowvram, yes } => handlers::setup::init(&config, lowvram, yes).await,
+        Commands::Init {
+            lowvram,
+            yes
+        } => handlers::setup::init(&config, lowvram, yes).await,
         Commands::Update => handlers::setup::update(&config).await,
         Commands::Upgrade {
             engine,
@@ -40,7 +43,7 @@ pub async fn run(cli: Cli) -> AppResult<()> {
             npu,
             cli,
             image,
-            yes,
+            yes
         } => {
             let mut scopes = Vec::new();
             if engine {
@@ -60,27 +63,34 @@ pub async fn run(cli: Cli) -> AppResult<()> {
                 crate::refresh::UpgradeOptions {
                     scopes,
                     image_override: image,
-                    yes,
-                },
+                    yes
+                }
             )
             .await
         }
-        Commands::Log { pretty } => handlers::log::show(pretty).await,
+        Commands::Log {
+            pretty
+        } => handlers::log::show(pretty).await,
         Commands::Completions(action) => match action {
-            crate::cli::args::CompletionsAction::Install { shell } => {
+            crate::cli::args::CompletionsAction::Install {
+                shell
+            } => {
                 let detected = shell.map_or_else(crate::completions::detect_shell, |kind| {
                     Ok(kind.as_str().to_string())
                 })?;
                 crate::completions::install(&detected)
             }
-            other => other.shell().map_or(Ok(()), crate::completions::print),
+            other => other.shell().map_or(Ok(()), crate::completions::print)
         },
         Commands::Config(config_cmd) => match config_cmd {
             crate::cli::args::ConfigCmd::List => handlers::config::list(&config),
-            crate::cli::args::ConfigCmd::Get { key } => handlers::config::get(&config, &key),
-            crate::cli::args::ConfigCmd::Set { key, value } => {
-                handlers::config::set(&mut config, &key, &value).await
-            }
+            crate::cli::args::ConfigCmd::Get {
+                key
+            } => handlers::config::get(&config, &key),
+            crate::cli::args::ConfigCmd::Set {
+                key,
+                value
+            } => handlers::config::set(&mut config, &key, &value).await,
             crate::cli::args::ConfigCmd::RotateKey => {
                 handlers::config::rotate_key(&mut config).await
             }
@@ -92,8 +102,10 @@ pub async fn run(cli: Cli) -> AppResult<()> {
         Commands::Integrations(integrations_cmd) => {
             handlers::integrations::run(&config, integrations_cmd)
         }
-        Commands::Hook { kind } => handlers::integrations::hook(&kind),
-        Commands::Dev(dev_cmd) => handlers::dev::run(dev_cmd),
+        Commands::Hook {
+            kind
+        } => handlers::integrations::hook(&kind),
+        Commands::Dev(dev_cmd) => handlers::dev::run(dev_cmd)
     }
 }
 
@@ -220,7 +232,7 @@ fn create_config(path: &std::path::Path) -> AppResult<Config> {
         config.models_dir = Some(
             dirs::home_dir()
                 .unwrap_or_else(|| std::path::PathBuf::from("/"))
-                .join("models/halogen/qwen"),
+                .join("models/halogen/qwen")
         );
     }
     if config.halogen_image.is_none() {

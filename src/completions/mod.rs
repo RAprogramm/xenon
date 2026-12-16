@@ -13,14 +13,14 @@ use std::ffi::OsStr;
 use clap_complete::{
     engine::{ArgValueCompleter, CompletionCandidate},
     env::Shells,
-    generate,
+    generate
 };
 use clap_complete_nushell::Nushell;
 
 use crate::{
     cli::output::ok,
     config::Config,
-    error::{AppError, AppResult},
+    error::{AppError, AppResult}
 };
 
 /// The shells the completion script exists for, by name.
@@ -73,7 +73,7 @@ pub fn print(shell: &str) -> AppResult<()> {
 /// be read.
 pub fn install(shell: &str) -> AppResult<()> {
     let home = dirs::home_dir().ok_or_else(|| AppError::Generic {
-        message: "the home directory is not set".to_string(),
+        message: "the home directory is not set".to_string()
     })?;
 
     let kind = crate::cli::args::ShellKind::from_env_name(shell).ok_or_else(|| {
@@ -81,7 +81,7 @@ pub fn install(shell: &str) -> AppResult<()> {
             details: format!(
                 "unknown shell `{shell}`, expected one of: {}",
                 shell_names().join(", ")
-            ),
+            )
         }
     })?;
 
@@ -93,7 +93,7 @@ pub fn install(shell: &str) -> AppResult<()> {
         crate::cli::args::ShellKind::Powershell => {
             crate::cli::output::hint(
                 "Add the output of `xenon completions powershell | Out-String | Invoke-Expression` \
-                to $PROFILE.",
+                to $PROFILE."
             );
             String::new()
         }
@@ -227,10 +227,10 @@ pub fn detect_shell() -> AppResult<String> {
                 message: format!(
                     "cannot detect the shell from `$SHELL` ({shell}). Name one: {}",
                     shell_names().join(", ")
-                ),
+                )
             })
         },
-        |kind| Ok(kind.as_str().to_string()),
+        |kind| Ok(kind.as_str().to_string())
     )
 }
 
@@ -259,13 +259,13 @@ pub fn write_script<W: std::io::Write>(shell: &str, buf: &mut W) -> AppResult<()
             details: format!(
                 "unknown shell `{shell}`, expected one of: {}",
                 shell_names().join(", ")
-            ),
+            )
         })?;
 
     completer
         .write_registration(COMPLETE_VAR, "xenon", "xenon", "xenon", buf)
         .map_err(|error| AppError::Generic {
-            message: format!("cannot write the registration script: {error}"),
+            message: format!("cannot write the registration script: {error}")
         })
 }
 

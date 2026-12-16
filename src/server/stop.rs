@@ -9,8 +9,8 @@ use crate::{
     registry::{MAIN_CONTAINER, MODEL_KEYS, models::ModelKey},
     server::{
         HFS_SEARCH_CONTAINER, container_exists, container_running, model_stop_name, stop_model,
-        stop_search_service,
-    },
+        stop_search_service
+    }
 };
 
 /// The name the stop messages use for one model key.
@@ -66,7 +66,7 @@ pub async fn stop_server() -> AppResult<()> {
             if !output.status.success() {
                 return Err(AppError::PodmanError {
                     command: "podman rm".to_string(),
-                    message: String::from_utf8_lossy(&output.stderr).to_string(),
+                    message: String::from_utf8_lossy(&output.stderr).to_string()
                 });
             }
         }

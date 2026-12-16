@@ -51,6 +51,6 @@ pub fn run_stand_in() -> Option<std::process::ExitCode> {
     match program.as_str() {
         "podman" => Some(podman::run()),
         "curl" => Some(curl::run()),
-        _ => None,
+        _ => None
     }
 }

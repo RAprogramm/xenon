@@ -15,9 +15,9 @@ const COMMENT: &str = "# Halogen Flash server API key";
 
 /// The startup file and the managed line for one shell.
 struct ShellTarget {
-    path: PathBuf,
+    path:   PathBuf,
     marker: String,
-    line: String,
+    line:   String
 }
 
 /// The shell the startup file gets written for, detected automatically.
@@ -54,7 +54,7 @@ pub fn write_api_key(key: &str) -> AppResult<Option<PathBuf>> {
     let content = match std::fs::read_to_string(&target.path) {
         Ok(content) => content,
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => String::new(),
-        Err(error) => return Err(error.into()),
+        Err(error) => return Err(error.into())
     };
     let updated = replace_or_append(&content, &target.marker, &target.line, COMMENT);
     if updated != content {
@@ -120,27 +120,27 @@ fn target_for(kind: ShellKind, home: &Path, key: &str) -> Option<ShellTarget> {
     let quoted = format!("\"{key}\"");
     match kind {
         ShellKind::Nushell => Some(ShellTarget {
-            path: home.join(".config/nushell/config.nu"),
+            path:   home.join(".config/nushell/config.nu"),
             marker: format!("$env.{KEY_VAR}"),
-            line: format!("$env.{KEY_VAR} = {quoted}"),
+            line:   format!("$env.{KEY_VAR} = {quoted}")
         }),
         ShellKind::Bash | ShellKind::Zsh => {
             let file = match kind {
                 ShellKind::Bash => ".bashrc",
-                _ => ".zshrc",
+                _ => ".zshrc"
             };
             Some(ShellTarget {
-                path: home.join(file),
+                path:   home.join(file),
                 marker: format!("export {KEY_VAR}="),
-                line: format!("export {KEY_VAR}={quoted}"),
+                line:   format!("export {KEY_VAR}={quoted}")
             })
         }
         ShellKind::Fish => Some(ShellTarget {
-            path: home.join(".config/fish/config.fish"),
+            path:   home.join(".config/fish/config.fish"),
             marker: format!("set -gx {KEY_VAR}"),
-            line: format!("set -gx {KEY_VAR} {quoted}"),
+            line:   format!("set -gx {KEY_VAR} {quoted}")
         }),
-        ShellKind::Elvish | ShellKind::Powershell => None,
+        ShellKind::Elvish | ShellKind::Powershell => None
     }
 }
 
@@ -219,7 +219,7 @@ mod tests {
             &content,
             &format!("$env.{KEY_VAR}"),
             &format!("$env.{KEY_VAR} = \"new\""),
-            COMMENT,
+            COMMENT
         );
         assert_eq!(
             out,
@@ -234,7 +234,7 @@ mod tests {
             content,
             &format!("export {KEY_VAR}="),
             &format!("export {KEY_VAR}=\"new\""),
-            COMMENT,
+            COMMENT
         );
         assert_eq!(
             out,
@@ -249,7 +249,7 @@ mod tests {
             &content,
             &format!("export {KEY_VAR}="),
             &format!("export {KEY_VAR}=\"new\""),
-            COMMENT,
+            COMMENT
         );
         assert_eq!(out, format!("{COMMENT}\nexport {KEY_VAR}=\"new\"\n"));
     }
@@ -261,7 +261,7 @@ mod tests {
             &content,
             &format!("set -gx {KEY_VAR}"),
             &format!("set -gx {KEY_VAR} = \"new\""),
-            COMMENT,
+            COMMENT
         );
         assert_eq!(
             out,
@@ -286,7 +286,7 @@ mod tests {
             &content,
             &format!("$env.{KEY_VAR}"),
             &format!("$env.{KEY_VAR} = \"same\""),
-            COMMENT,
+            COMMENT
         );
         assert_eq!(out, content);
     }

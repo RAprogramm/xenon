@@ -15,7 +15,7 @@ pub struct CheckOptions {
     /// Also run the checks that need the network.
     pub online: bool,
     /// Also run the gates that compare generated files with the history.
-    pub full: bool,
+    pub full:   bool
 }
 
 /// The checks that always run.
@@ -33,16 +33,16 @@ const ALWAYS: &[(&str, &[&str])] = &[
             "-W",
             "clippy::pedantic",
             "-W",
-            "clippy::nursery",
-        ],
+            "clippy::nursery"
+        ]
     ),
     ("tests", &["test", "--all-features"]),
     ("documentation", &["doc", "--no-deps", "--all-features"]),
     (
         "command sync",
-        &["run", "--quiet", "--", "dev", "sync", "--check"],
+        &["run", "--quiet", "--", "dev", "sync", "--check"]
     ),
-    ("release build", &["build", "--release", "--all-features"]),
+    ("release build", &["build", "--release", "--all-features"])
 ];
 
 /// Run every check this repository has.

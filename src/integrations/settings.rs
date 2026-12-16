@@ -24,7 +24,7 @@ pub fn read_settings(path: &Path) -> AppResult<Value> {
         message: format!(
             "{} is not valid JSON. Fix it first; nothing was changed.",
             path.display()
-        ),
+        )
     })
 }
 
@@ -39,7 +39,7 @@ pub fn write_settings(path: &Path, data: &Value) -> AppResult<()> {
 
     let temporary = path.with_extension("tmp");
     let content = serde_json::to_string_pretty(data).map_err(|error| AppError::Generic {
-        message: format!("cannot serialize the settings: {error}"),
+        message: format!("cannot serialize the settings: {error}")
     })?;
 
     std::fs::write(&temporary, format!("{content}\n"))?;
