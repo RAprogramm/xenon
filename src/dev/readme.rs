@@ -129,7 +129,7 @@ pub fn build_table(commands: &[PluginCommand]) -> String {
     table.push_str("|---|---|---|\n");
 
     for command in commands {
-        let mut usage = format!("/hfs:{}", command.name);
+        let mut usage = format!("/xenon:{}", command.name);
         if let Some(hint) = &command.argument_hint {
             usage.push(' ');
             usage.push_str(hint);
@@ -238,7 +238,7 @@ pub fn run(check: bool) -> AppResult<bool> {
         let matches = readme_matches(&root, &table)?;
         if !matches {
             return Err(AppError::Generic {
-                message: "the command table is stale — run `hfs dev readme` and commit it"
+                message: "the command table is stale — run `xenon dev readme` and commit it"
                     .to_string()
             });
         }

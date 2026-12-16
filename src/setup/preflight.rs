@@ -47,7 +47,7 @@ fn check_tools() -> AppResult<()> {
         } else {
             return Err(AppError::Generic {
                 message: format!(
-                    "Missing required tool: {tool} ({purpose}). Install it and run `hfs init` again."
+                    "Missing required tool: {tool} ({purpose}). Install it and run `xenon init` again."
                 )
             });
         }
@@ -63,7 +63,7 @@ fn check_sudo() -> AppResult<()> {
                 \tpacman -S --needed sudo\n\
                 \tusermod -aG wheel $USER\n\
                 \tvisudo -f /etc/sudoers.d/wheel  # add: %wheel ALL=(ALL:ALL) ALL\n\
-                Then log out, log back in, and run `hfs setup` again.".to_string(),
+                Then log out, log back in, and run `xenon setup` again.".to_string(),
         });
     }
 
@@ -72,7 +72,7 @@ fn check_sudo() -> AppResult<()> {
     if !output.status.success() {
         return Err(AppError::Generic {
             message:
-                "sudo requires a password. Run `hfs setup` again and enter your password when prompted."
+                "sudo requires a password. Run `xenon setup` again and enter your password when prompted."
                     .to_string(),
         });
     }
@@ -105,7 +105,7 @@ fn check_gpu_access() -> AppResult<()> {
         warn("Fix it with: sudo usermod -aG render,video $USER");
         warn("Then log out and log back in.");
         return Err(AppError::Generic {
-            message: "Graphics access is not set up. Fix the groups and run `hfs setup` again."
+            message: "Graphics access is not set up. Fix the groups and run `xenon setup` again."
                 .to_string()
         });
     }
@@ -144,7 +144,7 @@ fn check_kernel_version() -> AppResult<()> {
         warn("On Ubuntu, install the HWE kernel: sudo apt install linux-generic-hwe-24.04");
         return Err(AppError::Generic {
             message: format!(
-                "The kernel is too old. Upgrade to {minimum_text} or newer and run `hfs setup` \
+                "The kernel is too old. Upgrade to {minimum_text} or newer and run `xenon setup` \
                  again."
             )
         });
@@ -192,7 +192,7 @@ fn check_kernel_params() -> AppResult<()> {
         for issue in &issues {
             warn(&format!("  - {issue}"));
         }
-        warn("`hfs setup` can add them; the machine needs a restart after that.");
+        warn("`xenon setup` can add them; the machine needs a restart after that.");
     }
 
     Ok(())

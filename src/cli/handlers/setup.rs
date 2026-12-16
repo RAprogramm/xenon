@@ -27,7 +27,7 @@ pub async fn init(config: &Config, lowvram: bool, yes: bool) -> AppResult<()> {
 
     let (machine, check) = crate::system::report::detect_and_check(config.models_dir.as_deref());
 
-    heading(colors, "Halogen Flash — the machine");
+    heading(colors, "Xenon — the machine");
     println!();
     crate::system::report::print_machine(&machine, colors);
     println!();
@@ -63,12 +63,12 @@ pub async fn init(config: &Config, lowvram: bool, yes: bool) -> AppResult<()> {
     if crate::server::server_running() {
         ok("Halogen Flash runs");
         println!();
-        info("Run `hfs` to see the full status.");
+        info("Run `xenon` to see the full status.");
     } else {
         info("Halogen Flash does not run");
         println!();
-        info("Run `hfs model use` to start the last-used model.");
-        info("Run `hfs model list` to choose a model.");
+        info("Run `xenon model use` to start the last-used model.");
+        info("Run `xenon model list` to choose a model.");
     }
 
     if crate::server::setup_running() {
@@ -96,7 +96,7 @@ async fn bootstrap(config: &Config, lowvram: bool, yes: bool) -> AppResult<()> {
     let interactive = atty::is(atty::Stream::Stdin);
     let proceeds = yes || (interactive && ask_yes_no("Set the machine up now?", true)?);
     if !proceeds {
-        info("Run `hfs init` any time to set the machine up.");
+        info("Run `xenon init` any time to set the machine up.");
         return Ok(());
     }
 
@@ -146,7 +146,7 @@ pub async fn update(config: &Config) -> AppResult<()> {
     let engine_row = match crate::registry::upstream::engine_update(config) {
         EngineUpdate::Current => Cell::new("up to date").fg(Color::Green),
         EngineUpdate::Available(verdict) => Cell::new(verdict).fg(Color::Yellow),
-        EngineUpdate::NotChecked => Cell::new("not checked — run `hfs update`").fg(Color::DarkGrey)
+        EngineUpdate::NotChecked => Cell::new("not checked — run `xenon update`").fg(Color::DarkGrey)
     };
     table.add_row(vec![Cell::new("Engine"), engine_row]);
 
@@ -156,10 +156,10 @@ pub async fn update(config: &Config) -> AppResult<()> {
         let state = match (on_disk, catalog) {
             (crate::registry::ModelState::Complete, _) => "installed".to_string(),
             (crate::registry::ModelState::Partial, _) => {
-                format!("partial — run `hfs model install {key}` to finish")
+                format!("partial — run `xenon model install {key}` to finish")
             }
             (crate::registry::ModelState::Missing, true) => {
-                format!("available — run `hfs model install {key}`")
+                format!("available — run `xenon model install {key}`")
             }
             (crate::registry::ModelState::Missing, false) => "not in the catalog".to_string()
         };
@@ -183,7 +183,7 @@ pub async fn update(config: &Config) -> AppResult<()> {
             Cell::new("current — the same as the listing on Hugging Face").fg(Color::Green)
         }
         Some("changed") => {
-            Cell::new("changed upstream — run `hfs upgrade --models`").fg(Color::Yellow)
+            Cell::new("changed upstream — run `xenon upgrade --models`").fg(Color::Yellow)
         }
         _ => Cell::new("—").fg(Color::DarkGrey)
     };
@@ -195,14 +195,14 @@ pub async fn update(config: &Config) -> AppResult<()> {
         field(
             "NPU models",
             &format!(
-                "{named} — check them: `hfs npu check`, fetch the missing: `hfs upgrade --npu`"
+                "{named} — check them: `xenon npu check`, fetch the missing: `xenon upgrade --npu`"
             )
         );
     }
 
     ok("The registry cache is fresh.");
     crate::cli::output::hint(
-        "Next: apply what is new — `hfs upgrade`, or a scope — `hfs upgrade --engine --yes`"
+        "Next: apply what is new — `xenon upgrade`, or a scope — `xenon upgrade --engine --yes`"
     );
     Ok(())
 }
@@ -269,7 +269,7 @@ pub async fn upgrade(
 
     ok("The upgrade is done.");
     crate::cli::output::hint(
-        "Next: start the server — `hfs start`, or load a model — `hfs model use <model>`"
+        "Next: start the server — `xenon start`, or load a model — `xenon model use <model>`"
     );
     Ok(())
 }

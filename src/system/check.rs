@@ -515,11 +515,11 @@ pub fn enforce(info: &MachineInfo) -> AppResult<()> {
             crate::cli::output::info(&format!("    {fix}"));
         }
     }
-    crate::cli::output::info("Run `hfs system` for the full report.");
+    crate::cli::output::info("Run `xenon system` for the full report.");
 
     Err(AppError::Generic {
         message: format!(
-            "{} requirement(s) are missing — run `hfs system`",
+            "{} requirement(s) are missing — run `xenon system`",
             missing.len()
         )
     })

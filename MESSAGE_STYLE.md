@@ -18,14 +18,14 @@ Lead with the action or the result. Leave out what the command did not do,
 unless the user will ask about it after a failure.
 
 - Bad: `config.env was NOT written — nothing has changed.`
-- Good: `Setup interrupted (Ctrl-C). Nothing was saved. Run hfs setup to finish.`
+- Good: `Setup interrupted (Ctrl-C). Nothing was saved. Run xenon setup to finish.`
 
 ### 2. Use active voice
 
 Put the actor first.
 
 - Bad: `The weights download did not finish.`
-- Good: `Download didn't finish. Run hfs refresh again to resume.`
+- Good: `Download didn't finish. Run xenon refresh again to resume.`
 
 ### 3. Use one line when one line works
 
@@ -43,12 +43,12 @@ Two sentences at most. Cut run-ons and parenthetical explanations.
 
 ### 5. Name the command
 
-Any message that tells the user to act names the exact command: `hfs setup`,
-`hfs model use`, `hfs refresh`, or `hfs stop`. Do not write "Setup", "the script",
+Any message that tells the user to act names the exact command: `xenon setup`,
+`xenon model use`, `xenon refresh`, or `xenon stop`. Do not write "Setup", "the script",
 or "re-run" on their own.
 
 - Bad: `Re-run setup after installing it.`
-- Good: `Run hfs setup again.`
+- Good: `Run xenon setup again.`
 
 ### 6. Show the commands the user will run
 
@@ -61,6 +61,7 @@ message shorter.
 | Use | For | Do not use |
 |---|---|---|
 | Halogen Flash | the server program | Halogen, halogen-flash-server, engine |
+| Xenon | this tool: the repository, the binary, the commands | xenon |
 | Halogen Server | the API key prompt wording (approved) | |
 | model | the Qwen model files | weights, checkpoint, quant |
 | vision file | the vision download | sidecar |
@@ -96,7 +97,7 @@ things:
 Finish with a command or a clear state. The user should always know the next step.
 
 - Good: `Setup complete. The model is not downloaded.` followed by
-  `Run hfs model install qwen to download the model (~110 GiB).`
+  `Run xenon model install qwen to download the model (~110 GiB).`
 
 ### 10. Reassure only when it answers a worry
 
@@ -114,7 +115,7 @@ model download.
 Say what is wrong and what to do, in one line.
 
 - Bad: `Error: $var must be a number, got '$val' in config.env.`
-- Good: `Invalid setting: PORT. Run hfs setup to fix it.`
+- Good: `Invalid setting: PORT. Run xenon setup to fix it.`
 
 ## Before you commit a message
 

@@ -40,7 +40,7 @@ pub fn run(cmd: DevCmd) -> AppResult<()> {
         } => {
             if !crate::dev::sync::run(check)? {
                 return Err(AppError::Generic {
-                    message: "the plugin command descriptions are stale — run `hfs dev sync` and commit it"
+                    message: "the plugin command descriptions are stale — run `xenon dev sync` and commit it"
                         .to_string()
                 });
             }

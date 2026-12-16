@@ -40,7 +40,7 @@ pub fn list(config: &Config) -> AppResult<()> {
         field_w(key, &value, 28);
     }
 
-    hint("Next: change one — `hfs config set <KEY> <VALUE>`, one value — `hfs config get <KEY>`");
+    hint("Next: change one — `xenon config set <KEY> <VALUE>`, one value — `xenon config get <KEY>`");
     Ok(())
 }
 
@@ -53,7 +53,7 @@ pub fn get(config: &Config, key: &str) -> AppResult<()> {
     fields::try_get_all(config, key).map_or_else(
         || {
             Err(AppError::Generic {
-                message: format!("`{key}` names no setting. The keys: `hfs config list`")
+                message: format!("`{key}` names no setting. The keys: `xenon config list`")
             })
         },
         |value| {
@@ -72,7 +72,7 @@ pub async fn set(config: &mut Config, key: &str, value: &str) -> AppResult<()> {
     let path = source_path();
     if !fields::try_set_all(config, key, value, &path.display().to_string())? {
         return Err(AppError::Generic {
-            message: format!("`{key}` names no setting. The keys: `hfs config list`")
+            message: format!("`{key}` names no setting. The keys: `xenon config list`")
         });
     }
     config.source_path = Some(path);
@@ -83,7 +83,7 @@ pub async fn set(config: &mut Config, key: &str, value: &str) -> AppResult<()> {
     }
 
     ok(&format!("{key} = {}", masked(key, value)));
-    hint("Next: apply it — restart the model: `hfs model restart`");
+    hint("Next: apply it — restart the model: `xenon model restart`");
     Ok(())
 }
 
@@ -119,7 +119,7 @@ pub async fn rotate_key(config: &mut Config) -> AppResult<()> {
     config.halogen_api_key = Some(key.clone());
     ok(&format!("New API key: {}", masked("HALOGEN_API_KEY", &key)));
     info(&format!(
-        "The key is in {}. hfs backed up the old file to {}.",
+        "The key is in {}. xenon backed up the old file to {}.",
         path.display(),
         backup.display()
     ));
@@ -132,7 +132,7 @@ pub async fn rotate_key(config: &mut Config) -> AppResult<()> {
                 Err(_) => crate::integrations::claude::update_api_key(&key).unwrap_or(false)
             };
         if !synced {
-            warn("hfs could not update Claude Code settings. Run `hfs integrations claude`.");
+            warn("xenon could not update Claude Code settings. Run `xenon integrations claude`.");
         }
     }
 
@@ -142,16 +142,16 @@ pub async fn rotate_key(config: &mut Config) -> AppResult<()> {
             file.display()
         )),
         Ok(None) => {
-            info("This shell has no startup file hfs knows. Set HALOGEN_API_KEY in it by hand.");
+            info("This shell has no startup file xenon knows. Set HALOGEN_API_KEY in it by hand.");
         }
-        Err(e) => warn(&format!("hfs could not write the shell startup file: {e}"))
+        Err(e) => warn(&format!("xenon could not write the shell startup file: {e}"))
     }
 
     match crate::cli::handlers::models::restart(config).await {
         Ok(()) => ok("The server is back and answers with the new key."),
         Err(e) => {
             warn(&format!("The restart failed: {e}"));
-            hint("Start the model when ready: `hfs model use`");
+            hint("Start the model when ready: `xenon model use`");
         }
     }
     Ok(())

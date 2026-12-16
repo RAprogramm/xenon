@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 RAprogramm <andrey.rozanov.vl@gmail.com>
 // SPDX-License-Identifier: MIT
 
-//! Setup flow — interactive onboarding for Halogen Flash on AMD Strix Halo.
+//! Setup flow — interactive onboarding for Xenon on AMD Strix Halo.
 
 pub mod integrations;
 pub mod interactive;
@@ -81,7 +81,7 @@ fn print_setup_complete(config: &Config, lowvram: bool) {
         &format!("http://{bind_host}:{port}/v1/chat/completions")
     );
 
-    info("Run `hfs model use` to start the model.");
+    info("Run `xenon model use` to start the model.");
 }
 
 #[cfg(test)]

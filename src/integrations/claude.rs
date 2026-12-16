@@ -59,15 +59,15 @@ pub fn write_claude_config(config: &Config, repo_root: Option<&Path>) -> AppResu
     let api_key = config.get_string("HALOGEN_API_KEY", "HALOGEN_API_KEY", "");
     if port == 0 || api_key.is_empty() {
         return Err(AppError::Generic {
-            message: "Halogen Flash is not configured on this machine yet. Run `hfs init` first."
+            message: "Xenon is not configured on this machine yet. Run `xenon init` first."
                 .to_string()
         });
     }
 
     let model = server_model(config).ok_or_else(|| AppError::Generic {
         message:
-            "Can't tell which model the server answers with. Start it (`hfs model use`) and run \
-                  `hfs integrations claude` again."
+            "Can't tell which model the server answers with. Start it (`xenon model use`) and run \
+                  `xenon integrations claude` again."
                 .to_string()
     })?;
 
@@ -92,7 +92,7 @@ pub fn write_claude_config(config: &Config, repo_root: Option<&Path>) -> AppResu
 
     if let Some(root) = repo_root {
         environment.insert(
-            "HALOGEN_REPO_DIR".to_string(),
+            "XENON_REPO_DIR".to_string(),
             Value::String(root.display().to_string())
         );
     }
@@ -103,7 +103,7 @@ pub fn write_claude_config(config: &Config, repo_root: Option<&Path>) -> AppResu
         .cloned()
         .unwrap_or_default();
 
-    let stale_repo_dir = repo_root.is_none() && current.contains_key("HALOGEN_REPO_DIR");
+    let stale_repo_dir = repo_root.is_none() && current.contains_key("XENON_REPO_DIR");
 
     let mut changes: Vec<String> = Vec::new();
     for (key, value) in &environment {
@@ -144,7 +144,7 @@ pub fn write_claude_config(config: &Config, repo_root: Option<&Path>) -> AppResu
             })?;
     environment_entry.extend(environment);
     if stale_repo_dir {
-        environment_entry.remove("HALOGEN_REPO_DIR");
+        environment_entry.remove("XENON_REPO_DIR");
     }
     target.insert("model".to_string(), Value::String(model_for_settings));
 
@@ -157,7 +157,7 @@ pub fn write_claude_config(config: &Config, repo_root: Option<&Path>) -> AppResu
         crate::cli::output::ok(&format!("Set model = {model}"));
     }
     if stale_repo_dir {
-        crate::cli::output::ok("Cleared HALOGEN_REPO_DIR — the old repository path is gone.");
+        crate::cli::output::ok("Cleared XENON_REPO_DIR — the old repository path is gone.");
     }
     crate::cli::output::info("Claude Code uses Halogen Flash after it restarts.");
 

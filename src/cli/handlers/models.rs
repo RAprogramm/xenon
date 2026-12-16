@@ -72,7 +72,7 @@ pub async fn restart(config: &Config) -> AppResult<()> {
     let target = running
         .or_else(crate::server::last_used_model)
         .ok_or_else(|| crate::error::AppError::Generic {
-            message: "Nothing to restart. Start a model: `hfs model use <model>`".to_string()
+            message: "Nothing to restart. Start a model: `xenon model use <model>`".to_string()
         })?;
     crate::server::stop_server().await?;
     switch_model(

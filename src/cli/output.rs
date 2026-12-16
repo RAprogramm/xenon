@@ -272,7 +272,7 @@ pub fn have(cmd: &str) -> bool {
 /// Returns an error when podman is missing.
 pub fn require_podman() -> AppResult<()> {
     if !have("podman") {
-        err("podman is needed. Run `hfs init` to install it.");
+        err("podman is needed. Run `xenon init` to install it.");
     }
     Ok(())
 }

@@ -78,8 +78,8 @@ pub async fn host_check(config: &Config) -> AppResult<()> {
     let gates_clear = iommu.cleared() && clock.is_some_and(|top| top.held);
     if !gates_clear {
         println!();
-        println!("To clear the gates: sudo hfs npu host-install");
-        println!("Without sudo: pkexec hfs npu host-install");
+        println!("To clear the gates: sudo xenon npu host-install");
+        println!("Without sudo: pkexec xenon npu host-install");
     }
 
     Ok(())
@@ -312,8 +312,8 @@ pub async fn host_install() -> AppResult<()> {
     install_fabric_clock_unit()?;
 
     println!();
-    println!("The gates are set. Restart the machine, then run `hfs npu host-check`.");
-    field("Next", "`hfs npu probe` measures what the NPU answers");
+    println!("The gates are set. Restart the machine, then run `xenon npu host-check`.");
+    field("Next", "`xenon npu probe` measures what the NPU answers");
 
     Ok(())
 }
@@ -328,7 +328,7 @@ fn ensure_root() -> AppResult<()> {
     let uid = String::from_utf8_lossy(&output.stdout);
     if uid.trim() != "0" {
         return Err(AppError::PermissionDenied {
-            details: "Run it as root: sudo hfs npu host-install (or pkexec hfs npu host-install)."
+            details: "Run it as root: sudo xenon npu host-install (or pkexec xenon npu host-install)."
                 .to_string()
         });
     }

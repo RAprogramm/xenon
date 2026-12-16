@@ -3,7 +3,7 @@
 
 //! Shell completion — the registration script and the model candidates.
 //!
-//! `hfs completions <shell>` prints the script the shell profile sources. The
+//! `xenon completions <shell>` prints the script the shell profile sources. The
 //! script makes the shell call the binary on every TAB, and the binary answers
 //! with the candidates that fit the command: the models that are installed for
 //! `model use`, the models that are missing for `model install`, and so on.
@@ -38,7 +38,7 @@ const COMPLETE_VAR: &str = "COMPLETE";
 /// Print the completion script for one shell.
 ///
 /// The user sources the output in the shell profile, for example
-/// `source <(hfs completions bash)` in `~/.bashrc`. Nushell prints a module
+/// `source <(xenon completions bash)` in `~/.bashrc`. Nushell prints a module
 /// file to save and source from `config.nu` instead.
 ///
 /// # Arguments
@@ -92,13 +92,13 @@ pub fn install(shell: &str) -> AppResult<()> {
         crate::cli::args::ShellKind::Nushell => install_nu(&home)?,
         crate::cli::args::ShellKind::Powershell => {
             crate::cli::output::hint(
-                "Add the output of `hfs completions powershell | Out-String | Invoke-Expression` \
+                "Add the output of `xenon completions powershell | Out-String | Invoke-Expression` \
                 to $PROFILE."
             );
             String::new()
         }
         crate::cli::args::ShellKind::Elvish => {
-            crate::cli::output::hint("Add `eval (E:COMPLETE=elvish hfs | slurp)` to rc.elv.");
+            crate::cli::output::hint("Add `eval (E:COMPLETE=elvish xenon | slurp)` to rc.elv.");
             String::new()
         }
     };
@@ -113,7 +113,7 @@ pub fn install(shell: &str) -> AppResult<()> {
 fn install_bash(home: &std::path::Path) -> AppResult<String> {
     let dir = home.join(".local/share/bash-completion/completions");
     std::fs::create_dir_all(&dir)?;
-    let file = dir.join("hfs");
+    let file = dir.join("xenon");
     write_script("bash", &mut std::fs::File::create(&file)?)?;
 
     if std::path::Path::new("/usr/share/bash-completion/bash_completion").exists()
@@ -128,10 +128,10 @@ fn install_bash(home: &std::path::Path) -> AppResult<String> {
 
     let bashrc = home.join(".bashrc");
     let line = format!(
-        "\n# hfs completions (added by hfs)\n[ -f {file} ] && source {file}\n",
+        "\n# xenon completions (added by xenon)\n[ -f {file} ] && source {file}\n",
         file = file.display()
     );
-    append_profile_line(&bashrc, "hfs completions (added by hfs)", &line)?;
+    append_profile_line(&bashrc, "xenon completions (added by xenon)", &line)?;
     Ok(format!(
         "The completion is in {file} and ~/.bashrc sources it — open a new shell or run \
          `source {file}` now.",
@@ -143,16 +143,16 @@ fn install_bash(home: &std::path::Path) -> AppResult<String> {
 fn install_zsh(home: &std::path::Path) -> AppResult<String> {
     let dir = home.join(".zfunc");
     std::fs::create_dir_all(&dir)?;
-    let file = dir.join("_hfs");
+    let file = dir.join("_xenon");
     write_script("zsh", &mut std::fs::File::create(&file)?)?;
 
     let zshrc = home.join(".zshrc");
     let lines = format!(
-        "\n# hfs completions (added by hfs)\nfpath=({dir} $fpath)\nautoload -Uz compinit \
+        "\n# xenon completions (added by xenon)\nfpath=({dir} $fpath)\nautoload -Uz compinit \
          && compinit\n",
         dir = dir.display()
     );
-    append_profile_line(&zshrc, "hfs completions (added by hfs)", &lines)?;
+    append_profile_line(&zshrc, "xenon completions (added by xenon)", &lines)?;
     Ok(format!(
         "The completion is in {file}, ~/.zshrc carries the fpath and compinit lines — open a \
          new shell.",
@@ -164,7 +164,7 @@ fn install_zsh(home: &std::path::Path) -> AppResult<String> {
 fn install_fish(home: &std::path::Path) -> AppResult<String> {
     let dir = home.join(".config/fish/completions");
     std::fs::create_dir_all(&dir)?;
-    let file = dir.join("hfs.fish");
+    let file = dir.join("xenon.fish");
     write_script("fish", &mut std::fs::File::create(&file)?)?;
     Ok(format!(
         "The completion is in {file}. fish loads it on the next start.",
@@ -181,7 +181,7 @@ fn install_nu(home: &std::path::Path) -> AppResult<String> {
         .map_or_else(|_| home.join(".local/share"), std::path::PathBuf::from);
     let dir = data.join("nushell/vendor/autoload");
     std::fs::create_dir_all(&dir)?;
-    let file = dir.join("hfs-completions.nu");
+    let file = dir.join("xenon-completions.nu");
     write_script("nu", &mut std::fs::File::create(&file)?)?;
     Ok(format!(
         "The completion is in {file}. Nushell 0.95+ loads it at every start.",
@@ -248,7 +248,7 @@ pub fn detect_shell() -> AppResult<String> {
 pub fn write_script<W: std::io::Write>(shell: &str, buf: &mut W) -> AppResult<()> {
     if shell == crate::cli::args::ShellKind::Nushell.as_str() {
         let mut cmd = <crate::cli::args::Cli as clap::CommandFactory>::command();
-        generate(Nushell, &mut cmd, "hfs", buf);
+        generate(Nushell, &mut cmd, "xenon", buf);
         return Ok(());
     }
 
@@ -263,7 +263,7 @@ pub fn write_script<W: std::io::Write>(shell: &str, buf: &mut W) -> AppResult<()
         })?;
 
     completer
-        .write_registration(COMPLETE_VAR, "hfs", "hfs", "hfs", buf)
+        .write_registration(COMPLETE_VAR, "xenon", "xenon", "xenon", buf)
         .map_err(|error| AppError::Generic {
             message: format!("cannot write the registration script: {error}")
         })
@@ -340,7 +340,7 @@ mod tests {
         let mut script = Vec::new();
         write_script("bash", &mut script).expect("the bash registration writes");
         let script = String::from_utf8(script).expect("the script is UTF-8");
-        assert!(script.contains("hfs"));
+        assert!(script.contains("xenon"));
         assert!(script.contains(COMPLETE_VAR));
     }
 

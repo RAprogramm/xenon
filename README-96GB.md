@@ -12,7 +12,7 @@ These instructions use the experimental `strix-halo-96gb` branch. Setup detects 
 
 - AMD Strix Halo with 96 GB RAM
 - 120 GiB free disk minimum
-- `podman`, Kernel 7.0 or newer (hfs init offers it on Ubuntu; elsewhere it names the fix)
+- `podman`, Kernel 7.0 or newer (xenon init offers it on Ubuntu; elsewhere it names the fix)
 - Arch Linux specific: `sudo` installed and configured (missing in minimal install)
 
 ### Switch to the 96 GB branch
@@ -26,18 +26,18 @@ git switch strix-halo-96gb
 ### Set up and run
 
 ```bash
-hfs init
+xenon init
 ```
 
 Setup prints `Machine: 96 GB Strix Halo` and `Model: 96 GB model (ht43)`. It asks you questions, configures your system accordingly, and downloads the weights (~102 GiB; resumes if interrupted). Once configured, just run the server:
 
 ```bash
-hfs model use
+xenon model use
 ```
 
-To stop the server, run `hfs stop`.
+To stop the server, run `xenon stop`.
 
-### What hfs init asks you
+### What xenon init asks you
 
 - Network binding: `localhost` (default) or all interfaces (0.0.0.0). `config.env` also takes a single address, such as a Tailscale IP, to publish on that interface only.
 - The port to run it on
@@ -52,8 +52,8 @@ From inside the repo, run:
 
 ```bash
 git pull
-hfs update
-hfs upgrade
+xenon update
+xenon upgrade
 ```
 
 Offers to stop the server and guides you through the rest of the process.
@@ -64,14 +64,14 @@ To update to a specific Halogen Flash version (e.g., to try versions newer than 
 
 ```bash
 git pull
-hfs upgrade --engine --image 0.18.17
+xenon upgrade --engine --image 0.18.17
 ```
 
 You can also pull the latest Halogen Flash version offered by upstream:
 
 ```bash
 git pull
-hfs upgrade --engine
+xenon upgrade --engine
 ```
 
 ### To return to the main branch
@@ -112,18 +112,18 @@ git switch strix-halo-96gb
 ### セットアップと実行
 
 ```bash
-hfs init
+xenon init
 ```
 
 セットアップは `Machine: 96 GB Strix Halo` と `Model: 96 GB model (ht43)` を表示します。いくつかの質問をし、システムを設定し、モデル（約 102 GiB。中断しても再開できます）をダウンロードします。設定が完了したら、サーバーを起動します。
 
 ```bash
-hfs model use
+xenon model use
 ```
 
-サーバーを停止するには、`hfs stop` を実行します。
+サーバーを停止するには、`xenon stop` を実行します。
 
-### hfs init が尋ねる内容
+### xenon init が尋ねる内容
 
 - ネットワークバインディング: `localhost`（既定）またはすべてのインターフェース（0.0.0.0）。`config.env` では Tailscale の IP など単一のアドレスを指定すると、そのインターフェースのみに公開できます。
 - 使用するポート
@@ -138,8 +138,8 @@ hfs model use
 
 ```bash
 git pull
-hfs update
-hfs upgrade
+xenon update
+xenon upgrade
 ```
 
 サーバーを停止するかどうかを確認し、残りの手順を案内します。
@@ -150,14 +150,14 @@ hfs upgrade
 
 ```bash
 git pull
-hfs upgrade --engine --image 0.18.17
+xenon upgrade --engine --image 0.18.17
 ```
 
 上流が提供する最新の Halogen Flash バージョンを取得することもできます。
 
 ```bash
 git pull
-hfs upgrade --engine
+xenon upgrade --engine
 ```
 
 ### メインブランチに戻る

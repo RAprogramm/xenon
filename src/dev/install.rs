@@ -19,7 +19,7 @@ use crate::{
 pub fn installed_path() -> PathBuf {
     dirs::home_dir()
         .unwrap_or_else(|| std::path::PathBuf::from("/"))
-        .join(".local/bin/hfs")
+        .join(".local/bin/xenon")
 }
 
 /// What is newer than the installed CLI, when something is.
@@ -30,7 +30,7 @@ pub fn installed_path() -> PathBuf {
 pub fn staleness() -> Option<String> {
     let dest = installed_path();
     let Ok(dest_mtime) = std::fs::metadata(&dest).and_then(|meta| meta.modified()) else {
-        return Some("not installed — `hfs dev install` puts it in ~/.local/bin".to_string());
+        return Some("not installed — `xenon dev install` puts it in ~/.local/bin".to_string());
     };
 
     let root = crate::dev::repo_root();
@@ -39,10 +39,10 @@ pub fn staleness() -> Option<String> {
     for file in ["Cargo.toml", "Cargo.lock"] {
         newest_touch(&root.join(file), &mut newest);
     }
-    newest_touch(&root.join("target/release/hfs"), &mut newest);
+    newest_touch(&root.join("target/release/xenon"), &mut newest);
 
     if newest.is_some_and(|mtime| mtime > dest_mtime) {
-        Some("older than the repository — run `hfs dev install`".to_string())
+        Some("older than the repository — run `xenon dev install`".to_string())
     } else {
         None
     }
@@ -92,14 +92,14 @@ pub fn run() -> AppResult<()> {
         });
     }
 
-    let built = crate::dev::repo_root().join("target/release/hfs");
+    let built = crate::dev::repo_root().join("target/release/xenon");
     let dest = installed_path();
     let dest_dir = dest.parent().map_or_else(
         || std::path::PathBuf::from("/"),
         std::path::Path::to_path_buf
     );
     std::fs::create_dir_all(&dest_dir)?;
-    let temp = dest_dir.join("hfs.tmp");
+    let temp = dest_dir.join("xenon.tmp");
 
     std::fs::copy(&built, &temp)?;
 
@@ -111,7 +111,7 @@ pub fn run() -> AppResult<()> {
     }
 
     crate::cli::output::ok(&format!(
-        "hfs is in {} now. The build stays in target/release.",
+        "xenon is in {} now. The build stays in target/release.",
         dest.display()
     ));
     Ok(())

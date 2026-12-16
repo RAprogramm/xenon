@@ -109,7 +109,7 @@ pub async fn print_models_table(
     }
 
     crate::cli::output::hint(
-        "Next: install a model — `hfs model install <model>`, the report — `hfs model status`"
+        "Next: install a model — `xenon model install <model>`, the report — `xenon model status`"
     );
 
     Ok(())
@@ -134,7 +134,7 @@ async fn print_remote_catalog() -> AppResult<()> {
         .await
         .map_err(|error| AppError::Generic {
             message: format!(
-                "Couldn't reach Hugging Face. Check your internet connection and run `hfs model \
+                "Couldn't reach Hugging Face. Check your internet connection and run `xenon model \
                  list remote` again: {error}"
             )
         })?;

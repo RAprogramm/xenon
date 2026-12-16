@@ -11,7 +11,7 @@ use crate::{
 
 /// Print the model report.
 ///
-/// The server has its own report, `hfs status`; this one is about the models
+/// The server has its own report, `xenon status`; this one is about the models
 /// only: the one that runs, the one used last, the state of the files, the
 /// NPU sidecars.
 ///
@@ -54,7 +54,7 @@ pub async fn show(config: &Config) -> AppResult<()> {
             }
             "changed" => colors.colorize(
                 "yellow",
-                "changed upstream — run `hfs upgrade --models` to repair"
+                "changed upstream — run `xenon upgrade --models` to repair"
             ),
             other => other.to_string()
         };
@@ -81,7 +81,7 @@ pub async fn show(config: &Config) -> AppResult<()> {
 
     println!();
     crate::cli::output::hint(
-        "Next: load the selected — `hfs model use <model>`, the table — `hfs model list`"
+        "Next: load the selected — `xenon model use <model>`, the table — `xenon model list`"
     );
     Ok(())
 }

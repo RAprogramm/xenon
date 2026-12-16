@@ -10,8 +10,8 @@
 //! embedded at build time when the network is unreachable.
 //!
 //! ```no_run
-//! # async fn demo() -> Result<(), hfs::error::AppError> {
-//! let registry = hfs::registry::upstream::refresh().await?;
+//! # async fn demo() -> Result<(), xenon::error::AppError> {
+//! let registry = xenon::registry::upstream::refresh().await?;
 //! println!("{} models known", registry.models.len());
 //! # Ok(())
 //! # }
@@ -408,7 +408,7 @@ pub fn engine_update(config: &crate::config::Config) -> EngineUpdate {
 
     if crate::config::images::version_compare(&latest, &current) > 0 {
         EngineUpdate::Available(format!(
-            "{latest} available — run `hfs upgrade --engine` to update"
+            "{latest} available — run `xenon upgrade --engine` to update"
         ))
     } else {
         EngineUpdate::Current

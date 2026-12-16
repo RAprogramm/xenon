@@ -3,8 +3,8 @@ description: Manage Halogen Flash server and models (status/start/stop/use/resta
 agent: build
 ---
 
-Run this Halogen Flash command and report the result.
+Run this Xenon command and report the result.
 
-!`hfs $ARGUMENTS`
+!`xenon $ARGUMENTS`
 
 If no arguments were provided, show the status or help output and suggest the next command.

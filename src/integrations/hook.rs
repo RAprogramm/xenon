@@ -1,10 +1,10 @@
 // SPDX-FileCopyrightText: 2026 RAprogramm <andrey.rozanov.vl@gmail.com>
 // SPDX-License-Identifier: MIT
 
-//! Claude Code `UserPromptSubmit` hook — answers `/hfs` commands locally.
+//! Claude Code `UserPromptSubmit` hook — answers `/xenon` commands locally.
 //!
 //! The hook reads the submitted prompt as JSON on standard input, runs the
-//! matching `hfs` command, and prints the result as a JSON decision so the
+//! matching `xenon` command, and prints the result as a JSON decision so the
 //! model never sees the prompt. Any other prompt passes through untouched.
 
 use std::{io::Read, path::PathBuf, process::Command};
@@ -14,7 +14,7 @@ use serde_json::json;
 use crate::error::{AppError, AppResult};
 
 /// The prefix that marks a local command prompt.
-const COMMAND_PREFIX: &str = "/hfs";
+const COMMAND_PREFIX: &str = "/xenon";
 
 /// Read the hook payload from standard input.
 fn read_payload() -> AppResult<serde_json::Value> {
@@ -42,7 +42,7 @@ fn command_from_prompt(prompt: &str) -> Option<String> {
 
 /// The folder the command runs from.
 fn working_root() -> PathBuf {
-    if let Ok(dir) = std::env::var("HALOGEN_REPO_DIR") {
+    if let Ok(dir) = std::env::var("XENON_REPO_DIR") {
         let path = PathBuf::from(dir);
         if path.is_dir() {
             return path;
@@ -72,20 +72,20 @@ fn working_root() -> PathBuf {
     std::env::current_dir().unwrap_or_else(|_| PathBuf::from("."))
 }
 
-/// The `hfs` binary that answers the command.
+/// The `xenon` binary that answers the command.
 ///
-/// The hook is a subcommand of `hfs` itself, so the binary answering is the
+/// The hook is a subcommand of `xenon` itself, so the binary answering is the
 /// one already running; only a machine that cannot say what it is running
 /// falls back to the name on the path.
-fn hfs_binary() -> PathBuf {
-    if let Ok(path) = std::env::var("HFS_BINARY") {
+fn xenon_binary() -> PathBuf {
+    if let Ok(path) = std::env::var("XENON_BINARY") {
         let candidate = PathBuf::from(path);
         if candidate.is_file() {
             return candidate;
         }
     }
 
-    std::env::current_exe().unwrap_or_else(|_| PathBuf::from("hfs"))
+    std::env::current_exe().unwrap_or_else(|_| PathBuf::from("xenon"))
 }
 
 /// Print a decision that blocks the prompt and shows the reason.
@@ -115,7 +115,7 @@ pub fn run() -> AppResult<()> {
     };
 
     let root = working_root();
-    let binary = hfs_binary();
+    let binary = xenon_binary();
     let arguments: Vec<String> = command.split_whitespace().map(String::from).collect();
 
     let output = Command::new(&binary)

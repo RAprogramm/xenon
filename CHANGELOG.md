@@ -1,10 +1,15 @@
 # Changelog
 
-All notable changes are generated from the commit history by `hfs dev changelog`.
+All notable changes are generated from the commit history by `xenon dev changelog`.
 
 ## Unreleased
 
 ### Added
+- machine-readable status output and the flat status report
+- unified status symbols and the shared report layer
+- name each NPU model in the status with its size, its own stop command, and add hfs npu stop
+- open the status with the CLI itself and list the loaded models with their memory and stop command
+- check and update the CLI binary in update and upgrade
 - install the CLI itself with hfs dev install
 - autoload the model at start, boot the server at login, and notify on errors
 - reach the NPU sidecars under model and sync plugin descriptions from the CLI
@@ -255,6 +260,8 @@ All notable changes are generated from the commit history by `hfs dev changelog`
 
 
 ### Fixed
+- clean the options config that re-appends the hiding parameter after a kernel update
+- keep the status detail columns aligned and the watch clear off a pipe
 - name the model the shared container actually runs when stopping
 - harden the rotated key writes and the settings sync
 - keep the NPU weight copies in the model folder fresh
@@ -427,6 +434,7 @@ All notable changes are generated from the commit history by `hfs dev changelog`
 
 ### Maintenance
 - bump the hfs plugin to 1.1.5 [skip ci]
+- drop the per-message prompt hook from the project settings
 - bump the hfs plugin to 1.1.4 [skip ci]
 - up deps
 - commit all pending working tree changes
@@ -443,6 +451,7 @@ All notable changes are generated from the commit history by `hfs dev changelog`
 
 
 ### Other
+- Merge branch 'main' of github.com:RAprogramm/halogen-flash-helper
 - Merge remote-tracking branch 'origin/main'
 - format the engine update verdict signature
 - Merge branch 'main' of github.com:RAprogramm/fork-Qwen3.8-Halogen-Flash-Strix-Halo

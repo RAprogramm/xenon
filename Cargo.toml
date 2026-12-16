@@ -2,19 +2,19 @@
 # SPDX-License-Identifier: MIT
 
 [package]
-name = "hfs"
-description = "Halogen Flash — manage Qwen3.8-Flash-Next server and models"
+name = "xenon"
+description = "Xenon — manage Qwen3.8-Flash-Next server and models"
 version = "0.1.0"
 edition = "2024"
 license = "MIT"
 repository = "https://github.com/RAprogramm/halogen-flash-helper"
 
 [lib]
-name = "hfs"
+name = "xenon"
 path = "src/lib.rs"
 
 [[bin]]
-name = "hfs"
+name = "xenon"
 path = "src/main.rs"
 
 [dependencies]

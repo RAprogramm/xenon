@@ -209,7 +209,7 @@ pub async fn download_repo(
     .await
 }
 
-/// Seconds a download tool may stay silent before hfs calls it stuck.
+/// Seconds a download tool may stay silent before xenon calls it stuck.
 ///
 /// A live tool prints progress every fraction of a second, so two minutes
 /// of complete silence means the connection died while the process slept.

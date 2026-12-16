@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: MIT
 
 version = 1
-SPDX-PackageName = "hfs"
+SPDX-PackageName = "xenon"
 SPDX-PackageSupplier = "RAprogramm <andrey.rozanov.vl@gmail.com>"
 SPDX-PackageDownloadLocation = "https://github.com/RAprogramm/halogen-flash-helper"
 

@@ -1,9 +1,9 @@
 // SPDX-FileCopyrightText: 2026 RAprogramm <andrey.rozanov.vl@gmail.com>
 // SPDX-License-Identifier: MIT
 
-//! Integration tests for the `hfs` command line.
+//! Integration tests for the `xenon` command line.
 //!
-//! The tests run the real binary against the stand-ins in `hfs::testing`, so
+//! The tests run the real binary against the stand-ins in `xenon::testing`, so
 //! nothing here starts a container, downloads a model, or touches the network.
 //! Every test works in its own sandbox directory.
 
@@ -14,7 +14,7 @@ use std::{
 };
 
 /// The binary under test.
-const HFS: &str = env!("CARGO_BIN_EXE_hfs");
+const XENON: &str = env!("CARGO_BIN_EXE_xenon");
 
 /// A sandbox that holds the stand-ins, the configuration, and the state files.
 struct Sandbox {
@@ -32,13 +32,13 @@ impl Sandbox {
 
     /// Create a sandbox that holds no configuration file.
     fn without_config(name: &str) -> Self {
-        let root = std::env::temp_dir().join(format!("hfs-test-{name}-{}", std::process::id()));
+        let root = std::env::temp_dir().join(format!("xenon-test-{name}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&root);
         std::fs::create_dir_all(root.join("bin")).expect("sandbox bin");
 
         for program in ["podman", "curl"] {
             let link = root.join("bin").join(program);
-            std::os::unix::fs::symlink(HFS, &link).expect("stand-in link");
+            std::os::unix::fs::symlink(XENON, &link).expect("stand-in link");
         }
 
         std::fs::create_dir_all(root.join("models")).expect("models dir");
@@ -79,7 +79,7 @@ impl Sandbox {
 
     /// Run the binary with the sandbox environment and the given variables.
     fn run_with_env(&self, arguments: &[&str], variables: &[(&str, &str)]) -> Output {
-        let mut command = Command::new(HFS);
+        let mut command = Command::new(XENON);
         command
             .args(arguments)
             .current_dir(&self.root)
@@ -94,7 +94,7 @@ impl Sandbox {
             command.env(name, value);
         }
 
-        command.output().expect("hfs runs")
+        command.output().expect("xenon runs")
     }
 
     /// The search path value for the sandbox.
@@ -198,7 +198,7 @@ fn init_lists_the_machine_requirements() {
     let output = sandbox.run(&["init"]);
 
     assert!(
-        holds(&output, "Halogen Flash — the machine"),
+        holds(&output, "Xenon — the machine"),
         "{}",
         text(&output)
     );
@@ -237,7 +237,7 @@ fn integrations_status_lists_the_tools() {
 #[test]
 fn the_hook_answers_a_command_prompt() {
     let sandbox = Sandbox::new("hook");
-    let mut child = Command::new(HFS)
+    let mut child = Command::new(XENON)
         .args(["hook", "claude"])
         .current_dir(&sandbox.root)
         .env("PATH", sandbox.path_value())
@@ -252,7 +252,7 @@ fn the_hook_answers_a_command_prompt() {
         .stdin
         .as_mut()
         .expect("stdin")
-        .write_all(br#"{"prompt":"/hfs status"}"#)
+        .write_all(br#"{"prompt":"/xenon status"}"#)
         .expect("prompt");
 
     let output = child.wait_with_output().expect("hook ends");
@@ -265,7 +265,7 @@ fn the_hook_answers_a_command_prompt() {
 #[test]
 fn the_hook_leaves_an_ordinary_prompt_alone() {
     let sandbox = Sandbox::new("hook-plain");
-    let mut child = Command::new(HFS)
+    let mut child = Command::new(XENON)
         .args(["hook", "claude"])
         .current_dir(&sandbox.root)
         .env("PATH", sandbox.path_value())
@@ -338,7 +338,7 @@ fn stop_clears_the_search_service_before_the_model() {
 #[test]
 fn the_first_run_writes_the_machine_configuration() {
     let sandbox = Sandbox::without_config("first-run");
-    let machine_config = sandbox.root.join("config/halogen-flash/config.env");
+    let machine_config = sandbox.root.join("config/xenon/config.env");
 
     let output = sandbox.run(&["status"]);
 
@@ -357,7 +357,7 @@ fn the_first_run_writes_the_machine_configuration() {
 #[test]
 fn the_machine_configuration_carries_the_environment() {
     let sandbox = Sandbox::without_config("first-run-env");
-    let machine_config = sandbox.root.join("config/halogen-flash/config.env");
+    let machine_config = sandbox.root.join("config/xenon/config.env");
 
     sandbox.run_with_env(&["status"], &[("PORT", "9911")]);
 
@@ -368,7 +368,7 @@ fn the_machine_configuration_carries_the_environment() {
 #[test]
 fn the_second_run_keeps_the_machine_configuration() {
     let sandbox = Sandbox::without_config("second-run");
-    let machine_config = sandbox.root.join("config/halogen-flash/config.env");
+    let machine_config = sandbox.root.join("config/xenon/config.env");
 
     sandbox.run(&["status"]);
     let first = std::fs::read_to_string(&machine_config).expect("machine config");
@@ -403,11 +403,11 @@ fn the_model_list_does_not_claim_a_running_model() {
 
 #[test]
 fn the_readme_table_matches_the_command_files() {
-    let output = Command::new(HFS)
+    let output = Command::new(XENON)
         .args(["dev", "readme", "--check"])
         .current_dir(repo_root())
         .output()
-        .expect("hfs runs");
+        .expect("xenon runs");
 
     assert!(
         holds(&output, "The command table in README.md is in place"),
@@ -419,11 +419,11 @@ fn the_readme_table_matches_the_command_files() {
 #[test]
 fn the_version_bump_is_computed_from_the_current_version() {
     let current = "1.2.3";
-    let patch = hfs::dev::release::next_version(current, &hfs::dev::release::Bump::Patch)
+    let patch = xenon::dev::release::next_version(current, &xenon::dev::release::Bump::Patch)
         .expect("patch bump");
-    let minor = hfs::dev::release::next_version(current, &hfs::dev::release::Bump::Minor)
+    let minor = xenon::dev::release::next_version(current, &xenon::dev::release::Bump::Minor)
         .expect("minor bump");
-    let major = hfs::dev::release::next_version(current, &hfs::dev::release::Bump::Major)
+    let major = xenon::dev::release::next_version(current, &xenon::dev::release::Bump::Major)
         .expect("major bump");
 
     assert_eq!(patch, "1.2.4");
@@ -433,7 +433,7 @@ fn the_version_bump_is_computed_from_the_current_version() {
 
 #[test]
 fn an_unknown_version_bump_is_rejected() {
-    let result = hfs::dev::release::Bump::parse("nonsense");
+    let result = xenon::dev::release::Bump::parse("nonsense");
 
     assert!(result.is_err());
 }

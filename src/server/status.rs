@@ -423,7 +423,7 @@ fn update_checked_minutes() -> Option<u64> {
 pub fn print_cli(colors: &ColorScheme) {
     println!(
         "{}",
-        colors.colorize("bold", &format!("hfs {}", env!("CARGO_PKG_VERSION")))
+        colors.colorize("bold", &format!("xenon {}", env!("CARGO_PKG_VERSION")))
     );
 
     let install = crate::dev::install::installed_path().display().to_string();
@@ -577,9 +577,9 @@ impl StatusOutput {
         let mut rows: Vec<Vec<Cell>> = Vec::new();
         if !npu_only {
             let stop = if self.npu_sidecars.is_empty() {
-                "hfs start"
+                "xenon start"
             } else {
-                "hfs npu serve"
+                "xenon npu serve"
             };
             rows.push(vec![
                 Cell::new(key.label().to_string()),
@@ -593,7 +593,7 @@ impl StatusOutput {
                 Cell::new(id.clone()),
                 Cell::new("served").fg(Color::Green),
                 size_cell(crate::registry::npu::model_size_gib(id)),
-                Cell::new(format!("hfs npu stop {id}")),
+                Cell::new(format!("xenon npu stop {id}")),
             ]);
         }
         if rows.is_empty() {
@@ -626,7 +626,7 @@ impl StatusOutput {
     /// that is gone.
     fn server_state(&self, colors: &ColorScheme) -> String {
         if self.version.is_none() && !self.is_running() {
-            return colors.colorize("yellow", "▲ not installed — run `hfs init`");
+            return colors.colorize("yellow", "▲ not installed — run `xenon init`");
         }
         if self.is_running() {
             return format!(
@@ -760,11 +760,11 @@ impl StatusOutput {
                 colors.colorize("green", "●")
             ),
             SearchStatus::Stopped => format!(
-                "{} off — stopped. Start it: hfs search start",
+                "{} off — stopped. Start it: xenon search start",
                 colors.colorize("yellow", "▲")
             ),
             SearchStatus::NotSetup => format!(
-                "{} off — not set up: hfs search install",
+                "{} off — not set up: xenon search install",
                 colors.colorize("yellow", "▲")
             )
         }
@@ -775,35 +775,35 @@ impl StatusOutput {
         println!();
         if !self.is_running() {
             if crate::server::setup_running() {
-                println!("The setup runs right now. Watch it: `hfs status`");
+                println!("The setup runs right now. Watch it: `xenon status`");
                 return;
             }
             if !config_exists() {
                 println!(
-                    "This machine is not set up yet. Run `hfs init` to fetch the server and {}.",
+                    "This machine is not set up yet. Run `xenon init` to fetch the server and {}.",
                     ModelKey::Qwen.label()
                 );
                 return;
             }
             match self.last_used {
                 Some(last) => crate::cli::output::hint(&format!(
-                    "Next: load the last-used model — `hfs model use {last}` · \
-                     the report — `hfs model status`, the table — `hfs model list`"
+                    "Next: load the last-used model — `xenon model use {last}` · \
+                     the report — `xenon model status`, the table — `xenon model list`"
                 )),
                 None => crate::cli::output::hint(
-                    "Next: load a model — `hfs model use <model>` · \
-                     the report — `hfs model status`, the table — `hfs model list`"
+                    "Next: load a model — `xenon model use <model>` · \
+                     the report — `xenon model status`, the table — `xenon model list`"
                 )
             }
             return;
         }
         if self.container_status.contains("NPU-only") {
-            crate::cli::output::hint("Next: load the big model — `hfs model use <model>`");
+            crate::cli::output::hint("Next: load the big model — `xenon model use <model>`");
             return;
         }
         if self.model.is_none() {
-            crate::cli::output::hint("Next: load a model — `hfs model use <model>`");
-            crate::cli::output::hint("Or serve the NPU models alone — `hfs npu serve`");
+            crate::cli::output::hint("Next: load a model — `xenon model use <model>`");
+            crate::cli::output::hint("Or serve the NPU models alone — `xenon npu serve`");
         }
     }
 }
@@ -827,14 +827,14 @@ pub fn collect_warnings(status: &StatusOutput, check: &MachineCheck) -> Vec<Warn
         warnings.push(Warning::new(
             WarningCode::BinaryOutdated,
             format!("The CLI binary is outdated — {reason}"),
-            Some("hfs dev install".to_string())
+            Some("xenon dev install".to_string())
         ));
     }
     if let Some(hint) = &status.update_hint {
         warnings.push(Warning::new(
             WarningCode::EngineUpdateAvailable,
             hint.clone(),
-            Some("hfs upgrade --engine".to_string())
+            Some("xenon upgrade --engine".to_string())
         ));
     }
     if let Some(percent) = status.kv_percent()
@@ -842,8 +842,8 @@ pub fn collect_warnings(status: &StatusOutput, check: &MachineCheck) -> Vec<Warn
     {
         warnings.push(Warning::new(
             WarningCode::KvCacheHigh,
-            format!("The KV cache is {percent}% full — restart the model to clear it: `hfs model restart`"),
-            Some("hfs model restart".to_string())
+            format!("The KV cache is {percent}% full — restart the model to clear it: `xenon model restart`"),
+            Some("xenon model restart".to_string())
         ));
     }
     for requirement in &check.requirements {
@@ -1128,9 +1128,9 @@ fn model_reports(status: &StatusOutput) -> Vec<ModelReport> {
 
     if !npu_only {
         let stop = if status.npu_sidecars.is_empty() {
-            "hfs start"
+            "xenon start"
         } else {
-            "hfs npu serve"
+            "xenon npu serve"
         };
         reports.push(ModelReport {
             id:           key.to_string(),
@@ -1146,7 +1146,7 @@ fn model_reports(status: &StatusOutput) -> Vec<ModelReport> {
             label:        id.clone(),
             state:        "served",
             memory_bytes: crate::registry::npu::model_size_gib(id).map(gibibytes_to_bytes),
-            stop_command: format!("hfs npu stop {id}")
+            stop_command: format!("xenon npu stop {id}")
         });
     }
 

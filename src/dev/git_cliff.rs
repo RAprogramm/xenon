@@ -23,7 +23,7 @@ const VERSION: &str = "2.14.2";
 fn cache_dir() -> PathBuf {
     dirs::cache_dir()
         .unwrap_or_else(|| PathBuf::from(".cache"))
-        .join("hfs")
+        .join("xenon")
         .join("git-cliff")
         .join(VERSION)
 }

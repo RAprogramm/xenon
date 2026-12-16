@@ -98,7 +98,7 @@ const SOURCES: &[Source] = &[
     Source {
         file:  "help",
         path:  &[],
-        fixed: Some("List all Halogen Flash commands with one line each")
+        fixed: Some("List all Xenon commands with one line each")
     }
 ];
 
@@ -182,7 +182,7 @@ fn report_uncovered() {
 
     if !missing.is_empty() {
         warn(&format!(
-            "No plugin command file yet: {}. Add one and run `hfs dev sync`.",
+            "No plugin command file yet: {}. Add one and run `xenon dev sync`.",
             missing.join(", ")
         ));
     }
@@ -251,7 +251,7 @@ pub fn run(check: bool) -> AppResult<bool> {
 
     if updated > 0 {
         ok(&format!(
-            "Updated {updated} plugin command descriptions. Run `hfs dev readme` for the table."
+            "Updated {updated} plugin command descriptions. Run `xenon dev readme` for the table."
         ));
     } else {
         ok("The plugin command descriptions match the CLI.");

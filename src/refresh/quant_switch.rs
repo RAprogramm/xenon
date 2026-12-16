@@ -128,7 +128,7 @@ pub async fn prompt_quant_switch(config: &mut Config, image: &str) -> AppResult<
         warn("The model file checks found issues:");
         check.print_status();
     } else {
-        ok("Model switch complete. Run `hfs model use` to start v2.");
+        ok("Model switch complete. Run `xenon model use` to start v2.");
     }
 
     Ok(())

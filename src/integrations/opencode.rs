@@ -3,7 +3,7 @@
 
 //! `OpenCode` configuration — register the local server as a provider.
 //!
-//! The provider is written under the `hfs` key, and the installed models are
+//! The provider is written under the `xenon` key, and the installed models are
 //! listed under it. Unrelated provider and model entries stay untouched.
 
 use std::path::PathBuf;
@@ -72,7 +72,7 @@ fn provider_skeleton(base_url: &str) -> Map<String, Value> {
     let mut provider = Map::new();
     provider.insert(
         "name".to_string(),
-        Value::String("Halogen Flash".to_string())
+        Value::String("Xenon".to_string())
     );
     provider.insert(
         "package".to_string(),
@@ -151,7 +151,7 @@ fn register_model(root: &mut Map<String, Value>, models: &mut Map<String, Value>
     );
     models.insert(key.to_string(), Value::Object(entry));
 
-    root.insert("model".to_string(), Value::String(format!("hfs/{key}")));
+    root.insert("model".to_string(), Value::String(format!("xenon/{key}")));
 }
 
 /// Remove one model from the provider and pick another active model.
@@ -162,12 +162,12 @@ fn unregister_model(
 ) -> bool {
     let removed = models.remove(key).is_some();
 
-    let active = format!("hfs/{key}");
+    let active = format!("xenon/{key}");
     if root.get("model").and_then(|value| value.as_str()) == Some(active.as_str()) {
         let next = models.keys().next().cloned();
         match next {
             Some(next) => {
-                root.insert("model".to_string(), Value::String(format!("hfs/{next}")));
+                root.insert("model".to_string(), Value::String(format!("xenon/{next}")));
             }
             None => {
                 root.remove("model");
@@ -203,7 +203,7 @@ pub fn sync_opencode_config(
     let port = config.get::<u16>("PORT", "PORT", 0);
     if port == 0 {
         return Err(AppError::Generic {
-            message: "Halogen Flash is not configured yet. Run `hfs init` first.".to_string()
+            message: "Xenon is not configured yet. Run `xenon init` first.".to_string()
         });
     }
 
@@ -227,7 +227,7 @@ pub fn sync_opencode_config(
         .unwrap_or_default();
 
     let mut provider = providers
-        .remove("hfs")
+        .remove("xenon")
         .and_then(|value| value.as_object().cloned())
         .unwrap_or_default();
 
@@ -246,28 +246,28 @@ pub fn sync_opencode_config(
         SyncAction::Sync => {
             if let Some(key) = model {
                 register_model(&mut root, &mut models, key);
-                crate::cli::output::ok(&format!("OpenCode now uses hfs/{key}."));
+                crate::cli::output::ok(&format!("OpenCode now uses xenon/{key}."));
             } else {
-                crate::cli::output::ok("The hfs provider is in the OpenCode settings.");
+                crate::cli::output::ok("The xenon provider is in the OpenCode settings.");
             }
         }
         SyncAction::Remove => {
             let Some(key) = model else {
                 return Err(AppError::Generic {
-                    message: "Usage: hfs integrations opencode remove <model>".to_string()
+                    message: "Usage: xenon integrations opencode remove <model>".to_string()
                 });
             };
 
             if unregister_model(&mut root, &mut models, key) {
-                crate::cli::output::ok(&format!("OpenCode no longer uses hfs/{key}."));
+                crate::cli::output::ok(&format!("OpenCode no longer uses xenon/{key}."));
             } else {
-                crate::cli::output::info(&format!("hfs/{key} is not in the OpenCode settings."));
+                crate::cli::output::info(&format!("xenon/{key} is not in the OpenCode settings."));
             }
         }
     }
 
     provider.insert("models".to_string(), Value::Object(models));
-    providers.insert("hfs".to_string(), Value::Object(provider));
+    providers.insert("xenon".to_string(), Value::Object(provider));
     root.insert("providers".to_string(), Value::Object(providers));
 
     let data = Value::Object(root);

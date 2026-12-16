@@ -2,13 +2,13 @@
 # SPDX-License-Identifier: MIT
 
 # git-cliff configuration — CHANGELOG.md is generated from conventional commits.
-# Regenerate with `hfs dev changelog`; CI checks the file matches the history.
+# Regenerate with `xenon dev changelog`; CI checks the file matches the history.
 
 [changelog]
 header = """
 # Changelog
 
-All notable changes are generated from the commit history by `hfs dev changelog`.
+All notable changes are generated from the commit history by `xenon dev changelog`.
 
 """
 body = """

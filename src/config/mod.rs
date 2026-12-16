@@ -368,7 +368,7 @@ impl Config {
 pub fn base_config_dir() -> PathBuf {
     dirs::config_dir()
         .unwrap_or_else(|| PathBuf::from("~/.config"))
-        .join("halogen-flash")
+        .join("xenon")
 }
 
 /// Machine-level config fallback path.
@@ -422,7 +422,7 @@ mod tests {
     fn the_machine_files_share_one_directory() {
         let base = base_config_dir();
 
-        assert_eq!(base.file_name().unwrap(), "halogen-flash");
+        assert_eq!(base.file_name().unwrap(), "xenon");
         assert_eq!(config_fallback_path(), base.join("config.env"));
     }
 

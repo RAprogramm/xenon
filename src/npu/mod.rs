@@ -119,7 +119,7 @@ async fn npu_status(config: &Config) -> AppResult<()> {
             ),
             (None, false) => colors.colorize(
                 "yellow",
-                "none found — `hfs npu host-check` shows the gates that block it"
+                "none found — `xenon npu host-check` shows the gates that block it"
             )
         }
     );
@@ -156,7 +156,7 @@ async fn npu_status(config: &Config) -> AppResult<()> {
     field("Served now", &serving);
 
     println!();
-    println!("Run `hfs npu host-check` for the gates, `hfs npu probe` for live timings.");
+    println!("Run `xenon npu host-check` for the gates, `xenon npu probe` for live timings.");
 
     Ok(())
 }

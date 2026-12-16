@@ -5,4 +5,4 @@ argument-hint: [filter] [--group] [--sort] [--reverse] [--names-only]
 order: 30
 ---
 
-A hook normally answers this before it reaches you. If you see it, run `hfs model list $ARGUMENTS` and present its output. A filter shows only matching models.
+A hook normally answers this before it reaches you. If you see it, run `xenon model list $ARGUMENTS` and present its output. A filter shows only matching models.

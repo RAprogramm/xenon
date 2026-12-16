@@ -81,7 +81,7 @@ fn parse_line<'a>(
 /// Read config.env in one pass.
 ///
 /// The environment wins over the file, so
-/// `HALOGEN_REASONING_EFFORT=low hfs model use qwen` overrides the value the
+/// `HALOGEN_REASONING_EFFORT=low xenon model use qwen` overrides the value the
 /// setup wrote for this start.
 ///
 /// # Arguments
@@ -194,7 +194,7 @@ where
 /// whole process shares.
 ///
 /// The environment wins over the file, so
-/// `HALOGEN_REASONING_EFFORT=low hfs model use qwen` overrides the value the
+/// `HALOGEN_REASONING_EFFORT=low xenon model use qwen` overrides the value the
 /// setup wrote for this start.
 ///
 /// # Arguments

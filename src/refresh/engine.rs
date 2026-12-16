@@ -116,7 +116,7 @@ fn stop_server_if_running(yes: bool) -> AppResult<()> {
 
     if !yes && !ask_yes_no("Halogen Flash is running. Stop it to upgrade?", true)? {
         return Err(AppError::Generic {
-            message: "The upgrade needs the server stopped. Run `hfs stop` first.".to_string()
+            message: "The upgrade needs the server stopped. Run `xenon stop` first.".to_string()
         });
     }
 
@@ -126,6 +126,6 @@ fn stop_server_if_running(yes: bool) -> AppResult<()> {
             stop_model(key.container_name())?;
         }
     }
-    warn("The models stay stopped. Start one with `hfs model use`.");
+    warn("The models stay stopped. Start one with `xenon model use`.");
     Ok(())
 }

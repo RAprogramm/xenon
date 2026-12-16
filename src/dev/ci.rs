@@ -111,12 +111,12 @@ fn push() -> AppResult<()> {
 fn ensure_identity() -> AppResult<()> {
     let (_, email) = git_output(&["config", "user.email"])?;
     if email.trim().is_empty() {
-        git(&["config", "user.email", "hfs@localhost"])?;
+        git(&["config", "user.email", "xenon@localhost"])?;
     }
 
     let (_, name) = git_output(&["config", "user.name"])?;
     if name.trim().is_empty() {
-        git(&["config", "user.name", "hfs"])?;
+        git(&["config", "user.name", "xenon"])?;
     }
 
     Ok(())
@@ -140,7 +140,7 @@ fn bump_version() -> AppResult<bool> {
     crate::dev::release::run(&crate::dev::release::Bump::Patch, true)?;
     let version = crate::dev::release::current_version()?;
 
-    let message = format!("ci: bump the hfs plugin to {version} [skip ci]");
+    let message = format!("ci: bump the xenon plugin to {version} [skip ci]");
     if !commit(BUMP_FILES, &message)? {
         crate::cli::output::info("The version did not change; nothing was committed.");
         return Ok(false);

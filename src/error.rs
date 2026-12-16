@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 RAprogramm <andrey.rozanov.vl@gmail.com>
 // SPDX-License-Identifier: MIT
 
-//! Typed error handling for Halogen Flash.
+//! Typed error handling for Xenon.
 
 use masterror::{AppCode, AppErrorKind, Error};
 

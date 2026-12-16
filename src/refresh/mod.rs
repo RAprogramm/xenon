@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 RAprogramm <andrey.rozanov.vl@gmail.com>
 // SPDX-License-Identifier: MIT
 
-//! Upgrade — apply what `hfs update` found: engine, models, sidecars, and
+//! Upgrade — apply what `xenon update` found: engine, models, sidecars, and
 //! the CLI binary.
 
 pub mod api_key;

@@ -38,10 +38,10 @@ jobs:
       # the stale-changelog failure and fixes it before merge.
       - name: Rebuild the generated files
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-        run: ./target/release/hfs dev ci
+        run: ./target/release/xenon dev ci
 
       # One command holds the list of checks: the commit hook runs the same
       # one, so CI adds nothing to it and can only fail for a reason the hook
       # shows.
       - name: Run every check
-        run: ./target/release/hfs dev check --full
+        run: ./target/release/xenon dev check --full

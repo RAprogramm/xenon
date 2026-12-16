@@ -16,7 +16,7 @@ use crate::{
 ///
 /// The report is about the machine and the engine: what the machine is,
 /// whether the server runs, which version, when the updates were checked
-/// last. The models have their own report, `hfs model status`. With
+/// last. The models have their own report, `xenon model status`. With
 /// `--json` the same facts go out as one machine-readable document.
 ///
 /// # Arguments
@@ -125,7 +125,7 @@ pub async fn start(config: &Config) -> AppResult<()> {
 pub async fn stop(_config: &Config) -> AppResult<()> {
     crate::server::stop_server().await?;
     crate::cli::output::hint(
-        "Next: start the server without a model — `hfs start`, or load a model — `hfs model use qwen4-35b`"
+        "Next: start the server without a model — `xenon start`, or load a model — `xenon model use qwen4-35b`"
     );
     Ok(())
 }

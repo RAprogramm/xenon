@@ -17,10 +17,10 @@ pub use tools::{DevCmd, HooksAction, IntegrationsCmd, OpencodeAction, SearchComm
 
 #[derive(Parser, Debug)]
 #[command(
-    name = "hfs",
+    name = "xenon",
     styles = CLI_STYLES,
     version,
-    about = "Halogen Flash — manage Qwen3.8-Flash-Next server and models on AMD Strix Halo",
+    about = "Xenon — manage Qwen3.8-Flash-Next server and models on AMD Strix Halo",
     long_about = "Complete management for Halogen Flash Server and its models.\n\nValidated on AMD Ryzen AI Max+ 395 (128 GB) with Radeon 8060S GPU + Ryzen AI NPU.\n\nDefault command (no args) shows server status."
 )]
 pub struct Cli {
@@ -48,19 +48,19 @@ pub enum Commands {
 
     /// Start the server without a model.
     ///
-    /// The server comes up empty. Load a model with `hfs model use <model>`.
+    /// The server comes up empty. Load a model with `xenon model use <model>`.
     Start,
 
     /// Stop the server and all models on it.
     ///
     /// The search service stops too. The server comes back with
-    /// `hfs model use <model>`.
+    /// `xenon model use <model>`.
     Stop,
 
     /// Manage the models: list, install, remove, switch, and the NPU sidecars.
     ///
     /// The NPU sidecars carry the small jobs: image generation, embeddings,
-    /// and speech. They live under `hfs model npu` and `hfs npu`.
+    /// and speech. They live under `xenon model npu` and `xenon npu`.
     #[command(subcommand, name = "model", alias = "models")]
     Model(ModelsCmd),
 
@@ -75,7 +75,7 @@ pub enum Commands {
     /// Show what this machine is and whether it can run the engine.
     System,
 
-    /// Check this machine and set up Halogen Flash when it is missing.
+    /// Check this machine and set up Xenon when it is missing.
     ///
     /// The machine report comes first; when the settings or the model files
     /// are missing, the bootstrap runs: the configuration, the engine image,
@@ -116,7 +116,7 @@ pub enum Commands {
         #[arg(long)]
         npu: bool,
 
-        /// Rebuild and install the hfs binary only.
+        /// Rebuild and install the xenon binary only.
         #[arg(long)]
         cli: bool,
 

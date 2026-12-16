@@ -84,7 +84,7 @@ async fn offer_weights_download(
 
     if !atty::is(atty::Stream::Stdin) {
         warn("This is not a terminal, so the download is not offered.");
-        warn("The server fetches a missing model file on start; a corrupt one needs `hfs init`.");
+        warn("The server fetches a missing model file on start; a corrupt one needs `xenon init`.");
         return Ok(download_gib);
     }
 
@@ -368,7 +368,7 @@ fn print_connection_info(
 
     eprintln!();
     eprintln!(
-        "Halogen Flash — {}",
+        "Xenon — {}",
         colors.colorize(
             "bold",
             &crate::registry::models::ModelLabel::Qwen38FlashNext.to_string()
@@ -422,12 +422,12 @@ fn print_connection_info(
         eprintln!(
             "  ! Anyone who can reach {display_host} can use this server: it answers without a key."
         );
-        eprintln!("  Run `hfs upgrade --models` to add one.");
+        eprintln!("  Run `xenon upgrade --models` to add one.");
     }
 
     eprintln!();
     eprintln!("  Stop:      Ctrl + C");
-    eprintln!("             OR run `hfs stop` from another terminal");
+    eprintln!("             OR run `xenon stop` from another terminal");
     eprintln!();
 
     if weights_status.has_errors {

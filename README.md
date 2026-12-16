@@ -1,15 +1,14 @@
 <div align="center">
 
-# Halogen Flash on AMD Strix Halo
+# Xenon on AMD Strix Halo
 
 **Complete, tested management for [Halogen Flash Server](https://github.com/peonist-ai/halogen-flash-server) and its models — Qwen3.8-Flash-Next and the NPU sidecars — from one CLI.**
 
-<img width="1280" height="640" alt="Halogen Flash banner" src="docs/assets/halogen-banner.jpg" />
 
 [![Checks](https://github.com/RAprogramm/halogen-flash-helper/actions/workflows/ci.yml/badge.svg)](https://github.com/RAprogramm/halogen-flash-helper/actions/workflows/ci.yml)
 [![Validated on](https://img.shields.io/badge/validated%20on-Ryzen%20AI%20Max%2B%20395%20%C2%B7%20128%20GB%20%C2%B7%20GPU%20%2B%20NPU-8A2BE2)](https://www.amd.com/en/products/processors/laptop/ryzen/ai-300-series/amd-ryzen-ai-max-plus-395.html)
 [![Engine](https://img.shields.io/badge/engine-Halogen%20Flash%20Server-00A67E)](https://github.com/peonist-ai/halogen-flash-server)
-[![Plugin](https://img.shields.io/badge/Claude%20Code-plugin%20%2Fhfs-00A67E)](https://github.com/RAprogramm/ccplugins)
+[![Plugin](https://img.shields.io/badge/Claude%20Code-plugin%20%2Fxenon-00A67E)](https://github.com/RAprogramm/ccplugins)
 [![License](https://img.shields.io/badge/license-MIT-green)](https://github.com/RAprogramm/halogen-flash-helper/blob/main/LICENSE)
 
 </div>
@@ -18,7 +17,7 @@
 
 Local inference can be intimidating at first. So many engines, so many models, each with a thousand different custom quants.
 
-This repo is a single Rust binary, `hfs`, for running **Qwen3.8-Flash-Next** — Halogen Flash's own model — on a Strix Halo machine. It works through [Halogen Flash Server](https://github.com/peonist-ai/halogen-flash-server), a [high-performance](#performance) server by [Peonist.ai](https://peonist.ai) built specifically for this model. The binary guides you through every step: setup, start, stop, model switching, NPU sidecars, web search, and updates.
+This repo is a single Rust binary, `xenon`, for running **Qwen3.8-Flash-Next** — Halogen Flash's own model — on a Strix Halo machine. It works through [Halogen Flash Server](https://github.com/peonist-ai/halogen-flash-server), a [high-performance](#performance) server by [Peonist.ai](https://peonist.ai) built specifically for this model. The binary guides you through every step: setup, start, stop, model switching, NPU sidecars, web search, and updates.
 
 **Validated on the maintainer's own hardware:** AMD Ryzen AI Max+ 395 (Strix Halo) with 128 GB unified memory — the big model loads on the Radeon 8060S GPU, the NPU sidecars run on the Ryzen AI NPU (`/dev/accel/accel0`), CachyOS with kernel 7.3. Every path in this binary is exercised daily on exactly this machine.
 
@@ -35,10 +34,10 @@ This repo is a single Rust binary, `hfs`, for running **Qwen3.8-Flash-Next** —
 |---|---|
 | AMD Strix Halo, 128 GB RAM | 96 GB variant: see [README-96GB.md](README-96GB.md) |
 | 130 GiB free disk | ~110 GiB of model files, resumable download |
-| `podman`, a Rust toolchain | `hfs init` checks both and says what is missing |
-| Kernel 7.0+ | `hfs init` refuses to continue on an older running kernel |
+| `podman`, a Rust toolchain | `xenon init` checks both and says what is missing |
+| Kernel 7.0+ | `xenon init` refuses to continue on an older running kernel |
 
-`hfs system` reads the machine at the moment of the call: the processor, the memory, the graphics, the accelerator, the disk, the kernel and the runtime — then says whether the machine meets what Halogen Flash needs, and how to fix it when it does not. The same report opens `hfs status` and `hfs init`, and the start checks the machine before the server comes up.
+`xenon system` reads the machine at the moment of the call: the processor, the memory, the graphics, the accelerator, the disk, the kernel and the runtime — then says whether the machine meets what Halogen Flash needs, and how to fix it when it does not. The same report opens `xenon status` and `xenon init`, and the start checks the machine before the server comes up.
 
 ### Set up and run
 
@@ -46,19 +45,19 @@ This repo is a single Rust binary, `hfs`, for running **Qwen3.8-Flash-Next** —
 git clone https://github.com/RAprogramm/halogen-flash-helper
 cd halogen-flash-helper
 cargo build --release
-hfs init         # checks the machine, asks a few questions, downloads the weights
-hfs model use    # starts the server with the model
+xenon init         # checks the machine, asks a few questions, downloads the weights
+xenon model use    # starts the server with the model
 ```
 
-Stop with `hfs stop`. `hfs model use` runs the server detached and waits until it answers.
+Stop with `xenon stop`. `xenon model use` runs the server detached and waits until it answers.
 
 ### Updating
 
 ```bash
 git pull
-hfs update                 # what is new: Halogen Flash, models, NPU sidecars
-hfs upgrade                # apply it: download what changed
-hfs upgrade --engine --image 0.22.4 --yes   # one scope, exact version, no questions
+xenon update                 # what is new: Halogen Flash, models, NPU sidecars
+xenon upgrade                # apply it: download what changed
+xenon upgrade --engine --image 0.22.4 --yes   # one scope, exact version, no questions
 ```
 
 ---
@@ -69,23 +68,23 @@ The upstream [claudejaune/Qwen3.8-Halogen-Flash-Strix-Halo](https://github.com/c
 
 | Area | What was added |
 |---|---|
-| **NPU sidecar** | `hfs npu`: serve the small NPU models **alone** (the server answers with no big model, the coder model moves in later), `host-check`/`host-install` for the IOMMU + fabric-clock gates, `autostart` at login, `probe` for live timings, `list`/`check`/`fetch`/`update` against the server's own manifest, and NPU manifest checks during `hfs upgrade` |
-| **One server, one port, one name** | the model is a *slot* in one server: `hfs npu serve` fills it with the small models, `hfs model use` takes the port back for the big model — no more port wars |
-| **Model registry** | several models (`qwen`, `inkling`, `flint`) from one registry: `hfs model use`, `install`, `remove`, `list` share one source and last-used model state |
-| **Plugin + integrations** | `/hfs` commands for Claude Code and OpenCode run the local binary (no model request needed), with setup-time integration checks/config sync |
+| **NPU sidecar** | `xenon npu`: serve the small NPU models **alone** (the server answers with no big model, the coder model moves in later), `host-check`/`host-install` for the IOMMU + fabric-clock gates, `autostart` at login, `probe` for live timings, `list`/`check`/`fetch`/`update` against the server's own manifest, and NPU manifest checks during `xenon upgrade` |
+| **One server, one port, one name** | the model is a *slot* in one server: `xenon npu serve` fills it with the small models, `xenon model use` takes the port back for the big model — no more port wars |
+| **Model registry** | several models (`qwen`, `inkling`, `flint`) from one registry: `xenon model use`, `install`, `remove`, `list` share one source and last-used model state |
+| **Plugin + integrations** | `/xenon` commands for Claude Code and OpenCode run the local binary (no model request needed), with setup-time integration checks/config sync |
 | **Web search** | a local SearXNG service your Claude Code searches go through; settings survive plugin updates (machine-level folder) |
 | **Settings that outlive updates** | the configuration and the search settings live in a machine-level folder, so a plugin update never loses them; the first run writes the file there |
-| **Diagnostics** | `hfs status` with live metrics (tok/s, KV cache, slots), `hfs log` to follow the server log live (Ctrl-C to stop), start logs pruned to the newest ten |
-| **Machine report** | `hfs system` reads the hardware and the kernel at the moment of the call and checks them against what Halogen Flash needs; the same report opens `hfs status` and `hfs init`, and the start checks it before the server comes up |
-| **Quant migrations** | guided v2 / ht43 / legacy w4b handling in `hfs init` and `hfs upgrade --models` |
-| **Repo hygiene** | one `hfs dev check` (formatting, clippy, tests, docs, release build), `pre-commit` + `pre-push` hooks linked to the binary, CI, changelog generated from history |
+| **Diagnostics** | `xenon status` with live metrics (tok/s, KV cache, slots), `xenon log` to follow the server log live (Ctrl-C to stop), start logs pruned to the newest ten |
+| **Machine report** | `xenon system` reads the hardware and the kernel at the moment of the call and checks them against what Halogen Flash needs; the same report opens `xenon status` and `xenon init`, and the start checks it before the server comes up |
+| **Quant migrations** | guided v2 / ht43 / legacy w4b handling in `xenon init` and `xenon upgrade --models` |
+| **Repo hygiene** | one `xenon dev check` (formatting, clippy, tests, docs, release build), `pre-commit` + `pre-push` hooks linked to the binary, CI, changelog generated from history |
 
 ---
 
 ## Repository layout
 
 ```text
-├── src/              the `hfs` binary, one module per concern
+├── src/              the `xenon` binary, one module per concern
 │   ├── cli/          arguments and the dispatcher
 │   ├── config/       config.env as data, images, state, search settings
 │   ├── models/       the model registry commands
@@ -98,16 +97,16 @@ The upstream [claudejaune/Qwen3.8-Halogen-Flash-Strix-Halo](https://github.com/c
 │   ├── integrations/ Claude Code, OpenCode, the prompt hook
 │   └── dev/          repository checks, changelog, releases
 ├── tests/            the integration tests and their stand-ins
-├── .claude/          the /hfs hook
+├── .claude/          the /xenon hook
 └── .claude-plugin/   plugin manifest and command files
 ```
 
-The git hooks live outside the repository: `hfs dev hooks install` links
+The git hooks live outside the repository: `xenon dev hooks install` links
 `pre-commit` and `pre-push` in the hooks folder git reads to this binary, and
 the binary runs the gate it was called for. The repository holds Rust only —
 no script, no interpreter.
 
-The generated files are rebuilt by `hfs dev ci` after a push to the main
+The generated files are rebuilt by `xenon dev ci` after a push to the main
 branch: the plugin version when the payload the marketplace serves changed,
 and the changelog from the history.
 
@@ -117,38 +116,38 @@ and the changelog from the history.
 
 The server needs **no terminal of its own**:
 
-1. **At login the NPU models come up by themselves** — `hfs npu autostart on` writes a user unit that serves the small models alone, so the machine answers the moment it boots.
-2. **For coding, start the last-used model** with `/hfs:use` in Claude Code/OpenCode (or `hfs model use` in CLI). If no model was selected before, the command shows the model table so you can pick one. `/hfs:start` boots the server alone, without a model; load one later with `/hfs:use`.
-3. **Switch and manage everything from the same chat/CLI**: `/hfs:models`, `/hfs:use <model>`, `/hfs:install <model>`, `/hfs:stop`, `/hfs:restart`, `/hfs:serve` (NPU-only sidecars), `/hfs:npu status`, and `/hfs:status`.
+1. **At login the NPU models come up by themselves** — `xenon npu autostart on` writes a user unit that serves the small models alone, so the machine answers the moment it boots.
+2. **For coding, start the last-used model** with `/xenon:use` in Claude Code/OpenCode (or `xenon model use` in CLI). If no model was selected before, the command shows the model table so you can pick one. `/xenon:start` boots the server alone, without a model; load one later with `/xenon:use`.
+3. **Switch and manage everything from the same chat/CLI**: `/xenon:models`, `/xenon:use <model>`, `/xenon:install <model>`, `/xenon:stop`, `/xenon:restart`, `/xenon:serve` (NPU-only sidecars), `/xenon:npu status`, and `/xenon:status`.
 
 ## Command reference
 
-The `/hfs` surface, generated from the plugin's command files (`hfs dev readme` rebuilds it; CI checks it never drifts):
+The `/xenon` surface, generated from the plugin's command files (`xenon dev readme` rebuilds it; CI checks it never drifts):
 
 <!-- commands:start -->
 | Category | Command | Description |
 |---|---|---|
-| Server | `/hfs:status` | Show the status: the CLI itself, the machine, the server, and the loaded models with the memory each takes |
-| Server | `/hfs:start (run)` | Start the server without a model |
-| Server | `/hfs:stop` | Stop the server and all models on it |
-| Server | `/hfs:restart (reload)` | Restart the running or last used model |
-| Server | `/hfs:serve` | Serve the NPU models only — image generation, embeddings, speech — without the big model |
-| Server | `/hfs:npu [status\|list\|check\|update\|probe\|host-check\|host-install\|serve\|autostart ...]` | Manage the NPU sidecar models |
-| Models | `/hfs:install <model>` | Install a model: download the weights and pull the image |
-| Models | `/hfs:use [model] [--force] [--log] [--lowvram]` | Switch to a model: stop the current one and wait for the new one |
-| Models | `/hfs:models [filter] [--group] [--sort] [--reverse] [--names-only]` | List the main and NPU models in a grouped table |
-| Models | `/hfs:installed` | List installed main and NPU models |
-| Models | `/hfs:delete <model> [confirm]` | Remove a model: delete the weights and clean up |
-| Setup | `/hfs:init` | Check this machine and set up Halogen Flash when it is missing |
-| Help | `/hfs:help` | List all Halogen Flash commands with one line each |
+| Server | `/xenon:status` | Show the status: the CLI itself, the machine, the server, and the loaded models with the memory each takes |
+| Server | `/xenon:start (run)` | Start the server without a model |
+| Server | `/xenon:stop` | Stop the server and all models on it |
+| Server | `/xenon:restart (reload)` | Restart the running or last used model |
+| Server | `/xenon:serve` | Serve the NPU models only — image generation, embeddings, speech — without the big model |
+| Server | `/xenon:npu [status\|list\|check\|update\|probe\|host-check\|host-install\|serve\|autostart ...]` | Manage the NPU sidecar models |
+| Models | `/xenon:install <model>` | Install a model: download the weights and pull the image |
+| Models | `/xenon:use [model] [--force] [--log] [--lowvram]` | Switch to a model: stop the current one and wait for the new one |
+| Models | `/xenon:models [filter] [--group] [--sort] [--reverse] [--names-only]` | List the main and NPU models in a grouped table |
+| Models | `/xenon:installed` | List installed main and NPU models |
+| Models | `/xenon:delete <model> [confirm]` | Remove a model: delete the weights and clean up |
+| Setup | `/xenon:init` | Check this machine and set up Xenon when it is missing |
+| Help | `/xenon:help` | List all Xenon commands with one line each |
 
 <!-- commands:end -->
 
-Direct CLI beyond the commands above: `hfs init` (onboarding), `hfs update` (check what is new), `hfs upgrade` (apply it; `setup` and `refresh` still work as aliases), `hfs start` (the server without a model), `hfs model use --lowvram`, `hfs config rotate-key` (a new API key everywhere, then a restart), `hfs completions <shell>` (shell completion), `hfs dev check` (all repo checks), `hfs dev install` (build the release binary and install it into `~/.local/bin`).
+Direct CLI beyond the commands above: `xenon init` (onboarding), `xenon update` (check what is new), `xenon upgrade` (apply it; `setup` and `refresh` still work as aliases), `xenon start` (the server without a model), `xenon model use --lowvram`, `xenon config rotate-key` (a new API key everywhere, then a restart), `xenon completions <shell>` (shell completion), `xenon dev check` (all repo checks), `xenon dev install` (build the release binary and install it into `~/.local/bin`).
 
 ### JSON output
 
-`hfs status --json` prints one JSON document on stdout for scripts, with the diagnostics on stderr. The document carries a `schema_version` — an integer that adding fields keeps and renaming or removing a field bumps. The values are raw, with the unit in the field name (`memory_total_bytes`, `checked_minutes_ago`, `decode_tok_s`), and the missing ones are `null`. The `warnings` array holds `{code, message, hint}` objects with stable machine-readable codes such as `binary_outdated` and `kv_cache_high`. A failure prints `{"error": {"code", "message"}}` and exits nonzero. Watch mode does not apply to `--json`.
+`xenon status --json` prints one JSON document on stdout for scripts, with the diagnostics on stderr. The document carries a `schema_version` — an integer that adding fields keeps and renaming or removing a field bumps. The values are raw, with the unit in the field name (`memory_total_bytes`, `checked_minutes_ago`, `decode_tok_s`), and the missing ones are `null`. The `warnings` array holds `{code, message, hint}` objects with stable machine-readable codes such as `binary_outdated` and `kv_cache_high`. A failure prints `{"error": {"code", "message"}}` and exits nonzero. Watch mode does not apply to `--json`.
 
 ### Shell completion
 
@@ -159,11 +158,11 @@ powershell. Bash, fish and nushell completions land in the file the shell
 reads; the rest print the exact profile lines:
 
 ```bash
-hfs completions bash            # print the script, source it from the profile
-hfs completions --install nu    # write ~/.config/nushell/hfs-completions.nu
+xenon completions bash            # print the script, source it from the profile
+xenon completions --install nu    # write ~/.config/nushell/xenon-completions.nu
 ```
 
-Nushell: add `source ~/.config/nushell/hfs-completions.nu` to `config.nu`
+Nushell: add `source ~/.config/nushell/xenon-completions.nu` to `config.nu`
 after the install.
 
 ---
@@ -174,38 +173,38 @@ Point your coding tool at the address, the port (`http://127.0.0.1:8731/v1` by d
 
 ### OpenCode
 
-This repo includes an OpenCode command (`.opencode/commands/hfs.md`) that runs `hfs $ARGUMENTS`.
+This repo includes an OpenCode command (`.opencode/commands/xenon.md`) that runs `xenon $ARGUMENTS`.
 
-To install a global `/hfs` command and sync the local Halogen provider/model config:
+To install a global `/xenon` command and sync the local Halogen provider/model config:
 
 ```bash
-hfs integrations install
+xenon integrations install
 # or manually:
-hfs integrations opencode sync qwen
+xenon integrations opencode sync qwen
 ```
 
-`hfs integrations opencode` registers an `hfs` OpenAI-compatible provider in `~/.config/opencode/opencode.json` (or `OPENCODE_CONFIG`) and selects `hfs/<model>`. On `use/install/remove`, the local model selection is synced/removed automatically.
+`xenon integrations opencode` registers an `xenon` OpenAI-compatible provider in `~/.config/opencode/opencode.json` (or `OPENCODE_CONFIG`) and selects `xenon/<model>`. On `use/install/remove`, the local model selection is synced/removed automatically.
 
 ### Claude Code
 
-Run `hfs integrations claude` after setup to point Claude Code at this server. It adds the server address, the API key, and the model names to `~/.claude/settings.json`, leaves everything else in that file untouched, and changes nothing when the values already match. Restart Claude Code to apply.
+Run `xenon integrations claude` after setup to point Claude Code at this server. It adds the server address, the API key, and the model names to `~/.claude/settings.json`, leaves everything else in that file untouched, and changes nothing when the values already match. Restart Claude Code to apply.
 
-The repo ships a `/hfs` integration that answers from the local binary, without a request to the server: `status`, `start`, `stop`, `restart`, `serve`, `npu`, `use`, `models`, `installed`, `install`, `delete`, `init`, and `help`. Open Claude Code in this repo's folder and the commands work as they are (approve the project hook when asked, once).
+The repo ships a `/xenon` integration that answers from the local binary, without a request to the server: `status`, `start`, `stop`, `restart`, `serve`, `npu`, `use`, `models`, `installed`, `install`, `delete`, `init`, and `help`. Open Claude Code in this repo's folder and the commands work as they are (approve the project hook when asked, once).
 
 To use the commands from any folder, install the integration as a plugin from your own marketplace:
 
 ```bash
 /plugin marketplace add RAprogramm/ccplugins
-/plugin install hfs@ra
+/plugin install xenon@ra
 ```
 
-Then the commands are `/hfs:status`, `/hfs:start`, `/hfs:stop`, `/hfs:use <model>`, `/hfs:serve`, `/hfs:npu status`, `/hfs:models`, `/hfs:installed`, `/hfs:install <model>`, `/hfs:delete <model>`, `/hfs:restart`, `/hfs:init`, and `/hfs:help`.
+Then the commands are `/xenon:status`, `/xenon:start`, `/xenon:stop`, `/xenon:use <model>`, `/xenon:serve`, `/xenon:npu status`, `/xenon:models`, `/xenon:installed`, `/xenon:install <model>`, `/xenon:delete <model>`, `/xenon:restart`, `/xenon:init`, and `/xenon:help`.
 
-No clone needed: on a machine without Halogen Flash, `/hfs` says so, `/hfs init` starts setup in the background, `/hfs status` shows progress, and `/hfs start` boots the server without a model once it is ready; the model loads with `/hfs use`. Use `/hfs models` to see installed/running models and pick one.
+No clone needed: on a machine without Halogen Flash, `/xenon` says so, `/xenon init` starts setup in the background, `/xenon status` shows progress, and `/xenon start` boots the server without a model once it is ready; the model loads with `/xenon use`. Use `/xenon models` to see installed/running models and pick one.
 
 ### Web search for Claude Code
 
-Claude Code's built-in web search answers through a search service of your own: run `hfs search install` once (needs Halogen Flash v0.21.0 or newer). Queries then go to your machine's search service and nowhere else. `hfs search status` shows the state and `hfs search test` runs one live search. The service follows the model: `hfs model use` starts it once the model container is up, every stop takes it down first, and the server queries it per search — no restart needed.
+Claude Code's built-in web search answers through a search service of your own: run `xenon search install` once (needs Halogen Flash v0.21.0 or newer). Queries then go to your machine's search service and nowhere else. `xenon search status` shows the state and `xenon search test` runs one live search. The service follows the model: `xenon model use` starts it once the model container is up, every stop takes it down first, and the server queries it per search — no restart needed.
 
 ---
 
@@ -213,8 +212,8 @@ Claude Code's built-in web search answers through a search service of your own: 
 
 ```mermaid
 flowchart LR
-    U["You / Claude Code"] -->|"/hfs commands"| G["hfs hook claude"]
-    G --> B["hfs binary"]
+    U["You / Claude Code"] -->|"/xenon commands"| G["xenon hook claude"]
+    G --> B["xenon binary"]
     U -->|"OpenAI-shaped API"| S
     B -->|podman| S["halogen-flash-server container"]
     B -->|podman| W["searxng search container"]
@@ -224,7 +223,7 @@ flowchart LR
     B --> L["registry + config + weights"]
 ```
 
-One server answers on one port. The big model and the NPU's small models are slots in the same server: `serve` starts with the small models alone so the machine is useful at boot, and `hfs model use` moves the coder model in later.
+One server answers on one port. The big model and the NPU's small models are slots in the same server: `serve` starts with the small models alone so the machine is useful at boot, and `xenon model use` moves the coder model in later.
 
 ---
 
@@ -237,18 +236,18 @@ Strix Halo has plenty of VRAM, but you can save some in case you want to run oth
 You can save ~6-7 GB of VRAM by using the 8-bit KV cache instead of the default 16-bit. Expect a slight quality loss.
 
 ```bash
-hfs model use --lowvram
+xenon model use --lowvram
 ```
 
-Same model files, nothing to download. Run `hfs model use` without the flag to switch back.
+Same model files, nothing to download. Run `xenon model use` without the flag to switch back.
 
 ### Use the smaller quant
 
 Halogen Flash also offers a smaller model called `ht43`. It is ~8.4 GB smaller than the full-size `v2` model. Expect a slight quality loss.
 
 ```bash
-hfs init --lowvram   # selects ht43 + 8-bit KV cache, offers the download
-hfs model use
+xenon init --lowvram   # selects ht43 + 8-bit KV cache, offers the download
+xenon model use
 ```
 
 ---
@@ -269,7 +268,7 @@ Need raw numbers anyway? Look at the [official stats](https://github.com/peonist
 - [Performance, measured](https://github.com/peonist-ai/halogen-flash-server/blob/main/docs/performance.md): the engine's own numbers
 - [Troubleshooting](docs/troubleshooting.md): if you get stuck
 - [How it works](docs/how-it-works.md): the details, for the curious
-- `hfs npu host-check`: the two host gates the NPU needs, and how to clear them
+- `xenon npu host-check`: the two host gates the NPU needs, and how to clear them
 
 ---
 

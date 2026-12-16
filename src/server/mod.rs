@@ -73,13 +73,13 @@ pub(crate) fn spawn_search_when_up(
 
         if !crate::config::search::search_dir().exists() {
             crate::cli::output::info(
-                "Web search is configured but not installed. Run `hfs search install`."
+                "Web search is configured but not installed. Run `xenon search install`."
             );
             return;
         }
 
         if let Err(error) = start_service(&config).await {
-            crate::cli::output::warn(&format!("hfs could not start the search service: {error}"));
+            crate::cli::output::warn(&format!("xenon could not start the search service: {error}"));
         }
     })
 }
@@ -181,7 +181,7 @@ pub fn setup_running() -> bool {
             path.file_name()
                 .map(|name| name.to_string_lossy().to_string())
         })
-        .unwrap_or_else(|| "hfs".to_string());
+        .unwrap_or_else(|| "xenon".to_string());
     let pattern = format!("(^|/){program} setup( |$)");
 
     let output = std::process::Command::new("pgrep")
@@ -387,7 +387,7 @@ mod tests {
     }
 
     #[test]
-    fn test_hfs_grace() {
+    fn test_xenon_grace() {
         assert_eq!(HFS_GRACE, 60);
     }
 

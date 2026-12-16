@@ -30,11 +30,11 @@ fn ensure_port_free(config: &Config) -> AppResult<bool> {
 
     if container_running(MAIN_CONTAINER) {
         if server_without_checkpoint(MAIN_CONTAINER) {
-            info("The server already runs without a model. Run `hfs status` to see it.");
+            info("The server already runs without a model. Run `xenon status` to see it.");
             return Ok(true);
         }
         return Err(AppError::Generic {
-            message: format!("A full model runs and holds port {port}. Run `hfs stop` first.")
+            message: format!("A full model runs and holds port {port}. Run `xenon stop` first.")
         });
     }
 
@@ -43,7 +43,7 @@ fn ensure_port_free(config: &Config) -> AppResult<bool> {
         if container_running(container) {
             return Err(AppError::Generic {
                 message: format!(
-                    "The {} model ({container}) already holds port {port}. Run `hfs stop` first.",
+                    "The {} model ({container}) already holds port {port}. Run `xenon stop` first.",
                     key.label()
                 )
             });
@@ -87,7 +87,7 @@ fn prepare_npu(config: &Config, ids: &str) -> AppResult<NpuMount> {
 /// Start the server without a big checkpoint.
 ///
 /// With NPU model ids the small sidecars come up on the NPU; without them the
-/// server answers alone, and a model moves in later with `hfs model use`.
+/// server answers alone, and a model moves in later with `xenon model use`.
 ///
 /// # Errors
 ///
@@ -114,7 +114,7 @@ pub async fn serve(config: &Config, npu_ids: Option<String>) -> AppResult<()> {
     if npu.is_some() {
         info("Starting the server with the NPU models only — the big model stays on disk.");
     } else {
-        info("Starting the server without a model. Load one later: `hfs model use <model>`.");
+        info("Starting the server without a model. Load one later: `xenon model use <model>`.");
     }
     info(&format!(
         "Everything Halogen Flash prints: {}",
@@ -145,11 +145,11 @@ pub async fn serve(config: &Config, npu_ids: Option<String>) -> AppResult<()> {
             let _ = search.await;
             if let Some(mount) = &npu {
                 info(&format!("Served: {}", mount.ids));
-                crate::notify::notify("Halogen Flash", &format!("Served: {}", mount.ids));
+                crate::notify::notify("Xenon", &format!("Served: {}", mount.ids));
             } else {
                 info("Served: the server without a model.");
-                crate::notify::notify("Halogen Flash", "Served: the server without a model.");
-                crate::cli::output::hint("Next: load a model — `hfs model use <model>`");
+                crate::notify::notify("Xenon", "Served: the server without a model.");
+                crate::cli::output::hint("Next: load a model — `xenon model use <model>`");
             }
             Ok(())
         }

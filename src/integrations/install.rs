@@ -39,7 +39,7 @@ fn opencode_command_path() -> PathBuf {
     base_config_dir()
         .join("opencode")
         .join("commands")
-        .join("hfs.md")
+        .join("xenon.md")
 }
 
 /// Install the `OpenCode` command as a symlink to the repository command file.
@@ -48,7 +48,7 @@ fn opencode_command_path() -> PathBuf {
 ///
 /// Returns an error when the operation fails.
 pub fn install_opencode_command() -> AppResult<()> {
-    let source = repository_root().join(".opencode/commands/hfs.md");
+    let source = repository_root().join(".opencode/commands/xenon.md");
     let destination = opencode_command_path();
 
     if let Some(parent) = destination.parent() {
@@ -66,21 +66,21 @@ pub fn install_opencode_command() -> AppResult<()> {
 
     write_repo_pointer()?;
     crate::cli::output::ok(&format!(
-        "OpenCode has the /hfs command: {} points at {}",
+        "OpenCode has the /xenon command: {} points at {}",
         destination.display(),
         source.display()
     ));
     Ok(())
 }
 
-/// Install the `hfs` binary into the user's local bin directory.
+/// Install the `xenon` binary into the user's local bin directory.
 ///
 /// # Errors
 ///
 /// Returns an error when the operation fails.
 pub fn install_binary_link() -> AppResult<()> {
     let root = repository_root();
-    let source = ["target/release/hfs", "target/debug/hfs"]
+    let source = ["target/release/xenon", "target/debug/xenon"]
         .iter()
         .map(|relative| root.join(relative))
         .find(|candidate| candidate.is_file())
@@ -95,7 +95,7 @@ pub fn install_binary_link() -> AppResult<()> {
         .unwrap_or_else(|| PathBuf::from("."))
         .join(".local")
         .join("bin")
-        .join("hfs");
+        .join("xenon");
 
     if let Some(parent) = destination.parent() {
         std::fs::create_dir_all(parent)?;
@@ -111,7 +111,7 @@ pub fn install_binary_link() -> AppResult<()> {
     std::fs::copy(&source, &destination)?;
 
     crate::cli::output::ok(&format!(
-        "The hfs command is on the path: {} points at {}",
+        "The xenon command is on the path: {} points at {}",
         destination.display(),
         source.display()
     ));
@@ -152,7 +152,7 @@ pub fn status() -> AppResult<()> {
 
     let command = opencode_command_path();
     field(
-        "OpenCode /hfs",
+        "OpenCode /xenon",
         &if command.exists() {
             colors.colorize("green", "installed for every project")
         } else {
@@ -193,7 +193,7 @@ pub fn install_claude_plugin() -> AppResult<()> {
     ]);
 
     let plugin_id =
-        std::env::var("HFS_PLUGIN_ID").unwrap_or_else(|_| "hfs@RAprogramm".to_string());
+        std::env::var("XENON_PLUGIN_ID").unwrap_or_else(|_| "xenon@RAprogramm".to_string());
     let installed = run_claude(&["plugin", "install", &plugin_id]);
 
     if marketplace && installed {

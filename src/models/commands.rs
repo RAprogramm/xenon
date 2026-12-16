@@ -86,7 +86,7 @@ pub async fn install_model(config: &Config, model: ModelKey, yes: bool) -> AppRe
             .cloned()
             .ok_or_else(|| AppError::Generic {
                 message: format!(
-                    "hfs can't download {}: the catalog has no entry for it. Run hfs update and try again.",
+                    "xenon can't download {}: the catalog has no entry for it. Run xenon update and try again.",
                     registry.label
                 )
             })?;
@@ -150,7 +150,7 @@ pub async fn remove_model(config: &Config, model: ModelKey, yes: bool) -> AppRes
     if crate::server::container_running(&registry.container) {
         return Err(AppError::Generic {
             message: format!(
-                "{} is running. Stop it first with `hfs stop`.",
+                "{} is running. Stop it first with `xenon stop`.",
                 registry.label
             )
         });
@@ -279,7 +279,7 @@ pub async fn detail_model(config: &Config, model: ModelKey) -> AppResult<()> {
 
     if state == crate::registry::ModelState::Partial {
         crate::cli::output::hint(&format!(
-            "Some files are missing or short — `hfs model install {model}` finishes them."
+            "Some files are missing or short — `xenon model install {model}` finishes them."
         ));
     }
 
@@ -306,7 +306,7 @@ pub async fn detail_model(config: &Config, model: ModelKey) -> AppResult<()> {
 
 /// The download size a model needs.
 ///
-/// The registry cache that `hfs update` fills comes first. The main model's
+/// The registry cache that `xenon update` fills comes first. The main model's
 /// catalog entry lists every checkpoint the repository carries, so its
 /// estimate sums the files the selected checkpoint actually reads. When the
 /// catalog carries no entry the answer says so instead of guessing.

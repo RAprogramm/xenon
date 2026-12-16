@@ -87,7 +87,7 @@ fn show_available(config: &Config) -> AppResult<()> {
         println!("{key:<12} {state}  {}", key.label());
     }
 
-    hint("Load one: `hfs model use <model>` — the name completes on TAB.");
+    hint("Load one: `xenon model use <model>` — the name completes on TAB.");
     Ok(())
 }
 
@@ -246,7 +246,7 @@ async fn prepare_switch(
                 "{} is already running (no changes).",
                 registry.label
             ));
-            info(&format!("Restart it: hfs model use {target} --force"));
+            info(&format!("Restart it: xenon model use {target} --force"));
             return Ok(true);
         }
         if checkpointless {
@@ -388,7 +388,7 @@ fn print_start_update_hints(config: &Config, model: ModelKey) {
     if let Ok(Some(freshness)) = freshness
         && freshness == "changed"
     {
-        info("The model files changed upstream. Run: `hfs upgrade --models`");
+        info("The model files changed upstream. Run: `xenon upgrade --models`");
     }
 }
 

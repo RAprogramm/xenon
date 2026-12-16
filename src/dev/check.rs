@@ -81,7 +81,7 @@ pub fn run(options: CheckOptions) -> AppResult<bool> {
             println!("  {} CHANGELOG.md", colors.colorize("green", "●"));
         } else {
             println!(
-                "  {} CHANGELOG.md is stale — run `hfs dev changelog` and commit it",
+                "  {} CHANGELOG.md is stale — run `xenon dev changelog` and commit it",
                 colors.colorize("red", "✖")
             );
             failed = true;
