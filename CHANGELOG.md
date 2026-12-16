@@ -63,6 +63,7 @@ All notable changes are generated from the commit history by `xenon dev changelo
 
 
 ### Changed
+- rename the project to xenon
 - split the weights module by job
 - judge a model's state by the files it holds
 - estimate download sizes from the catalog
