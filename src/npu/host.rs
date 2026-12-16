@@ -20,6 +20,9 @@ const UPSTREAM: &str =
 /// The command line the IOMMU needs.
 const IOMMU_ARGUMENT: &str = crate::system::check::PARAM_IOMMU;
 
+/// The config whose options land on every generated boot entry.
+const SDBOOT_MANAGE_CONF: &str = "/etc/sdboot-manage.conf";
+
 /// Check host gates for NPU.
 ///
 /// # Arguments
@@ -431,8 +434,13 @@ fn kernels_hiding_iommu(info: &str) -> Vec<&str> {
 ///
 /// Returns an error when the operation fails.
 fn patch_systemd_boot() -> AppResult<bool> {
+    let fixed = patch_sdboot_manage()?;
+    if fixed {
+        println!("  {PARAM_IOMMU_OFF} removed from LINUX_OPTIONS in {SDBOOT_MANAGE_CONF}");
+    }
+
     if !std::path::Path::new("/etc/kernel/cmdline").exists() {
-        return Ok(false);
+        return Ok(fixed);
     }
 
     patch_cmdline_file("/etc/kernel/cmdline")?;
@@ -462,6 +470,93 @@ fn patch_systemd_boot() -> AppResult<bool> {
     }
 
     Ok(true)
+}
+
+/// Remove the hiding argument from the options config.
+///
+/// `sdboot-manage` appends its `LINUX_OPTIONS` verbatim to every boot entry
+/// it generates after a kernel update, so a stale argument in that config
+/// rebuilds itself onto the entries and hides the accelerator again.
+///
+/// # Returns
+///
+/// `Ok(true)` when the config was rewritten.
+///
+/// # Errors
+///
+/// Returns an error when the config cannot be read, copied, or written.
+pub(crate) fn patch_sdboot_manage() -> AppResult<bool> {
+    if !std::path::Path::new(SDBOOT_MANAGE_CONF).exists() {
+        return Ok(false);
+    }
+
+    let content = std::fs::read_to_string(SDBOOT_MANAGE_CONF)?;
+    let Some(stripped) = strip_iommu_off(&content) else {
+        return Ok(false);
+    };
+
+    let backup = format!(
+        "{}.bak.{}",
+        SDBOOT_MANAGE_CONF,
+        chrono::Local::now().format("%Y%m%d-%H%M%S")
+    );
+    std::fs::copy(SDBOOT_MANAGE_CONF, &backup)?;
+    std::fs::write(SDBOOT_MANAGE_CONF, stripped)?;
+
+    Ok(true)
+}
+
+/// Remove the hiding argument from every options assignment in a config.
+///
+/// # Arguments
+///
+/// * `content` — the whole config file.
+///
+/// # Returns
+///
+/// The content with the argument removed from every `LINUX_OPTIONS`
+/// assignment that carries it, or `None` when no assignment does.
+fn strip_iommu_off(content: &str) -> Option<String> {
+    let mut changed = false;
+    let mut out = String::with_capacity(content.len());
+
+    for line in content.split_inclusive('\n') {
+        let (body, eol) = line
+            .strip_suffix('\n')
+            .map_or((line, ""), |body| (body, "\n"));
+
+        let Some(assigned) = body.strip_prefix("LINUX_OPTIONS=") else {
+            out.push_str(line);
+            continue;
+        };
+
+        let quoted = assigned.starts_with('"');
+        let inner = assigned.trim_start_matches('"').trim_end_matches('"');
+        let tokens: Vec<&str> = inner.split_whitespace().collect();
+        let kept: Vec<&str> = tokens
+            .iter()
+            .copied()
+            .filter(|token| *token != PARAM_IOMMU_OFF)
+            .collect();
+
+        if kept.len() == tokens.len() {
+            out.push_str(line);
+            continue;
+        }
+
+        changed = true;
+        out.push_str("LINUX_OPTIONS=");
+        if quoted {
+            out.push('"');
+        }
+        out.push_str(&kept.join(" "));
+        if quoted {
+            out.push('"');
+        }
+        out.push_str(eol);
+    }
+
+    changed.then_some(out)
 }
 
 /// Add the IOMMU argument to the GRUB configuration.
@@ -636,7 +731,7 @@ fn grub_rebuild_cmd() -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::{FclkLevel, kernels_hiding_iommu, parse_fclk_line};
+    use super::{FclkLevel, kernels_hiding_iommu, parse_fclk_line, strip_iommu_off};
 
     const INFO: &str = "\
 index=0
@@ -668,6 +763,35 @@ args=\"root=UUID=2f0a9c31-1f2f-4d3e-9b1a-6c2d5e8f7a10 ro quiet amd_iommu=off\"
     fn arguments_before_any_kernel_line_are_ignored() {
         let info = "args=\"amd_iommu=off\"\n";
         assert_eq!(kernels_hiding_iommu(info), Vec::<&str>::new());
+    }
+
+    #[test]
+    fn the_hiding_argument_leaves_the_options_line() {
+        let content = "# options\nLINUX_OPTIONS=\"quiet amd_iommu=off splash\"\n";
+        assert_eq!(
+            strip_iommu_off(content),
+            Some("# options\nLINUX_OPTIONS=\"quiet splash\"\n".to_string())
+        );
+    }
+
+    #[test]
+    fn an_unquoted_options_line_loses_the_argument() {
+        assert_eq!(
+            strip_iommu_off("LINUX_OPTIONS=quiet amd_iommu=off\n"),
+            Some("LINUX_OPTIONS=quiet\n".to_string())
+        );
+    }
+
+    #[test]
+    fn an_options_line_without_the_argument_is_untouched() {
+        let content = "LINUX_OPTIONS=\"quiet splash\"\nOTHER=1\n";
+        assert_eq!(strip_iommu_off(content), None);
+    }
+
+    #[test]
+    fn a_commented_options_line_is_untouched() {
+        let content = "#LINUX_OPTIONS=\"amd_iommu=off\"\n";
+        assert_eq!(strip_iommu_off(content), None);
     }
 
     #[test]

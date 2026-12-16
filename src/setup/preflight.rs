@@ -341,6 +341,9 @@ pub fn apply_kernel_params() -> AppResult<()> {
                     }
                 }
             }
+            if crate::npu::host::patch_sdboot_manage()? {
+                ok("sdboot-manage options cleaned.");
+            }
             ok("systemd-boot cmdline updated.");
         } else {
             warn("No known bootloader config found. Add kernel parameters manually.");
