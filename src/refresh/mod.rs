@@ -4,7 +4,6 @@
 //! Upgrade — apply what `xenon update` found: engine, models, sidecars, and
 //! the CLI binary.
 
-pub mod api_key;
 pub mod engine;
 pub mod image;
 pub mod models;

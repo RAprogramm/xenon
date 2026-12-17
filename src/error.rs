@@ -24,10 +24,6 @@ pub enum AppError {
     #[error("model not found in registry: {key}")]
     ModelNotFound { key: String },
 
-    /// Model already running
-    #[error("model already running: {key}")]
-    ModelAlreadyRunning { key: String },
-
     /// Podman command failed
     #[error("podman command '{command}' failed: {message}")]
     PodmanError { command: String, message: String },
@@ -35,10 +31,6 @@ pub enum AppError {
     /// Weights directory missing
     #[error("model files directory not found: {path}")]
     WeightsDirMissing { path: String },
-
-    /// Weight file missing
-    #[error("weight file missing: {file}")]
-    WeightFileMissing { file: String },
 
     /// Network error
     #[error("network error: {message}")]
@@ -55,10 +47,6 @@ pub enum AppError {
     /// Generic error
     #[error("{message}")]
     Generic { message: String },
-
-    /// Container not found
-    #[error("container not found: {name}")]
-    ContainerNotFound { name: String },
 
     /// Image not found
     #[error("Halogen Flash is not downloaded: {reference}")]
@@ -80,18 +68,6 @@ pub enum AppError {
     #[error("download failed for {file}: {reason}")]
     DownloadFailed { file: String, reason: String },
 
-    /// Checksum mismatch
-    #[error("checksum mismatch for {file}: expected {expected}, got {actual}")]
-    ChecksumMismatch {
-        file:     String,
-        expected: String,
-        actual:   String
-    },
-
-    /// Operation cancelled by user
-    #[error("operation cancelled")]
-    Cancelled,
-
     /// Permission denied
     #[error("permission denied: {details}")]
     PermissionDenied { details: String },
@@ -99,10 +75,6 @@ pub enum AppError {
     /// Version parsing error
     #[error("version parse error: {details}")]
     VersionParseError { details: String },
-
-    /// Setup already running
-    #[error("setup is already running")]
-    SetupRunning,
 
     /// Server not running
     #[error("server not running")]
@@ -137,18 +109,12 @@ impl AppError {
             Self::ModelNotFound {
                 ..
             } => "model_not_found",
-            Self::ModelAlreadyRunning {
-                ..
-            } => "model_already_running",
             Self::PodmanError {
                 ..
             } => "podman_error",
             Self::WeightsDirMissing {
                 ..
             } => "weights_dir_missing",
-            Self::WeightFileMissing {
-                ..
-            } => "weight_file_missing",
             Self::NetworkError {
                 ..
             } => "network_error",
@@ -161,9 +127,6 @@ impl AppError {
             Self::Generic {
                 ..
             } => "generic",
-            Self::ContainerNotFound {
-                ..
-            } => "container_not_found",
             Self::ImageNotFound {
                 ..
             } => "image_not_found",
@@ -176,17 +139,12 @@ impl AppError {
             Self::DownloadFailed {
                 ..
             } => "download_failed",
-            Self::ChecksumMismatch {
-                ..
-            } => "checksum_mismatch",
-            Self::Cancelled => "cancelled",
             Self::PermissionDenied {
                 ..
             } => "permission_denied",
             Self::VersionParseError {
                 ..
             } => "version_parse_error",
-            Self::SetupRunning => "setup_running",
             Self::ServerNotRunning => "server_not_running",
             Self::SearchNotSupported {
                 ..
@@ -244,12 +202,6 @@ impl From<AppError> for masterror::AppError {
             | AppError::WeightsDirMissing {
                 ..
             }
-            | AppError::WeightFileMissing {
-                ..
-            }
-            | AppError::ContainerNotFound {
-                ..
-            }
             | AppError::ImageNotFound {
                 ..
             }
@@ -263,19 +215,12 @@ impl From<AppError> for masterror::AppError {
             | AppError::UnknownKey {
                 ..
             }
-            | AppError::ChecksumMismatch {
-                ..
-            }
             | AppError::VersionParseError {
                 ..
             }
             | AppError::InvalidArgument {
                 ..
             } => AppCode::Validation,
-            AppError::ModelAlreadyRunning {
-                ..
-            }
-            | AppError::SetupRunning => AppCode::Conflict,
             AppError::PodmanError {
                 ..
             } => AppCode::Service,
@@ -291,8 +236,7 @@ impl From<AppError> for masterror::AppError {
             AppError::InsufficientResources {
                 ..
             } => AppCode::BadRequest,
-            AppError::Cancelled
-            | AppError::Generic {
+            AppError::Generic {
                 ..
             }
             | AppError::IoError {

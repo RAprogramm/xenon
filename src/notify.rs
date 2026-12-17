@@ -48,15 +48,3 @@ pub fn notify(title: &str, message: &str) {
         .stderr(Stdio::null())
         .status();
 }
-
-/// Send a success or failure notification for a long-running operation.
-///
-/// # Arguments
-///
-/// * `title` — the name of the operation.
-/// * `succeeded` — whether the operation finished well.
-/// * `message` — what happened.
-pub fn notify_result(title: &str, succeeded: bool, message: &str) {
-    let prefix = if succeeded { "Done" } else { "Failed" };
-    notify(title, &format!("{prefix}: {message}"));
-}

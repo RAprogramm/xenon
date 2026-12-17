@@ -263,24 +263,3 @@ pub fn recorded_repo_root() -> Option<PathBuf> {
     let path = PathBuf::from(content.trim());
     if path.is_dir() { Some(path) } else { None }
 }
-
-/// Ensure the repository root is recorded, and return it.
-///
-/// # Errors
-///
-/// Returns an error when the operation fails.
-pub fn ensure_repo_pointer() -> AppResult<PathBuf> {
-    if let Some(root) = recorded_repo_root() {
-        return Ok(root);
-    }
-    write_repo_pointer()?;
-    Ok(repository_root())
-}
-
-/// Report a missing configuration value.
-#[must_use]
-pub fn missing_configuration(detail: &str) -> AppError {
-    AppError::Generic {
-        message: detail.to_string()
-    }
-}

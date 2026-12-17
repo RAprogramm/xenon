@@ -14,23 +14,9 @@ pub mod podman;
 
 use std::path::Path;
 
-/// The stand-in that matches the program name.
-///
-/// # Arguments
-///
-/// * `program` — the name the binary was called under.
-///
-/// # Returns
-///
-/// `true` when the name belongs to a stand-in.
-#[must_use]
-pub fn is_stand_in(program: &str) -> bool {
-    program == "podman" || program == "curl"
-}
-
 /// The name the binary was called under.
 #[must_use]
-pub fn program_name() -> Option<String> {
+fn program_name() -> Option<String> {
     std::env::args_os().next().and_then(|argument| {
         Path::new(&argument)
             .file_name()
