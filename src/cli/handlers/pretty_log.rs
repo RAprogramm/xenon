@@ -183,8 +183,6 @@ fn is_noise(content: &str) -> bool {
     false
 }
 
-/// Whether a line is a uvicorn access log, returning the error text when it
-/// is a 4xx/5xx response worth showing.
 /// Whether a content line is a uvicorn access log entry.
 fn is_access_log(content: &str) -> bool {
     content.starts_with("INFO:") && (content.contains("HTTP/1.1") || content.contains("HTTP/1.0"))
@@ -215,6 +213,19 @@ fn access_log_error(content: &str) -> Option<String> {
         .unwrap_or("")
         .to_string();
     Some(format!("HTTP {code} {path} — {}", status_phrase(code)))
+}
+
+/// Whether a raw log line is a served request: an access log whose status
+/// says the request succeeded.
+///
+/// The pretty view drops these lines, so the summary counts them from the
+/// raw log with the same pattern `format_line` uses to drop them.
+#[must_use]
+pub fn is_served_request(line: &str) -> bool {
+    let Some(content) = strip_podman_prefix(line.trim()) else {
+        return false;
+    };
+    is_access_log(content) && access_log_status_code(content).is_some_and(|code| code < 400)
 }
 
 /// The human phrase for an HTTP status code.
@@ -278,12 +289,19 @@ fn shorten(content: &str) -> String {
 }
 
 /// Cut overly long lines to a readable size.
+///
+/// The cut lands on a character boundary, so a multibyte character that
+/// straddles the limit is dropped whole instead of panicking the slice.
 fn trim_long(text: &str) -> String {
     const MAX: usize = 120;
     if text.len() <= MAX {
         return text.to_string();
     }
-    format!("{}…", &text[..MAX - 1])
+    let mut end = MAX - 1;
+    while !text.is_char_boundary(end) {
+        end -= 1;
+    }
+    format!("{}…", &text[..end])
 }
 
 #[cfg(test)]
@@ -349,5 +367,33 @@ mod tests {
         let raw = "serve_api: NPU-only, listening on [::] and 0.0.0.0:8731\n";
         let out = format(raw);
         assert!(out.contains("listening on"));
+    }
+
+    #[test]
+    fn trim_long_cuts_on_a_char_boundary() {
+        let text = format!("{}→tail", "a".repeat(118));
+        let out = trim_long(&text);
+        assert!(out.ends_with('…'));
+        assert_eq!(out.chars().count(), 119);
+    }
+
+    #[test]
+    fn format_survives_multibyte_truncation() {
+        let raw = format!(
+            "2026-12-16T12:53:51.000000000+07:00 stdout F serve_api: {}→tail\n",
+            "a".repeat(118)
+        );
+        let out = format(&raw);
+        assert_eq!(out, format!("serve_api: {}…", "a".repeat(118)));
+    }
+
+    #[test]
+    fn served_request_counts_only_success_access_logs() {
+        let ok = "2026-12-16T12:53:51.997854218+07:00 stdout F INFO:     169.254.2.1:59640 - \"GET /v1/models HTTP/1.1\" 200 OK";
+        let missing = "2026-12-16T12:54:55.584472777+07:00 stdout F INFO:     169.254.2.1:45830 - \"POST /v1/messages?beta=true HTTP/1.1\" 404 Not Found";
+        let plain = "serve_api: NPU-only, listening on [::] and 0.0.0.0:8731";
+        assert!(is_served_request(ok));
+        assert!(!is_served_request(missing));
+        assert!(!is_served_request(plain));
     }
 }

@@ -159,6 +159,15 @@ async fn follow(
             Ok(meta) => meta.len(),
             Err(_) => continue
         };
+        if len < position {
+            file.seek(SeekFrom::Start(0))
+                .await
+                .map_err(|source| AppError::IoError {
+                    code:    source.raw_os_error().unwrap_or(-1),
+                    message: source.to_string()
+                })?;
+            position = 0;
+        }
         if len <= position {
             continue;
         }
@@ -178,7 +187,13 @@ async fn follow(
                 message: source.to_string()
             })?;
 
-        position = len;
+        position = file
+            .stream_position()
+            .await
+            .map_err(|source| AppError::IoError {
+                code:    source.raw_os_error().unwrap_or(-1),
+                message: source.to_string()
+            })?;
 
         let text = String::from_utf8_lossy(&buf);
         let combined = format!("{partial}{text}");
@@ -216,21 +231,10 @@ fn print_line(line: &str, pretty: bool) {
 /// Print all lines in pretty style, followed by a summary.
 fn print_pretty_all(content: &str) {
     let colors = scheme();
-    let mut requests = 0u64;
-    let mut errors = 0u64;
+    let (requests, errors) = count_lines(content);
 
     for entry in crate::cli::handlers::pretty_log::entries(content) {
         let text = &entry.text;
-
-        // Count successful access logs as served requests.
-        if text.contains("HTTP/") && !text.contains(" 4") && !text.contains(" 5") {
-            requests += 1;
-        }
-
-        if entry.level == Level::Error {
-            errors += 1;
-        }
-
         let styled = match entry.level {
             Level::Error => colors.colorize("red", text),
             Level::Warning => colors.colorize("yellow", text),
@@ -244,6 +248,26 @@ fn print_pretty_all(content: &str) {
     println!();
     let summary = format!("requests served: {requests} · errors: {errors}");
     println!("{}", colors.colorize("dim", &summary));
+}
+
+/// The served requests and the error lines of the raw log.
+///
+/// The served requests are counted before the pretty filter drops the
+/// successful access logs, so the summary reports the traffic the log holds.
+fn count_lines(content: &str) -> (u64, u64) {
+    let mut requests = 0u64;
+    let mut errors = 0u64;
+
+    for line in content.lines() {
+        if crate::cli::handlers::pretty_log::is_served_request(line) {
+            requests += 1;
+        }
+        if format_line(line).is_some_and(|entry| entry.level == Level::Error) {
+            errors += 1;
+        }
+    }
+
+    (requests, errors)
 }
 
 /// Print one line in pretty style, without the end summary.
@@ -351,6 +375,24 @@ mod tests {
         };
         assert_eq!(path, new);
         assert_eq!(content, "new line\n");
+    }
+
+    #[test]
+    fn test_summary_counts_served_requests_before_the_filter() {
+        let access = |status: &str| {
+            format!(
+                "2026-12-16T12:53:51.997854218+07:00 stdout F INFO:     169.254.2.1:59640 - \"GET /v1/models HTTP/1.1\" {status}"
+            )
+        };
+        let content = [
+            access("200 OK"),
+            access("200 OK"),
+            access("200 OK"),
+            access("404 Not Found")
+        ]
+        .join("\n");
+
+        assert_eq!(count_lines(&content), (3, 1));
     }
 
     #[test]

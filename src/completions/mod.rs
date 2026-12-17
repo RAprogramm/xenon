@@ -322,8 +322,13 @@ fn model_candidates(current: &OsStr, installed: bool) -> Vec<CompletionCandidate
 }
 
 /// The configuration the candidates read the model folders from.
+///
+/// The load ignores unknown keys, the way the CLI loads the configuration,
+/// so a file the binary does not know completely still yields the model
+/// candidates; the environment is the fallback when it cannot be read.
 fn loaded_config() -> Config {
-    Config::load(&crate::config::source_path()).unwrap_or_default()
+    Config::load_ignoring_unknown_keys(&crate::config::source_path())
+        .unwrap_or_else(|_| Config::from_environment().unwrap_or_default())
 }
 
 #[cfg(test)]
