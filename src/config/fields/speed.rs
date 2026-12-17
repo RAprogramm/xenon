@@ -37,9 +37,12 @@ impl SpeedFields {
             "HALOGEN_MATMUL_TUNING_FILE" => {
                 Ok(set_string(&mut config.halogen_matmul_tuning_file, value))
             }
-            "HALOGEN_COMPOSABLE_CONTEXT" => {
-                Ok(set_bool(&mut config.halogen_composable_context, value))
-            }
+            "HALOGEN_COMPOSABLE_CONTEXT" => set_bool(
+                &mut config.halogen_composable_context,
+                path,
+                value,
+                "HALOGEN_COMPOSABLE_CONTEXT"
+            ),
             "HALOGEN_COMPOSABLE_CONTEXT_FLOOR" => set_number(
                 &mut config.halogen_composable_context_floor,
                 path,

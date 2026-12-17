@@ -25,9 +25,19 @@ use crate::{
 };
 
 /// Helper to parse a boolean value.
-#[must_use]
-pub fn parse_bool(value: &str) -> bool {
-    matches!(value, "1" | "true" | "yes" | "on")
+///
+/// # Errors
+///
+/// Returns an error when the value is not one of the accepted words.
+pub fn parse_bool(path: &str, raw: &str, field: &str) -> AppResult<bool> {
+    match raw {
+        "1" | "true" | "yes" | "on" => Ok(true),
+        "0" | "false" | "no" | "off" => Ok(false),
+        _ => Err(AppError::ConfigInvalid {
+            path:   path.to_string(),
+            reason: format!("{field} must be 1, true, yes, on, 0, false, no, or off, got: {raw}")
+        })
+    }
 }
 
 /// Helper to parse a numeric value.
@@ -78,10 +88,18 @@ pub fn set_number<T: std::str::FromStr + 'static>(
 }
 
 /// Helper to set a boolean field.
-#[must_use]
-pub fn set_bool(field: &mut Option<bool>, value: &str) -> bool {
-    *field = Some(parse_bool(value));
-    true
+///
+/// # Errors
+///
+/// Returns an error when the value is not one of the accepted words.
+pub fn set_bool(
+    field: &mut Option<bool>,
+    path: &str,
+    raw: &str,
+    field_name: &str
+) -> AppResult<bool> {
+    *field = Some(parse_bool(path, raw, field_name)?);
+    Ok(true)
 }
 
 /// Helper to get a string field.

@@ -44,9 +44,9 @@ pub async fn show(config: &Config) -> AppResult<()> {
         &last.map_or_else(|| "none".to_string(), |key| key.to_string())
     );
 
-    let models_dir = crate::registry::model_dir(crate::registry::models::ModelKey::Qwen, config);
-    if let Ok(Some(freshness)) =
-        crate::weights::freshness_for(config, crate::registry::models::ModelKey::Qwen, &models_dir)
+    let measured_model = running.unwrap_or(crate::registry::models::ModelKey::Qwen);
+    let models_dir = crate::registry::model_dir(measured_model, config);
+    if let Ok(Some(freshness)) = crate::weights::freshness_for(config, measured_model, &models_dir)
     {
         let line = match freshness.as_str() {
             "current" => {

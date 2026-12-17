@@ -78,11 +78,24 @@ impl ModelFields {
             "HALOGEN_CK_OVERLAY" => Ok(set_string(&mut config.halogen_ck_overlay, value)),
             "HALOGEN_TOKENIZER" => Ok(set_string(&mut config.halogen_tokenizer, value)),
             "HALOGEN_QWEN_HF_URL" => Ok(set_string(&mut config.halogen_qwen_hf_url, value)),
-            "HALOGEN_EOS_GUARD" => Ok(set_bool(&mut config.halogen_eos_guard, value)),
-            "HALOGEN_ANSWER_GUARD" => Ok(set_bool(&mut config.halogen_answer_guard, value)),
-            "HALOGEN_TEMPLATE_UNCHECKED" => {
-                Ok(set_bool(&mut config.halogen_template_unchecked, value))
-            }
+            "HALOGEN_EOS_GUARD" => set_bool(
+                &mut config.halogen_eos_guard,
+                path,
+                value,
+                "HALOGEN_EOS_GUARD"
+            ),
+            "HALOGEN_ANSWER_GUARD" => set_bool(
+                &mut config.halogen_answer_guard,
+                path,
+                value,
+                "HALOGEN_ANSWER_GUARD"
+            ),
+            "HALOGEN_TEMPLATE_UNCHECKED" => set_bool(
+                &mut config.halogen_template_unchecked,
+                path,
+                value,
+                "HALOGEN_TEMPLATE_UNCHECKED"
+            ),
             _ => Ok(false)
         }
     }

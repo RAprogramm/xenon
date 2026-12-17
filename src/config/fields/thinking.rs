@@ -43,7 +43,12 @@ impl ThinkingFields {
     /// Returns an error when the value does not fit the key.
     pub fn set(config: &mut Config, key: &str, value: &str, path: &str) -> AppResult<bool> {
         match key {
-            "HALOGEN_ENABLE_THINKING" => Ok(set_bool(&mut config.halogen_enable_thinking, value)),
+            "HALOGEN_ENABLE_THINKING" => set_bool(
+                &mut config.halogen_enable_thinking,
+                path,
+                value,
+                "HALOGEN_ENABLE_THINKING"
+            ),
             "HALOGEN_MAX_THINKING_TOKENS" => set_number(
                 &mut config.halogen_max_thinking_tokens,
                 path,
@@ -78,11 +83,21 @@ impl ThinkingFields {
             ),
             "HALOGEN_PLD" => Ok(set_string(&mut config.halogen_pld, value)),
             "HALOGEN_SPEC_ADAPT" => Ok(set_string(&mut config.halogen_spec_adapt, value)),
-            "HALOGEN_GRAMMAR" => Ok(set_bool(&mut config.halogen_grammar, value)),
-            "HALOGEN_STRICT_TOOLS" => Ok(set_bool(&mut config.halogen_strict_tools, value)),
-            "HALOGEN_TOKENIZER_NATIVE" => {
-                Ok(set_bool(&mut config.halogen_tokenizer_native, value))
+            "HALOGEN_GRAMMAR" => {
+                set_bool(&mut config.halogen_grammar, path, value, "HALOGEN_GRAMMAR")
             }
+            "HALOGEN_STRICT_TOOLS" => set_bool(
+                &mut config.halogen_strict_tools,
+                path,
+                value,
+                "HALOGEN_STRICT_TOOLS"
+            ),
+            "HALOGEN_TOKENIZER_NATIVE" => set_bool(
+                &mut config.halogen_tokenizer_native,
+                path,
+                value,
+                "HALOGEN_TOKENIZER_NATIVE"
+            ),
             "HALOGEN_CHAT_TEMPLATE" => Ok(set_string(&mut config.halogen_chat_template, value)),
             "HALOGEN_TEMPLATE_CHECK" => Ok(set_string(&mut config.halogen_template_check, value)),
             "HALOGEN_CLIENT_MARKERS" => Ok(set_string(&mut config.halogen_client_markers, value)),

@@ -116,7 +116,7 @@ pub struct Config {
     pub halogen_kv_pool_fit:      Option<bool>,
     pub halogen_pool_grow:        Option<u8>,
     pub halogen_dn_state:         Option<String>,
-    pub halogen_oom_score_adj:    Option<u32>,
+    pub halogen_oom_score_adj:    Option<i32>,
     pub halogen_host_reserve_gib: Option<u64>,
     pub halogen_admit_chunk:      Option<i64>,
     pub halogen_admit_ticks:      Option<u32>,

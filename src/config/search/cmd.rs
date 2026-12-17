@@ -145,7 +145,7 @@ pub async fn cmd_test(config: &crate::config::Config) -> AppResult<()> {
     }
 
     let port = config.server_port();
-    let api_key = std::env::var("HALOGEN_API_KEY").unwrap_or_default();
+    let api_key = config.api_key_or_empty();
     let model = get_first_model(port, &api_key).await?;
 
     let client = reqwest::Client::new();

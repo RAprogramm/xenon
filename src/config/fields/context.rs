@@ -39,7 +39,12 @@ impl ContextFields {
     /// Returns an error when the value does not fit the key.
     pub fn set(config: &mut Config, key: &str, value: &str, path: &str) -> AppResult<bool> {
         match key {
-            "HALOGEN_KV_POOL_FIT" => Ok(set_bool(&mut config.halogen_kv_pool_fit, value)),
+            "HALOGEN_KV_POOL_FIT" => set_bool(
+                &mut config.halogen_kv_pool_fit,
+                path,
+                value,
+                "HALOGEN_KV_POOL_FIT"
+            ),
             "HALOGEN_POOL_GROW" => set_number(
                 &mut config.halogen_pool_grow,
                 path,
@@ -53,7 +58,7 @@ impl ContextFields {
                 path,
                 value,
                 "HALOGEN_OOM_SCORE_ADJ",
-                "u32"
+                "i32"
             ),
             "HALOGEN_HOST_RESERVE_GIB" => set_number(
                 &mut config.halogen_host_reserve_gib,
@@ -86,7 +91,12 @@ impl ContextFields {
             "HALOGEN_ADMIT_SPLICE_FOR" => {
                 Ok(set_string(&mut config.halogen_admit_splice_for, value))
             }
-            "HALOGEN_ADMIT_NEST" => Ok(set_bool(&mut config.halogen_admit_nest, value)),
+            "HALOGEN_ADMIT_NEST" => set_bool(
+                &mut config.halogen_admit_nest,
+                path,
+                value,
+                "HALOGEN_ADMIT_NEST"
+            ),
             "HALOGEN_ADMIT_NEST_MAX" => set_number(
                 &mut config.halogen_admit_nest_max,
                 path,

@@ -234,20 +234,7 @@ pub fn image_unique_bytes(version: &str) -> AppResult<u64> {
         .output()?;
 
     if !output.status.success() {
-        let output = Command::new("podman")
-            .args([
-                "image",
-                "inspect",
-                &format!("{HALOGEN_IMAGE_REPO}:{version}"),
-                "--format",
-                "{{.Size}}"
-            ])
-            .output()?;
-        let size_str = String::from_utf8_lossy(&output.stdout).trim().to_string();
-        let size = size_str.parse().map_err(|_| AppError::ParseError {
-            message: format!("podman image inspect size not an integer: {size_str}")
-        })?;
-        return Ok(size);
+        return inspect_size(version);
     }
 
     let stdout = String::from_utf8_lossy(&output.stdout);
@@ -262,6 +249,23 @@ pub fn image_unique_bytes(version: &str) -> AppResult<u64> {
         }
     }
 
+    inspect_size(version)
+}
+
+/// The size `podman image inspect` reports for a local image.
+///
+/// # Arguments
+///
+/// * `version` — version tag of the image.
+///
+/// # Returns
+///
+/// The number of bytes the image carries.
+///
+/// # Errors
+///
+/// Returns an error when the inspected output is not an integer.
+fn inspect_size(version: &str) -> AppResult<u64> {
     let output = Command::new("podman")
         .args([
             "image",
@@ -271,11 +275,10 @@ pub fn image_unique_bytes(version: &str) -> AppResult<u64> {
             "{{.Size}}"
         ])
         .output()?;
-    let size = String::from_utf8_lossy(&output.stdout)
-        .trim()
-        .parse()
-        .unwrap_or(0);
-    Ok(size)
+    let size_str = String::from_utf8_lossy(&output.stdout).trim().to_string();
+    size_str.parse().map_err(|_| AppError::ParseError {
+        message: format!("podman image inspect size not an integer: {size_str}")
+    })
 }
 
 /// Minimum image version for v2 support.
@@ -344,6 +347,15 @@ mod tests {
         assert_eq!(
             crate::size::parse_human_size("1GiB").unwrap(),
             1024_u64.pow(3)
+        );
+    }
+
+    #[test]
+    fn podman_reports_sizes_with_a_lower_case_kilo_byte() {
+        assert_eq!(crate::size::parse_human_size("27.87kB").unwrap(), 27_870);
+        assert_eq!(
+            crate::size::parse_human_size("2TB").unwrap(),
+            2_000_000_000_000
         );
     }
 }

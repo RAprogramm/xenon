@@ -49,7 +49,12 @@ impl NpuFields {
                 "HALOGEN_NPU_DEC_ENTRIES",
                 "u32"
             ),
-            "HALOGEN_NPU_SPLICE" => Ok(set_bool(&mut config.halogen_npu_splice, value)),
+            "HALOGEN_NPU_SPLICE" => set_bool(
+                &mut config.halogen_npu_splice,
+                path,
+                value,
+                "HALOGEN_NPU_SPLICE"
+            ),
             "HALOGEN_GUARD_STREAMS" => set_number(
                 &mut config.halogen_guard_streams,
                 path,

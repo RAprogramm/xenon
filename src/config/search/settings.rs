@@ -198,7 +198,7 @@ pub const fn search_port_for(port: u16) -> u16 {
 ///
 /// Returns an error when the operation fails.
 pub fn enable_search_in_config(config_path: &Path, search_url: &str) -> AppResult<()> {
-    let mut config = crate::config::Config::load(config_path)?;
+    let config = crate::config::Config::load_ignoring_unknown_keys(config_path)?;
     let extra_env = config.halogen_extra_env.unwrap_or_default();
 
     let mut pairs: Vec<String> = extra_env
@@ -209,7 +209,6 @@ pub fn enable_search_in_config(config_path: &Path, search_url: &str) -> AppResul
 
     pairs.push(format!("HALOGEN_WEB_SEARCH_URL={search_url}"));
     let new_extra = pairs.join(" ");
-    config.halogen_extra_env = Some(new_extra.clone());
 
     crate::config::loader::rewrite_config_key(config_path, "HALOGEN_EXTRA_ENV", &new_extra, None)?;
 

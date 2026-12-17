@@ -318,12 +318,12 @@ pub async fn detail_model(config: &Config, model: ModelKey) -> AppResult<()> {
 ///
 /// # Returns
 ///
-/// The size in gibibytes, as text, or `unknown`.
+/// The size in gibibytes, as text, or `—` when the catalog cannot answer.
 #[must_use]
 pub fn estimate_download_size(model: ModelKey, config: &Config) -> String {
     let catalog = crate::registry::upstream::current();
     let Some(entry) = catalog.model(model.upstream_key()) else {
-        return "unknown".to_string();
+        return "—".to_string();
     };
 
     let bytes = if model == ModelKey::Qwen {
@@ -342,7 +342,7 @@ pub fn estimate_download_size(model: ModelKey, config: &Config) -> String {
 
     let gib = crate::weights::gibibytes(bytes);
     if gib <= 0.0 {
-        return "unknown".to_string();
+        return "—".to_string();
     }
     format!("{gib:.0} GiB")
 }

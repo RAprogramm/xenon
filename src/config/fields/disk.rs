@@ -45,7 +45,12 @@ impl DiskFields {
                 "HALOGEN_CACHE_DISK_GIB",
                 "u64"
             ),
-            "HALOGEN_CACHE_PRUNE_OLD" => Ok(set_bool(&mut config.halogen_cache_prune_old, value)),
+            "HALOGEN_CACHE_PRUNE_OLD" => set_bool(
+                &mut config.halogen_cache_prune_old,
+                path,
+                value,
+                "HALOGEN_CACHE_PRUNE_OLD"
+            ),
             "HALOGEN_RECORD_DIR" => Ok(set_string(&mut config.halogen_record_dir, value)),
             "HALOGEN_RECORD_GIB" => set_number(
                 &mut config.halogen_record_gib,

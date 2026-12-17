@@ -71,8 +71,13 @@ impl CoreFields {
                 "HALOGEN_KV_POOL_POSITIONS",
                 "u64"
             ),
-            "HALOGEN_KV8" => Ok(set_bool(&mut config.halogen_kv8, value)),
-            "HALOGEN_VISION_TOWER" => Ok(set_bool(&mut config.halogen_vision_tower, value)),
+            "HALOGEN_KV8" => set_bool(&mut config.halogen_kv8, path, value, "HALOGEN_KV8"),
+            "HALOGEN_VISION_TOWER" => set_bool(
+                &mut config.halogen_vision_tower,
+                path,
+                value,
+                "HALOGEN_VISION_TOWER"
+            ),
             "HALOGEN_REASONING_EFFORT" => {
                 Ok(set_string(&mut config.halogen_reasoning_effort, value))
             }

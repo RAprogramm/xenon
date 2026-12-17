@@ -55,7 +55,12 @@ impl CacheFields {
                 "HALOGEN_CACHE_EVICT",
                 "u8"
             ),
-            "HALOGEN_CACHE_LEAD" => Ok(set_bool(&mut config.halogen_cache_lead, value)),
+            "HALOGEN_CACHE_LEAD" => set_bool(
+                &mut config.halogen_cache_lead,
+                path,
+                value,
+                "HALOGEN_CACHE_LEAD"
+            ),
             "HALOGEN_CACHE_BRANCHES" => set_number(
                 &mut config.halogen_cache_branches,
                 path,
@@ -63,8 +68,18 @@ impl CacheFields {
                 "HALOGEN_CACHE_BRANCHES",
                 "u32"
             ),
-            "HALOGEN_CACHE_SNAP3" => Ok(set_bool(&mut config.halogen_cache_snap3, value)),
-            "HALOGEN_CACHE_FULL" => Ok(set_bool(&mut config.halogen_cache_full, value)),
+            "HALOGEN_CACHE_SNAP3" => set_bool(
+                &mut config.halogen_cache_snap3,
+                path,
+                value,
+                "HALOGEN_CACHE_SNAP3"
+            ),
+            "HALOGEN_CACHE_FULL" => set_bool(
+                &mut config.halogen_cache_full,
+                path,
+                value,
+                "HALOGEN_CACHE_FULL"
+            ),
             "HALOGEN_MAX_TOK" => set_number(
                 &mut config.halogen_max_tok,
                 path,
@@ -72,7 +87,12 @@ impl CacheFields {
                 "HALOGEN_MAX_TOK",
                 "u32"
             ),
-            "HALOGEN_CACHE_INPLACE" => Ok(set_bool(&mut config.halogen_cache_inplace, value)),
+            "HALOGEN_CACHE_INPLACE" => set_bool(
+                &mut config.halogen_cache_inplace,
+                path,
+                value,
+                "HALOGEN_CACHE_INPLACE"
+            ),
             "HALOGEN_CACHE_FILE" => Ok(set_string(&mut config.halogen_cache_file, value)),
             "HALOGEN_CACHE_STAGE" => set_number(
                 &mut config.halogen_cache_stage,

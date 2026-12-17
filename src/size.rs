@@ -8,17 +8,18 @@ use crate::error::{AppError, AppResult};
 /// Size suffixes and their exact byte multipliers.
 ///
 /// Binary units (GiB, MiB, KiB) use powers of 1024.
-/// Decimal units (GB, MB, KB) use powers of 1000.
-/// This matches podman's output format.
-/// The single-letter units (G, M, K) are the binary ones the downloader
-/// reports with.
-const SIZE_UNITS: [(&str, u64); 10] = [
+/// Decimal units (GB, MB, TB, KB, kB) use powers of 1000; podman reports
+/// image sizes with the lower-case `kB`. The single-letter units
+/// (G, M, K) are the binary ones the downloader reports with.
+const SIZE_UNITS: [(&str, u64); 12] = [
     ("GiB", 1_073_741_824),
     ("MiB", 1_048_576),
     ("KiB", 1_024),
     ("GB", 1_000_000_000),
     ("MB", 1_000_000),
+    ("TB", 1_000_000_000_000),
     ("KB", 1_000),
+    ("kB", 1_000),
     ("B", 1),
     ("G", 1_073_741_824),
     ("M", 1_048_576),
