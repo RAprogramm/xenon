@@ -12,10 +12,8 @@ use crate::{cli::output::scheme, dev::run_command, error::AppResult};
 /// The options the check run takes.
 #[derive(Debug, Clone, Copy, Default)]
 pub struct CheckOptions {
-    /// Also run the checks that need the network.
-    pub online: bool,
     /// Also run the gates that compare generated files with the history.
-    pub full:   bool
+    pub full: bool
 }
 
 /// The checks that always run.

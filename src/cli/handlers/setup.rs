@@ -251,7 +251,7 @@ pub async fn upgrade(
                 crate::refresh::upgrade_models(config, &image, options.yes).await?;
             }
             UpgradeScope::Npu => {
-                crate::refresh::upgrade_npu(config, options.yes).await?;
+                crate::refresh::upgrade_npu(config).await?;
             }
             UpgradeScope::Cli => {
                 if let Err(error) = crate::dev::install::run() {

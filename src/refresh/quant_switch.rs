@@ -72,28 +72,6 @@ pub async fn prompt_quant_switch(config: &mut Config, image: &str) -> AppResult<
         stop_running_models()?;
     }
 
-    info("Deleting the w4b model files...");
-    for file in [CHECKPOINT_FILE_LEGACY, LEGACY_OVERLAY_FILE] {
-        let path = models_dir.join(file);
-        if path.exists() {
-            std::fs::remove_file(&path)?;
-            ok(&format!("Deleted: {file}"));
-        }
-    }
-
-    config.halogen_checkpoint = Some("/models/qwen38-flash-next-v2.hgn".to_string());
-    crate::config::loader::rewrite_config_key(
-        config
-            .source_path
-            .as_deref()
-            .ok_or_else(|| AppError::ConfigInvalid {
-                path:   "unknown".to_string(),
-                reason: "the configuration has no source path".to_string()
-            })?,
-        "HALOGEN_CHECKPOINT",
-        "/models/qwen38-flash-next-v2.hgn"
-    )?;
-
     let vision = config.get_bool("HALOGEN_VISION_TOWER", "HALOGEN_VISION_TOWER", false);
     let progress = Some(crate::weights::progress::reporter(CHECKPOINT_FILE_V2));
     match download_weights(
@@ -121,6 +99,28 @@ pub async fn prompt_quant_switch(config: &mut Config, image: &str) -> AppResult<
             });
         }
     }
+
+    info("Deleting the w4b model files...");
+    for file in [CHECKPOINT_FILE_LEGACY, LEGACY_OVERLAY_FILE] {
+        let path = models_dir.join(file);
+        if path.exists() {
+            std::fs::remove_file(&path)?;
+            ok(&format!("Deleted: {file}"));
+        }
+    }
+
+    config.halogen_checkpoint = Some("/models/qwen38-flash-next-v2.hgn".to_string());
+    crate::config::loader::rewrite_config_key(
+        config
+            .source_path
+            .as_deref()
+            .ok_or_else(|| AppError::ConfigInvalid {
+                path:   "unknown".to_string(),
+                reason: "the configuration has no source path".to_string()
+            })?,
+        "HALOGEN_CHECKPOINT",
+        "/models/qwen38-flash-next-v2.hgn"
+    )?;
 
     let check = weights_check_auto(models_dir, vision, CHECKPOINT_FILE_V2)?;
     if check.has_errors {

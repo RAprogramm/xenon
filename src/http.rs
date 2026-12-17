@@ -45,9 +45,7 @@ pub async fn get(client: &Client, url: &str, api_key: &str) -> AppResult<reqwest
     if !api_key.is_empty() {
         req = req.header("Authorization", format!("Bearer {api_key}"));
     }
-    req.send().await.map_err(|e| AppError::Generic {
-        message: format!("HTTP request failed: {e}")
-    })
+    Ok(req.send().await?)
 }
 
 /// Make a GET request and check if the response is successful.

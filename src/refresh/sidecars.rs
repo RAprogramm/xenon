@@ -14,20 +14,17 @@ use crate::{
 /// # Arguments
 ///
 /// * `config` — the loaded configuration; `HALOGEN_NPU_MODELS` names them.
-/// * `yes` — fetch without the questions.
 ///
 /// # Errors
 ///
 /// Returns an error when the fetch fails.
-pub async fn upgrade_npu(config: &Config, yes: bool) -> AppResult<()> {
+pub async fn upgrade_npu(config: &Config) -> AppResult<()> {
     let Some(ids) = crate::registry::npu::npu_models(config) else {
         warn("The configuration names no NPU models. Name them in HALOGEN_NPU_MODELS first.");
         return Ok(());
     };
 
-    if !yes {
-        info(&format!("Fetching the NPU models: {ids}"));
-    }
+    info(&format!("Fetching the NPU models: {ids}"));
 
     let id_list: Vec<String> = ids.split(',').map(str::trim).map(String::from).collect();
     crate::npu::fetch_npu_models(config, &id_list).await?;

@@ -11,10 +11,15 @@ use crate::{
 
 /// Prompt to prune old image versions.
 ///
+/// # Arguments
+///
+/// * `current_image` — the image the upgrade moves to.
+/// * `yes` — apply without the questions; the pruning declines on its own.
+///
 /// # Errors
 ///
 /// Returns an error when the operation fails.
-pub async fn prompt_prune_old_images(current_image: &str) -> AppResult<()> {
+pub async fn prompt_prune_old_images(current_image: &str, yes: bool) -> AppResult<()> {
     let versions = installed_versions();
     if versions.len() <= 1 {
         return Ok(());
@@ -47,7 +52,7 @@ pub async fn prompt_prune_old_images(current_image: &str) -> AppResult<()> {
         info(&format!("  v{v} — {size_gib} GiB"));
     }
 
-    if ask_yes_no("Delete these older versions?", false)? {
+    if !yes && ask_yes_no("Delete these older versions?", false)? {
         for v in to_prune {
             let image_ref = format!("ghcr.io/peonist-ai/halogen-flash-server:{v}");
             info(&format!("Removing v{v}..."));

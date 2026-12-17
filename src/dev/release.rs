@@ -113,6 +113,12 @@ pub fn next_version(current: &str, bump: &Bump) -> AppResult<String> {
         })
         .collect::<AppResult<Vec<u64>>>()?;
 
+    if parts.len() > 3 {
+        return Err(AppError::Generic {
+            message: format!("cannot read the version: {current} has more than three parts")
+        });
+    }
+
     while parts.len() < 3 {
         parts.push(0);
     }
@@ -193,8 +199,7 @@ pub fn run(bump: &Bump, skip_checks: bool) -> AppResult<bool> {
 
     if !skip_checks {
         let passed = crate::dev::check::run(crate::dev::check::CheckOptions {
-            online: false,
-            full:   false
+            full: false
         })?;
         if !passed {
             return Err(AppError::Generic {
@@ -212,7 +217,7 @@ pub fn run(bump: &Bump, skip_checks: bool) -> AppResult<bool> {
 mod tests {
     use serde_json::json;
 
-    use super::{Bump, insert_version};
+    use super::{Bump, insert_version, next_version};
 
     #[test]
     fn the_version_lands_in_the_manifest_object() {
@@ -236,6 +241,16 @@ mod tests {
     fn a_version_that_is_not_three_numbers_is_refused() {
         for value in ["1.2.x", "a.b.c", "1.2", "1.2.3.4", "1..3", ""] {
             assert!(Bump::parse(value).is_err(), "{value} is not a version");
+        }
+    }
+
+    #[test]
+    fn a_current_version_with_four_parts_is_refused() {
+        for bump in [Bump::Patch, Bump::Minor, Bump::Major] {
+            assert!(
+                next_version("1.2.3.4", &bump).is_err(),
+                "{bump:?} must not truncate 1.2.3.4"
+            );
         }
     }
 }

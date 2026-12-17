@@ -69,7 +69,7 @@ pub async fn upgrade_engine(
 
     let tag = new_image.split(':').next_back().unwrap_or(&new_image);
     ok(&format!("Halogen Flash {tag} runs now."));
-    crate::refresh::prune::prompt_prune_old_images(&new_image).await
+    crate::refresh::prune::prompt_prune_old_images(&new_image, yes).await
 }
 
 /// Whether the engine image needs a pull.

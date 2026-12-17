@@ -13,10 +13,17 @@ use crate::{
 
 /// Re-check weights after refresh.
 ///
+/// # Arguments
+///
+/// * `config` — the loaded configuration.
+/// * `verify` — check every file against its checksum.
+/// * `yes` — apply without the questions; the missing files download on their
+///   own.
+///
 /// # Errors
 ///
 /// Returns an error when the operation fails.
-pub async fn recheck_weights(config: &Config, verify: bool) -> AppResult<()> {
+pub async fn recheck_weights(config: &Config, verify: bool, yes: bool) -> AppResult<()> {
     use crate::cli::output::{ask_yes_no, info, ok, warn};
 
     let models_dir = config
@@ -53,7 +60,7 @@ pub async fn recheck_weights(config: &Config, verify: bool) -> AppResult<()> {
             info("Checking every file against its checksum (--verify)...");
         }
 
-        if ask_yes_no("Download the missing model files now?", true)? {
+        if yes || ask_yes_no("Download the missing model files now?", true)? {
             let image = config.halogen_image.as_deref();
             let progress = Some(crate::weights::progress::reporter(&checkpoint));
             match download_weights(models_dir, image, vision, &checkpoint, progress).await? {

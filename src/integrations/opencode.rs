@@ -34,28 +34,18 @@ const DEFAULT_CONTEXT: u64 = 262_144;
 /// The output window a model gets when nothing names one for it.
 const DEFAULT_OUTPUT: u64 = 32_768;
 
-/// The known models and their context limits.
+/// The display name and the limits of a known model.
 ///
 /// The window comes from the registry, so the client budgets the same window
 /// the server serves.
-fn known_models() -> Vec<(&'static str, &'static str, u64, u64)> {
-    [
-        ("qwen", ModelKey::Qwen, "Qwen3.8-Flash-Next (Halogen)"),
-        ("inkling", ModelKey::Inkling, "Inkling (Halogen)"),
-        ("flint", ModelKey::Flint, "Flint (Halogen)")
-    ]
-    .into_iter()
-    .map(|(id, key, name)| {
-        (
-            id,
-            name,
-            ModelRegistry::from_key(key)
-                .context
-                .unwrap_or(DEFAULT_CONTEXT),
-            DEFAULT_OUTPUT
-        )
-    })
-    .collect()
+fn model_limits(key: ModelKey) -> (String, u64, u64) {
+    (
+        format!("{} (Halogen)", key.label()),
+        ModelRegistry::from_key(key)
+            .context
+            .unwrap_or(DEFAULT_CONTEXT),
+        DEFAULT_OUTPUT
+    )
 }
 
 /// What the command should do with the provider entry.
@@ -118,23 +108,21 @@ fn provider_credentials(provider: &mut Map<String, Value>, api_key: &str) {
     }
 }
 
-/// The display name and the limits of a known model.
-fn model_limits(key: &str) -> (String, u64, u64) {
-    known_models()
-        .into_iter()
-        .find(|(known, ..)| *known == key)
-        .map_or_else(
-            || (format!("{key} (Halogen)"), DEFAULT_CONTEXT, DEFAULT_OUTPUT),
-            |(_, name, context, output)| (name.to_string(), context, output)
-        )
-}
-
 /// Register one model in the provider and make it the active one.
-fn register_model(root: &mut Map<String, Value>, models: &mut Map<String, Value>, key: &str) {
+///
+/// The entry the older Xenon wrote under the upstream key goes away with the
+/// canonical one, so the settings never hold two entries of one model.
+fn register_model(root: &mut Map<String, Value>, models: &mut Map<String, Value>, key: ModelKey) {
     let (name, limit_context, limit_output) = model_limits(key);
+    let id = key.as_str();
+
+    let legacy = key.upstream_key();
+    if legacy != id {
+        models.remove(legacy);
+    }
 
     let mut entry = models
-        .get(key)
+        .get(id)
         .and_then(|value| value.as_object().cloned())
         .unwrap_or_default();
 
@@ -146,21 +134,32 @@ fn register_model(root: &mut Map<String, Value>, models: &mut Map<String, Value>
             "output": limit_output,
         })
     );
-    models.insert(key.to_string(), Value::Object(entry));
+    models.insert(id.to_string(), Value::Object(entry));
 
-    root.insert("model".to_string(), Value::String(format!("xenon/{key}")));
+    root.insert("model".to_string(), Value::String(format!("xenon/{id}")));
 }
 
 /// Remove one model from the provider and pick another active model.
+///
+/// The legacy entry of the model goes away with the canonical one.
 fn unregister_model(
     root: &mut Map<String, Value>,
     models: &mut Map<String, Value>,
-    key: &str
+    key: ModelKey
 ) -> bool {
-    let removed = models.remove(key).is_some();
+    let id = key.as_str();
+    let legacy = key.upstream_key();
 
-    let active = format!("xenon/{key}");
-    if root.get("model").and_then(|value| value.as_str()) == Some(active.as_str()) {
+    let mut removed = models.remove(id).is_some();
+    if legacy != id {
+        removed |= models.remove(legacy).is_some();
+    }
+
+    let Some(active) = root.get("model").and_then(Value::as_str) else {
+        return removed;
+    };
+    let active_is = |candidate: &str| active == format!("xenon/{candidate}");
+    if active_is(id) || (legacy != id && active_is(legacy)) {
         let next = models.keys().next().cloned();
         match next {
             Some(next) => {
@@ -181,7 +180,8 @@ fn unregister_model(
 ///
 /// * `config` — the loaded Halogen Flash configuration.
 /// * `action` — whether to register the provider or to remove a model.
-/// * `model` — the model key for a single-model change.
+/// * `model` — the model for a single-model change; the name resolves to the
+///   canonical model key the registry knows.
 ///
 /// # Returns
 ///
@@ -189,12 +189,15 @@ fn unregister_model(
 ///
 /// # Errors
 ///
-/// Returns an error when the operation fails.
+/// Returns an error when the model names no registry entry or the operation
+/// fails.
 pub fn sync_opencode_config(
     config: &Config,
     action: SyncAction,
     model: Option<&str>
 ) -> AppResult<bool> {
+    let key = model.map(str::parse::<ModelKey>).transpose()?;
+
     let path = settings_path();
 
     let port = config.get::<u16>("PORT", "PORT", 0);
@@ -241,24 +244,30 @@ pub fn sync_opencode_config(
 
     match action {
         SyncAction::Sync => {
-            if let Some(key) = model {
+            if let Some(key) = key {
                 register_model(&mut root, &mut models, key);
-                crate::cli::output::ok(&format!("OpenCode now uses xenon/{key}."));
+                crate::cli::output::ok(&format!("OpenCode now uses xenon/{}.", key.as_str()));
             } else {
                 crate::cli::output::ok("The xenon provider is in the OpenCode settings.");
             }
         }
         SyncAction::Remove => {
-            let Some(key) = model else {
+            let Some(key) = key else {
                 return Err(AppError::Generic {
                     message: "Usage: xenon integrations opencode remove <model>".to_string()
                 });
             };
 
             if unregister_model(&mut root, &mut models, key) {
-                crate::cli::output::ok(&format!("OpenCode no longer uses xenon/{key}."));
+                crate::cli::output::ok(&format!(
+                    "OpenCode no longer uses xenon/{}.",
+                    key.as_str()
+                ));
             } else {
-                crate::cli::output::info(&format!("xenon/{key} is not in the OpenCode settings."));
+                crate::cli::output::info(&format!(
+                    "xenon/{} is not in the OpenCode settings.",
+                    key.as_str()
+                ));
             }
         }
     }
@@ -290,13 +299,10 @@ mod tests {
 
     #[test]
     fn the_client_limits_come_from_the_registry() {
-        for (id, key) in [
-            ("qwen", ModelKey::Qwen),
-            ("inkling", ModelKey::Inkling),
-            ("flint", ModelKey::Flint)
-        ] {
-            let (_, context, output) = model_limits(id);
-            assert_eq!(Some(context), ModelRegistry::from_key(key).context);
+        for key in crate::registry::MODEL_KEYS {
+            let (name, context, output) = model_limits(*key);
+            assert_eq!(name, format!("{} (Halogen)", key.label()));
+            assert_eq!(Some(context), ModelRegistry::from_key(*key).context);
             assert_eq!(output, DEFAULT_OUTPUT);
         }
     }

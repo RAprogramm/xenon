@@ -189,8 +189,7 @@ pub fn run(hook: &str) -> AppResult<bool> {
     match hook {
         "pre-commit" => {
             let passed = crate::dev::check::run(crate::dev::check::CheckOptions {
-                online: false,
-                full:   false
+                full: false
             })?;
             if !passed {
                 return Err(AppError::Generic {

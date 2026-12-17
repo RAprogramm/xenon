@@ -17,11 +17,9 @@ use crate::{
 pub fn run(cmd: DevCmd) -> AppResult<()> {
     match cmd {
         DevCmd::Check {
-            online,
             full
         } => {
             let options = crate::dev::check::CheckOptions {
-                online,
                 full
             };
             if !crate::dev::check::run(options)? {

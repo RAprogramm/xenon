@@ -57,10 +57,6 @@ pub enum OpencodeAction {
 pub enum DevCmd {
     /// Run every check this repository has.
     Check {
-        /// Also run the checks that need the network.
-        #[arg(long)]
-        online: bool,
-
         /// Also run the gates that compare the generated files with the
         /// history.
         #[arg(long)]
