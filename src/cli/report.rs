@@ -6,7 +6,7 @@
 
 use serde::Serialize;
 
-use crate::error::AppError;
+use crate::{cli::output::MARKER_WARN, error::AppError};
 
 /// The version of the JSON contract every `--json` document carries.
 ///
@@ -110,7 +110,10 @@ pub fn print_warnings(warnings: &[Warning], colors: &crate::cli::output::ColorSc
 
     let count = warnings.len();
     let noun = if count == 1 { "problem" } else { "problems" };
-    println!("  {} {count} {noun}", colors.colorize("yellow", "▲"));
+    println!(
+        "  {} {count} {noun}",
+        colors.colorize("yellow", MARKER_WARN)
+    );
     for warning in warnings {
         let line = match &warning.hint {
             Some(hint) if !warning.message.contains(hint.as_str()) => {
@@ -118,6 +121,6 @@ pub fn print_warnings(warnings: &[Warning], colors: &crate::cli::output::ColorSc
             }
             _ => warning.message.clone()
         };
-        println!("  {} {line}", colors.colorize("yellow", "▲"));
+        println!("  {} {line}", colors.colorize("yellow", MARKER_WARN));
     }
 }

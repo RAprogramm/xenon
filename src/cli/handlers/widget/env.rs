@@ -47,7 +47,7 @@ fn status_env(
     prompt_now: &str,
     compact_ms: &str
 ) -> String {
-    let running = !status.container_status.is_empty() && status.container_status != "not running";
+    let running = status.is_running();
     let search = match status.search_status {
         SearchStatus::Running => "running",
         SearchStatus::Stopped => "stopped",
@@ -58,13 +58,7 @@ fn status_env(
     put(&mut out, "SCHEMA", "1");
     put(&mut out, "UPDATED_MS", &now_ms().to_string());
     put(&mut out, "RUNNING", if running { "1" } else { "0" });
-    put(
-        &mut out,
-        "MODEL",
-        &status
-            .model
-            .map_or_else(String::new, |model| model.as_str().to_string())
-    );
+    put(&mut out, "MODEL", &show(status.model.as_ref()));
     put(&mut out, "VERSION", &show(status.version.as_ref()));
     put(&mut out, "PORT", &status.port.to_string());
     put(&mut out, "CONTAINER", &status.container_status);
@@ -107,12 +101,12 @@ fn status_env(
     put(
         &mut out,
         "DRAFT_TOTAL",
-        &counter_text(status.draft_tokens_total)
+        &show(status.draft_tokens_total.as_ref())
     );
     put(
         &mut out,
         "DRAFT_ACCEPTED",
-        &counter_text(status.draft_accepted_total)
+        &show(status.draft_accepted_total.as_ref())
     );
     put(&mut out, "COMPACT", &show(status.compact_total.as_ref()));
     put(&mut out, "COMPACT_MS", compact_ms);
@@ -181,17 +175,17 @@ fn current_rates(status: &server::status::StatusOutput) -> AppResult<(String, St
     let (compact_total, compact_ms) = compact_counters(status.compact_total, &previous, now_ms());
 
     let mut sample = String::new();
-    put(&mut sample, "DECODE_TOKENS", &counter_text(decode_tokens));
+    put(&mut sample, "DECODE_TOKENS", &show(decode_tokens.as_ref()));
     put(
         &mut sample,
         "DECODE_SECONDS",
-        &counter_text(status.decode_seconds_total)
+        &show(status.decode_seconds_total.as_ref())
     );
-    put(&mut sample, "PROMPT_TOKENS", &counter_text(prompt_tokens));
+    put(&mut sample, "PROMPT_TOKENS", &show(prompt_tokens.as_ref()));
     put(
         &mut sample,
         "PROMPT_SECONDS",
-        &counter_text(status.prompt_seconds_total)
+        &show(status.prompt_seconds_total.as_ref())
     );
     put(&mut sample, "PROMPT_RATE", &decimal(prompt));
     put(&mut sample, "COMPACT_TOTAL", &compact_total);
@@ -260,11 +254,6 @@ fn prompt_window(
     }
     let restarted = cur_tokens.is_some_and(|cur| cur < prev_tokens);
     (cur_tokens.is_some() && !restarted && carried.is_finite()).then_some(carried)
-}
-
-/// The counters of one refresh as `KEY=value` lines, for the next one.
-fn counter_text(value: Option<f64>) -> String {
-    value.map_or_else(String::new, |value| value.to_string())
 }
 
 /// The `KEY=value` pairs of a document, empty when it is missing.

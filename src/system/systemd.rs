@@ -56,3 +56,30 @@ pub async fn systemctl(args: &[&str]) -> AppResult<()> {
 
     Ok(())
 }
+
+/// Disable units, delete their files from the user unit directory, and
+/// reload the daemon.
+///
+/// # Arguments
+///
+/// * `disable` — the units to disable and stop.
+/// * `remove` — the unit files to delete, whether or not they are enabled.
+///
+/// # Errors
+///
+/// Returns an error when systemd refuses or a unit file cannot be removed.
+pub async fn remove_units(disable: &[&str], remove: &[&str]) -> AppResult<()> {
+    for unit in disable {
+        systemctl(&["disable", "--now", unit]).await?;
+    }
+
+    for unit in remove {
+        let path = unit_dir().join(unit);
+        if path.exists() {
+            std::fs::remove_file(&path)?;
+        }
+    }
+
+    systemctl(&["daemon-reload"]).await?;
+    Ok(())
+}

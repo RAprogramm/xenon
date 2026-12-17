@@ -57,11 +57,10 @@ pub fn print(shell: &str) -> AppResult<()> {
 
 /// Install the completion for one shell.
 ///
-/// Without a shell the default one is detected from `$SHELL`. The file lands
-/// where the shell reads it: bash and fish into their completion folders,
-/// nushell into the vendor autoload folder that loads at every start. When a
-/// shell needs a profile change, the exact lines are added to the profile —
-/// marked and idempotent, never twice.
+/// The file lands where the shell reads it: bash and fish into their
+/// completion folders, nushell into the vendor autoload folder that loads at
+/// every start. When a shell needs a profile change, the exact lines are
+/// added to the profile — marked and idempotent, never twice.
 ///
 /// # Arguments
 ///
@@ -71,21 +70,12 @@ pub fn print(shell: &str) -> AppResult<()> {
 ///
 /// Returns an error when the script cannot be written or the profile cannot
 /// be read.
-pub fn install(shell: &str) -> AppResult<()> {
+pub fn install(shell: crate::cli::args::ShellKind) -> AppResult<()> {
     let home = dirs::home_dir().ok_or_else(|| AppError::Generic {
         message: "the home directory is not set".to_string()
     })?;
 
-    let kind = crate::cli::args::ShellKind::from_env_name(shell).ok_or_else(|| {
-        AppError::InvalidArgument {
-            details: format!(
-                "unknown shell `{shell}`, expected one of: {}",
-                shell_names().join(", ")
-            )
-        }
-    })?;
-
-    let report = match kind {
+    let report = match shell {
         crate::cli::args::ShellKind::Bash => install_bash(&home)?,
         crate::cli::args::ShellKind::Zsh => install_zsh(&home)?,
         crate::cli::args::ShellKind::Fish => install_fish(&home)?,
@@ -210,28 +200,6 @@ fn append_profile_line(path: &std::path::Path, marker: &str, lines: &str) -> App
         .open(path)?;
     file.write_all(lines.as_bytes())?;
     Ok(())
-}
-
-/// The shell the `$SHELL` variable names.
-///
-/// # Errors
-///
-/// Returns an error when the variable is missing or names an unsupported
-/// shell.
-pub fn detect_shell() -> AppResult<String> {
-    let shell = std::env::var("SHELL").unwrap_or_default();
-    let name = shell.rsplit('/').next().unwrap_or_default();
-    crate::cli::args::ShellKind::from_env_name(name).map_or_else(
-        || {
-            Err(AppError::Generic {
-                message: format!(
-                    "cannot detect the shell from `$SHELL` ({shell}). Name one: {}",
-                    shell_names().join(", ")
-                )
-            })
-        },
-        |kind| Ok(kind.as_str().to_string())
-    )
 }
 
 /// Write the completion script for one shell into the buffer.

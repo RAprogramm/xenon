@@ -10,7 +10,8 @@ use crate::{
         output::init_colors
     },
     config::{Config, config_fallback_path, source_path},
-    error::AppResult
+    error::{AppError, AppResult},
+    registry::models::ModelKey
 };
 
 /// Run the CLI.
@@ -79,10 +80,15 @@ pub async fn run(cli: Cli) -> AppResult<()> {
             crate::cli::args::CompletionsAction::Install {
                 shell
             } => {
-                let detected = shell.map_or_else(crate::completions::detect_shell, |kind| {
-                    Ok(kind.as_str().to_string())
-                })?;
-                crate::completions::install(&detected)
+                let Some(kind) = shell.or_else(crate::cli::args::ShellKind::detect) else {
+                    return Err(AppError::InvalidArgument {
+                        details: format!(
+                            "cannot detect the shell. Name one: {}",
+                            crate::completions::shell_names().join(", ")
+                        )
+                    });
+                };
+                crate::completions::install(kind)
             }
             other => other.shell().map_or(Ok(()), crate::completions::print)
         },
@@ -234,11 +240,8 @@ fn create_config(path: &std::path::Path) -> AppResult<Config> {
         config.port = Some(Config::DEFAULT_PORT);
     }
     if config.models_dir.is_none() {
-        config.models_dir = Some(
-            dirs::home_dir()
-                .unwrap_or_else(|| std::path::PathBuf::from("/"))
-                .join("models/halogen/qwen")
-        );
+        let dir = crate::registry::model_dir(ModelKey::Qwen, &config);
+        config.models_dir = Some(dir);
     }
     if config.halogen_image.is_none() {
         config.halogen_image = Some(crate::config::images::HALOGEN_RECOMMENDED_IMAGE.to_string());

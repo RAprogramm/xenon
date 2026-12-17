@@ -9,7 +9,7 @@ use crate::{
     cli::output::{info, ok},
     config::Config,
     error::{AppError, AppResult},
-    system::systemd::{systemctl, unit_dir, user_systemd_reachable}
+    system::systemd::{remove_units, systemctl, unit_dir, user_systemd_reachable}
 };
 
 const SERVICE_NAME: &str = "halogen-flash.service";
@@ -139,14 +139,7 @@ WantedBy=default.target
 ///
 /// Returns an error when the operation fails.
 pub async fn autostart_disable() -> AppResult<()> {
-    systemctl(&["disable", "--now", SERVICE_NAME]).await?;
-
-    let path = unit_path();
-    if path.exists() {
-        std::fs::remove_file(&path)?;
-    }
-
-    systemctl(&["daemon-reload"]).await?;
+    remove_units(&[SERVICE_NAME], &[SERVICE_NAME]).await?;
 
     ok("Autostart is off.");
     Ok(())

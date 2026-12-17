@@ -239,6 +239,46 @@ impl ShellKind {
             _ => None
         }
     }
+
+    /// The shell this program runs in, when it can be detected.
+    ///
+    /// The process tree wins: the shell that started this program is the
+    /// shell the detection names. `$SHELL` is the fallback when the tree
+    /// holds no shell.
+    #[must_use]
+    pub fn detect() -> Option<Self> {
+        ancestor_shell().or_else(|| {
+            std::env::var("SHELL").ok().and_then(|shell| {
+                Self::from_env_name(shell.rsplit('/').next().unwrap_or_default())
+            })
+        })
+    }
+}
+
+/// The shell named by the closest ancestor process that is a shell.
+fn ancestor_shell() -> Option<ShellKind> {
+    let mut pid = std::process::id();
+    for _ in 0..16 {
+        let status = std::fs::read_to_string(format!("/proc/{pid}/status")).ok()?;
+        let parent: u32 = status
+            .lines()
+            .find_map(|line| line.strip_prefix("PPid:"))?
+            .trim()
+            .parse()
+            .ok()?;
+        if parent <= 1 {
+            return None;
+        }
+        let comm = std::fs::read_to_string(format!("/proc/{parent}/comm"))
+            .ok()?
+            .trim()
+            .to_string();
+        if let Some(kind) = ShellKind::from_env_name(&comm) {
+            return Some(kind);
+        }
+        pid = parent;
+    }
+    None
 }
 
 /// What the completions command does.
@@ -259,8 +299,8 @@ pub enum CompletionsAction {
     Zsh,
     /// Write the completion where the shell reads it.
     Install {
-        /// The shell the completion is installed for. Detected from $SHELL
-        /// when missing.
+        /// The shell the completion is installed for. Detected from the
+        /// running shell when missing.
         #[arg(value_enum)]
         shell: Option<ShellKind>
     }

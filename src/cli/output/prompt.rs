@@ -95,7 +95,7 @@ pub fn ask_yes_no(prompt: &str, default_yes: bool) -> AppResult<bool> {
 
 /// Mask a secret for display, keeping only the edges.
 ///
-/// Keys shorter than 8 characters are fully masked.
+/// Keys of 8 characters or fewer are fully masked.
 ///
 /// # Arguments
 ///

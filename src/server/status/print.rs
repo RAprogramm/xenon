@@ -11,7 +11,7 @@ use super::{
     text::update_checked_text
 };
 use crate::{
-    cli::output::{ColorScheme, field, fmt_count, fmt_num},
+    cli::output::{ColorScheme, MARKER_OK, MARKER_WARN, field, fmt_count, fmt_num},
     registry::models::ModelKey
 };
 
@@ -25,9 +25,9 @@ pub fn print_cli(colors: &ColorScheme) {
     let install = crate::dev::install::installed_path().display().to_string();
     let stale = crate::dev::install::staleness();
     let mark = if stale.is_none() {
-        colors.colorize("green", "●")
+        colors.colorize("green", MARKER_OK)
     } else {
-        colors.colorize("yellow", "▲")
+        colors.colorize("yellow", MARKER_WARN)
     };
     let value = stale.map_or_else(
         || format!("{install} · up to date"),
@@ -143,12 +143,15 @@ impl StatusOutput {
     /// that is gone.
     fn server_state(&self, colors: &ColorScheme) -> String {
         if self.version.is_none() && !self.is_running() {
-            return colors.colorize("yellow", "▲ not installed — run `xenon init`");
+            return colors.colorize(
+                "yellow",
+                &format!("{MARKER_WARN} not installed — run `xenon init`")
+            );
         }
         if self.is_running() {
             return format!(
                 "{} {}",
-                colors.colorize("green", "●"),
+                colors.colorize("green", MARKER_OK),
                 self.container_status
             );
         }
@@ -190,9 +193,9 @@ impl StatusOutput {
         };
         let text = format!("{in_flight} of {slots} in use{waiting}");
         Some(if in_flight > 0 || queued > 0 {
-            format!("{} {text}", colors.colorize("yellow", "▲"))
+            format!("{} {text}", colors.colorize("yellow", MARKER_WARN))
         } else {
-            format!("{} {text}", colors.colorize("green", "●"))
+            format!("{} {text}", colors.colorize("green", MARKER_OK))
         })
     }
 
@@ -201,7 +204,7 @@ impl StatusOutput {
         let tok_s = self.decode_tok_s?;
         Some(format!(
             "{} {tok_s:.1} tok/s average",
-            colors.colorize("green", "●")
+            colors.colorize("green", MARKER_OK)
         ))
     }
 
@@ -214,7 +217,7 @@ impl StatusOutput {
         );
         Some(format!(
             "{} {} prompt at {:.0} tok/s · {} generated",
-            colors.colorize("green", "●"),
+            colors.colorize("green", MARKER_OK),
             fmt_count(prompt_total),
             prompt_tok_s,
             fmt_count(gen_total)
@@ -227,7 +230,7 @@ impl StatusOutput {
         let pool = self.kv_pool_positions?;
         let Some(used) = self.kv_used_positions else {
             let text = format!("{kv_type} · pool {} positions", fmt_num(pool));
-            return Some(format!("{} {text}", colors.colorize("green", "●")));
+            return Some(format!("{} {text}", colors.colorize("green", MARKER_OK)));
         };
         let percent = self.kv_percent().unwrap_or(0);
         let text = format!(
@@ -237,9 +240,9 @@ impl StatusOutput {
             fmt_num(pool)
         );
         Some(match percent {
-            0..=69 => format!("{} {text}", colors.colorize("green", "●")),
-            70..=89 => format!("{} {text}", colors.colorize("yellow", "▲")),
-            _ => format!("{} {text}", colors.colorize("red", "▲"))
+            0..=69 => format!("{} {text}", colors.colorize("green", MARKER_OK)),
+            70..=89 => format!("{} {text}", colors.colorize("yellow", MARKER_WARN)),
+            _ => format!("{} {text}", colors.colorize("red", MARKER_WARN))
         })
     }
 
@@ -264,8 +267,18 @@ impl StatusOutput {
     fn update_line(&self, colors: &ColorScheme) -> String {
         let checked = update_checked_text();
         self.update_hint.as_ref().map_or_else(
-            || format!("{} up to date · {checked}", colors.colorize("green", "●")),
-            |hint| format!("{} {hint} · {checked}", colors.colorize("yellow", "▲"))
+            || {
+                format!(
+                    "{} up to date · {checked}",
+                    colors.colorize("green", MARKER_OK)
+                )
+            },
+            |hint| {
+                format!(
+                    "{} {hint} · {checked}",
+                    colors.colorize("yellow", MARKER_WARN)
+                )
+            }
         )
     }
 
@@ -274,15 +287,15 @@ impl StatusOutput {
         match self.search_status {
             SearchStatus::Running => format!(
                 "{} on — the local service answers",
-                colors.colorize("green", "●")
+                colors.colorize("green", MARKER_OK)
             ),
             SearchStatus::Stopped => format!(
                 "{} off — stopped. Start it: xenon search start",
-                colors.colorize("yellow", "▲")
+                colors.colorize("yellow", MARKER_WARN)
             ),
             SearchStatus::NotSetup => format!(
                 "{} off — not set up: xenon search install",
-                colors.colorize("yellow", "▲")
+                colors.colorize("yellow", MARKER_WARN)
             )
         }
     }

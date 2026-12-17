@@ -12,8 +12,8 @@ use tokio::{
 
 use crate::{
     cli::{
-        handlers::pretty_log::{Level, format_line},
-        output::{hint, scheme}
+        handlers::pretty_log::{Entry, Level, format_line},
+        output::{MARKER_OK, hint, scheme}
     },
     error::{AppError, AppResult}
 };
@@ -234,15 +234,7 @@ fn print_pretty_all(content: &str) {
     let (requests, errors) = count_lines(content);
 
     for entry in crate::cli::handlers::pretty_log::entries(content) {
-        let text = &entry.text;
-        let styled = match entry.level {
-            Level::Error => colors.colorize("red", text),
-            Level::Warning => colors.colorize("yellow", text),
-            Level::Success => colors.colorize("green", &format!("● {text}")),
-            Level::Info => colors.colorize("cyan", text),
-            Level::Muted => colors.colorize("dim", text)
-        };
-        println!("{styled}");
+        println!("{}", styled_entry(colors, &entry));
     }
 
     println!();
@@ -275,16 +267,22 @@ fn print_pretty_line(line: &str) {
     let colors = scheme();
 
     if let Some(entry) = format_line(line) {
-        let styled = match entry.level {
-            Level::Error => colors.colorize("red", &entry.text),
-            Level::Warning => colors.colorize("yellow", &entry.text),
-            Level::Success => colors.colorize("green", &format!("● {}", entry.text)),
-            Level::Info => colors.colorize("cyan", &entry.text),
-            Level::Muted => colors.colorize("dim", &entry.text)
-        };
-        println!("{styled}");
+        println!("{}", styled_entry(colors, &entry));
     } else {
         println!("{line}");
+    }
+}
+
+/// One pretty entry in the colors of the terminal: the success marker goes
+/// before the text so the line reads as a positive event.
+fn styled_entry(colors: &crate::cli::output::ColorScheme, entry: &Entry) -> String {
+    let text = &entry.text;
+    match entry.level {
+        Level::Error => colors.colorize("red", text),
+        Level::Warning => colors.colorize("yellow", text),
+        Level::Success => colors.colorize("green", &format!("{MARKER_OK} {text}")),
+        Level::Info => colors.colorize("cyan", text),
+        Level::Muted => colors.colorize("dim", text)
     }
 }
 

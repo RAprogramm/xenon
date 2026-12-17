@@ -4,6 +4,8 @@
 //! Pretty log formatting: strip the podman noise, keep only the useful
 //! information and mark every line with a level so the widget can colour it.
 
+use crate::cli::output::{MARKER_ERR, MARKER_OK, MARKER_WARN};
+
 /// The level of a single log line: drives colour in the widget and the
 /// terminal.
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
@@ -23,29 +25,6 @@ pub struct Entry {
     pub text:  String
 }
 
-/// Format the whole raw log tail: drop the noise, keep the signal.
-///
-/// # Arguments
-///
-/// * `raw` — the raw log text as written by the container runtime.
-///
-/// # Returns
-///
-/// The pretty-formatted text, one entry per line, newest last.
-#[must_use]
-pub fn format(raw: &str) -> String {
-    let mut out = String::new();
-    for line in raw.lines() {
-        if let Some(entry) = format_line(line) {
-            if !out.is_empty() {
-                out.push('\n');
-            }
-            out.push_str(&entry.text);
-        }
-    }
-    out
-}
-
 /// Format every line of the raw log with a one-character level prefix, so a
 /// widget can colour each line without re-parsing it.
 ///
@@ -61,13 +40,13 @@ pub fn format_for_widget(raw: &str) -> String {
                 out.push('\n');
             }
             let prefix = match entry.level {
-                Level::Error => "✖ ",
-                Level::Warning => "▲ ",
-                Level::Success => "● ",
-                Level::Info => "• ",
-                Level::Muted => "  "
+                Level::Error => format!("{MARKER_ERR} "),
+                Level::Warning => format!("{MARKER_WARN} "),
+                Level::Success => format!("{MARKER_OK} "),
+                Level::Info => "• ".to_string(),
+                Level::Muted => "  ".to_string()
             };
-            out.push_str(prefix);
+            out.push_str(&prefix);
             out.push_str(&entry.text);
         }
     }
@@ -262,7 +241,6 @@ fn level_of(content: &str) -> Level {
         || c.contains("shutdown complete")
         || c.contains("READY")
         || c.contains("listening on")
-        || c.contains("Application startup complete")
     {
         return Level::Success;
     }
@@ -308,28 +286,38 @@ fn trim_long(text: &str) -> String {
 mod tests {
     use super::*;
 
+    /// The kept entry texts of the raw log, one per line — what the pretty
+    /// view shows, minus the colours.
+    fn pretty(raw: &str) -> String {
+        entries(raw)
+            .into_iter()
+            .map(|entry| entry.text)
+            .collect::<Vec<_>>()
+            .join("\n")
+    }
+
     #[test]
     fn drops_oom_score_adj_noise() {
         let raw = "2026-12-16T12:53:46.155294346+07:00 stderr F halogen: oom_score_adj 200 -> 500: if the host runs out of memory\n";
-        assert_eq!(format(raw), "");
+        assert_eq!(pretty(raw), "");
     }
 
     #[test]
     fn drops_file_check_noise() {
         let raw = "2026-12-16T12:53:48.430958571+07:00 stdout F halogen npu: decider-0.8b: 32 files checked against this image's record\n";
-        assert_eq!(format(raw), "");
+        assert_eq!(pretty(raw), "");
     }
 
     #[test]
     fn drops_buckets_noise() {
         let raw = "2026-12-16T12:53:51.006549857+07:00 stdout F npu_api: decider-0.8b on the NPU engine at 127.0.0.1:8740 (buckets u0, u1, u10; contexts 4)\n";
-        assert_eq!(format(raw), "");
+        assert_eq!(pretty(raw), "");
     }
 
     #[test]
     fn keeps_startup_complete() {
         let raw = "2026-12-16T12:53:51.206926285+07:00 stderr F INFO:     Application startup complete.\n";
-        let out = format(raw);
+        let out = pretty(raw);
         assert_ne!(out, "");
         assert!(out.contains("startup complete"));
     }
@@ -337,20 +325,20 @@ mod tests {
     #[test]
     fn keeps_readiness() {
         let raw = "2026-12-16T12:53:49.635599169+07:00 stdout F READY hidden 1024 layers 24 order c8 threads 8\n";
-        let out = format(raw);
+        let out = pretty(raw);
         assert!(out.contains("READY"));
     }
 
     #[test]
     fn drops_successful_access_logs() {
         let raw = "2026-12-16T12:53:51.997854218+07:00 stdout F INFO:     169.254.2.1:59640 - \"GET /v1/models HTTP/1.1\" 200 OK\n";
-        assert_eq!(format(raw), "");
+        assert_eq!(pretty(raw), "");
     }
 
     #[test]
     fn keeps_error_access_logs() {
         let raw = "2026-12-16T12:54:55.584472777+07:00 stdout F INFO:     169.254.2.1:45830 - \"POST /v1/messages?beta=true HTTP/1.1\" 404 Not Found\n";
-        let out = format(raw);
+        let out = pretty(raw);
         assert_ne!(out, "");
         assert!(out.contains("404"));
     }
@@ -358,14 +346,14 @@ mod tests {
     #[test]
     fn keeps_errors_red() {
         let raw = "2026-12-16T12:53:51.000000000+07:00 stderr F ERROR: something failed\n";
-        let out = format(raw);
+        let out = pretty(raw);
         assert!(out.contains("ERROR"));
     }
 
     #[test]
     fn plain_lines_pass_through() {
         let raw = "serve_api: NPU-only, listening on [::] and 0.0.0.0:8731\n";
-        let out = format(raw);
+        let out = pretty(raw);
         assert!(out.contains("listening on"));
     }
 
@@ -378,12 +366,12 @@ mod tests {
     }
 
     #[test]
-    fn format_survives_multibyte_truncation() {
+    fn pretty_survives_multibyte_truncation() {
         let raw = format!(
             "2026-12-16T12:53:51.000000000+07:00 stdout F serve_api: {}→tail\n",
             "a".repeat(118)
         );
-        let out = format(&raw);
+        let out = pretty(&raw);
         assert_eq!(out, format!("serve_api: {}…", "a".repeat(118)));
     }
 

@@ -5,6 +5,13 @@
 
 use super::colors::{ColorScheme, LABEL_WIDTH, scheme};
 
+/// The marker for something that works.
+pub const MARKER_OK: &str = "●";
+/// The marker for something that needs attention.
+pub const MARKER_WARN: &str = "▲";
+/// The marker for something that failed.
+pub const MARKER_ERR: &str = "✖";
+
 /// Print the next-step hint: dim italic, one line, with the example.
 ///
 /// Every command ends with one, so the user always knows what to do next.
@@ -29,7 +36,7 @@ pub fn info(msg: &str) {
 /// * `msg` — what happened.
 pub fn ok(msg: &str) {
     let colors = scheme();
-    eprintln!("{} {msg}", colors.colorize("green", "●"));
+    eprintln!("{} {msg}", colors.colorize("green", MARKER_OK));
 }
 
 /// Print a line that reports something the user should look at.
@@ -39,18 +46,7 @@ pub fn ok(msg: &str) {
 /// * `msg` — what to look at.
 pub fn warn(msg: &str) {
     let colors = scheme();
-    eprintln!("{} {msg}", colors.colorize("yellow", "▲"));
-}
-
-/// Print a line that reports a failure and end the program.
-///
-/// # Arguments
-///
-/// * `msg` — what went wrong.
-pub fn err(msg: &str) -> ! {
-    let colors = scheme();
-    eprintln!("{} {msg}", colors.colorize("red", "✖"));
-    std::process::exit(1);
+    eprintln!("{} {msg}", colors.colorize("yellow", MARKER_WARN));
 }
 
 /// Print a heading of a report.
@@ -100,18 +96,4 @@ pub fn field_w(label: &str, value: &str, width: usize) {
 pub fn bold_field(colors: &ColorScheme, label: &str, value: &str) {
     let padded = format!("{label:<LABEL_WIDTH$}");
     println!("  {}  {value}", colors.colorize("bold", &padded));
-}
-
-/// Print a table row with aligned columns.
-///
-/// # Arguments
-///
-/// * `cols` — the cells of the row.
-/// * `widths` — the width of every column.
-pub fn print_table_row(cols: &[&str], widths: &[usize]) {
-    for (index, (col, width)) in cols.iter().zip(widths).enumerate() {
-        let padding = if index == cols.len() - 1 { 0 } else { 2 };
-        print!("{:<width$}{}", col, " ".repeat(padding), width = width);
-    }
-    println!();
 }

@@ -43,9 +43,7 @@ pub async fn init(config: &Config, lowvram: bool, yes: bool) -> AppResult<()> {
         }
     }
 
-    let local = std::path::PathBuf::from("config.env");
-    let fallback = crate::config::config_fallback_path();
-    let configured = local.exists() || fallback.exists();
+    let configured = crate::config::source_path().exists();
     if configured {
         ok("The settings are in place");
     } else {

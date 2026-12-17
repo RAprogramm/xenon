@@ -10,7 +10,7 @@ use crate::{
     config::Config,
     error::{AppError, AppResult},
     server,
-    system::systemd::{systemctl, unit_dir, user_systemd_reachable}
+    system::systemd::{remove_units, systemctl, unit_dir, user_systemd_reachable}
 };
 
 /// The unit the refresh runs under.
@@ -90,14 +90,7 @@ async fn remove_timer() -> AppResult<()> {
         return Ok(());
     }
 
-    systemctl(&["disable", "--now", TIMER_NAME]).await?;
-    for unit in [SERVICE_NAME, TIMER_NAME] {
-        let path = unit_dir().join(unit);
-        if path.exists() {
-            std::fs::remove_file(&path)?;
-        }
-    }
-    systemctl(&["daemon-reload"]).await?;
+    remove_units(&[TIMER_NAME], &[SERVICE_NAME, TIMER_NAME]).await?;
 
     ok("The widget timer is removed. The files keep the last status they got.");
     Ok(())

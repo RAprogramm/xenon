@@ -20,19 +20,6 @@ struct ShellTarget {
     line:   String
 }
 
-/// The shell the startup file gets written for, detected automatically.
-///
-/// The process tree wins: the shell that started this program is the shell the
-/// key has to reach. `$SHELL` is the fallback when the tree holds no shell.
-#[must_use]
-pub fn detect_shell() -> Option<ShellKind> {
-    ancestor_shell().or_else(|| {
-        std::env::var("SHELL").ok().and_then(|shell| {
-            ShellKind::from_env_name(shell.rsplit('/').next().unwrap_or_default())
-        })
-    })
-}
-
 /// Write the key into the detected shell's startup file.
 ///
 /// Returns the file that holds the key, or `None` when no shell or no startup
@@ -42,7 +29,7 @@ pub fn detect_shell() -> Option<ShellKind> {
 ///
 /// Returns an error when the file cannot be created or written.
 pub fn write_api_key(key: &str) -> AppResult<Option<PathBuf>> {
-    let Some(kind) = detect_shell() else {
+    let Some(kind) = ShellKind::detect() else {
         return Ok(None);
     };
     let Some(home) = dirs::home_dir() else {
@@ -180,32 +167,6 @@ fn replace_or_append(content: &str, marker: &str, line: &str, comment: &str) -> 
         out.push('\n');
     }
     out
-}
-
-/// The shell named by the closest ancestor process that is a shell.
-fn ancestor_shell() -> Option<ShellKind> {
-    let mut pid = std::process::id();
-    for _ in 0..16 {
-        let status = std::fs::read_to_string(format!("/proc/{pid}/status")).ok()?;
-        let parent: u32 = status
-            .lines()
-            .find_map(|line| line.strip_prefix("PPid:"))?
-            .trim()
-            .parse()
-            .ok()?;
-        if parent <= 1 {
-            return None;
-        }
-        let comm = std::fs::read_to_string(format!("/proc/{parent}/comm"))
-            .ok()?
-            .trim()
-            .to_string();
-        if let Some(kind) = ShellKind::from_env_name(&comm) {
-            return Some(kind);
-        }
-        pid = parent;
-    }
-    None
 }
 
 #[cfg(test)]
