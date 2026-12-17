@@ -20,29 +20,40 @@ pub fn model_size_human(key: &ModelKey, config: &Config) -> String {
 ///
 /// # Returns
 ///
-/// The apparent size in gibibytes, or `-` when the folder is missing or
-/// cannot be measured.
+/// The apparent size in gibibytes, or `-` when the folder is missing.
 #[must_use]
 pub fn dir_size_human(dir: &std::path::Path) -> String {
     if !dir.exists() {
         return "-".to_string();
     }
-    let output = std::process::Command::new("du")
-        .args(["-sb", &dir.to_string_lossy()])
-        .output();
-    match output {
-        Ok(out) if out.status.success() => {
-            let bytes = String::from_utf8_lossy(&out.stdout)
-                .split_whitespace()
-                .next()
-                .and_then(|value| value.parse::<u64>().ok());
-            bytes.map_or_else(
-                || "-".to_string(),
-                |bytes| format!("{} GiB", gibibytes(bytes))
-            )
+    let bytes = dir_size_recursive(dir);
+    format!("{} GiB", gibibytes(bytes))
+}
+
+/// Recursively calculate directory size in bytes.
+///
+/// # Arguments
+///
+/// * `path` — the folder to measure.
+///
+/// # Returns
+///
+/// The sum of the sizes of every file under the folder.
+#[must_use]
+pub fn dir_size_recursive(path: &std::path::Path) -> u64 {
+    let mut total = 0u64;
+    if let Ok(entries) = std::fs::read_dir(path) {
+        for entry in entries.flatten() {
+            if let Ok(meta) = entry.metadata() {
+                if meta.is_dir() {
+                    total += dir_size_recursive(&entry.path());
+                } else {
+                    total += meta.len();
+                }
+            }
         }
-        _ => "-".to_string()
     }
+    total
 }
 
 /// The whole gibibytes of a number of bytes.

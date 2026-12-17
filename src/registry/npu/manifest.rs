@@ -11,30 +11,13 @@ use super::{
     model::{FetchTask, ModelCheckResult, NpuModel, NpuModelFile},
     queries::file_matches
 };
-use crate::error::AppResult;
+use crate::{error::AppResult, registry::size::dir_size_recursive};
 
 /// Parsed NPU manifest from the container image.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct NpuManifest {
     pub models: HashMap<String, NpuModel>,
     pub order:  Vec<String>
-}
-
-/// Recursively calculate directory size in bytes.
-pub fn dir_size_recursive(path: &Path) -> u64 {
-    let mut total = 0u64;
-    if let Ok(entries) = std::fs::read_dir(path) {
-        for entry in entries.flatten() {
-            if let Ok(meta) = entry.metadata() {
-                if meta.is_dir() {
-                    total += dir_size_recursive(&entry.path());
-                } else {
-                    total += meta.len();
-                }
-            }
-        }
-    }
-    total
 }
 
 impl NpuManifest {

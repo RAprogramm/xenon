@@ -31,9 +31,7 @@ pub async fn host_check(config: &Config) -> AppResult<()> {
     let iommu = iommu_state()?;
     field("IOMMU", &iommu_display(iommu, colors));
 
-    match crate::registry::npu::NpuDevice::from_env()
-        .or_else(crate::registry::npu::NpuDevice::detect)
-    {
+    match crate::registry::npu::NpuDevice::resolve() {
         Some(device) => {
             let path = device.path.to_string_lossy();
             field("Device", &colors.colorize("green", &path));

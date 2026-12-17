@@ -38,6 +38,12 @@ impl NpuDevice {
                 path
             })
     }
+
+    /// The device the environment names, or the one the machine has.
+    #[must_use]
+    pub fn resolve() -> Option<Self> {
+        Self::from_env().or_else(Self::detect)
+    }
 }
 
 /// NPU model entry from the image manifest.

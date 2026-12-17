@@ -256,20 +256,6 @@ impl ContainerSpec {
         Ok(())
     }
 
-    /// The image the configuration names, or the error that it is missing.
-    fn image_or_error(config: &Config) -> AppResult<String> {
-        config
-            .halogen_image
-            .clone()
-            .ok_or_else(|| AppError::ConfigInvalid {
-                path:   config
-                    .source_path
-                    .as_ref()
-                    .map_or_default(|p| p.display().to_string()),
-                reason: "HALOGEN_IMAGE not set".to_string()
-            })
-    }
-
     /// Build the specification of the main model.
     ///
     /// # Arguments
@@ -295,16 +281,7 @@ impl ContainerSpec {
     ) -> AppResult<Self> {
         let publish = PublishArgs::from_config(config)?;
         let gpu = GpuArgs::engine_defaults();
-        let models_dir = config
-            .models_dir
-            .as_ref()
-            .ok_or_else(|| AppError::ConfigInvalid {
-                path:   config
-                    .source_path
-                    .as_ref()
-                    .map_or_default(|p| p.display().to_string()),
-                reason: "MODELS_DIR not set".to_string()
-            })?;
+        let models_dir = config.configured_models_dir()?;
 
         let mut env = Self::main_model_env(config, kv8);
 
@@ -324,14 +301,14 @@ impl ContainerSpec {
 
         if npu_models.is_some() && npu_device.is_some() {
             let npu_dir = crate::registry::npu::npu_dir();
-            Self::copy_npu_weights_into_model_dir(&npu_dir, models_dir)?;
+            Self::copy_npu_weights_into_model_dir(&npu_dir, &models_dir)?;
         }
 
         Self::check_kv8_composable_conflict(&env, kv8)?;
 
         Ok(Self {
             name: MAIN_CONTAINER.to_string(),
-            image: Self::image_or_error(config)?,
+            image: config.configured_image()?,
             gpu_args: gpu,
             publish_args: publish,
             env,
@@ -377,7 +354,7 @@ impl ContainerSpec {
             .or(registry.image)
         {
             Some(image) => image,
-            None => Self::image_or_error(config)?
+            None => config.configured_image()?
         };
 
         let mut env = Vec::new();
@@ -495,7 +472,7 @@ impl ContainerSpec {
 
         Ok(Self {
             name: MAIN_CONTAINER.to_string(),
-            image: Self::image_or_error(config)?,
+            image: config.configured_image()?,
             gpu_args: gpu,
             publish_args: publish,
             env,

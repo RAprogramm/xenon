@@ -104,8 +104,7 @@ async fn npu_status(config: &Config) -> AppResult<()> {
     let colors = scheme();
 
     let model_ids = configured_npu_ids(config);
-    let device = crate::registry::npu::NpuDevice::from_env()
-        .or_else(crate::registry::npu::NpuDevice::detect);
+    let device = crate::registry::npu::NpuDevice::resolve();
 
     println!("NPU — the models that run on the accelerator");
     println!();

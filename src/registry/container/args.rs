@@ -123,7 +123,6 @@ impl PublishArgs {
     }
 }
 
-/// Check if an IPv4 address belongs to this machine.
 /// The address as podman takes it in a published port.
 ///
 /// Podman reads a port only after an address it can parse, so the loopback

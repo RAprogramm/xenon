@@ -109,23 +109,15 @@ pub fn resolve_shared_container_model() -> ModelKey {
 
 /// Read the `HALOGEN_CHECKPOINT` of a running container, if any.
 fn container_checkpoint(name: &str) -> Option<String> {
-    let output = std::process::Command::new("podman")
-        .args([
-            "inspect",
-            "--format",
-            "{{range .Config.Env}}{{println .}}{{end}}",
-            name
-        ])
-        .output()
-        .ok()?;
-    if !output.status.success() {
-        return None;
-    }
-    String::from_utf8_lossy(&output.stdout)
-        .lines()
-        .find_map(|line| line.strip_prefix("HALOGEN_CHECKPOINT="))
-        .map(|v| v.trim().to_string())
-        .filter(|v| !v.is_empty())
+    crate::podman::container_env(name)
+        .ok()?
+        .into_iter()
+        .find_map(|line| {
+            line.strip_prefix("HALOGEN_CHECKPOINT=")
+                .map(str::trim)
+                .filter(|value| !value.is_empty())
+                .map(str::to_string)
+        })
 }
 
 /// The names of all running containers.
