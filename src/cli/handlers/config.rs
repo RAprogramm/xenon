@@ -117,7 +117,7 @@ pub async fn rotate_key(config: &mut Config) -> AppResult<()> {
     info("The server reads the API key when it starts. Rotating it restarts the server.");
     let key = crate::config::loader::generate_api_key()?;
     let path = source_path();
-    let backup = crate::config::loader::rewrite_config_key(&path, "HALOGEN_API_KEY", &key, None)?;
+    let backup = crate::config::loader::rewrite_config_key(&path, "HALOGEN_API_KEY", &key)?;
     config.halogen_api_key = Some(key.clone());
     ok(&format!("New API key: {}", masked("HALOGEN_API_KEY", &key)));
     info(&format!(

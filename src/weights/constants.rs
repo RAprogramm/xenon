@@ -43,9 +43,6 @@ pub const TOKENIZER_REQUIRED: &[&str] = &[
     "tokenizer/tokenizer_config.json"
 ];
 
-/// Minimum image version for v2 support.
-pub const V2_MIN_IMAGE: &str = "0.15.0";
-
 /// Minimum image version for ht43 support.
 pub const HT43_MIN_IMAGE: &str = "0.16.0";
 

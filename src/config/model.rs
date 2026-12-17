@@ -3,10 +3,7 @@
 
 //! The configuration type and the accessors over its fields.
 
-use std::{
-    collections::HashSet,
-    path::{Path, PathBuf}
-};
+use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 
@@ -344,12 +341,6 @@ impl Config {
             });
         }
         Ok(())
-    }
-
-    /// Get the allowed keys as a `HashSet` for validation.
-    #[must_use]
-    pub fn allowed_keys() -> HashSet<&'static str> {
-        fields::all_keys().into_iter().collect()
     }
 }
 

@@ -38,12 +38,6 @@ pub const fn searxng_image() -> &'static str {
     SEARXNG_IMAGE
 }
 
-/// Minimum Halogen Flash version that supports web search.
-#[must_use]
-pub const fn min_search_version() -> &'static str {
-    MIN_SEARCH_VERSION
-}
-
 #[cfg(test)]
 mod tests {
 

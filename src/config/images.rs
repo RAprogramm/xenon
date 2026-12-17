@@ -106,34 +106,6 @@ fn numeric_tag(image: &str) -> Option<&str> {
     tag.starts_with(|c: char| c.is_ascii_digit()).then_some(tag)
 }
 
-/// Get the version from the registry (upstream).
-///
-/// # Arguments
-///
-/// * `_image` — image reference to query.
-///
-/// # Returns
-///
-/// The upstream version of the image.
-///
-/// # Errors
-///
-/// Always returns an error because the upstream version check is not
-/// implemented.
-pub fn image_version_upstream(_image: &str) -> AppResult<String> {
-    Err(AppError::NetworkError {
-        message: "Upstream version check not implemented".to_string()
-    })
-}
-
-/// Resolve a moving tag (latest) to its concrete version.
-///
-/// The upstream lookup is not implemented; the tag is returned unchanged.
-#[must_use]
-pub fn resolve_moving_tag(image: &str) -> String {
-    image.to_string()
-}
-
 /// Display an image reference with version if available.
 #[must_use]
 pub fn image_display(image: &str) -> String {
@@ -143,12 +115,6 @@ pub fn image_display(image: &str) -> String {
         image_version_local(image)
             .map_or_else(|_| image.to_string(), |v| format!("{image} (v{v})"))
     }
-}
-
-/// Version label for display (prefixes with 'v' if numeric).
-#[must_use]
-pub fn version_label(image: &str) -> String {
-    numeric_tag(image).map_or_else(|| tag_of(image).to_string(), |tag| format!("v{tag}"))
 }
 
 /// Check if image tag is >= minimum version.
@@ -325,13 +291,6 @@ mod tests {
         assert!(image_tag_ge("ghcr.io/test:0.20.7", "0.20.0"));
         assert!(!image_tag_ge("ghcr.io/test:0.19.0", "0.20.0"));
         assert!(image_tag_ge("ghcr.io/test:latest", "0.20.0"));
-    }
-
-    #[test]
-    fn test_version_label() {
-        assert_eq!(version_label("ghcr.io/test:0.20.7"), "v0.20.7");
-        assert_eq!(version_label("ghcr.io/test:latest"), "latest");
-        assert_eq!(version_label("ghcr.io/test:sha256:abc"), "abc");
     }
 
     #[test]

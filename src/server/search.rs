@@ -21,9 +21,9 @@ use crate::config::Config;
 ///
 /// The task that waits and starts.
 pub fn spawn_search_when_up(config: &Config, container_name: &str) -> tokio::task::JoinHandle<()> {
-    use crate::config::search::{search_configured, start_service};
+    use crate::config::search::{is_search_configured, start_service};
 
-    if !search_configured(config) {
+    if !is_search_configured(config) {
         return tokio::spawn(async {});
     }
 

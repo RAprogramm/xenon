@@ -38,7 +38,7 @@ pub fn prompt_api_key_if_missing(config: &mut Config) -> AppResult<()> {
         let key = generate_api_key()?;
         config.halogen_api_key = Some(key.clone());
 
-        rewrite_config_key(source_path(config)?, "HALOGEN_API_KEY", &key, None)?;
+        rewrite_config_key(source_path(config)?, "HALOGEN_API_KEY", &key)?;
 
         ok(&format!(
             "API key generated: {}",
@@ -46,7 +46,7 @@ pub fn prompt_api_key_if_missing(config: &mut Config) -> AppResult<()> {
         ));
     } else {
         config.halogen_api_key = Some(String::new());
-        rewrite_config_key(source_path(config)?, "HALOGEN_API_KEY", "", None)?;
+        rewrite_config_key(source_path(config)?, "HALOGEN_API_KEY", "")?;
         info("No API key set. Anyone who can reach the server can use it.");
     }
 

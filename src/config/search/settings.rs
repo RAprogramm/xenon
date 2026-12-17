@@ -5,10 +5,7 @@
 
 use std::path::Path;
 
-use super::{
-    paths::{SETTINGS_FILE, search_dir, search_secret_path},
-    service::stop_search_container
-};
+use super::paths::{SETTINGS_FILE, search_dir, search_secret_path};
 use crate::{
     config::set_private_permissions,
     error::{AppError, AppResult}
@@ -102,50 +99,6 @@ fn reclaim_search_dir(dir: &Path) -> AppResult<()> {
     Ok(())
 }
 
-/// Migrate settings from old locations to machine-level directory.
-///
-/// # Errors
-///
-/// Returns an error when the operation fails.
-pub async fn migrate_search_settings(project_root: &Path) -> AppResult<()> {
-    let target_dir = search_dir();
-    let target_secret = search_secret_path();
-
-    let old_dirs = [
-        project_root.join("search"),
-        project_root.join("bin").join("search")
-    ];
-
-    for old_dir in &old_dirs {
-        if old_dir.exists()
-            && std::fs::canonicalize(old_dir)? != std::fs::canonicalize(&target_dir)?
-            && !target_dir.exists()
-        {
-            stop_search_container().await?;
-            std::fs::rename(old_dir, &target_dir)?;
-        }
-    }
-
-    let old_secrets = [
-        project_root.join(".search-secret"),
-        project_root.join("bin").join(".search-secret")
-    ];
-
-    for old_secret in &old_secrets {
-        if old_secret.exists()
-            && std::fs::canonicalize(old_secret)? != std::fs::canonicalize(&target_secret)?
-            && !target_secret.exists()
-        {
-            if let Some(parent) = target_secret.parent() {
-                std::fs::create_dir_all(parent)?;
-            }
-            std::fs::rename(old_secret, &target_secret)?;
-        }
-    }
-
-    Ok(())
-}
-
 /// Check if config.env points to search service.
 #[must_use]
 pub fn is_search_configured(config: &crate::config::Config) -> bool {
@@ -210,7 +163,7 @@ pub fn enable_search_in_config(config_path: &Path, search_url: &str) -> AppResul
     pairs.push(format!("HALOGEN_WEB_SEARCH_URL={search_url}"));
     let new_extra = pairs.join(" ");
 
-    crate::config::loader::rewrite_config_key(config_path, "HALOGEN_EXTRA_ENV", &new_extra, None)?;
+    crate::config::loader::rewrite_config_key(config_path, "HALOGEN_EXTRA_ENV", &new_extra)?;
 
     Ok(())
 }
@@ -222,20 +175,6 @@ fn generate_secret() -> AppResult<String> {
         message: format!("failed to generate search secret: {e}")
     })?;
     Ok(hex::encode(bytes))
-}
-
-/// Alias for backward compatibility.
-///
-/// # Arguments
-///
-/// * `config` — loaded configuration.
-///
-/// # Returns
-///
-/// Whether the configuration points at the search service.
-#[must_use]
-pub fn search_configured(config: &crate::config::Config) -> bool {
-    is_search_configured(config)
 }
 
 #[cfg(test)]

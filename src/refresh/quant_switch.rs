@@ -91,8 +91,7 @@ pub async fn prompt_quant_switch(config: &mut Config, image: &str) -> AppResult<
                 reason: "the configuration has no source path".to_string()
             })?,
         "HALOGEN_CHECKPOINT",
-        "/models/qwen38-flash-next-v2.hgn",
-        None
+        "/models/qwen38-flash-next-v2.hgn"
     )?;
 
     let vision = config.get_bool("HALOGEN_VISION_TOWER", "HALOGEN_VISION_TOWER", false);

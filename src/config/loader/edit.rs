@@ -45,12 +45,7 @@ pub fn set_config_field(config: &mut Config, key: &str, value: &str, path: &str)
 /// # Errors
 ///
 /// Returns an error when the operation fails.
-pub fn rewrite_config_key(
-    path: &Path,
-    key: &str,
-    value: &str,
-    insert_after: Option<&str>
-) -> AppResult<PathBuf> {
+pub fn rewrite_config_key(path: &Path, key: &str, value: &str) -> AppResult<PathBuf> {
     let content = fs::read_to_string(path).map_err(|e| {
         if e.kind() == std::io::ErrorKind::NotFound {
             AppError::ConfigNotFound {
@@ -78,7 +73,6 @@ pub fn rewrite_config_key(
 
     let mut new_content = String::with_capacity(content.len() + key.len() + value.len() + 10);
     let mut seen = false;
-    let mut inserted_after = false;
     let entry = format!("{key}={value}\n");
 
     for line in content.lines() {
@@ -89,17 +83,10 @@ pub fn rewrite_config_key(
         } else {
             new_content.push_str(line);
             new_content.push('\n');
-            if !inserted_after
-                && let Some(after) = insert_after
-                && trimmed.starts_with(&format!("{after}="))
-            {
-                new_content.push_str(&entry);
-                inserted_after = true;
-            }
         }
     }
 
-    if !seen && !inserted_after {
+    if !seen {
         new_content.push_str(&entry);
     }
 
@@ -135,7 +122,7 @@ mod tests {
         writeln!(file, "PORT=8731").unwrap();
         file.flush().unwrap();
 
-        let backup = rewrite_config_key(file.path(), "PORT", "9999", None).unwrap();
+        let backup = rewrite_config_key(file.path(), "PORT", "9999").unwrap();
         assert!(backup.exists());
 
         let config = load_config(file.path()).unwrap();

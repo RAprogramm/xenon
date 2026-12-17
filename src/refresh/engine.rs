@@ -64,8 +64,7 @@ pub async fn upgrade_engine(
                 reason: "the configuration has no source path".to_string()
             })?,
         "HALOGEN_IMAGE",
-        &new_image,
-        None
+        &new_image
     )?;
 
     let tag = new_image.split(':').next_back().unwrap_or(&new_image);
