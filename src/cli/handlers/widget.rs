@@ -86,13 +86,22 @@ async fn write_files(config: &Config) -> AppResult<()> {
 
     let status = server::server_status(config).await?;
     let (log_name, log_text) = log_for_widget()?;
+    let (decode_now, prompt_now) = current_rates(&status)?;
 
-    write_atomic(&dir.join("status.env"), &status_env(&status, &log_name))?;
+    write_atomic(
+        &dir.join("status.env"),
+        &status_env(&status, &log_name, &decode_now, &prompt_now)
+    )?;
     write_atomic(&dir.join("log.txt"), &format_for_widget(&log_text))
 }
 
 /// The flat `KEY=value` document the widget reads.
-fn status_env(status: &server::status::StatusOutput, log_name: &str) -> String {
+fn status_env(
+    status: &server::status::StatusOutput,
+    log_name: &str,
+    decode_now: &str,
+    prompt_now: &str
+) -> String {
     let running = !status.container_status.is_empty() && status.container_status != "not running";
     let search = match status.search_status {
         SearchStatus::Running => "running",
@@ -119,16 +128,8 @@ fn status_env(status: &server::status::StatusOutput, log_name: &str) -> String {
     put(&mut out, "SLOTS", &show(status.slots.as_ref()));
     put(&mut out, "IN_FLIGHT", &show(status.in_flight.as_ref()));
     put(&mut out, "QUEUED", &show(status.queued.as_ref()));
-    put(
-        &mut out,
-        "DECODE_TOK_S",
-        &decimal(status.decode_tok_s.as_ref())
-    );
-    put(
-        &mut out,
-        "PROMPT_TOK_S",
-        &decimal(status.prompt_tok_s.as_ref())
-    );
+    put(&mut out, "DECODE_TOK_S", decode_now);
+    put(&mut out, "PROMPT_TOK_S", prompt_now);
     put(
         &mut out,
         "GENERATED",
@@ -165,8 +166,84 @@ fn show<T: std::fmt::Display>(value: Option<&T>) -> String {
 }
 
 /// A rate with one decimal, empty when it is missing.
-fn decimal(value: Option<&f64>) -> String {
+fn decimal(value: Option<f64>) -> String {
     value.map_or_else(String::new, |value| format!("{value:.1}"))
+}
+
+/// The current decode and prompt rates: the tokens each counter gained
+/// since the previous refresh, over the engine seconds it gained. The
+/// server's own rates are a lifetime average and stale the moment the
+/// server idles; the delta is the speed of the window that just ran. Empty
+/// until two refreshes hold a window, and empty after a restart resets the
+/// counters.
+fn current_rates(status: &server::status::StatusOutput) -> AppResult<(String, String)> {
+    let decode_tokens = status.generated_tokens_total.map(|value| value as f64);
+    let prompt_tokens = status.prompt_tokens_total.map(|value| value as f64);
+
+    let dir = server::widget_dir();
+    let previous = std::fs::read_to_string(dir.join("rate.env")).unwrap_or_default();
+    let previous = rates_of(&previous);
+
+    let decode = rate_since(
+        decode_tokens,
+        status.decode_seconds_total,
+        number_of(&previous, "DECODE_TOKENS"),
+        number_of(&previous, "DECODE_SECONDS")
+    );
+    let prompt = rate_since(
+        prompt_tokens,
+        status.prompt_seconds_total,
+        number_of(&previous, "PROMPT_TOKENS"),
+        number_of(&previous, "PROMPT_SECONDS")
+    );
+
+    let mut sample = String::new();
+    put(&mut sample, "DECODE_TOKENS", &counter_text(decode_tokens));
+    put(&mut sample, "DECODE_SECONDS", &counter_text(status.decode_seconds_total));
+    put(&mut sample, "PROMPT_TOKENS", &counter_text(prompt_tokens));
+    put(&mut sample, "PROMPT_SECONDS", &counter_text(status.prompt_seconds_total));
+    write_atomic(&dir.join("rate.env"), &sample)?;
+
+    Ok((decimal(decode), decimal(prompt)))
+}
+
+/// The counters of one refresh as `KEY=value` lines, for the next one.
+fn counter_text(value: Option<f64>) -> String {
+    value.map_or_else(String::new, |value| value.to_string())
+}
+
+/// The `KEY=value` pairs of a document, empty when it is missing.
+fn rates_of(text: &str) -> std::collections::HashMap<String, String> {
+    text.lines()
+        .filter_map(|line| line.split_once('='))
+        .map(|(key, value)| (key.to_string(), value.to_string()))
+        .collect()
+}
+
+/// The number behind `key`, not a number when it is missing or malformed.
+fn number_of(values: &std::collections::HashMap<String, String>, key: &str) -> f64 {
+    values
+        .get(key)
+        .and_then(|value| value.parse().ok())
+        .unwrap_or(f64::NAN)
+}
+
+/// The rate of a window: the tokens gained over the seconds gained. `None`
+/// when the window holds no gain, or the counters moved backwards.
+fn rate_since(
+    cur_tokens: Option<f64>,
+    cur_seconds: Option<f64>,
+    prev_tokens: f64,
+    prev_seconds: f64
+) -> Option<f64> {
+    let (cur_tokens, cur_seconds) = (cur_tokens?, cur_seconds?);
+    let gained_tokens = cur_tokens - prev_tokens;
+    let gained_seconds = cur_seconds - prev_seconds;
+    if gained_seconds > 0.001 && gained_tokens >= 0.0 {
+        Some(gained_tokens / gained_seconds)
+    } else {
+        None
+    }
 }
 
 /// `1` or `0` for an optional flag.

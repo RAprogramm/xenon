@@ -75,7 +75,7 @@ The upstream [claudejaune/Qwen3.8-Halogen-Flash-Strix-Halo](https://github.com/c
 | **Web search** | a local SearXNG service your Claude Code searches go through; settings survive plugin updates (machine-level folder) |
 | **Settings that outlive updates** | the configuration and the search settings live in a machine-level folder, so a plugin update never loses them; the first run writes the file there |
 | **Diagnostics** | `xenon status` with live metrics (tok/s, KV cache, slots), `xenon log` to follow the server log live (Ctrl-C to stop), start logs pruned to the newest ten |
-| **Desktop widget** | `xenon widget` writes the server status and the log tail as plain files a desktop widget reads; `xenon widget --timer` keeps them fresh every 10 seconds |
+| **Desktop widget** | `xenon widget` writes the server status and the log as plain files a desktop widget reads: the log holds the whole startup block and the recent events, the rates are the speed of the window that just ran; `xenon widget --timer` keeps them fresh every 10 seconds |
 | **Machine report** | `xenon system` reads the hardware and the kernel at the moment of the call and checks them against what Halogen Flash needs; the same report opens `xenon status` and `xenon init`, and the start checks it before the server comes up |
 | **Quant migrations** | guided v2 / ht43 / legacy w4b handling in `xenon init` and `xenon upgrade --models` |
 | **Repo hygiene** | one `xenon dev check` (formatting, clippy, tests, docs, release build), `pre-commit` + `pre-push` hooks linked to the binary, CI, changelog generated from history |

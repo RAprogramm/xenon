@@ -46,6 +46,8 @@ pub struct StatusOutput {
     pub prompt_tok_s:           Option<f64>,
     pub prompt_tokens_total:    Option<u64>,
     pub generated_tokens_total: Option<u64>,
+    pub decode_seconds_total:   Option<f64>,
+    pub prompt_seconds_total:   Option<f64>,
     pub kv_cache_type:          Option<String>,
     pub kv_pool_positions:      Option<u64>,
     pub kv_used_positions:      Option<u64>,
@@ -87,6 +89,8 @@ impl StatusOutput {
             prompt_tok_s: None,
             prompt_tokens_total: None,
             generated_tokens_total: None,
+            decode_seconds_total: None,
+            prompt_seconds_total: None,
             kv_cache_type: None,
             kv_pool_positions: None,
             kv_used_positions: None,
@@ -142,6 +146,8 @@ async fn running_status(
     output.prompt_tok_s = metrics.prompt_tok_s;
     output.prompt_tokens_total = metrics.prompt_tokens_total;
     output.generated_tokens_total = metrics.generated_tokens_total;
+    output.decode_seconds_total = metrics.decode_seconds_total;
+    output.prompt_seconds_total = metrics.prompt_seconds_total;
     output.kv_cache_type = health.kv_cache_type;
     output.kv_pool_positions = health.kv_pool_positions;
     output.kv_used_positions = metrics.kv_used_positions;
@@ -302,6 +308,8 @@ struct MetricsResponse {
     prompt_tok_s:           Option<f64>,
     prompt_tokens_total:    Option<u64>,
     generated_tokens_total: Option<u64>,
+    decode_seconds_total:   Option<f64>,
+    prompt_seconds_total:   Option<f64>,
     kv_used_positions:      Option<u64>
 }
 
@@ -315,6 +323,8 @@ async fn query_metrics(port: u16, api_key: &str) -> AppResult<MetricsResponse> {
             prompt_tok_s:           None,
             prompt_tokens_total:    None,
             generated_tokens_total: None,
+            decode_seconds_total:   None,
+            prompt_seconds_total:   None,
             kv_used_positions:      None
         });
     }
@@ -362,6 +372,8 @@ async fn query_metrics(port: u16, api_key: &str) -> AppResult<MetricsResponse> {
             .zip(ps)
             .filter(|&(_, seconds)| seconds > 0.0)
             .map(|(tokens, seconds)| tokens / seconds),
+        decode_seconds_total:   gs,
+        prompt_seconds_total:   ps,
         prompt_tokens_total:    pt,
         generated_tokens_total: gt,
         kv_used_positions:      kv_used
