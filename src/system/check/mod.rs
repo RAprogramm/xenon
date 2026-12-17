@@ -14,7 +14,7 @@ mod params;
 mod requirements;
 
 use device::access_requirement;
-pub use device::{DeviceAccess, device_access};
+pub use device::device_access;
 pub use model::{MachineCheck, Requirement, State};
 pub use params::{
     KERNEL_PARAMETERS, MINIMUM_KERNEL, PARAM_GTT_SIZE, PARAM_IOMMU, PARAM_IOMMU_OFF, PARAM_TTM,

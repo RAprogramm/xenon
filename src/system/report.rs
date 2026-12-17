@@ -260,36 +260,6 @@ fn unmet_heading(result: &MachineCheck, colors: &ColorScheme) -> String {
     )
 }
 
-/// Print the requirements the machine does not meet.
-///
-/// The machine is the news of the report; the requirements that are not met
-/// are what the user has to act on, so they come with the way to fix them.
-///
-/// # Arguments
-///
-/// * `result` — the result of the check.
-/// * `colors` — the colors of the terminal.
-///
-/// # Returns
-///
-/// `true` when a requirement was not met and the block was printed.
-#[must_use]
-pub fn print_unmet(result: &MachineCheck, colors: &ColorScheme) -> bool {
-    let unmet = result.failures();
-
-    if unmet.is_empty() {
-        return false;
-    }
-
-    println!("{}", unmet_heading(result, colors));
-
-    for requirement in unmet {
-        print_requirement(requirement, colors, true);
-    }
-
-    true
-}
-
 /// Print the machine and the requirements in one block.
 ///
 /// # Arguments

@@ -18,7 +18,7 @@ pub struct DeviceAccess {
 impl DeviceAccess {
     /// Whether the user reaches both devices.
     #[must_use]
-    pub const fn complete(&self) -> bool {
+    pub const fn complete(self) -> bool {
         self.kfd && self.render
     }
 }

@@ -14,7 +14,7 @@ use crate::{
 /// # Errors
 ///
 /// Returns an error when the operation fails.
-pub async fn download_weights_step(config: &Config, _lowvram: bool) -> AppResult<()> {
+pub async fn download_weights_step(config: &Config) -> AppResult<()> {
     use crate::cli::output::{info, ok};
 
     let models_dir = config.configured_models_dir()?;

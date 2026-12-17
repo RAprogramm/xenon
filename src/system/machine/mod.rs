@@ -14,9 +14,8 @@ mod host;
 mod info;
 mod memory;
 
-pub use cards::{card_dirs, gpu, npu};
-pub use cpu::cpu;
-pub use host::{detect, disk, kernel, runtime};
+pub use cards::card_dirs;
+pub use host::detect;
 pub use info::{
     CpuInfo, DiskInfo, GpuInfo, KernelInfo, MachineInfo, MemoryInfo, NpuInfo, RuntimeInfo
 };

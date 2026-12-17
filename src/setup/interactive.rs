@@ -309,7 +309,6 @@ fn generate_api_key() -> AppResult<String> {
 ///
 /// Returns an error when the operation fails.
 pub fn should_download_weights() -> AppResult<bool> {
-    use crate::cli::output::ask_yes_no;
     explain(&[
         "The Qwen3.8-Flash-Next model files take about 110 GiB (v2) or 102 GiB (ht43).",
         "They come from Hugging Face, and the download resumes when it stops."

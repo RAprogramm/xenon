@@ -9,7 +9,7 @@ pub mod preflight;
 pub mod weights;
 pub mod writer;
 
-use crate::{config::Config, error::AppResult};
+use crate::{cli::output::info, config::Config, error::AppResult};
 
 /// Setup options.
 #[derive(Debug, Clone, Default)]
@@ -30,16 +30,14 @@ pub async fn run_setup(config: &mut Config, options: SetupOptions) -> AppResult<
     writer::write_config(config)?;
 
     if interactive::should_download_weights()? {
-        weights::download_weights_step(config, options.lowvram).await?;
+        weights::download_weights_step(config).await?;
     }
 
     if integrations::install_git_hooks()? {
-        use crate::cli::output::info;
         info("Git hooks: linked to this binary");
     }
 
     if integrations::install_integrations()? {
-        use crate::cli::output::info;
         info("Integrations: installed for the tools found on this machine");
     }
 
