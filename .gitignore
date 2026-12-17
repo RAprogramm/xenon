@@ -1,5 +1,5 @@
 config.env
-search/
+/search/
 .search-secret
 *.log
 logs/
