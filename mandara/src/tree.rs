@@ -1,0 +1,115 @@
+//! The view arena builder: nodes in a flat list, children as indices.
+
+use crate::mandara::plugin::{
+    types::Tone,
+    ui::{self, Kind}
+};
+
+/// Collects the nodes of one view.
+#[derive(Default)]
+pub struct Tree {
+    nodes: Vec<ui::Node>
+}
+
+impl Tree {
+    /// Adds an empty node of `kind` carrying `text`.
+    pub fn add(&mut self, kind: Kind, text: &str) -> u32 {
+        let node = ui::Node {
+            id: String::new(),
+            kind,
+            text: text.to_string(),
+            hint: String::new(),
+            action: String::new(),
+            value: 0.0,
+            min: 0.0,
+            max: 0.0,
+            step: 0.0,
+            index: 0,
+            children: Vec::new(),
+            style: ui::Style {
+                width:      0.0,
+                height:     0.0,
+                min_width:  0.0,
+                min_height: 0.0,
+                padding:    0.0,
+                gap:        0.0,
+                radius:     0.0,
+                size:       0.0,
+                grow:       false,
+                bold:       false,
+                align:      ui::Align::Auto,
+                tone:       Tone::Normal
+            },
+            options: Vec::new(),
+            image: 0,
+            marks: Vec::new(),
+            disabled: false
+        };
+        self.nodes.push(node);
+        (self.nodes.len() - 1) as u32
+    }
+
+    /// The node at `index`, for its fields.
+    pub fn node(&mut self, index: u32) -> &mut ui::Node {
+        &mut self.nodes[index as usize]
+    }
+
+    /// A text label at `size` px (0 = the default size).
+    pub fn text(&mut self, value: &str, size: f32) -> u32 {
+        let node = self.add(Kind::Text, value);
+        self.node(node).style.size = size;
+        node
+    }
+
+    /// Children side by side with `gap` px between them.
+    pub fn row(&mut self, gap: f32, kids: &[u32]) -> u32 {
+        let node = self.add(Kind::Row, "");
+        self.node(node).style.gap = gap;
+        self.children(node, kids);
+        node
+    }
+
+    /// Children stacked with `gap` px between them.
+    pub fn column(&mut self, gap: f32, kids: &[u32]) -> u32 {
+        let node = self.add(Kind::Column, "");
+        self.node(node).style.gap = gap;
+        self.children(node, kids);
+        node
+    }
+
+    /// An inset grouped section: its children read as separated rows.
+    pub fn group(&mut self, kids: &[u32]) -> u32 {
+        let node = self.add(Kind::Group, "");
+        self.children(node, kids);
+        node
+    }
+
+    /// Gives node `index` the children `kids`.
+    pub fn children(&mut self, index: u32, kids: &[u32]) {
+        self.node(index).children = kids.to_vec();
+    }
+
+    /// Paints node `index` in `tone`.
+    pub fn tone(&mut self, index: u32, tone: Tone) {
+        self.node(index).style.tone = tone;
+    }
+
+    /// Boldens node `index`.
+    pub fn bold(&mut self, index: u32) {
+        self.node(index).style.bold = true;
+    }
+
+    /// Lets node `index` take the free space.
+    pub fn grow(&mut self, index: u32) {
+        self.node(index).style.grow = true;
+    }
+
+    /// The finished view with `root` on top.
+    pub fn view(self, root: u32, focus: &str) -> ui::View {
+        ui::View {
+            nodes: self.nodes,
+            root,
+            focus: focus.to_string()
+        }
+    }
+}

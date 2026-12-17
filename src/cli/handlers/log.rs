@@ -11,7 +11,10 @@ use tokio::{
 };
 
 use crate::{
-    cli::output::{hint, scheme},
+    cli::{
+        handlers::pretty_log::{Level, format_line},
+        output::{hint, scheme}
+    },
     error::{AppError, AppResult}
 };
 
@@ -36,7 +39,7 @@ pub async fn show(pretty: bool) -> AppResult<()> {
         return Ok(());
     };
 
-    print_current(&path, &content, pretty, colors);
+    print_current(&path, &content, pretty);
     hint("Press Ctrl-C to stop following the log. The server keeps running.");
 
     follow(path, pretty, colors).await?;
@@ -91,21 +94,18 @@ fn newest_log() -> AppResult<Option<(PathBuf, String)>> {
 }
 
 /// Print the tail of the log file content.
-fn print_current(
-    path: &std::path::Path,
-    content: &str,
-    pretty: bool,
-    colors: &crate::cli::output::ColorScheme
-) {
+fn print_current(path: &std::path::Path, content: &str, pretty: bool) {
     println!("Log — {}", path.display());
     println!();
 
-    let lines: Vec<&str> = content.lines().collect();
     if pretty {
-        print_pretty_all(&lines, colors);
+        print_pretty_all(content);
     } else {
-        let start = lines.len().saturating_sub(40);
-        for line in &lines[start..] {
+        let start = content.lines().count().saturating_sub(40);
+        for (index, line) in content.lines().enumerate() {
+            if index < start {
+                continue;
+            }
             println!("{line}");
         }
     }
@@ -190,7 +190,7 @@ async fn follow(
                     first_new = false;
                     println!("{}", colors.colorize("dim", "--- new lines ---"));
                 }
-                print_line(line.trim_end_matches('\n'), pretty, colors);
+                print_line(line.trim_end_matches('\n'), pretty);
             } else {
                 partial.push_str(line);
             }
@@ -198,44 +198,47 @@ async fn follow(
     }
 
     if !partial.is_empty() {
-        print_line(&partial, pretty, colors);
+        print_line(&partial, pretty);
     }
 
     Ok(())
 }
 
 /// Print one log line, applying the pretty filter when requested.
-fn print_line(line: &str, pretty: bool, colors: &crate::cli::output::ColorScheme) {
+fn print_line(line: &str, pretty: bool) {
     if pretty {
-        print_pretty_line(line, colors);
+        print_pretty_line(line);
     } else {
         println!("{line}");
     }
 }
 
 /// Print all lines in pretty style, followed by a summary.
-fn print_pretty_all(lines: &[&str], colors: &crate::cli::output::ColorScheme) {
+fn print_pretty_all(content: &str) {
+    let colors = scheme();
     let mut requests = 0u64;
     let mut errors = 0u64;
 
-    for line in lines {
-        let trimmed = line.trim_start();
+    for entry in crate::cli::handlers::pretty_log::entries(content) {
+        let text = &entry.text;
 
-        if is_access_line(trimmed) {
+        // Count successful access logs as served requests.
+        if text.contains("HTTP/") && !text.contains(" 4") && !text.contains(" 5") {
             requests += 1;
-            println!("{}", colors.colorize("cyan", line));
-            continue;
         }
 
-        if trimmed.contains("ERROR") || trimmed.contains("Traceback") {
+        if entry.level == Level::Error {
             errors += 1;
         }
 
-        if let Some(styled) = style_pretty_line(colors, trimmed, line) {
-            println!("{styled}");
-        } else {
-            println!("{line}");
-        }
+        let styled = match entry.level {
+            Level::Error => colors.colorize("red", text),
+            Level::Warning => colors.colorize("yellow", text),
+            Level::Success => colors.colorize("green", &format!("● {text}")),
+            Level::Info => colors.colorize("cyan", text),
+            Level::Muted => colors.colorize("dim", text)
+        };
+        println!("{styled}");
     }
 
     println!();
@@ -244,70 +247,21 @@ fn print_pretty_all(lines: &[&str], colors: &crate::cli::output::ColorScheme) {
 }
 
 /// Print one line in pretty style, without the end summary.
-fn print_pretty_line(line: &str, colors: &crate::cli::output::ColorScheme) {
-    let trimmed = line.trim_start();
+fn print_pretty_line(line: &str) {
+    let colors = scheme();
 
-    if is_access_line(trimmed) {
-        println!("{}", colors.colorize("cyan", line));
-        return;
-    }
-
-    if let Some(styled) = style_pretty_line(colors, trimmed, line) {
+    if let Some(entry) = format_line(line) {
+        let styled = match entry.level {
+            Level::Error => colors.colorize("red", &entry.text),
+            Level::Warning => colors.colorize("yellow", &entry.text),
+            Level::Success => colors.colorize("green", &format!("● {}", entry.text)),
+            Level::Info => colors.colorize("cyan", &entry.text),
+            Level::Muted => colors.colorize("dim", &entry.text)
+        };
         println!("{styled}");
     } else {
         println!("{line}");
     }
-}
-
-/// Style one log line for pretty output, or None when it should keep its
-/// default color.
-///
-/// # Arguments
-///
-/// * `colors` — the terminal color scheme.
-/// * `trimmed` — the line with leading whitespace removed, used for detection.
-/// * `line` — the original line, used for output.
-fn style_pretty_line(
-    colors: &crate::cli::output::ColorScheme,
-    trimmed: &str,
-    line: &str
-) -> Option<String> {
-    if trimmed.contains("ERROR") || trimmed.contains("Traceback") {
-        return Some(colors.colorize("red", line));
-    }
-
-    if trimmed.contains("WARNING") {
-        return Some(colors.colorize("yellow", line));
-    }
-
-    if trimmed.contains("Application startup complete") || trimmed.contains("Uvicorn running") {
-        return Some(colors.colorize("green", &format!("● {trimmed}")));
-    }
-
-    if trimmed.contains("version 0.")
-        || trimmed.contains("listening on")
-        || trimmed.contains("stop requested")
-        || trimmed.contains("shutting down")
-        || trimmed.contains("GTT in use")
-        || trimmed.contains("warm start")
-    {
-        return Some(colors.colorize("cyan", line));
-    }
-
-    if trimmed.starts_with("flash_serve:") || trimmed.starts_with("serve_api:") {
-        return Some(colors.colorize("dim italic", line));
-    }
-
-    if trimmed.starts_with("INFO:") {
-        return Some(colors.colorize("green", line));
-    }
-
-    None
-}
-
-/// Whether a line is a uvicorn access log entry.
-fn is_access_line(trimmed: &str) -> bool {
-    trimmed.starts_with("INFO:") && (trimmed.contains("HTTP/1.1") || trimmed.contains("HTTP/1.0"))
 }
 
 #[cfg(test)]
@@ -317,56 +271,56 @@ mod tests {
     use super::*;
 
     #[test]
-    fn test_access_line_recognized() {
-        assert!(is_access_line(
-            "INFO:     192.168.2.19:50760 - \"GET /v1/models HTTP/1.1\" 200 OK"
-        ));
-        assert!(!is_access_line("flash_serve: grammar loaded"));
+    fn test_format_drops_successful_access_logs() {
+        let line = "2026-12-16T12:53:51.997854218+07:00 stdout F INFO:     169.254.2.1:59640 - \"GET /v1/models HTTP/1.1\" 200 OK";
+        assert!(crate::cli::handlers::pretty_log::format_line(line).is_none());
     }
 
     #[test]
-    fn test_style_pretty_line_errors_are_red() {
+    fn test_format_line_errors_are_red() {
         let colors = crate::cli::output::ColorScheme::plain();
-        let line = "ERROR: something failed";
-        let trimmed = line;
-        let styled = style_pretty_line(&colors, trimmed, line).expect("styled");
-        assert_eq!(styled, line);
+        let line = "2026-12-16T12:53:51.000000000+07:00 stderr F ERROR: something failed";
+        let entry = crate::cli::handlers::pretty_log::format_line(line).expect("styled");
+        assert_eq!(entry.level, crate::cli::handlers::pretty_log::Level::Error);
+        assert!(entry.text.contains("ERROR"));
+        let _ = colors;
     }
 
     #[test]
-    fn test_style_pretty_line_warnings_are_yellow() {
-        let colors = crate::cli::output::ColorScheme::plain();
-        let line = "WARNING: low memory";
-        let trimmed = line;
-        let styled = style_pretty_line(&colors, trimmed, line).expect("styled");
-        assert_eq!(styled, line);
+    fn test_format_line_warnings_are_yellow() {
+        let line = "2026-12-16T12:53:51.000000000+07:00 stdout F WARNING: low memory";
+        let entry = crate::cli::handlers::pretty_log::format_line(line).expect("styled");
+        assert_eq!(
+            entry.level,
+            crate::cli::handlers::pretty_log::Level::Warning
+        );
+        assert!(entry.text.contains("WARNING"));
     }
 
     #[test]
-    fn test_style_pretty_line_access_line_is_green() {
-        let colors = crate::cli::output::ColorScheme::plain();
-        let line = "INFO:     127.0.0.1 - \"GET /v1/models HTTP/1.1\" 200 OK";
-        let trimmed = line;
-        let styled = style_pretty_line(&colors, trimmed, line).expect("styled");
-        assert_eq!(styled, line);
+    fn test_format_line_access_line_errors() {
+        let line = "2026-12-16T12:54:55.584472777+07:00 stdout F INFO:     169.254.2.1:45830 - \"POST /v1/messages?beta=true HTTP/1.1\" 404 Not Found";
+        let entry = crate::cli::handlers::pretty_log::format_line(line).expect("styled");
+        assert_eq!(entry.level, crate::cli::handlers::pretty_log::Level::Error);
+        assert!(entry.text.contains("404"));
     }
 
     #[test]
-    fn test_style_pretty_line_plain_info_is_green() {
-        let colors = crate::cli::output::ColorScheme::plain();
-        let line = "INFO: uvicorn started";
-        let trimmed = line;
-        let styled = style_pretty_line(&colors, trimmed, line).expect("styled");
-        assert_eq!(styled, line);
+    fn test_format_line_success_startup() {
+        let line =
+            "2026-12-16T12:53:51.206926285+07:00 stderr F INFO:     Application startup complete.";
+        let entry = crate::cli::handlers::pretty_log::format_line(line).expect("styled");
+        assert_eq!(
+            entry.level,
+            crate::cli::handlers::pretty_log::Level::Success
+        );
+        assert!(entry.text.contains("startup complete"));
     }
 
     #[test]
-    fn test_style_pretty_line_startup_is_green() {
-        let colors = crate::cli::output::ColorScheme::plain();
-        let line = "Application startup complete";
-        let trimmed = line;
-        let styled = style_pretty_line(&colors, trimmed, line).expect("styled");
-        assert_eq!(styled, format!("● {trimmed}"));
+    fn test_format_line_drops_noise() {
+        let line = "2026-12-16T12:53:46.155294346+07:00 stderr F halogen: oom_score_adj 200 -> 500: if the host runs out of memory";
+        assert!(crate::cli::handlers::pretty_log::format_line(line).is_none());
     }
 
     #[test]

@@ -47,9 +47,10 @@ const LOG_SCROLL_PX: f32 = 160.0;
 const METER_PX: f32 = 120.0;
 
 /// Where the file pipeline is: one broker request in flight at a time.
-#[derive(Clone)]
+#[derive(Clone, Default)]
 enum Stage {
     /// Nothing in flight.
+    #[default]
     Idle,
     /// Waiting for the granted folders.
     Folders,
@@ -69,10 +70,12 @@ enum Stage {
     LogRead
 }
 
-impl Default for Stage {
-    fn default() -> Self {
-        Self::Idle
-    }
+/// Which half of the desktop widget is on screen.
+#[derive(Clone, Copy, PartialEq, Eq, Default)]
+enum Tab {
+    #[default]
+    Status,
+    Log
 }
 
 /// Everything the views remember between calls: small, nothing that grows.
@@ -91,7 +94,9 @@ struct State {
     /// When the pipeline may ask again after a problem.
     retry_at:   u64,
     /// The last problem or hint for the footer.
-    note:       String
+    note:       String,
+    /// The open widget tab.
+    tab:        Tab
 }
 
 thread_local! {
@@ -626,26 +631,66 @@ fn panel() -> ui::View {
     let root = t.column(SECTION_GAP, &rows);
     t.view(root, "")
 }
-
-/// The desktop widget: the state, the numbers and the last log lines.
+/// The desktop widget: tabs for status and log, then the active half.
 fn desktop(context: &ui::Context) -> ui::View {
     let status = with(|s| s.status.clone());
     let log = with(|s| s.log.clone());
+    let tab = with(|s| s.tab);
     let mut t = Tree::default();
 
-    let (state, tone) = match &status {
+    let tab_buttons = tab_buttons(&mut t, tab);
+    let body = match tab {
+        Tab::Status => status_body(&mut t, &status),
+        Tab::Log => log_body(&mut t, &log, context.height)
+    };
+
+    let root = match tab_buttons {
+        Some(buttons) => t.column(TIGHT_GAP, &[buttons, body]),
+        None => body
+    };
+    t.view(root, "")
+}
+
+/// The two tab buttons: Status and Log. The active one is accent-toned.
+fn tab_buttons(t: &mut Tree, tab: Tab) -> Option<u32> {
+    let status_button = t.add(K::Button, "Status");
+    let n = t.node(status_button);
+    n.id = "tab-status".into();
+    n.action = "tab-status".into();
+    n.style.tone = if tab == Tab::Status {
+        Tone::Accent
+    } else {
+        Tone::Muted
+    };
+
+    let log_button = t.add(K::Button, "Log");
+    let n = t.node(log_button);
+    n.id = "tab-log".into();
+    n.action = "tab-log".into();
+    n.style.tone = if tab == Tab::Log {
+        Tone::Accent
+    } else {
+        Tone::Muted
+    };
+
+    Some(t.row(TIGHT_GAP, &[status_button, log_button]))
+}
+
+/// The status half of the widget.
+fn status_body(t: &mut Tree, status: &Option<Status>) -> u32 {
+    let mut rows = Vec::new();
+
+    let (state, tone) = match status {
         Some(status) if status.running() => ("Up", Tone::Success),
         Some(_) => ("Down", Tone::Error),
         None => ("No data", Tone::Muted)
     };
-
-    let mut rows = Vec::new();
     let title = t.text(&format!("● {state}"), 14.0);
     t.bold(title);
     t.tone(title, tone);
     rows.push(title);
 
-    if let Some(status) = &status {
+    if let Some(status) = status {
         let model = t.text(
             &format!(
                 "{} · v{}",
@@ -674,23 +719,80 @@ fn desktop(context: &ui::Context) -> ui::View {
         rows.push(updated);
     }
 
-    if context.height >= 180.0 {
-        for text in log
-            .lines()
-            .rev()
-            .take(3)
-            .collect::<Vec<_>>()
-            .into_iter()
-            .rev()
-        {
-            let node = t.text(text, CAPTION_PX);
-            t.tone(node, Tone::Muted);
-            rows.push(node);
+    t.column(TIGHT_GAP, &rows)
+}
+
+/// The log half of the widget: server start events first, then the rest,
+/// each line coloured by its level.
+fn log_body(t: &mut Tree, log: &str, height: f32) -> u32 {
+    let lines: Vec<&str> = log.lines().collect::<Vec<_>>();
+    if lines.is_empty() {
+        let hint = t.text("No log yet", CAPTION_PX);
+        t.tone(hint, Tone::Muted);
+        return t.column(TIGHT_GAP, &[hint]);
+    }
+
+    let mut start_rows = Vec::new();
+    let mut rest_rows = Vec::new();
+
+    let show = if height >= 220.0 { 6 } else { 3 };
+    let tail: Vec<&str> = lines.iter().rev().take(show).copied().collect();
+
+    for text in tail.iter().rev() {
+        let entry = level_prefix(text);
+        let node = t.text(&entry.text, CAPTION_PX);
+        t.tone(node, entry.tone);
+        if entry.is_start {
+            start_rows.push(node);
+        } else {
+            rest_rows.push(node);
         }
     }
 
-    let root = t.column(TIGHT_GAP, &rows);
-    t.view(root, "")
+    let mut rows = Vec::new();
+    if !start_rows.is_empty() {
+        let head = t.text("Server start", CAPTION_PX);
+        t.bold(head);
+        t.tone(head, Tone::Muted);
+        rows.push(head);
+        rows.extend(start_rows);
+    }
+    if !rest_rows.is_empty() {
+        let head = t.text("Log", CAPTION_PX);
+        t.bold(head);
+        t.tone(head, Tone::Muted);
+        rows.push(head);
+        rows.extend(rest_rows);
+    }
+
+    t.column(TIGHT_GAP, &rows)
+}
+
+/// One log line with its level prefix and Mandara tone.
+struct LogEntry {
+    /// The text with a one-character level prefix.
+    text:     String,
+    /// The Mandara tone for the line.
+    tone:     Tone,
+    /// Whether the line belongs to the server-start block.
+    is_start: bool
+}
+
+/// Split a widget log line into its prefix, tone and block.
+fn level_prefix(line: &str) -> LogEntry {
+    let (prefix, rest) = line.split_at(2.min(line.len()));
+    let (tone, is_start) = match prefix {
+        "\u{2716} " => (Tone::Error, false),
+        "\u{25b2} " => (Tone::Warning, false),
+        "\u{25cf} " => (Tone::Success, true),
+        "\u{2022} " => (Tone::Muted, false),
+        _ => (Tone::Muted, false)
+    };
+    LogEntry {
+        text: rest.to_string(),
+        tone,
+        is_start
+    }
 }
 
 /// The KV share as a percent.
@@ -760,6 +862,12 @@ impl Guest for Plugin {
                 if let Err(why) = choose_folder() {
                     fail(&why);
                 }
+            }
+            ("tab-status", Value::Activate) => {
+                with(|s| s.tab = Tab::Status);
+            }
+            ("tab-log", Value::Activate) => {
+                with(|s| s.tab = Tab::Log);
             }
             (_, Value::Command(words)) => {
                 if words.first().map(String::as_str) == Some("choose-folder")

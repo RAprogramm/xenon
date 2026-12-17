@@ -11,7 +11,7 @@ use std::{
 };
 
 use crate::{
-    cli::output::ok,
+    cli::{handlers::pretty_log::format_for_widget, output::ok},
     config::Config,
     error::{AppError, AppResult},
     server::{self, status::SearchStatus}
@@ -71,7 +71,7 @@ async fn write_files(config: &Config) -> AppResult<()> {
     let (log_name, log_tail) = log_tail()?;
 
     write_atomic(&dir.join("status.env"), &status_env(&status, &log_name))?;
-    write_atomic(&dir.join("log.txt"), &log_tail)
+    write_atomic(&dir.join("log.txt"), &format_for_widget(&log_tail))
 }
 
 /// The flat `KEY=value` document the widget reads.

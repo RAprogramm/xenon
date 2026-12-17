@@ -1,0 +1,353 @@
+// SPDX-FileCopyrightText: 2026 RAprogramm <andrey.rozanov.vl@gmail.com>
+// SPDX-License-Identifier: MIT
+
+//! Pretty log formatting: strip the podman noise, keep only the useful
+//! information and mark every line with a level so the widget can colour it.
+
+/// The level of a single log line: drives colour in the widget and the
+/// terminal.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
+pub enum Level {
+    #[default]
+    Muted,
+    Info,
+    Success,
+    Warning,
+    Error
+}
+
+/// One formatted log line: the level plus the text ready to display.
+#[derive(Clone, Debug)]
+pub struct Entry {
+    pub level: Level,
+    pub text:  String
+}
+
+/// Format the whole raw log tail: drop the noise, keep the signal.
+///
+/// # Arguments
+///
+/// * `raw` — the raw log text as written by the container runtime.
+///
+/// # Returns
+///
+/// The pretty-formatted text, one entry per line, newest last.
+#[must_use]
+pub fn format(raw: &str) -> String {
+    let mut out = String::new();
+    for line in raw.lines() {
+        if let Some(entry) = format_line(line) {
+            if !out.is_empty() {
+                out.push('\n');
+            }
+            out.push_str(&entry.text);
+        }
+    }
+    out
+}
+
+/// Format every line of the raw log with a one-character level prefix, so a
+/// widget can colour each line without re-parsing it.
+///
+/// # Arguments
+///
+/// * `raw` — the raw log text as written by the container runtime.
+#[must_use]
+pub fn format_for_widget(raw: &str) -> String {
+    let mut out = String::new();
+    for line in raw.lines() {
+        if let Some(entry) = format_line(line) {
+            if !out.is_empty() {
+                out.push('\n');
+            }
+            let prefix = match entry.level {
+                Level::Error => "✖ ",
+                Level::Warning => "▲ ",
+                Level::Success => "● ",
+                Level::Info => "• ",
+                Level::Muted => "  "
+            };
+            out.push_str(prefix);
+            out.push_str(&entry.text);
+        }
+    }
+    out
+}
+
+/// Format every line of the raw log, returning the kept entries in order.
+///
+/// # Arguments
+///
+/// * `raw` — the raw log text as written by the container runtime.
+#[must_use]
+pub fn entries(raw: &str) -> Vec<Entry> {
+    let mut out = Vec::new();
+    for line in raw.lines() {
+        if let Some(entry) = format_line(line) {
+            out.push(entry);
+        }
+    }
+    out
+}
+
+/// Format one raw log line, or `None` when it is pure noise that should be
+/// dropped.
+///
+/// # Arguments
+///
+/// * `line` — one raw log line, as written by the container runtime.
+#[must_use]
+pub fn format_line(line: &str) -> Option<Entry> {
+    let trimmed = line.trim();
+    if trimmed.is_empty() {
+        return None;
+    }
+
+    // Drop the podman prefix `<time> <stream> F ` when present.
+    let content = strip_podman_prefix(trimmed)?;
+
+    // ---- Noise: drop entirely -------------------------------------------
+    if is_noise(content) {
+        return None;
+    }
+
+    // ---- Access logs: drop successful ones, keep errors -----------------
+    if is_access_log(content) {
+        if access_log_status_code(content).is_some_and(|code| code < 400) {
+            return None;
+        }
+        if let Some(error) = access_log_error(content) {
+            return Some(Entry {
+                level: Level::Error,
+                text:  error
+            });
+        }
+    }
+
+    // ---- Levels ---------------------------------------------------------
+    let level = level_of(content);
+    let text = shorten(content);
+
+    Some(Entry {
+        level,
+        text
+    })
+}
+
+/// Strip the `<time> <stream> F ` prefix from a podman log line.
+///
+/// When the line has no podman prefix, it is returned as-is.
+fn strip_podman_prefix(line: &str) -> Option<&str> {
+    let fields: Vec<&str> = line.splitn(4, ' ').collect();
+    if fields.len() >= 4 && fields.get(2) == Some(&"F") {
+        return line.splitn(4, ' ').nth(3);
+    }
+    // No podman prefix: keep the whole line.
+    Some(line)
+}
+
+/// Whether a line is pure noise that should never be shown.
+fn is_noise(content: &str) -> bool {
+    let c = content;
+
+    // The container runtime warning about OOM score adjustment.
+    if c.contains("oom_score_adj") {
+        return true;
+    }
+
+    // Halogen checking every model file against its record (once per model,
+    // repeated at every start — pure noise).
+    if c.contains("files checked against this image's record") {
+        return true;
+    }
+
+    // The NPU stall watchdog notice — one-off, not useful in the widget.
+    if c.contains("stall watchdog on") {
+        return true;
+    }
+
+    // NPU API registration lines carry a long bucket list that is noise.
+    if c.contains("buckets u0") || c.contains("queues on the NPU engine") {
+        return true;
+    }
+
+    // Uvicorn lifecycle boilerplate that adds nothing beyond "started/stopped".
+    if c.contains("Started server process")
+        || c.contains("Waiting for application startup")
+        || c.contains("Waiting for application shutdown")
+        || c.contains("Finished server process")
+    {
+        return true;
+    }
+
+    false
+}
+
+/// Whether a line is a uvicorn access log, returning the error text when it
+/// is a 4xx/5xx response worth showing.
+/// Whether a content line is a uvicorn access log entry.
+fn is_access_log(content: &str) -> bool {
+    content.starts_with("INFO:") && (content.contains("HTTP/1.1") || content.contains("HTTP/1.0"))
+}
+
+/// The HTTP status code of an access log line, if it can be parsed.
+fn access_log_status_code(content: &str) -> Option<u16> {
+    let after_quote = content.split('"').nth(2)?;
+    let code_str = after_quote.split_whitespace().next()?;
+    code_str.parse().ok()
+}
+
+fn access_log_error(content: &str) -> Option<String> {
+    if !is_access_log(content) {
+        return None;
+    }
+
+    let code = access_log_status_code(content)?;
+    if code < 400 {
+        return None;
+    }
+
+    let path = content
+        .split('"')
+        .nth(1)?
+        .split_whitespace()
+        .nth(1)
+        .unwrap_or("")
+        .to_string();
+    Some(format!("HTTP {code} {path} — {}", status_phrase(code)))
+}
+
+/// The human phrase for an HTTP status code.
+const fn status_phrase(code: u16) -> &'static str {
+    match code {
+        400 => "Bad Request",
+        401 => "Unauthorized",
+        403 => "Forbidden",
+        404 => "Not Found",
+        429 => "Too Many Requests",
+        500 => "Internal Server Error",
+        502 => "Bad Gateway",
+        503 => "Service Unavailable",
+        _ if code >= 500 => "Server Error",
+        _ if code >= 400 => "Client Error",
+        _ => "Error"
+    }
+}
+
+/// The level of a content line.
+fn level_of(content: &str) -> Level {
+    let c = content;
+
+    if c.contains("ERROR") || c.contains("Traceback") {
+        return Level::Error;
+    }
+
+    if c.contains("WARNING") {
+        return Level::Warning;
+    }
+
+    // Successful startup / readiness.
+    if c.contains("startup complete")
+        || c.contains("shutdown complete")
+        || c.contains("READY")
+        || c.contains("listening on")
+        || c.contains("Application startup complete")
+    {
+        return Level::Success;
+    }
+
+    if c.contains("Shutting down") || c.contains("stopped") {
+        return Level::Warning;
+    }
+
+    Level::Info
+}
+
+/// Shorten a line for the widget: keep the source prefix, drop the noise.
+fn shorten(content: &str) -> String {
+    // Keep `source: message` shape when present.
+    if let Some((source, message)) = content.split_once(": ") {
+        let message = trim_long(message);
+        if message.is_empty() {
+            return source.to_string();
+        }
+        return format!("{source}: {message}");
+    }
+
+    trim_long(content)
+}
+
+/// Cut overly long lines to a readable size.
+fn trim_long(text: &str) -> String {
+    const MAX: usize = 120;
+    if text.len() <= MAX {
+        return text.to_string();
+    }
+    format!("{}…", &text[..MAX - 1])
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn drops_oom_score_adj_noise() {
+        let raw = "2026-12-16T12:53:46.155294346+07:00 stderr F halogen: oom_score_adj 200 -> 500: if the host runs out of memory\n";
+        assert_eq!(format(raw), "");
+    }
+
+    #[test]
+    fn drops_file_check_noise() {
+        let raw = "2026-12-16T12:53:48.430958571+07:00 stdout F halogen npu: decider-0.8b: 32 files checked against this image's record\n";
+        assert_eq!(format(raw), "");
+    }
+
+    #[test]
+    fn drops_buckets_noise() {
+        let raw = "2026-12-16T12:53:51.006549857+07:00 stdout F npu_api: decider-0.8b on the NPU engine at 127.0.0.1:8740 (buckets u0, u1, u10; contexts 4)\n";
+        assert_eq!(format(raw), "");
+    }
+
+    #[test]
+    fn keeps_startup_complete() {
+        let raw = "2026-12-16T12:53:51.206926285+07:00 stderr F INFO:     Application startup complete.\n";
+        let out = format(raw);
+        assert_ne!(out, "");
+        assert!(out.contains("startup complete"));
+    }
+
+    #[test]
+    fn keeps_readiness() {
+        let raw = "2026-12-16T12:53:49.635599169+07:00 stdout F READY hidden 1024 layers 24 order c8 threads 8\n";
+        let out = format(raw);
+        assert!(out.contains("READY"));
+    }
+
+    #[test]
+    fn drops_successful_access_logs() {
+        let raw = "2026-12-16T12:53:51.997854218+07:00 stdout F INFO:     169.254.2.1:59640 - \"GET /v1/models HTTP/1.1\" 200 OK\n";
+        assert_eq!(format(raw), "");
+    }
+
+    #[test]
+    fn keeps_error_access_logs() {
+        let raw = "2026-12-16T12:54:55.584472777+07:00 stdout F INFO:     169.254.2.1:45830 - \"POST /v1/messages?beta=true HTTP/1.1\" 404 Not Found\n";
+        let out = format(raw);
+        assert_ne!(out, "");
+        assert!(out.contains("404"));
+    }
+
+    #[test]
+    fn keeps_errors_red() {
+        let raw = "2026-12-16T12:53:51.000000000+07:00 stderr F ERROR: something failed\n";
+        let out = format(raw);
+        assert!(out.contains("ERROR"));
+    }
+
+    #[test]
+    fn plain_lines_pass_through() {
+        let raw = "serve_api: NPU-only, listening on [::] and 0.0.0.0:8731\n";
+        let out = format(raw);
+        assert!(out.contains("listening on"));
+    }
+}

@@ -8,6 +8,7 @@ pub mod dev;
 pub mod integrations;
 pub mod log;
 pub mod models;
+pub mod pretty_log;
 pub mod search;
 pub mod server;
 pub mod setup;

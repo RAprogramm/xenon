@@ -1,0 +1,42 @@
+id = "xenon-status"
+name = "Xenon status"
+description = "The Xenon server status and log, as a bar item and a desktop widget"
+author = "RAprogramm"
+version = "0.1.0"
+zone = "right"
+entry = "plugin.wasm"
+
+# The person grants the folder that holds the xenon widget files once in
+# Studio; the plugin only reads `status.env` and `log.txt` from it.
+permissions = ["commands", "files.folders", "files.read"]
+
+# The chooser also opens without the panel: `mandara msg plugins run
+# xenon-status choose-folder`.
+[[commands]]
+name = "choose-folder"
+summary = "Open the folder chooser for the xenon widget files"
+
+[[settings]]
+key = "refresh_s"
+type = "number"
+label = "Refresh every"
+help = "How often the widget reads the status files"
+default = 5
+min = 2
+max = 60
+step = 1
+unit = " s"
+
+# The panel's size in logical px. It carries the header, twelve status rows,
+# the log scroll and the footer, so it is taller than a pop-up menu.
+[panel]
+width = 380
+height = 940
+
+# A desktop widget, drawn by `render` with a desktop context.
+[[widgets]]
+id = "status"
+name = "Xenon server"
+description = "The server status and the log tail on the desktop"
+width = 340
+height = 320
