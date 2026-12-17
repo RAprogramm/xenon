@@ -86,11 +86,11 @@ async fn write_files(config: &Config) -> AppResult<()> {
 
     let status = server::server_status(config).await?;
     let (log_name, log_text) = log_for_widget()?;
-    let (decode_now, prompt_now) = current_rates(&status)?;
+    let (decode_now, prompt_now, compact_ms) = current_rates(&status)?;
 
     write_atomic(
         &dir.join("status.env"),
-        &status_env(&status, &log_name, &decode_now, &prompt_now)
+        &status_env(&status, &log_name, &decode_now, &prompt_now, &compact_ms)
     )?;
     write_atomic(&dir.join("log.txt"), &format_for_widget(&log_text))
 }
@@ -100,7 +100,8 @@ fn status_env(
     status: &server::status::StatusOutput,
     log_name: &str,
     decode_now: &str,
-    prompt_now: &str
+    prompt_now: &str,
+    compact_ms: &str
 ) -> String {
     let running = !status.container_status.is_empty() && status.container_status != "not running";
     let search = match status.search_status {
@@ -151,6 +152,21 @@ fn status_env(
         "GENERATED",
         &show(status.generated_tokens_total.as_ref())
     );
+    put(&mut out, "REQUESTS", &show(status.requests_total.as_ref()));
+    put(&mut out, "BUSY_FOR", &decimal(status.busy_for_s));
+    put(&mut out, "DRAFTER", &show(status.drafter.as_ref()));
+    put(
+        &mut out,
+        "DRAFT_TOTAL",
+        &counter_text(status.draft_tokens_total)
+    );
+    put(
+        &mut out,
+        "DRAFT_ACCEPTED",
+        &counter_text(status.draft_accepted_total)
+    );
+    put(&mut out, "COMPACT", &show(status.compact_total.as_ref()));
+    put(&mut out, "COMPACT_MS", compact_ms);
     put(
         &mut out,
         "KV_USED",
@@ -191,8 +207,8 @@ fn decimal(value: Option<f64>) -> String {
 /// server's own rates are a lifetime average and stale the moment the
 /// server idles; the delta is the speed of the window that just ran. Empty
 /// until two refreshes hold a window, and empty after a restart resets the
-/// counters.
-fn current_rates(status: &server::status::StatusOutput) -> AppResult<(String, String)> {
+/// counters. Along with them, the moment of the newest KV compaction.
+fn current_rates(status: &server::status::StatusOutput) -> AppResult<(String, String, String)> {
     let decode_tokens = status.generated_tokens_total;
     let prompt_tokens = status.prompt_tokens_total;
 
@@ -213,6 +229,7 @@ fn current_rates(status: &server::status::StatusOutput) -> AppResult<(String, St
         number_of(&previous, "PROMPT_SECONDS"),
         number_of(&previous, "PROMPT_RATE")
     );
+    let (compact_total, compact_ms) = compact_counters(status.compact_total, &previous, now_ms());
 
     let mut sample = String::new();
     put(&mut sample, "DECODE_TOKENS", &counter_text(decode_tokens));
@@ -228,9 +245,49 @@ fn current_rates(status: &server::status::StatusOutput) -> AppResult<(String, St
         &counter_text(status.prompt_seconds_total)
     );
     put(&mut sample, "PROMPT_RATE", &decimal(prompt));
+    put(&mut sample, "COMPACT_TOTAL", &compact_total);
+    put(&mut sample, "COMPACT_MS", &compact_ms);
     write_atomic(&dir.join("rate.env"), &sample)?;
 
-    Ok((decimal(decode), decimal(prompt)))
+    Ok((decimal(decode), decimal(prompt), compact_ms))
+}
+
+/// The compaction counters of one refresh and the moment of the newest
+/// compaction, both as the strings the sample stores.
+///
+/// The engine's counters carry no timestamps, so the moment is measured
+/// client side: the refresh that sees the sum grow is the moment it last
+/// compacted. A sum that moves backwards — an engine restart — clears the
+/// moment, and a first observation of a sum that is already up records no
+/// moment rather than a false one. While the engine reports nothing, the
+/// previous sample carries through untouched.
+fn compact_counters(
+    cur: Option<u64>,
+    previous: &std::collections::HashMap<String, String>,
+    now: u64
+) -> (String, String) {
+    let Some(cur) = cur else {
+        return (
+            previous.get("COMPACT_TOTAL").cloned().unwrap_or_default(),
+            previous.get("COMPACT_MS").cloned().unwrap_or_default()
+        );
+    };
+    let counter = |key: &str| previous.get(key).and_then(|value| value.parse().ok());
+    let moment = compact_moment(cur, counter("COMPACT_TOTAL"), counter("COMPACT_MS"), now);
+    (cur.to_string(), moment.to_string())
+}
+
+/// The moment of the newest compaction in milliseconds since the epoch, or
+/// 0 when the engine never compacted or the moment is unknown.
+fn compact_moment(cur_total: u64, prev_total: Option<u64>, prev_ms: Option<u64>, now: u64) -> u64 {
+    let Some(prev_total) = prev_total else {
+        return 0;
+    };
+    match cur_total.cmp(&prev_total) {
+        std::cmp::Ordering::Less => 0,
+        std::cmp::Ordering::Greater => now,
+        std::cmp::Ordering::Equal => prev_ms.unwrap_or(0)
+    }
 }
 
 /// The prompt rate of one window, carrying the last measured rate forward
@@ -528,7 +585,7 @@ async fn remove_timer() -> AppResult<()> {
 
 #[cfg(test)]
 mod tests {
-    use super::prompt_window;
+    use super::{compact_moment, prompt_window};
 
     const NAN: f64 = f64::NAN;
 
@@ -560,5 +617,25 @@ mod tests {
     fn a_first_run_with_no_carry_rates_nothing() {
         let rate = prompt_window(Some(200.0), Some(2.0), NAN, NAN, NAN);
         assert_eq!(rate, None);
+    }
+
+    #[test]
+    fn a_first_observation_records_no_compaction_moment() {
+        assert_eq!(compact_moment(39, None, None, 1000), 0);
+    }
+
+    #[test]
+    fn an_unchanged_sum_keeps_its_moment() {
+        assert_eq!(compact_moment(39, Some(39), Some(500), 1000), 500);
+    }
+
+    #[test]
+    fn a_grown_sum_stamps_the_refresh() {
+        assert_eq!(compact_moment(40, Some(39), Some(500), 1000), 1000);
+    }
+
+    #[test]
+    fn a_restart_clears_the_moment() {
+        assert_eq!(compact_moment(3, Some(39), Some(500), 1000), 0);
     }
 }
