@@ -416,30 +416,20 @@ fn handle_reply(body: &str) {
 
 // ── Views ────────────────────────────────────────────────────────────────
 
-/// The bar item: the decode rate while the server runs, its state otherwise.
+/// The bar item: the lifetime decode average while the server runs, its
+/// state otherwise.
 fn bar(s: &State) -> ui::View {
     let mut t = Tree::default();
 
     let (text, tone, hint) = match &s.status {
         Some(status) if status.running() => {
-            if active(status) {
-                let decode = status.number("DECODE_TOK_S");
-                (
-                    if decode > 0.0 {
-                        format!("{decode:.0} tok/s")
-                    } else {
-                        "working".to_string()
-                    },
-                    Tone::Success,
-                    format!("Xenon — {}", activity_caption(status))
-                )
+            let text = running_label(status);
+            let hint = if active(status) {
+                format!("Xenon — {}", activity_caption(status))
             } else {
-                (
-                    "idle".to_string(),
-                    Tone::Success,
-                    format!("Xenon — {}", status.get("MODEL"))
-                )
-            }
+                format!("Xenon — {}", status.get("MODEL"))
+            };
+            (text, Tone::Success, hint)
         }
         Some(_) => (
             "down".to_string(),
@@ -458,6 +448,21 @@ fn bar(s: &State) -> ui::View {
     t.node(label).hint = hint;
     let root = t.row(TIGHT_GAP, &[label]);
     t.view(root, "")
+}
+
+/// The bar label while the server runs: the lifetime decode average once it
+/// has served, the activity word while it serves nothing yet, and `idle`
+/// while it waits.
+fn running_label(status: &Status) -> String {
+    if !active(status) {
+        return "idle".to_string();
+    }
+    let decode = status.number("DECODE_AVG_TOK_S");
+    if decode > 0.0 {
+        format!("{decode:.0} tok/s")
+    } else {
+        "working".to_string()
+    }
 }
 
 /// A settings-list row: an icon, a muted label, then its value at the
@@ -643,7 +648,10 @@ fn compactions_text(status: &Status) -> String {
     let count = grouped(&count.to_string());
     let ms = status.get("COMPACT_MS").parse::<u64>().unwrap_or(0);
     if ms > 0 {
-        format!("{count} · {} ago", ago(host::now_unix_ms().saturating_sub(ms)))
+        format!(
+            "{count} · {} ago",
+            ago(host::now_unix_ms().saturating_sub(ms))
+        )
     } else {
         count
     }
@@ -954,7 +962,12 @@ fn status_body(t: &mut Tree, s: &State, context: &ui::Context) -> u32 {
         };
         let kv = tile(&mut *t, "memory", "KV cache", &kv_share(status));
         let chats = tile(&mut *t, "messages", "Chats", &chats(status));
-        let queued = tile(&mut *t, "hourglass", "Queued", or_zero(status.get("QUEUED")));
+        let queued = tile(
+            &mut *t,
+            "hourglass",
+            "Queued",
+            or_zero(status.get("QUEUED"))
+        );
         let generated = tile(&mut *t, "sparkles", "Generated", &generated(status));
         let tiles = t.grid(cols, ROW_GAP, &[kv, chats, queued, generated]);
         rows.push(tiles);
@@ -1218,6 +1231,24 @@ mod tests {
     fn the_context_row_dashes_an_unknown_window() {
         let status = status_with(&[]);
         assert_eq!(context_used(&status), "—");
+    }
+
+    #[test]
+    fn the_bar_shows_the_lifetime_average_while_it_serves() {
+        let status = status_with(&[("IN_FLIGHT", "1"), ("DECODE_AVG_TOK_S", "86.0")]);
+        assert_eq!(running_label(&status), "86 tok/s");
+    }
+
+    #[test]
+    fn the_bar_shows_working_while_it_has_served_nothing_yet() {
+        let status = status_with(&[("IN_FLIGHT", "1"), ("DECODE_AVG_TOK_S", "0")]);
+        assert_eq!(running_label(&status), "working");
+    }
+
+    #[test]
+    fn the_bar_shows_idle_while_the_server_waits() {
+        let status = status_with(&[("IN_FLIGHT", "0"), ("DECODE_AVG_TOK_S", "86.0")]);
+        assert_eq!(running_label(&status), "idle");
     }
 
     #[test]
