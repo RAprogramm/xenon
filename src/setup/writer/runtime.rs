@@ -3,7 +3,7 @@
 
 //! The runtime section writers of config.env.
 
-use super::core::{write_commented_bool, write_commented_if_some};
+use super::core::{write_bool, write_commented_bool, write_commented_if_some, write_if_some};
 use crate::config::Config;
 
 /// The context and the prompt cache.
@@ -158,26 +158,24 @@ pub fn write_speed_section(content: &mut String, config: &Config) {
         "HALOGEN_MATMUL_TUNING_FILE",
         config.halogen_matmul_tuning_file.as_deref()
     );
-    write_commented_bool(
+    write_bool(
         content,
         "HALOGEN_COMPOSABLE_CONTEXT",
         config.halogen_composable_context
     );
-    write_commented_if_some(
+    write_if_some(
         content,
         "HALOGEN_COMPOSABLE_CONTEXT_FLOOR",
         config
             .halogen_composable_context_floor
             .map(|v| v.to_string())
-            .as_deref()
     );
-    write_commented_if_some(
+    write_if_some(
         content,
         "HALOGEN_COMPOSABLE_CONTEXT_BYTES",
         config
             .halogen_composable_context_bytes
             .map(|v| v.to_string())
-            .as_deref()
     );
     content.push('\n');
 }

@@ -10,7 +10,8 @@ use super::{
         write_speed_section
     },
     server::{
-        write_engine_section, write_model_section, write_server_section, write_weights_section
+        write_behavior_section, write_engine_section, write_model_section, write_server_section,
+        write_weights_section
     }
 };
 use crate::{
@@ -55,6 +56,7 @@ pub fn write_config(config: &Config) -> AppResult<()> {
 
     write_server_section(&mut content, config);
     write_weights_section(&mut content, config);
+    write_behavior_section(&mut content, config);
     write_engine_section(&mut content, config);
     write_model_section(&mut content, config);
     write_policy_section(&mut content, config);

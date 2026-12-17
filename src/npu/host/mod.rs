@@ -9,4 +9,3 @@ mod install;
 
 pub use check::host_check;
 pub use install::host_install;
-pub(crate) use install::patch_sdboot_manage;

@@ -57,6 +57,43 @@ pub async fn systemctl(args: &[&str]) -> AppResult<()> {
     Ok(())
 }
 
+/// Disable and stop one unit, tolerating a unit systemd never knew about.
+///
+/// # Arguments
+///
+/// * `unit` — the unit name to disable and stop.
+///
+/// # Errors
+///
+/// Returns an error when systemd cannot be reached or refuses for a reason
+/// other than the unit not existing.
+async fn disable_unit(unit: &str) -> AppResult<()> {
+    let output = tokio::process::Command::new("systemctl")
+        .arg("--user")
+        .args(["disable", "--now", unit])
+        .output()
+        .await
+        .map_err(|error| AppError::Generic {
+            message: format!("systemctl did not answer: {error}")
+        })?;
+
+    if output.status.success() {
+        return Ok(());
+    }
+
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    if stderr.contains("does not exist") {
+        return Ok(());
+    }
+
+    Err(AppError::Generic {
+        message: format!(
+            "`systemctl --user disable --now {unit}` did not work: {}",
+            stderr.trim()
+        )
+    })
+}
+
 /// Disable units, delete their files from the user unit directory, and
 /// reload the daemon.
 ///
@@ -70,7 +107,7 @@ pub async fn systemctl(args: &[&str]) -> AppResult<()> {
 /// Returns an error when systemd refuses or a unit file cannot be removed.
 pub async fn remove_units(disable: &[&str], remove: &[&str]) -> AppResult<()> {
     for unit in disable {
-        systemctl(&["disable", "--now", unit]).await?;
+        disable_unit(unit).await?;
     }
 
     for unit in remove {

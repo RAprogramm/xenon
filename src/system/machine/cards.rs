@@ -32,7 +32,7 @@ fn gpu_name(device: &Path) -> String {
             .collect();
         let name = fields.get(3).or_else(|| fields.get(2));
         if let Some(name) = name {
-            let name = name.split(" [").next().unwrap_or(name).trim();
+            let name = name.trim();
             if !name.is_empty() {
                 return name.to_string();
             }

@@ -2,8 +2,7 @@
 // SPDX-License-Identifier: MIT
 
 //! The boot loader: the command that rebuilds its configuration, and the
-//! kernel command line repair the NPU host install and the setup preflight
-//! both run.
+//! kernel command line repair the NPU host install runs.
 
 use std::{ffi::OsStr, path::Path, process::Command};
 

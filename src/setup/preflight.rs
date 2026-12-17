@@ -8,10 +8,7 @@ use std::process::Command;
 use crate::{
     cli::output::{have, ok},
     error::{AppError, AppResult},
-    system::{
-        bootloader::{CmdlineRepair, grub_rebuild_cmd, repair_kernel_cmdline},
-        check::{PARAM_GTT_SIZE, PARAM_IOMMU, PARAM_IOMMU_OFF, PARAM_TTM, is_passthrough}
-    }
+    system::check::{PARAM_GTT_SIZE, PARAM_IOMMU, PARAM_IOMMU_OFF, PARAM_TTM, is_passthrough}
 };
 
 /// Run all preflight checks.
@@ -70,13 +67,13 @@ fn check_sudo() -> AppResult<()> {
         });
     }
 
-    let output = Command::new("sudo").args(["-n", "true"]).output()?;
+    let status = Command::new("sudo").arg("-v").status()?;
 
-    if !output.status.success() {
+    if !status.success() {
         return Err(AppError::Generic {
             message:
-                "sudo requires a password. Run `xenon setup` again and enter your password when prompted."
-                    .to_string(),
+                "sudo requires a password. Run `sudo -v` first, then run `xenon setup` again."
+                    .to_string()
         });
     }
 
@@ -198,60 +195,5 @@ fn check_kernel_params() -> AppResult<()> {
         warn("`xenon setup` can add them; the machine needs a restart after that.");
     }
 
-    Ok(())
-}
-
-/// Apply kernel parameter fixes (requires root).
-///
-/// # Errors
-///
-/// Returns an error when the operation fails.
-pub fn apply_kernel_params() -> AppResult<()> {
-    use crate::cli::output::{ok, warn};
-
-    ok("The kernel parameters are on their way in.");
-
-    let params = [
-        PARAM_IOMMU.to_string(),
-        PARAM_TTM.to_string(),
-        PARAM_GTT_SIZE.to_string()
-    ];
-
-    match repair_kernel_cmdline(&params)? {
-        CmdlineRepair::Grub {
-            rebuilt
-        } => {
-            if rebuilt {
-                ok("GRUB configuration updated and rebuilt.");
-            } else {
-                warn(&format!(
-                    "GRUB rebuild failed — run '{}' manually",
-                    grub_rebuild_cmd()
-                ));
-            }
-        }
-        CmdlineRepair::CmdlineFile {
-            ..
-        } => {
-            if crate::npu::host::patch_sdboot_manage()? {
-                ok("sdboot-manage options cleaned.");
-            }
-            ok("systemd-boot cmdline updated.");
-        }
-        CmdlineRepair::NoGrubKey => {
-            return Err(AppError::Generic {
-                message: format!(
-                    "/etc/default/grub carries no GRUB_CMDLINE_LINUX_DEFAULT line — add \
-                     {PARAM_IOMMU}, {PARAM_TTM}, and {PARAM_GTT_SIZE} to the kernel command \
-                     line by hand."
-                )
-            });
-        }
-        CmdlineRepair::NotFound => {
-            warn("No known bootloader config found. Add kernel parameters manually.");
-        }
-    }
-
-    ok("Kernel parameters applied. Reboot required for changes to take effect.");
     Ok(())
 }

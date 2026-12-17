@@ -41,6 +41,29 @@ pub fn write_weights_section(content: &mut String, config: &Config) {
         config.checkpoint_sha256.clone()
     );
     write_if_some(content, "VISION_SHA256", config.vision_sha256.clone());
+    write_if_some(content, "HF_TOKEN", config.hf_token.clone());
+    content.push('\n');
+}
+
+/// The machine behaviour the boot path and the notices read.
+///
+/// # Arguments
+///
+/// * `content` — the file content to fill.
+/// * `config` — the configuration to write.
+pub fn write_behavior_section(content: &mut String, config: &Config) {
+    content.push_str("# Behavior\n");
+    write_bool(
+        content,
+        "HALOGEN_AUTOLOAD_MODEL",
+        config.halogen_autoload_model
+    );
+    write_bool(
+        content,
+        "HALOGEN_START_AT_BOOT",
+        config.halogen_start_at_boot
+    );
+    write_bool(content, "HALOGEN_NOTIFY", config.halogen_notify);
     content.push('\n');
 }
 
