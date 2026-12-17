@@ -43,12 +43,6 @@ pub const TOKENIZER_REQUIRED: &[&str] = &[
     "tokenizer/tokenizer_config.json"
 ];
 
-/// Minimum image version for ht43 support.
-pub const HT43_MIN_IMAGE: &str = "0.16.0";
-
-/// Minimum image version for 8-bit KV cache.
-pub const KV8_MIN_IMAGE: &str = "0.18.9";
-
 /// Weights repository ID on Hugging Face.
 pub const HF_REPO_ID: &str = "peonist-ai/halogen-qwen3.8-flash-next";
 

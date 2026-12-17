@@ -14,7 +14,7 @@ pub mod stop;
 pub use autostart::{autostart_disable, autostart_enable, autostart_status};
 pub use check_fetch::{check_npu_models, fetch_npu_models};
 pub use host::{host_check, host_install};
-pub use manifest::{ManifestCache, load_manifest};
+pub use manifest::load_manifest;
 pub use probe::probe_npu_models;
 pub use stop::stop_model;
 

@@ -77,8 +77,6 @@ fn first_card_sysfs_file(name: &str) -> Option<String> {
 /// One level of the fabric clock control, parsed.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct FclkLevel {
-    /// The index of the level, as the control numbers it.
-    level:    u32,
     /// The clock the level runs at, in megahertz.
     mhz:      u32,
     /// Whether the control marks this level as the one in use.
@@ -89,7 +87,7 @@ pub struct FclkLevel {
 #[must_use]
 fn parse_fclk_line(line: &str) -> Option<FclkLevel> {
     let (number, rest) = line.split_once(':')?;
-    let level: u32 = number.trim().parse().ok()?;
+    number.trim().parse::<u32>().ok()?;
     let held = rest.contains('*');
     let digits: String = rest
         .trim_start()
@@ -98,7 +96,6 @@ fn parse_fclk_line(line: &str) -> Option<FclkLevel> {
         .collect();
     let mhz: u32 = digits.parse().ok()?;
     Some(FclkLevel {
-        level,
         mhz,
         held
     })
@@ -151,9 +148,8 @@ mod tests {
         assert_eq!(
             parse_fclk_line("7: 2000Mhz *"),
             Some(FclkLevel {
-                level: 7,
-                mhz:   2000,
-                held:  true
+                mhz:  2000,
+                held: true
             })
         );
     }
@@ -163,9 +159,8 @@ mod tests {
         assert_eq!(
             parse_fclk_line("6: 1850Mhz "),
             Some(FclkLevel {
-                level: 6,
-                mhz:   1850,
-                held:  false
+                mhz:  1850,
+                held: false
             })
         );
     }

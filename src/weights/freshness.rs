@@ -47,7 +47,7 @@ pub fn freshness_for(
         return Ok(None);
     };
 
-    let api = HfApi::with_repo(entry.hf_repo.clone());
+    let api = HfApi::with_repo(&entry.hf_repo);
     let Ok(table) = api.fetch_tree() else {
         return Ok(None);
     };

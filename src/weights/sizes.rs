@@ -118,19 +118,6 @@ fn missing_bytes(dir: &Path, file: &str, expected: u64) -> u64 {
     }
 }
 
-/// Check if v2 is properly installed (not truncated).
-#[must_use]
-pub fn v2_installed(dir: &Path) -> bool {
-    let file = dir.join(CHECKPOINT_FILE_V2);
-    if !file.exists() {
-        return false;
-    }
-    let Ok(meta) = std::fs::metadata(&file) else {
-        return false;
-    };
-    meta.len() >= quant_floor_gib(CHECKPOINT_FILE_V2) * 1024 * 1024 * 1024
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;

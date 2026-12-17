@@ -9,9 +9,8 @@ use tokio::process::Command;
 
 use super::ladder::{DownloadResult, ProgressCallback};
 use crate::{
-    error::{AppError, AppResult},
-    hash::verify_file_sha256,
-    weights::{HF_REPO_ID, HF_RESOLVE_URL, VISION_FILE, quant_files_for_checkpoint}
+    error::AppResult,
+    weights::{HF_RESOLVE_URL, VISION_FILE, quant_files_for_checkpoint}
 };
 
 pub async fn download_with_curl(
@@ -184,110 +183,4 @@ pub async fn download_repo_with_curl(
     }
 
     Ok(DownloadResult::Success)
-}
-
-/// Remove a file whose checksum does not match, so a resumed download starts
-/// clean.
-///
-/// # Errors
-///
-/// Returns an error when the checksum or the removal cannot be completed.
-fn discard_if_corrupt(path: &Path, expected_sha256: &str) -> AppResult<bool> {
-    if !path.exists() {
-        return Ok(false);
-    }
-    if verify_file_sha256(path)? == expected_sha256 {
-        return Ok(false);
-    }
-    std::fs::remove_file(path)?;
-    Ok(true)
-}
-
-/// Download a single small file (vision sidecar) with verification.
-///
-/// # Errors
-///
-/// Returns an error when the operation fails.
-pub async fn download_single_file(file: &str, expected_sha256: &str, dir: &Path) -> AppResult<()> {
-    std::fs::create_dir_all(dir)?;
-
-    let dest = dir.join(file);
-
-    if dest.exists() && !discard_if_corrupt(&dest, expected_sha256)? {
-        return Ok(());
-    }
-
-    if which::which("hf").is_ok() {
-        let status = Command::new("hf")
-            .args([
-                "download",
-                HF_REPO_ID,
-                file,
-                "--local-dir",
-                &dir.to_string_lossy()
-            ])
-            .env("HF_HUB_OFFLINE", "0")
-            .status()
-            .await?;
-
-        if status.success() {
-            let actual = verify_file_sha256(&dest)?;
-            if actual == expected_sha256 {
-                return Ok(());
-            }
-            discard_if_corrupt(&dest, expected_sha256)?;
-        }
-    }
-
-    let url = format!("{HF_RESOLVE_URL}/{file}");
-    let status = Command::new("curl")
-        .args([
-            "-fL",
-            "-C",
-            "-",
-            "--retry",
-            "3",
-            "-o",
-            &dest.to_string_lossy(),
-            &url
-        ])
-        .status()
-        .await?;
-
-    if !status.success() {
-        return Err(AppError::DownloadFailed {
-            file:   file.to_string(),
-            reason: "curl failed".to_string()
-        });
-    }
-
-    let actual = verify_file_sha256(&dest)?;
-    if actual != expected_sha256 {
-        return Err(AppError::ChecksumMismatch {
-            file: file.to_string(),
-            expected: expected_sha256.to_string(),
-            actual
-        });
-    }
-
-    Ok(())
-}
-
-#[cfg(test)]
-mod tests {
-    use super::discard_if_corrupt;
-
-    #[test]
-    fn test_discard_if_corrupt() {
-        let dir = tempfile::TempDir::new().unwrap();
-        let path = dir.path().join("file.hgn");
-        std::fs::write(&path, b"hello world").unwrap();
-        let expected = "b94d27b9934d3e08a52e52d7da7dabfac484efe37a5380ee9088f7ace2efcde9";
-
-        assert!(!discard_if_corrupt(&path, expected).unwrap());
-        assert!(path.exists());
-        assert!(discard_if_corrupt(&path, "wrong").unwrap());
-        assert!(!path.exists());
-        assert!(!discard_if_corrupt(&path, expected).unwrap());
-    }
 }

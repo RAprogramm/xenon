@@ -170,17 +170,6 @@ pub async fn load_manifest(config: &Config) -> AppResult<NpuManifest> {
     MANIFEST_CACHE.get(config).await
 }
 
-/// Force refresh the manifest cache.
-///
-/// # Errors
-///
-/// Returns an error when the manifest cannot be loaded or parsed.
-pub async fn refresh_manifest(config: &Config) -> AppResult<NpuManifest> {
-    *MANIFEST_CACHE.manifest.lock().await = None;
-    *MANIFEST_CACHE.current_image_digest.lock().await = None;
-    load_manifest(config).await
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
