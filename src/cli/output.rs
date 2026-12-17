@@ -176,9 +176,27 @@ pub fn err(msg: &str) -> ! {
 /// * `n` — the number to format.
 #[must_use]
 pub fn fmt_num(n: u64) -> String {
-    let s = n.to_string();
+    group_digits(&n.to_string())
+}
+
+/// Format a whole-number counter that arrives as `f64` with thousands
+/// separators.
+///
+/// The engine reports its token counters as floating-point numbers; the
+/// value rounds to the nearest whole token before grouping.
+///
+/// # Arguments
+///
+/// * `n` — the counter to format.
+#[must_use]
+pub fn fmt_count(n: f64) -> String {
+    group_digits(&format!("{n:.0}"))
+}
+
+/// Insert thousands separators into a string of digits.
+fn group_digits(digits: &str) -> String {
     let mut result = String::new();
-    let chars: Vec<char> = s.chars().rev().collect();
+    let chars: Vec<char> = digits.chars().rev().collect();
     for (i, c) in chars.iter().enumerate() {
         if i > 0 && i % 3 == 0 {
             result.push(',');

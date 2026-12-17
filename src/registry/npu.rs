@@ -451,6 +451,16 @@ pub fn model_size_gib(id: &str) -> Option<f64> {
         .then(|| crate::weights::gibibytes(dir_size_recursive(&dir)))
 }
 
+/// The size one NPU model takes on disk, in bytes.
+///
+/// The exact disk count the gibibyte figure rounds from; `None` when the
+/// model has no directory.
+#[must_use]
+pub fn model_size_bytes(id: &str) -> Option<u64> {
+    let dir = npu_dir().join(id);
+    dir.exists().then(|| dir_size_recursive(&dir))
+}
+
 /// NPU directory path.
 #[must_use]
 pub fn npu_dir() -> PathBuf {

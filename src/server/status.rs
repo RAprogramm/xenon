@@ -11,7 +11,7 @@ use serde::Serialize;
 
 use crate::{
     cli::{
-        output::{ColorScheme, field, fmt_num},
+        output::{ColorScheme, field, fmt_count, fmt_num},
         report::{SCHEMA_VERSION, Warning, WarningCode}
     },
     config::Config,
@@ -44,8 +44,8 @@ pub struct StatusOutput {
     pub queued:                 Option<u32>,
     pub decode_tok_s:           Option<f64>,
     pub prompt_tok_s:           Option<f64>,
-    pub prompt_tokens_total:    Option<u64>,
-    pub generated_tokens_total: Option<u64>,
+    pub prompt_tokens_total:    Option<f64>,
+    pub generated_tokens_total: Option<f64>,
     pub decode_seconds_total:   Option<f64>,
     pub prompt_seconds_total:   Option<f64>,
     pub kv_cache_type:          Option<String>,
@@ -306,8 +306,8 @@ async fn query_health(port: u16, api_key: &str) -> AppResult<HealthResponse> {
 struct MetricsResponse {
     decode_tok_s:           Option<f64>,
     prompt_tok_s:           Option<f64>,
-    prompt_tokens_total:    Option<u64>,
-    generated_tokens_total: Option<u64>,
+    prompt_tokens_total:    Option<f64>,
+    generated_tokens_total: Option<f64>,
     decode_seconds_total:   Option<f64>,
     prompt_seconds_total:   Option<f64>,
     kv_used_positions:      Option<u64>
@@ -343,17 +343,11 @@ async fn query_metrics(port: u16, api_key: &str) -> AppResult<MetricsResponse> {
 
     let gt = metrics
         .get("llamacpp:tokens_predicted_total")
-        .and_then(|s| s.parse::<u64>().ok());
-    let gt_rate = metrics
-        .get("llamacpp:tokens_predicted_total")
         .and_then(|s| s.parse::<f64>().ok());
     let gs = metrics
         .get("llamacpp:tokens_predicted_seconds_total")
         .and_then(|s| s.parse::<f64>().ok());
     let pt = metrics
-        .get("llamacpp:prompt_tokens_total")
-        .and_then(|s| s.parse::<u64>().ok());
-    let pt_rate = metrics
         .get("llamacpp:prompt_tokens_total")
         .and_then(|s| s.parse::<f64>().ok());
     let ps = metrics
@@ -364,11 +358,11 @@ async fn query_metrics(port: u16, api_key: &str) -> AppResult<MetricsResponse> {
         .and_then(|s| s.parse().ok());
 
     Ok(MetricsResponse {
-        decode_tok_s:           gt_rate
+        decode_tok_s:           gt
             .zip(gs)
             .filter(|&(_, seconds)| seconds > 0.0)
             .map(|(tokens, seconds)| tokens / seconds),
-        prompt_tok_s:           pt_rate
+        prompt_tok_s:           pt
             .zip(ps)
             .filter(|&(_, seconds)| seconds > 0.0)
             .map(|(tokens, seconds)| tokens / seconds),
@@ -710,9 +704,9 @@ impl StatusOutput {
         Some(format!(
             "{} {} prompt at {:.0} tok/s · {} generated",
             colors.colorize("green", "●"),
-            fmt_num(prompt_total),
+            fmt_count(prompt_total),
             prompt_tok_s,
-            fmt_num(gen_total)
+            fmt_count(gen_total)
         ))
     }
 
@@ -741,10 +735,10 @@ impl StatusOutput {
     /// The counters the short report leaves out.
     fn push_detailed_fields(&self) {
         if let Some(total) = self.prompt_tokens_total {
-            field("Prompt", &format!("{} tokens", fmt_num(total)));
+            field("Prompt", &format!("{} tokens", fmt_count(total)));
         }
         if let Some(total) = self.generated_tokens_total {
-            field("Generated", &format!("{} tokens", fmt_num(total)));
+            field("Generated", &format!("{} tokens", fmt_count(total)));
         }
         if !self.npu_sidecars.is_empty() {
             field("NPU sidecars", &self.npu_sidecars.join(", "));
@@ -998,9 +992,9 @@ struct ServerReport {
     /// The prefill speed, in tokens per second.
     prompt_tok_s:           Option<f64>,
     /// The prompt tokens served since the start.
-    prompt_tokens_total:    Option<u64>,
+    prompt_tokens_total:    Option<f64>,
     /// The tokens generated since the start.
-    generated_tokens_total: Option<u64>,
+    generated_tokens_total: Option<f64>,
     /// The KV cache dtype.
     kv_cache_type:          Option<String>,
     /// The KV cache pool, in positions.
@@ -1157,20 +1151,12 @@ fn model_reports(status: &StatusOutput) -> Vec<ModelReport> {
             id:           id.clone(),
             label:        id.clone(),
             state:        "served",
-            memory_bytes: crate::registry::npu::model_size_gib(id).map(gibibytes_to_bytes),
+            memory_bytes: crate::registry::npu::model_size_bytes(id),
             stop_command: format!("xenon npu stop {id}")
         });
     }
 
     reports
-}
-
-/// The gibibytes of an NPU model as a count of bytes.
-fn gibibytes_to_bytes(gib: f64) -> u64 {
-    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
-    {
-        (gib * 1_073_741_824.0).round() as u64
-    }
 }
 
 /// Whether the machine carries a configuration.

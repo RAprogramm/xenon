@@ -17,8 +17,7 @@ pub struct CoreFields;
 impl CoreFields {
     /// The keys this group handles.
     #[must_use]
-    #[allow(clippy::missing_const_for_fn)]
-    pub fn keys() -> &'static [&'static str] {
+    pub const fn keys() -> &'static [&'static str] {
         &[
             "CHECKPOINT_SHA256",
             "VISION_SHA256",

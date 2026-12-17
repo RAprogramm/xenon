@@ -23,10 +23,10 @@ const SERVICE_NAME: &str = "xenon-widget.service";
 const TIMER_NAME: &str = "xenon-widget.timer";
 /// How many bytes of the newest log the head of the widget file reads: the
 /// whole startup block of the server lives at the head of the log.
-const LOG_HEAD_BYTES: u64 = 65_536;
+const LOG_HEAD_BYTES: usize = 65_536;
 /// How many bytes of the newest log the tail of the widget file carries: the
 /// recent events of the server.
-const LOG_TAIL_BYTES: u64 = 8_192;
+const LOG_TAIL_BYTES: usize = 8_192;
 /// The per-request metric line: repeated once per request, the widget file
 /// keeps only its newest one.
 const METRIC_PREFIX: &str = "serve_api: mtp";
@@ -134,7 +134,7 @@ fn status_env(
         &mut out,
         "DECODE_AVG_TOK_S",
         &decimal(average(
-            status.generated_tokens_total.map(|value| value as f64),
+            status.generated_tokens_total,
             status.decode_seconds_total
         ))
     );
@@ -142,7 +142,7 @@ fn status_env(
         &mut out,
         "PROMPT_AVG_TOK_S",
         &decimal(average(
-            status.prompt_tokens_total.map(|value| value as f64),
+            status.prompt_tokens_total,
             status.prompt_seconds_total
         ))
     );
@@ -193,8 +193,8 @@ fn decimal(value: Option<f64>) -> String {
 /// until two refreshes hold a window, and empty after a restart resets the
 /// counters.
 fn current_rates(status: &server::status::StatusOutput) -> AppResult<(String, String)> {
-    let decode_tokens = status.generated_tokens_total.map(|value| value as f64);
-    let prompt_tokens = status.prompt_tokens_total.map(|value| value as f64);
+    let decode_tokens = status.generated_tokens_total;
+    let prompt_tokens = status.prompt_tokens_total;
 
     let dir = server::widget_dir();
     let previous = std::fs::read_to_string(dir.join("rate.env")).unwrap_or_default();
@@ -215,9 +215,17 @@ fn current_rates(status: &server::status::StatusOutput) -> AppResult<(String, St
 
     let mut sample = String::new();
     put(&mut sample, "DECODE_TOKENS", &counter_text(decode_tokens));
-    put(&mut sample, "DECODE_SECONDS", &counter_text(status.decode_seconds_total));
+    put(
+        &mut sample,
+        "DECODE_SECONDS",
+        &counter_text(status.decode_seconds_total)
+    );
     put(&mut sample, "PROMPT_TOKENS", &counter_text(prompt_tokens));
-    put(&mut sample, "PROMPT_SECONDS", &counter_text(status.prompt_seconds_total));
+    put(
+        &mut sample,
+        "PROMPT_SECONDS",
+        &counter_text(status.prompt_seconds_total)
+    );
     write_atomic(&dir.join("rate.env"), &sample)?;
 
     Ok((decimal(decode), decimal(prompt)))
@@ -287,7 +295,7 @@ fn log_for_widget() -> AppResult<(String, String)> {
 
     let mut file = std::fs::File::open(&path)?;
     let len = file.metadata()?.len();
-    if len <= LOG_HEAD_BYTES + LOG_TAIL_BYTES {
+    if len <= (LOG_HEAD_BYTES + LOG_TAIL_BYTES) as u64 {
         let mut bytes = Vec::new();
         file.read_to_end(&mut bytes)?;
         return Ok((name, String::from_utf8_lossy(&bytes).to_string()));
@@ -302,11 +310,13 @@ fn log_for_widget() -> AppResult<(String, String)> {
 /// metric line.
 fn read_head(file: &mut std::fs::File) -> AppResult<String> {
     file.seek(SeekFrom::Start(0))?;
-    let mut window = vec![0u8; LOG_HEAD_BYTES as usize];
+    let mut window = vec![0u8; LOG_HEAD_BYTES];
     let read = file.read(&mut window)?;
     window.truncate(read);
     let mut text = String::from_utf8_lossy(&window).to_string();
-    if read as u64 >= LOG_HEAD_BYTES && let Some(at) = text.rfind('\n') {
+    if read >= LOG_HEAD_BYTES
+        && let Some(at) = text.rfind('\n')
+    {
         text.truncate(at + 1);
     }
 
@@ -315,7 +325,10 @@ fn read_head(file: &mut std::fs::File) -> AppResult<String> {
         if line.starts_with(METRIC_PREFIX) {
             break;
         }
-        if REPEATED_PREFIXES.iter().any(|prefix| line.starts_with(prefix)) {
+        if REPEATED_PREFIXES
+            .iter()
+            .any(|prefix| line.starts_with(prefix))
+        {
             continue;
         }
         head.push_str(line);
@@ -327,7 +340,9 @@ fn read_head(file: &mut std::fs::File) -> AppResult<String> {
 /// The recent events of the log: its tail, with the repeated per-request
 /// metric lines collapsed to the newest one.
 fn read_tail(file: &mut std::fs::File) -> AppResult<String> {
-    file.seek(SeekFrom::End(-(LOG_TAIL_BYTES as i64)))?;
+    file.seek(SeekFrom::End(
+        -i64::try_from(LOG_TAIL_BYTES).unwrap_or(i64::MAX)
+    ))?;
     let mut bytes = Vec::new();
     file.read_to_end(&mut bytes)?;
     let mut text = String::from_utf8_lossy(&bytes).to_string();
@@ -344,7 +359,10 @@ fn read_tail(file: &mut std::fs::File) -> AppResult<String> {
         if line.starts_with(METRIC_PREFIX) && newest_metric != Some(index) {
             continue;
         }
-        if REPEATED_PREFIXES.iter().any(|prefix| line.starts_with(prefix)) {
+        if REPEATED_PREFIXES
+            .iter()
+            .any(|prefix| line.starts_with(prefix))
+        {
             continue;
         }
         tail.push_str(line);

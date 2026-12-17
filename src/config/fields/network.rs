@@ -17,8 +17,7 @@ pub struct NetworkFields;
 impl NetworkFields {
     /// The keys this group handles.
     #[must_use]
-    #[allow(clippy::missing_const_for_fn)]
-    pub fn keys() -> &'static [&'static str] {
+    pub const fn keys() -> &'static [&'static str] {
         &[
             "HALOGEN_API_PORT",
             "HALOGEN_WEB_SEARCH_URL",

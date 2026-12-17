@@ -16,8 +16,7 @@ pub struct AliasFields;
 impl AliasFields {
     /// The keys this group handles.
     #[must_use]
-    #[allow(clippy::missing_const_for_fn)]
-    pub fn keys() -> &'static [&'static str] {
+    pub const fn keys() -> &'static [&'static str] {
         &["BIND_HOST", "PORT", "MODELS_DIR"]
     }
 

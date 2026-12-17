@@ -576,7 +576,7 @@ impl ContainerSpec {
         }
 
         Ok(Self {
-            name: registry.container.clone(),
+            name: registry.container,
             image,
             gpu_args: gpu,
             publish_args: publish,

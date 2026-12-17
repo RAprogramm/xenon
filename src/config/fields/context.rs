@@ -16,8 +16,7 @@ pub struct ContextFields;
 impl ContextFields {
     /// The keys this group handles.
     #[must_use]
-    #[allow(clippy::missing_const_for_fn)]
-    pub fn keys() -> &'static [&'static str] {
+    pub const fn keys() -> &'static [&'static str] {
         &[
             "HALOGEN_KV_POOL_FIT",
             "HALOGEN_POOL_GROW",
