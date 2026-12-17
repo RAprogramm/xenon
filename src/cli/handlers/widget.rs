@@ -206,11 +206,12 @@ fn current_rates(status: &server::status::StatusOutput) -> AppResult<(String, St
         number_of(&previous, "DECODE_TOKENS"),
         number_of(&previous, "DECODE_SECONDS")
     );
-    let prompt = rate_since(
+    let prompt = prompt_window(
         prompt_tokens,
         status.prompt_seconds_total,
         number_of(&previous, "PROMPT_TOKENS"),
-        number_of(&previous, "PROMPT_SECONDS")
+        number_of(&previous, "PROMPT_SECONDS"),
+        number_of(&previous, "PROMPT_RATE")
     );
 
     let mut sample = String::new();
@@ -226,9 +227,33 @@ fn current_rates(status: &server::status::StatusOutput) -> AppResult<(String, St
         "PROMPT_SECONDS",
         &counter_text(status.prompt_seconds_total)
     );
+    put(&mut sample, "PROMPT_RATE", &decimal(prompt));
     write_atomic(&dir.join("rate.env"), &sample)?;
 
     Ok((decimal(decode), decimal(prompt)))
+}
+
+/// The prompt rate of one window, carrying the last measured rate forward
+/// when the window holds no prompt work.
+///
+/// Prefill is a burst at the start of a request and decode-only windows
+/// follow it for minutes; a strict window then reads as no data and the
+/// panel shows a dash although the server prefilled recently. The carried
+/// rate is the speed of the last prefill that ran. A counter that moved
+/// backwards — a server restart — drops the carried rate, so a stale value
+/// never outlives the run that measured it.
+fn prompt_window(
+    cur_tokens: Option<f64>,
+    cur_seconds: Option<f64>,
+    prev_tokens: f64,
+    prev_seconds: f64,
+    carried: f64
+) -> Option<f64> {
+    if let Some(rate) = rate_since(cur_tokens, cur_seconds, prev_tokens, prev_seconds) {
+        return Some(rate);
+    }
+    let restarted = cur_tokens.is_some_and(|cur| cur < prev_tokens);
+    (cur_tokens.is_some() && !restarted && carried.is_finite()).then_some(carried)
 }
 
 /// The counters of one refresh as `KEY=value` lines, for the next one.
@@ -499,4 +524,41 @@ async fn remove_timer() -> AppResult<()> {
 
     ok("The widget timer is removed. The files keep the last status they got.");
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::prompt_window;
+
+    const NAN: f64 = f64::NAN;
+
+    #[test]
+    fn a_window_with_prompt_work_rates_it() {
+        let rate = prompt_window(Some(200.0), Some(2.0), 100.0, 1.0, NAN);
+        assert!((rate.unwrap_or(0.0) - 100.0).abs() < 0.001);
+    }
+
+    #[test]
+    fn a_decode_only_window_carries_the_last_prefill() {
+        let rate = prompt_window(Some(200.0), Some(2.0), 200.0, 2.0, 883.7);
+        assert!((rate.unwrap_or(0.0) - 883.7).abs() < 0.001);
+    }
+
+    #[test]
+    fn a_restart_drops_the_carried_prefill() {
+        let rate = prompt_window(Some(10.0), Some(0.1), 200.0, 2.0, 883.7);
+        assert_eq!(rate, None);
+    }
+
+    #[test]
+    fn an_unknown_counter_rates_nothing() {
+        let rate = prompt_window(None, None, NAN, NAN, 883.7);
+        assert_eq!(rate, None);
+    }
+
+    #[test]
+    fn a_first_run_with_no_carry_rates_nothing() {
+        let rate = prompt_window(Some(200.0), Some(2.0), NAN, NAN, NAN);
+        assert_eq!(rate, None);
+    }
 }
