@@ -52,8 +52,10 @@ const LOG_LINES_SIZED: usize = 6;
 const LOG_LINES_MAX: usize = 20;
 /// The chrome above the log lines of the widget, in px.
 const LOG_CHROME_PX: f32 = 120.0;
-/// The height one wrapped log entry of the widget takes, in px.
-const LOG_ENTRY_PX: f32 = 55.0;
+/// The height one log line of the widget takes, in px.
+const LOG_ENTRY_PX: f32 = 21.0;
+/// The characters that fit one log line of the widget.
+const WIDGET_LOG_CHARS: usize = 44;
 /// The height of the panel in logical px, as declared in plugin.toml.
 const PANEL_HEIGHT_PX: f32 = 700.0;
 /// The panel chrome around the log lines, in px: header, tabs, footer,
@@ -61,7 +63,7 @@ const PANEL_HEIGHT_PX: f32 = 700.0;
 const LOG_PANEL_CHROME_PX: f32 = 224.0;
 /// The height one wrapped log line of the panel takes, in px.
 const LOG_PANEL_LINE_PX: f32 = 21.0;
-/// The characters that fit one wrapped log line of the panel.
+/// The most characters one log line of the panel may keep.
 const LOG_PANEL_CHARS: usize = 50;
 
 /// Where the file pipeline is: one broker request in flight at a time.
@@ -601,21 +603,21 @@ fn panel(s: &State) -> ui::View {
 }
 
 /// The panel's log tab: the newest entries that fit the panel's budget,
-/// each toned by its level and counted by its wrapped lines, so the tail
-/// always fills the panel exactly.
+/// each toned by its level and cut to one clean line, so the tail reads
+/// as a list and never wraps into noise.
 fn log_panel(t: &mut Tree, s: &State) -> u32 {
     let budget = PANEL_HEIGHT_PX - LOG_PANEL_CHROME_PX;
     let mut used = 0.0;
     let mut rows: Vec<u32> = Vec::new();
     for line in s.log.lines().rev() {
         let entry = level_prefix(line);
-        let wrapped = entry.text.chars().count().div_ceil(LOG_PANEL_CHARS).max(1);
-        let height = wrapped as f32 * LOG_PANEL_LINE_PX + TIGHT_GAP;
+        let height = LOG_PANEL_LINE_PX + TIGHT_GAP;
         if !rows.is_empty() && used + height > budget {
             break;
         }
         used += height;
-        let node = t.text(&entry.text, CAPTION_PX);
+        let text = truncate(&entry.text, LOG_PANEL_CHARS);
+        let node = t.text(&text, CAPTION_PX);
         t.tone(node, entry.tone);
         rows.push(node);
     }
@@ -628,6 +630,16 @@ fn log_panel(t: &mut Tree, s: &State) -> u32 {
 
     rows.reverse();
     t.column(TIGHT_GAP, &rows)
+}
+
+/// The entry text cut to one line: whole characters, an ellipsis at the end.
+fn truncate(value: &str, max: usize) -> String {
+    if value.chars().count() <= max {
+        return value.to_string();
+    }
+    let mut cut: String = value.chars().take(max - 1).collect();
+    cut.push('…');
+    cut
 }
 
 /// The desktop widget: the segmented tabs, the active half and the footer.
@@ -807,7 +819,8 @@ fn log_body(t: &mut Tree, log: &str, height: f32) -> u32 {
         .rev()
         .map(|line| {
             let entry = level_prefix(line);
-            let node = t.text(&entry.text, CAPTION_PX);
+            let text = truncate(&entry.text, WIDGET_LOG_CHARS);
+            let node = t.text(&text, CAPTION_PX);
             t.tone(node, entry.tone);
             node
         })
