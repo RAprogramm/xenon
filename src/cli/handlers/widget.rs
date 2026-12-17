@@ -1,8 +1,8 @@
 // SPDX-FileCopyrightText: 2026 RAprogramm <andrey.rozanov.vl@gmail.com>
 // SPDX-License-Identifier: MIT
 
-//! The command that feeds the Mandara widget: the status and the log tail
-//! as two plain files in the state directory.
+//! The command that feeds the Mandara widget: the status and the log as two
+//! plain files in the state directory.
 
 use std::{
     io::{Read, Seek, SeekFrom},
@@ -21,8 +21,25 @@ use crate::{
 const SERVICE_NAME: &str = "xenon-widget.service";
 /// The timer that triggers the refresh.
 const TIMER_NAME: &str = "xenon-widget.timer";
-/// How many bytes of the newest log the widget file carries.
-const LOG_TAIL_BYTES: u64 = 8192;
+/// How many bytes of the newest log the head of the widget file reads: the
+/// whole startup block of the server lives at the head of the log.
+const LOG_HEAD_BYTES: u64 = 65_536;
+/// How many bytes of the newest log the tail of the widget file carries: the
+/// recent events of the server.
+const LOG_TAIL_BYTES: u64 = 8_192;
+/// The per-request metric line: repeated once per request, the widget file
+/// keeps only its newest one.
+const METRIC_PREFIX: &str = "serve_api: mtp";
+/// The per-request lines that repeat for every request: the widget file
+/// drops them entirely.
+const REPEATED_PREFIXES: [&str; 6] = [
+    "head last row:",
+    "joint heads:",
+    "flash_serve: req",
+    "flash_serve: grammar:",
+    "kv pool: the region",
+    "kv pool: moved"
+];
 
 /// Write the widget files, and manage the refresh timer when asked.
 ///
@@ -68,10 +85,10 @@ async fn write_files(config: &Config) -> AppResult<()> {
     std::fs::create_dir_all(&dir)?;
 
     let status = server::server_status(config).await?;
-    let (log_name, log_tail) = log_tail()?;
+    let (log_name, log_text) = log_for_widget()?;
 
     write_atomic(&dir.join("status.env"), &status_env(&status, &log_name))?;
-    write_atomic(&dir.join("log.txt"), &format_for_widget(&log_tail))
+    write_atomic(&dir.join("log.txt"), &format_for_widget(&log_text))
 }
 
 /// The flat `KEY=value` document the widget reads.
@@ -157,30 +174,83 @@ fn yes_no(value: Option<bool>) -> &'static str {
     if value == Some(true) { "1" } else { "0" }
 }
 
-/// The name and the tail of the newest log file.
-fn log_tail() -> AppResult<(String, String)> {
+/// The name of the newest log file and the widget's log text: the whole
+/// startup block of the server plus its recent events, the repeated
+/// per-request metric lines collapsed to the newest one.
+fn log_for_widget() -> AppResult<(String, String)> {
     let Some(path) = crate::cli::handlers::log::newest_log_path(&server::log_dir())? else {
         return Ok((String::new(), String::new()));
     };
-
-    let mut file = std::fs::File::open(&path)?;
-    let len = file.metadata()?.len();
-    let clipped = len > LOG_TAIL_BYTES;
-    if clipped {
-        file.seek(SeekFrom::Start(len - LOG_TAIL_BYTES))?;
-    }
-    let mut bytes = Vec::new();
-    file.read_to_end(&mut bytes)?;
-
     let name = path
         .file_name()
         .map_or_else(String::new, |name| name.to_string_lossy().to_string());
+
+    let mut file = std::fs::File::open(&path)?;
+    let len = file.metadata()?.len();
+    if len <= LOG_HEAD_BYTES + LOG_TAIL_BYTES {
+        let mut bytes = Vec::new();
+        file.read_to_end(&mut bytes)?;
+        return Ok((name, String::from_utf8_lossy(&bytes).to_string()));
+    }
+
+    let head = read_head(&mut file)?;
+    let tail = read_tail(&mut file)?;
+    Ok((name, format!("{head}{tail}")))
+}
+
+/// The startup block of the log: its head, cut before the first per-request
+/// metric line.
+fn read_head(file: &mut std::fs::File) -> AppResult<String> {
+    file.seek(SeekFrom::Start(0))?;
+    let mut window = vec![0u8; LOG_HEAD_BYTES as usize];
+    let read = file.read(&mut window)?;
+    window.truncate(read);
+    let mut text = String::from_utf8_lossy(&window).to_string();
+    if read as u64 >= LOG_HEAD_BYTES && let Some(at) = text.rfind('\n') {
+        text.truncate(at + 1);
+    }
+
+    let mut head = String::new();
+    for line in text.lines() {
+        if line.starts_with(METRIC_PREFIX) {
+            break;
+        }
+        if REPEATED_PREFIXES.iter().any(|prefix| line.starts_with(prefix)) {
+            continue;
+        }
+        head.push_str(line);
+        head.push('\n');
+    }
+    Ok(head)
+}
+
+/// The recent events of the log: its tail, with the repeated per-request
+/// metric lines collapsed to the newest one.
+fn read_tail(file: &mut std::fs::File) -> AppResult<String> {
+    file.seek(SeekFrom::End(-(LOG_TAIL_BYTES as i64)))?;
+    let mut bytes = Vec::new();
+    file.read_to_end(&mut bytes)?;
     let mut text = String::from_utf8_lossy(&bytes).to_string();
-    if clipped && let Some(at) = text.find('\n') {
+    if let Some(at) = text.find('\n') {
         text.drain(..=at);
     }
 
-    Ok((name, text))
+    let lines: Vec<&str> = text.lines().collect();
+    let newest_metric = lines
+        .iter()
+        .rposition(|line| line.starts_with(METRIC_PREFIX));
+    let mut tail = String::new();
+    for (index, line) in lines.into_iter().enumerate() {
+        if line.starts_with(METRIC_PREFIX) && newest_metric != Some(index) {
+            continue;
+        }
+        if REPEATED_PREFIXES.iter().any(|prefix| line.starts_with(prefix)) {
+            continue;
+        }
+        tail.push_str(line);
+        tail.push('\n');
+    }
+    Ok(tail)
 }
 
 /// Write a file through a temporary one, so a reader never sees half of it.
