@@ -51,7 +51,6 @@ pub fn rewrite_config_key(
     value: &str,
     insert_after: Option<&str>
 ) -> AppResult<PathBuf> {
-    use std::os::unix::fs::PermissionsExt;
     let content = fs::read_to_string(path).map_err(|e| {
         if e.kind() == std::io::ErrorKind::NotFound {
             AppError::ConfigNotFound {
@@ -104,12 +103,7 @@ pub fn rewrite_config_key(
         new_content.push_str(&entry);
     }
 
-    let tmp_path = path.with_extension("tmp");
-    fs::write(&tmp_path, new_content)?;
-    let mut perms = fs::metadata(&tmp_path)?.permissions();
-    perms.set_mode(0o600);
-    fs::set_permissions(&tmp_path, perms)?;
-    fs::rename(tmp_path, path)?;
+    crate::paths::write_private_atomic(path, &new_content)?;
     Ok(backup_path)
 }
 

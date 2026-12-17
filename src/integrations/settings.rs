@@ -37,21 +37,11 @@ pub fn write_settings(path: &Path, data: &Value) -> AppResult<()> {
     let directory = path.parent().unwrap_or_else(|| Path::new("."));
     std::fs::create_dir_all(directory)?;
 
-    let temporary = path.with_extension("tmp");
     let content = serde_json::to_string_pretty(data).map_err(|error| AppError::Generic {
         message: format!("cannot serialize the settings: {error}")
     })?;
 
-    std::fs::write(&temporary, format!("{content}\n"))?;
-
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        std::fs::set_permissions(&temporary, std::fs::Permissions::from_mode(0o600))?;
-    }
-
-    std::fs::rename(&temporary, path)?;
-    Ok(())
+    crate::paths::write_private_atomic(path, &format!("{content}\n"))
 }
 
 /// Copy the settings file to a private backup.

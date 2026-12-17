@@ -83,7 +83,7 @@ pub fn format_line(line: &str) -> Option<Entry> {
     }
 
     // Drop the podman prefix `<time> <stream> F ` when present.
-    let content = strip_podman_prefix(trimmed)?;
+    let content = strip_podman_prefix(trimmed);
 
     // ---- Noise: drop entirely -------------------------------------------
     if is_noise(content) {
@@ -116,13 +116,14 @@ pub fn format_line(line: &str) -> Option<Entry> {
 /// Strip the `<time> <stream> F ` prefix from a podman log line.
 ///
 /// When the line has no podman prefix, it is returned as-is.
-fn strip_podman_prefix(line: &str) -> Option<&str> {
-    let fields: Vec<&str> = line.splitn(4, ' ').collect();
-    if fields.len() >= 4 && fields.get(2) == Some(&"F") {
-        return line.splitn(4, ' ').nth(3);
-    }
-    // No podman prefix: keep the whole line.
-    Some(line)
+fn strip_podman_prefix(line: &str) -> &str {
+    let mut fields = line.splitn(4, ' ');
+    let (Some(_), Some(_), Some("F"), Some(rest)) =
+        (fields.next(), fields.next(), fields.next(), fields.next())
+    else {
+        return line;
+    };
+    rest
 }
 
 /// Whether a line is pure noise that should never be shown.
@@ -201,9 +202,7 @@ fn access_log_error(content: &str) -> Option<String> {
 /// raw log with the same pattern `format_line` uses to drop them.
 #[must_use]
 pub fn is_served_request(line: &str) -> bool {
-    let Some(content) = strip_podman_prefix(line.trim()) else {
-        return false;
-    };
+    let content = strip_podman_prefix(line.trim());
     is_access_log(content) && access_log_status_code(content).is_some_and(|code| code < 400)
 }
 

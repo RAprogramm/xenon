@@ -33,31 +33,19 @@ use crate::{
 /// Returns an error when the log folder or the newest log file cannot be read.
 pub async fn show(pretty: bool) -> AppResult<()> {
     let colors = scheme();
-    let Some((path, content)) = newest_log()? else {
+    let Some(path) = newest_log_path(&crate::server::log_dir())? else {
         println!("Log — nothing has been written yet");
         println!("The logs live in: {}", crate::server::log_dir().display());
         return Ok(());
     };
 
-    print_current(&path, &content, pretty);
+    print_current(&path, pretty).await?;
     hint("Press Ctrl-C to stop following the log. The server keeps running.");
 
     follow(path, pretty, colors).await?;
 
     println!("Log — stopped following.");
     Ok(())
-}
-
-/// Read the newest log file in a directory and return its path and content.
-///
-/// # Errors
-///
-/// Returns an error when the folder or file cannot be read.
-fn newest_log_in(directory: &std::path::Path) -> AppResult<Option<(PathBuf, String)>> {
-    match newest_log_path(directory)? {
-        Some(path) => Ok(Some((path.clone(), std::fs::read_to_string(&path)?))),
-        None => Ok(None)
-    }
 }
 
 /// The path of the newest log file in a directory, without reading it.
@@ -84,31 +72,70 @@ pub(crate) fn newest_log_path(directory: &std::path::Path) -> AppResult<Option<P
     Ok(files.last().map(std::fs::DirEntry::path))
 }
 
-/// Read the newest log file and return its path and content.
+/// The number of lines the plain view prints: the tail of the log.
+const TAIL_LINES: usize = 40;
+/// The first window of bytes the plain tail reads from the end of the file.
+/// It grows while the log holds fewer than [`TAIL_LINES`] lines in the
+/// window, so a file of very long lines still prints its whole tail.
+const TAIL_WINDOW_BYTES: u64 = 64 * 1024;
+
+/// Print the newest log file: the header, then the lines the view shows.
+///
+/// The pretty view reads the whole file — the filter keeps the signal of
+/// the whole log — while the plain view reads only a bounded window at the
+/// end of the file and prints its last [`TAIL_LINES`] lines.
 ///
 /// # Errors
 ///
-/// Returns an error when the folder or file cannot be read.
-fn newest_log() -> AppResult<Option<(PathBuf, String)>> {
-    newest_log_in(&crate::server::log_dir())
-}
-
-/// Print the tail of the log file content.
-fn print_current(path: &std::path::Path, content: &str, pretty: bool) {
+/// Returns an error when the file cannot be read.
+async fn print_current(path: &std::path::Path, pretty: bool) -> AppResult<()> {
     println!("Log — {}", path.display());
     println!();
 
     if pretty {
-        print_pretty_all(content);
+        let content = tokio::fs::read_to_string(path).await?;
+        print_pretty_all(&content);
     } else {
-        let start = content.lines().count().saturating_sub(40);
-        for (index, line) in content.lines().enumerate() {
-            if index < start {
-                continue;
-            }
-            println!("{line}");
-        }
+        print_plain_tail(path).await?;
     }
+    Ok(())
+}
+
+/// Print the last [`TAIL_LINES`] lines of the log file, read through a
+/// bounded window at its end, so a huge log costs no more than the lines it
+/// prints.
+///
+/// # Errors
+///
+/// Returns an error when the file cannot be read.
+async fn print_plain_tail(path: &std::path::Path) -> AppResult<()> {
+    let mut file = File::open(path).await?;
+    let len = file.metadata().await?.len();
+
+    let mut window = TAIL_WINDOW_BYTES.min(len);
+    let lines = loop {
+        file.seek(SeekFrom::Start(len - window)).await?;
+        let mut buf = Vec::new();
+        file.read_to_end(&mut buf).await?;
+
+        let text = String::from_utf8_lossy(&buf);
+        let text = if window < len {
+            text.split_once('\n').map_or("", |(_, rest)| rest)
+        } else {
+            &*text
+        };
+        let lines: Vec<String> = text.lines().map(str::to_string).collect();
+        if lines.len() >= TAIL_LINES || window == len {
+            break lines;
+        }
+        window = (window * 2).min(len);
+    };
+
+    let start = lines.len().saturating_sub(TAIL_LINES);
+    for line in lines.iter().skip(start) {
+        println!("{line}");
+    }
+    Ok(())
 }
 
 /// Follow the log file as it grows until Ctrl-C.
@@ -155,7 +182,7 @@ async fn follow(
             _ = interval.tick() => {}
         }
 
-        let len = match path.metadata() {
+        let len = match tokio::fs::metadata(&path).await {
             Ok(meta) => meta.len(),
             Err(_) => continue
         };
@@ -367,12 +394,15 @@ mod tests {
             .set_modified(new_time)
             .expect("set new mtime");
 
-        let result = newest_log_in(&log_dir).expect("newest_log_in");
-        let Some((path, content)) = result else {
+        let result = newest_log_path(&log_dir).expect("newest_log_path");
+        let Some(path) = result else {
             panic!("expected a log file");
         };
         assert_eq!(path, new);
-        assert_eq!(content, "new line\n");
+        assert_eq!(
+            std::fs::read_to_string(&path).expect("read the log"),
+            "new line\n"
+        );
     }
 
     #[test]
@@ -398,7 +428,7 @@ mod tests {
         let dir = tempfile::tempdir().expect("temp dir");
         let log_dir = dir.path().join("logs");
         std::fs::create_dir_all(&log_dir).expect("log dir");
-        let result = newest_log_in(&log_dir).expect("newest_log_in");
+        let result = newest_log_path(&log_dir).expect("newest_log_path");
         assert!(result.is_none());
     }
 }

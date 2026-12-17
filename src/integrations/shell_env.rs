@@ -55,51 +55,9 @@ pub fn write_api_key(key: &str) -> AppResult<Option<PathBuf>> {
                 std::fs::set_permissions(parent, std::fs::Permissions::from_mode(0o700))?;
             }
         }
-        write_private(&target.path, &updated)?;
+        crate::paths::write_private_atomic(&target.path, &updated)?;
     }
     Ok(Some(target.path))
-}
-
-/// Write the startup file atomically, with permissions that keep the key
-/// readable by its owner alone.
-///
-/// The temporary file is created with mode 0600 from the start, under a name
-/// no one can guess, and renamed into place only after it is fully written.
-/// A failed write removes the temporary file, so the key never lands in a
-/// stray file next to the startup file.
-///
-/// # Errors
-///
-/// Returns an error when the temporary file cannot be written or renamed.
-fn write_private(path: &Path, content: &str) -> AppResult<()> {
-    let temporary = path.with_extension(format!("tmp.{}", uuid::Uuid::new_v4().simple()));
-    let result = write_and_rename(&temporary, path, content);
-    if result.is_err() {
-        let _ = std::fs::remove_file(&temporary);
-    }
-    result
-}
-
-/// Write `content` to the temporary file, then rename it over `path`.
-fn write_and_rename(temporary: &Path, path: &Path, content: &str) -> AppResult<()> {
-    #[cfg(unix)]
-    {
-        use std::{io::Write, os::unix::fs::OpenOptionsExt};
-        let mut file = std::fs::OpenOptions::new()
-            .create(true)
-            .write(true)
-            .truncate(true)
-            .mode(0o600)
-            .open(temporary)?;
-        file.write_all(content.as_bytes())?;
-        file.sync_all()?;
-    }
-    #[cfg(not(unix))]
-    {
-        std::fs::write(temporary, content)?;
-    }
-    std::fs::rename(temporary, path)?;
-    Ok(())
 }
 
 /// The startup file and the managed line for one shell, when it has one.

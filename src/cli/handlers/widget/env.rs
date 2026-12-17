@@ -11,6 +11,7 @@ use crate::{
     cli::handlers::pretty_log::format_for_widget,
     config::Config,
     error::AppResult,
+    paths::write_atomic,
     server::{self, status::SearchStatus}
 };
 
@@ -300,23 +301,6 @@ fn rate_since(
 /// `1` or `0` for an optional flag.
 fn yes_no(value: Option<bool>) -> &'static str {
     if value == Some(true) { "1" } else { "0" }
-}
-
-/// Write a file through a temporary one, so a reader never sees half of it.
-///
-/// # Arguments
-///
-/// * `path` — the file to write.
-/// * `content` — what it holds.
-///
-/// # Errors
-///
-/// Returns an error when the file cannot be written or renamed.
-fn write_atomic(path: &std::path::Path, content: &str) -> AppResult<()> {
-    let tmp = path.with_extension("new");
-    std::fs::write(&tmp, content)?;
-    std::fs::rename(&tmp, path)?;
-    Ok(())
 }
 
 /// Milliseconds since the Unix epoch.

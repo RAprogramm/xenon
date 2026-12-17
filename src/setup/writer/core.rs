@@ -3,8 +3,6 @@
 
 //! The writer core: the file, the backup and the value helpers.
 
-use std::os::unix::fs::PermissionsExt;
-
 use super::{
     policy::{write_image_section, write_policy_section, write_thinking_section},
     runtime::{
@@ -68,13 +66,7 @@ pub fn write_config(config: &Config) -> AppResult<()> {
     write_npu_section(&mut content, config);
     write_disk_section(&mut content, config);
 
-    let tmp_path = path.with_extension("tmp");
-    std::fs::write(&tmp_path, content)?;
-    let mut perms = std::fs::metadata(&tmp_path)?.permissions();
-    perms.set_mode(0o600);
-    std::fs::set_permissions(&tmp_path, perms)?;
-    std::fs::rename(tmp_path, path)?;
-    Ok(())
+    crate::paths::write_private_atomic(path, &content)
 }
 pub fn write_if_some(content: &mut String, key: &str, value: Option<String>) {
     if let Some(value) = value {

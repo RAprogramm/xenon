@@ -115,12 +115,6 @@ fn write_state_at(path: &Path, key: &str, value: &str) -> AppResult<()> {
     std::fs::create_dir_all(&dir)?;
     set_private_permissions(&dir)?;
 
-    let tmp_path = dir.join(format!(
-        ".{}.tmp.{}",
-        STATE_FILE_NAME,
-        uuid::Uuid::new_v4().simple()
-    ));
-
     let existing = if path.exists() {
         Some(std::fs::read_to_string(path)?)
     } else {
@@ -128,10 +122,7 @@ fn write_state_at(path: &Path, key: &str, value: &str) -> AppResult<()> {
     };
     let content = state_content(existing, key, value);
 
-    std::fs::write(&tmp_path, content)?;
-    set_private_permissions(&tmp_path)?;
-    std::fs::rename(tmp_path, path)?;
-    Ok(())
+    crate::paths::write_private_atomic(path, &content)
 }
 
 /// Get the last used model key.
