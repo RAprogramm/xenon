@@ -1,0 +1,21 @@
+// SPDX-FileCopyrightText: 2026 RAprogramm <andrey.rozanov.vl@gmail.com>
+// SPDX-License-Identifier: MIT
+
+//! The persisted last-used model state.
+
+use crate::{error::AppResult, registry::models::ModelKey};
+
+/// Get the last used model.
+#[must_use]
+pub fn last_used_model() -> Option<ModelKey> {
+    crate::config::state::last_used_model().and_then(|s| s.parse().ok())
+}
+
+/// Set the last used model.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
+pub fn set_last_used_model(model: ModelKey) -> AppResult<()> {
+    crate::config::state::set_last_used_model(&model.to_string())
+}
