@@ -12,4 +12,4 @@ mod text;
 
 pub use output::{SearchStatus, StatusOutput, server_status};
 pub use print::print_cli;
-pub use report::{StatusReport, build_status_report, collect_warnings};
+pub use report::{build_status_report, collect_warnings};

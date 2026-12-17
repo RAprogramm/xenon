@@ -259,30 +259,9 @@ fn is_search_supported(version: Option<&str>) -> bool {
 }
 
 async fn get_first_model(port: u16, api_key: &str) -> AppResult<String> {
-    let client = reqwest::Client::new();
-    let url = format!("http://127.0.0.1:{port}/v1/models");
-    let response = client
-        .get(&url)
-        .header("Authorization", format!("Bearer {api_key}"))
-        .send()
-        .await?;
-
-    if !response.status().is_success() {
-        return Err(AppError::NetworkError {
-            message: format!("Failed to get models: {}", response.status())
-        });
-    }
-
-    let json: serde_json::Value = response.json().await?;
-    let model = json
-        .get("data")
-        .and_then(|d| d.as_array())
-        .and_then(|a| a.first())
-        .and_then(|m| m.get("id"))
-        .and_then(|v| v.as_str())
+    crate::http::first_model_id(port, api_key)
+        .await?
         .ok_or_else(|| AppError::NetworkError {
             message: "No model found".to_string()
-        })?;
-
-    Ok(model.to_string())
+        })
 }

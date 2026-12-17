@@ -12,16 +12,14 @@ use crate::{
 };
 
 pub fn container_status(name: &str) -> AppResult<String> {
-    let output = Command::new("podman")
-        .args([
-            "ps",
-            "--format",
-            "{{.Status}}",
-            "--filter",
-            &format!("name=^{name}$")
-        ])
-        .output()?;
-    Ok(String::from_utf8_lossy(&output.stdout).trim().to_string())
+    crate::podman::podman_stdout(&[
+        "ps",
+        "--format",
+        "{{.Status}}",
+        "--filter",
+        &format!("name=^{name}$")
+    ])
+    .map(|status| status.trim().to_string())
 }
 
 #[derive(Debug)]

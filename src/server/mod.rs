@@ -16,7 +16,7 @@ pub mod status;
 pub mod stop;
 pub mod use_cmd;
 
-pub use container::{HFS_GRACE, served_sidecars, server_version, stop_model};
+pub use container::{served_sidecars, stop_model};
 pub use npu_serve::{serve_npu, start_server_only};
 pub use paths::{log_dir, new_log_file, widget_dir};
 pub use preflight::check_start_preflight;
@@ -24,8 +24,8 @@ pub use probe::{
     WaitEnded, detached_alive, ready_timeout, server_answers, setup_running, wait_until_answers
 };
 pub use run::{RunOptions, run_model};
+pub use search::search_down;
 pub(crate) use search::spawn_search_when_up;
-pub use search::{HFS_SEARCH_CONTAINER, search_down};
 pub use state::{last_used_model, set_last_used_model};
 pub use status::{StatusOutput, server_status};
 pub use stop::stop_server;
@@ -33,6 +33,8 @@ pub use use_cmd::{EngineOptions, UseOptions, use_model};
 
 use crate::podman::{model_stop_name, stop_search_service};
 pub use crate::{
-    podman::{container_exists, container_running, server_without_checkpoint},
+    podman::{
+        HFS_SEARCH_CONTAINER, container_exists, container_running, server_without_checkpoint
+    },
     registry::{running_model_key, server_running}
 };

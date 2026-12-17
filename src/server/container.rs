@@ -1,9 +1,8 @@
 // SPDX-FileCopyrightText: 2026 RAprogramm <andrey.rozanov.vl@gmail.com>
 // SPDX-License-Identifier: MIT
 
-//! Container-level server operations — stop, version, sidecar models.
+//! Container-level server operations — stop, sidecar models.
 
-use super::probe::server_answers;
 use crate::{config::Config, error::AppResult};
 
 /// Grace period for model stop (seconds).
@@ -17,12 +16,6 @@ pub const HFS_GRACE: u32 = 60;
 pub fn stop_model(container_name: &str) -> AppResult<()> {
     crate::podman::stop_search_service();
     crate::podman::container_stop(container_name, HFS_GRACE)
-}
-
-/// Get server version from container.
-#[must_use]
-pub fn server_version(container_name: &str) -> Option<String> {
-    crate::podman::server_version(container_name)
 }
 
 /// The sidecar models the running server serves.
@@ -44,10 +37,6 @@ pub fn server_version(container_name: &str) -> Option<String> {
 pub async fn served_sidecars(config: &Config) -> AppResult<Vec<String>> {
     let port = config.server_port();
     let api_key = config.api_key_or_empty();
-
-    if !server_answers(port, &api_key).await.unwrap_or(false) {
-        return Ok(Vec::new());
-    }
 
     let client = crate::http::client_with_timeout(std::time::Duration::from_secs(5))?;
     let url = format!("http://127.0.0.1:{port}/v1/models");

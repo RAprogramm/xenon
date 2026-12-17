@@ -18,11 +18,9 @@ use crate::error::AppResult;
 pub async fn server_answers(port: u16, api_key: &str) -> AppResult<bool> {
     let url = format!("http://127.0.0.1:{port}/v1/models");
     let client = crate::http::client_with_timeout(std::time::Duration::from_secs(3))?;
-    let mut req = client.get(&url);
-    if !api_key.is_empty() {
-        req = req.header("Authorization", format!("Bearer {api_key}"));
-    }
-    Ok(req.send().await.is_ok_and(|r| r.status().is_success()))
+    Ok(crate::http::get_ok(&client, &url, api_key)
+        .await
+        .unwrap_or(false))
 }
 
 /// How long a start waits for the server to answer.

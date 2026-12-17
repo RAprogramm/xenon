@@ -3,7 +3,6 @@
 
 //! How long ago the registry was checked, in words and minutes.
 
-/// Print status in human-readable format.
 /// Say how long ago the registry was checked, in the unit that reads best.
 ///
 /// # Arguments
@@ -23,15 +22,7 @@ fn checked_ago(minutes: u64) -> String {
 
 /// The age of the last registry check, in the words the status uses.
 pub fn update_checked_text() -> String {
-    crate::registry::upstream::load_cache().map_or_else(
-        || "never checked".to_string(),
-        |cache| {
-            let minutes = std::time::SystemTime::now()
-                .duration_since(std::time::UNIX_EPOCH)
-                .map_or(0, |now| now.as_secs().saturating_sub(cache.fetched_at) / 60);
-            checked_ago(minutes)
-        }
-    )
+    update_checked_minutes().map_or_else(|| "never checked".to_string(), checked_ago)
 }
 
 /// The age of the last registry check, in minutes, for the machine-readable

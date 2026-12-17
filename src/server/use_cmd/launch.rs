@@ -66,7 +66,7 @@ pub async fn wait_for_answer(
 
     match wait_until_answers(port, api_key, timeout, || detached_alive(pid)).await? {
         WaitEnded::Answered => {
-            let answer = server_first_model(port, api_key).await?;
+            let answer = crate::http::first_model_id(port, api_key).await?;
             info(&format!(
                 "Live: {} (switched to {})",
                 answer.unwrap_or_else(|| target.to_string()),
@@ -91,25 +91,6 @@ pub async fn wait_for_answer(
             )
         })
     }
-}
-
-/// The first model the server reports once it answers.
-async fn server_first_model(port: u16, api_key: &str) -> AppResult<Option<String>> {
-    let url = format!("http://127.0.0.1:{port}/v1/models");
-    let client = crate::http::client()?;
-    let response = crate::http::get(&client, &url, api_key).await?;
-    if !response.status().is_success() {
-        return Ok(None);
-    }
-
-    let json: serde_json::Value = response.json().await?;
-    Ok(json
-        .get("data")
-        .and_then(|v| v.as_array())
-        .and_then(|a| a.first())
-        .and_then(|m| m.get("id"))
-        .and_then(|v| v.as_str())
-        .map(String::from))
 }
 
 /// The last lines of the child log, indented for the message body.

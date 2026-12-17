@@ -77,6 +77,37 @@ pub async fn get_json<T: serde::de::DeserializeOwned>(
     })
 }
 
+/// The id of the first model the server reports on `/v1/models`.
+///
+/// The answer is `None` when the server does not answer successfully or names
+/// no model.
+///
+/// # Arguments
+///
+/// * `port` — the port the server answers on.
+/// * `api_key` — the key the request carries, empty when the server needs none.
+///
+/// # Errors
+///
+/// Returns an error when the request fails or the body is not valid JSON.
+pub async fn first_model_id(port: u16, api_key: &str) -> AppResult<Option<String>> {
+    let client = client()?;
+    let url = format!("http://127.0.0.1:{port}/v1/models");
+    let response = get(&client, &url, api_key).await?;
+    if !response.status().is_success() {
+        return Ok(None);
+    }
+
+    let json: serde_json::Value = response.json().await?;
+    Ok(json
+        .get("data")
+        .and_then(|value| value.as_array())
+        .and_then(|array| array.first())
+        .and_then(|model| model.get("id"))
+        .and_then(|id| id.as_str())
+        .map(String::from))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

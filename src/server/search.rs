@@ -3,10 +3,7 @@
 
 //! The web search service sidecar of the server.
 
-use crate::{config::Config, error::AppResult};
-
-/// Get the search container name.
-pub const HFS_SEARCH_CONTAINER: &str = "halogen-search";
+use crate::config::Config;
 
 /// Start the web search service once the container is up.
 ///
@@ -61,10 +58,6 @@ pub fn spawn_search_when_up(config: &Config, container_name: &str) -> tokio::tas
 }
 
 /// Stop search service.
-///
-/// # Errors
-///
-/// Returns an error when the operation fails.
-pub fn search_down() -> AppResult<()> {
-    crate::podman::container_stop_and_rm(HFS_SEARCH_CONTAINER, 5)
+pub fn search_down() {
+    crate::podman::stop_search_service();
 }

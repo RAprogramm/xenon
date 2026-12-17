@@ -5,6 +5,13 @@
 
 use crate::error::AppResult;
 
+/// The state directory of the user, with the standard fallbacks.
+fn state_root() -> std::path::PathBuf {
+    dirs::state_dir()
+        .or_else(|| dirs::home_dir().map(|home| home.join(".local/state")))
+        .unwrap_or_else(|| std::path::PathBuf::from(".local/state"))
+}
+
 /// The folder every start log lands in.
 ///
 /// # Returns
@@ -12,10 +19,7 @@ use crate::error::AppResult;
 /// The state directory of the user with the `xenon/logs` suffix.
 #[must_use]
 pub fn log_dir() -> std::path::PathBuf {
-    dirs::state_dir()
-        .or_else(|| dirs::home_dir().map(|home| home.join(".local/state")))
-        .unwrap_or_else(|| std::path::PathBuf::from(".local/state"))
-        .join("xenon/logs")
+    state_root().join("xenon/logs")
 }
 
 /// The folder the widget files land in.
@@ -25,10 +29,7 @@ pub fn log_dir() -> std::path::PathBuf {
 /// The state directory of the user with the `xenon/widget` suffix.
 #[must_use]
 pub fn widget_dir() -> std::path::PathBuf {
-    dirs::state_dir()
-        .or_else(|| dirs::home_dir().map(|home| home.join(".local/state")))
-        .unwrap_or_else(|| std::path::PathBuf::from(".local/state"))
-        .join("xenon/widget")
+    state_root().join("xenon/widget")
 }
 
 /// A fresh timestamped log file name under the log directory.

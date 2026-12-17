@@ -5,7 +5,7 @@
 
 use crate::{
     cli::output::{info, ok},
-    error::{AppError, AppResult},
+    error::AppResult,
     registry::{MAIN_CONTAINER, MODEL_KEYS, models::ModelKey},
     server::{
         HFS_SEARCH_CONTAINER, container_exists, container_running, model_stop_name, stop_model,
@@ -60,15 +60,7 @@ pub async fn stop_server() -> AppResult<()> {
             found = true;
             let label = stop_label(*key, container);
             info(&format!("Removing stopped {label}..."));
-            let output = std::process::Command::new("podman")
-                .args(["rm", container])
-                .output()?;
-            if !output.status.success() {
-                return Err(AppError::PodmanError {
-                    command: "podman rm".to_string(),
-                    message: String::from_utf8_lossy(&output.stderr).to_string()
-                });
-            }
+            crate::podman::container_rm(container)?;
         }
     }
 

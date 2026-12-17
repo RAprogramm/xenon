@@ -211,11 +211,13 @@ pub fn container_stop_and_rm(name: &str, timeout: u32) -> AppResult<()> {
     container_rm(name)
 }
 
+/// The container name of the web search service.
+pub const HFS_SEARCH_CONTAINER: &str = "halogen-search";
+
 /// Stop the search service.
 pub fn stop_search_service() {
-    let container = "halogen-search";
-    let _ = container_stop(container, 5);
-    let _ = container_rm(container);
+    let _ = container_stop(HFS_SEARCH_CONTAINER, 5);
+    let _ = container_rm(HFS_SEARCH_CONTAINER);
 }
 
 /// Get the server version from a container's `HALOGEN_IMAGE_VERSION` env.

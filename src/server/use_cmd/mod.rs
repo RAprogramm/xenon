@@ -9,5 +9,4 @@ mod selection;
 mod switch;
 
 pub use options::{EngineOptions, UseOptions};
-pub use selection::resolve_model;
 pub use switch::use_model;

@@ -103,7 +103,7 @@ pub async fn serve(config: &Config, npu_ids: Option<String>) -> AppResult<()> {
     }
     let image = config.configured_image()?;
 
-    search_down()?;
+    search_down();
     if container_exists(MAIN_CONTAINER)
         && let Err(e) = crate::podman::container_rm(MAIN_CONTAINER)
     {

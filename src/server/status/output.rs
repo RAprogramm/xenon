@@ -7,7 +7,6 @@ use super::query::{container_status, query_health, query_metrics, query_slots, s
 use crate::{
     config::Config,
     error::AppResult,
-    podman::container_env,
     registry::models::ModelKey,
     server::{last_used_model, running_model_key, server_without_checkpoint},
     weights::freshness_for
@@ -123,13 +122,7 @@ async fn running_status(
     let metrics = query_metrics(port, api_key).await?;
     let context_used = query_slots(port, api_key).await.unwrap_or(None);
 
-    let version = container_env(key.container_name())?
-        .into_iter()
-        .find(|line| line.starts_with("HALOGEN_IMAGE_VERSION="))
-        .and_then(|line| {
-            line.strip_prefix("HALOGEN_IMAGE_VERSION=")
-                .map(String::from)
-        });
+    let version = crate::podman::server_version(key.container_name());
 
     let sidecars = crate::server::served_sidecars(config).await?;
 
