@@ -23,7 +23,16 @@ pub fn state_file_path() -> PathBuf {
 /// Read a state setting.
 #[must_use]
 pub fn read_state(key: &str) -> Option<String> {
-    let path = state_file_path();
+    read_state_at(&state_file_path(), key)
+}
+
+/// Read a state setting from one file.
+///
+/// Split from [`read_state`] so the resolution of the machine state file
+/// stays out of the read logic, and tests can target a path directly instead
+/// of moving the process environment.
+#[must_use]
+fn read_state_at(path: &Path, key: &str) -> Option<String> {
     if !path.exists() {
         return None;
     }
@@ -68,7 +77,7 @@ fn state_content(existing: Option<String>, key: &str, value: &str) -> String {
 ///
 /// # Errors
 ///
-/// Returns an error when the operation fails.
+/// Returns an error when the key or value is rejected, or the write fails.
 pub fn write_state(key: &str, value: &str) -> AppResult<()> {
     if !ALLOWED_STATE_KEYS.contains(&key) {
         return Err(AppError::InvalidArgument {
@@ -85,7 +94,19 @@ pub fn write_state(key: &str, value: &str) -> AppResult<()> {
         });
     }
 
-    let path = state_file_path();
+    write_state_at(&state_file_path(), key, value)
+}
+
+/// Write a state setting to one file (atomic write via rename).
+///
+/// Split from [`write_state`] so the machine state file resolution stays out
+/// of the write logic, and tests can target a path directly instead of
+/// moving the process environment.
+///
+/// # Errors
+///
+/// Returns an error when the write fails.
+fn write_state_at(path: &Path, key: &str, value: &str) -> AppResult<()> {
     let dir = path
         .parent()
         .unwrap_or_else(|| Path::new("."))
@@ -101,7 +122,7 @@ pub fn write_state(key: &str, value: &str) -> AppResult<()> {
     ));
 
     let existing = if path.exists() {
-        Some(std::fs::read_to_string(&path)?)
+        Some(std::fs::read_to_string(path)?)
     } else {
         None
     };
@@ -137,21 +158,19 @@ mod tests {
     #[test]
     fn test_state_roundtrip() {
         let temp_dir = TempDir::new().unwrap();
-        let _state_path = temp_dir.path().join("state.env");
+        let path = temp_dir.path().join("state.env");
 
-        unsafe {
-            std::env::set_var("XDG_CONFIG_HOME", temp_dir.path());
-        }
+        write_state_at(&path, "LAST_MODEL", "qwen3.8").unwrap();
+        assert_eq!(
+            read_state_at(&path, "LAST_MODEL"),
+            Some("qwen3.8".to_string())
+        );
 
-        write_state("LAST_MODEL", "qwen3.8").unwrap();
-        assert_eq!(last_used_model(), Some("qwen3.8".to_string()));
-
-        write_state("LAST_MODEL", "inkling").unwrap();
-        assert_eq!(last_used_model(), Some("inkling".to_string()));
-
-        unsafe {
-            std::env::remove_var("XDG_CONFIG_HOME");
-        }
+        write_state_at(&path, "LAST_MODEL", "inkling").unwrap();
+        assert_eq!(
+            read_state_at(&path, "LAST_MODEL"),
+            Some("inkling".to_string())
+        );
     }
 
     #[test]
