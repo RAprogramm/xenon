@@ -590,6 +590,7 @@ fn model_group(t: &mut Tree, status: &Status) -> u32 {
     let rows = vec![
         line(t, "package", "Model", or_dash(status.get("MODEL"))),
         line(t, "layers", "Context", &context_used(status)),
+        line(t, "crosshair", "Window", &context_max(status)),
         line(t, "memory", "KV dtype", or_dash(status.get("KV_TYPE"))),
         line(t, "eye", "Vision", &vision_text(status)),
         line(t, "bolt", "Drafter", &drafter_text(status)),
@@ -612,6 +613,16 @@ fn context_used(status: &Status) -> String {
             grouped(&used.to_string()),
             grouped(&total.to_string())
         )
+    }
+}
+
+/// The context window the engine started with, as positions.
+fn context_max(status: &Status) -> String {
+    let context = status.number("CONTEXT");
+    if context <= 0.0 {
+        "—".to_string()
+    } else {
+        format!("{} positions", grouped(&context.to_string()))
     }
 }
 
@@ -1209,6 +1220,12 @@ mod tests {
     fn the_context_row_dashes_an_unknown_pool() {
         let status = status_with(&[]);
         assert_eq!(context_used(&status), "—");
+    }
+
+    #[test]
+    fn the_window_row_shows_the_positions_the_engine_started_with() {
+        let status = status_with(&[("CONTEXT", "262144")]);
+        assert_eq!(context_max(&status), "262,144 positions");
     }
 
     #[test]
