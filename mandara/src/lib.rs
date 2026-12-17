@@ -44,6 +44,12 @@ const HERO_PX: f32 = 28.0;
 const VALUE_PX: f32 = 16.0;
 const TITLE_PX: f32 = 20.0;
 const CAPTION_PX: f32 = 13.0;
+/// The icon of one status row, in px.
+const ICON_PX: f32 = 16.0;
+/// The header icon, beside the title, in px.
+const HEADER_ICON_PX: f32 = 22.0;
+/// The icon of one widget tile, in px.
+const TILE_ICON_PX: f32 = 14.0;
 /// The widest the KV meter of the widget gets.
 const METER_MAX_PX: f32 = 300.0;
 /// The log lines the widget shows while the host sizes it by content.
@@ -389,16 +395,24 @@ fn bar(s: &State) -> ui::View {
 
     let (text, tone, hint) = match &s.status {
         Some(status) if status.running() => {
-            let decode = status.number("DECODE_TOK_S");
-            (
-                if decode > 0.0 {
-                    format!("{decode:.0} tok/s")
-                } else {
-                    "up".to_string()
-                },
-                Tone::Success,
-                format!("Xenon — {}", status.get("MODEL"))
-            )
+            if active(status) {
+                let decode = status.number("DECODE_TOK_S");
+                (
+                    if decode > 0.0 {
+                        format!("{decode:.0} tok/s")
+                    } else {
+                        "working".to_string()
+                    },
+                    Tone::Success,
+                    format!("Xenon — {}", activity_caption(status))
+                )
+            } else {
+                (
+                    "idle".to_string(),
+                    Tone::Success,
+                    format!("Xenon — {}", status.get("MODEL"))
+                )
+            }
         }
         Some(_) => (
             "down".to_string(),
@@ -419,27 +433,33 @@ fn bar(s: &State) -> ui::View {
     t.view(root, "")
 }
 
-/// A settings-list row: a muted label, then its value at the trailing edge.
-fn line(t: &mut Tree, label: &str, value: &str) -> u32 {
+/// A settings-list row: an icon, a muted label, then its value at the
+/// trailing edge.
+fn line(t: &mut Tree, icon: &str, label: &str, value: &str) -> u32 {
+    let glyph = t.icon(icon, ICON_PX);
+    t.tone(glyph, Tone::Muted);
     let label = t.text(label, 0.0);
     t.tone(label, Tone::Muted);
     let spacer = t.add(K::Spacer, "");
     let value = t.text(value, 0.0);
-    let row = t.row(ROW_GAP, &[label, spacer, value]);
+    let row = t.row(ROW_GAP, &[glyph, label, spacer, value]);
     t.grow(row);
     row
 }
 
-/// The header: the title and the state caption under it.
+/// The header: the title and the current activity status under it.
 fn header(t: &mut Tree, s: &State) -> u32 {
     let title = t.text("Xenon", TITLE_PX);
     t.bold(title);
 
     let (caption, tone) = match &s.status {
-        Some(status) if status.running() => (
-            format!("Up · v{} · {}", status.get("VERSION"), status.get("MODEL")),
-            Tone::Muted
-        ),
+        Some(status) if status.running() => {
+            if active(status) {
+                (activity_caption(status), Tone::Accent)
+            } else {
+                ("Idle".to_string(), Tone::Muted)
+            }
+        }
         Some(_) => ("Not running".to_string(), Tone::Error),
         None => ("No data yet".to_string(), Tone::Muted)
     };
@@ -448,7 +468,27 @@ fn header(t: &mut Tree, s: &State) -> u32 {
 
     let words = t.column(TIGHT_GAP, &[title, caption]);
     t.grow(words);
-    t.row(ROW_GAP, &[words])
+    let glyph = t.icon("server", HEADER_ICON_PX);
+    t.tone(glyph, tone);
+    t.row(ROW_GAP, &[glyph, words])
+}
+
+/// Whether the server serves at least one request right now.
+fn active(status: &Status) -> bool {
+    status.number("IN_FLIGHT") > 0.0 || status.number("QUEUED") > 0.0
+}
+
+/// The activity caption: how many chats run right now, and how many wait.
+fn activity_caption(status: &Status) -> String {
+    let chats = status.number("IN_FLIGHT") as u32;
+    let queued = status.number("QUEUED") as u32;
+    let plural = if chats == 1 { "chat" } else { "chats" };
+    let mut text = format!("Working · {chats} {plural}");
+    if queued > 0 {
+        let kind = if queued == 1 { "request" } else { "requests" };
+        text.push_str(&format!(" · {queued} {kind} queued"));
+    }
+    text
 }
 
 /// The status rows in one group.
@@ -463,17 +503,17 @@ fn status_group(t: &mut Tree, status: &Status) -> u32 {
     let generated = grouped(status.get("GENERATED"));
 
     let rows = vec![
-        line(t, "Model", or_dash(status.get("MODEL"))),
-        line(t, "Version", or_dash(status.get("VERSION"))),
-        line(t, "Chats at once", or_zero(status.get("SLOTS"))),
-        line(t, "In flight", or_zero(status.get("IN_FLIGHT"))),
-        line(t, "Queued", or_zero(status.get("QUEUED"))),
-        line(t, "Decode", &rate(status.get("DECODE_TOK_S"))),
-        line(t, "Prompt", &rate(status.get("PROMPT_TOK_S"))),
-        line(t, "Generated", or_dash(&generated)),
-        line(t, "KV cache", &kv_text(status)),
-        line(t, "Search", or_dash(status.get("SEARCH"))),
-        line(t, "NPU sidecars", &sidecars),
+        line(t, "package", "Model", or_dash(status.get("MODEL"))),
+        line(t, "info", "Version", or_dash(status.get("VERSION"))),
+        line(t, "workflow", "In flight", or_zero(status.get("IN_FLIGHT"))),
+        line(t, "hourglass", "Queued", or_zero(status.get("QUEUED"))),
+        line(t, "messages", "Chats at once", or_zero(status.get("SLOTS"))),
+        line(t, "zap", "Decode", &rate_now(status, "DECODE_TOK_S")),
+        line(t, "gauge", "Prefill", &rate_now(status, "PROMPT_TOK_S")),
+        line(t, "sparkles", "Generated", or_dash(&generated)),
+        line(t, "memory", "KV cache", &kv_text(status)),
+        line(t, "search", "Search", or_dash(status.get("SEARCH"))),
+        line(t, "cpu", "NPU sidecars", &sidecars),
     ];
     t.group(&rows)
 }
@@ -494,6 +534,16 @@ fn rate(value: &str) -> String {
         "—".to_string()
     } else {
         format!("{value} tok/s")
+    }
+}
+
+/// A rate that reads as a dash while the server serves no request: the
+/// server's own rate is a lifetime average and stale once idle.
+fn rate_now(status: &Status, key: &str) -> String {
+    if active(status) {
+        rate(status.get(key))
+    } else {
+        "—".to_string()
     }
 }
 
@@ -686,11 +736,15 @@ fn status_body(t: &mut Tree, s: &State, context: &ui::Context) -> u32 {
 
     let (hero, unit, tone) = match &s.status {
         Some(status) if status.running() => {
-            let decode = status.number("DECODE_TOK_S");
-            if decode > 0.0 {
-                (format!("{decode:.0}"), "tok/s", Tone::Success)
+            if active(status) {
+                let decode = status.number("DECODE_TOK_S");
+                if decode > 0.0 {
+                    (format!("{decode:.0}"), "tok/s", Tone::Success)
+                } else {
+                    ("Working".to_string(), "", Tone::Success)
+                }
             } else {
-                ("Up".to_string(), "", Tone::Success)
+                ("Idle".to_string(), "", Tone::Muted)
             }
         }
         Some(_) => ("Down".to_string(), "", Tone::Error),
@@ -726,10 +780,10 @@ fn status_body(t: &mut Tree, s: &State, context: &ui::Context) -> u32 {
         } else {
             1
         };
-        let kv = tile(&mut *t, "KV cache", &kv_share(status));
-        let chats = tile(&mut *t, "Chats", &chats(status));
-        let queued = tile(&mut *t, "Queued", or_zero(status.get("QUEUED")));
-        let generated = tile(&mut *t, "Generated", &generated(status));
+        let kv = tile(&mut *t, "memory", "KV cache", &kv_share(status));
+        let chats = tile(&mut *t, "messages", "Chats", &chats(status));
+        let queued = tile(&mut *t, "hourglass", "Queued", or_zero(status.get("QUEUED")));
+        let generated = tile(&mut *t, "sparkles", "Generated", &generated(status));
         let tiles = t.grid(cols, ROW_GAP, &[kv, chats, queued, generated]);
         rows.push(tiles);
         rows.push(meter_row(&mut *t, status, context.width));
@@ -738,13 +792,16 @@ fn status_body(t: &mut Tree, s: &State, context: &ui::Context) -> u32 {
     t.column(ROW_GAP, &rows)
 }
 
-/// One stat tile: a muted label over its bold value.
-fn tile(t: &mut Tree, label: &str, value: &str) -> u32 {
+/// One stat tile: an icon beside a muted label, over its bold value.
+fn tile(t: &mut Tree, icon: &str, label: &str, value: &str) -> u32 {
+    let glyph = t.icon(icon, TILE_ICON_PX);
+    t.tone(glyph, Tone::Muted);
     let label = t.text(label, CAPTION_PX);
     t.tone(label, Tone::Muted);
+    let head = t.row(TIGHT_GAP, &[glyph, label]);
     let value = t.text(value, VALUE_PX);
     t.bold(value);
-    t.column(TIGHT_GAP, &[label, value])
+    t.column(TIGHT_GAP, &[head, value])
 }
 
 /// The KV meter under the tiles, as wide as the widget leaves.

@@ -61,6 +61,13 @@ impl Tree {
         node
     }
 
+    /// The bundled Mandara icon `name` at `size` px.
+    pub fn icon(&mut self, name: &str, size: f32) -> u32 {
+        let node = self.add(Kind::Icon, name);
+        self.node(node).style.size = size;
+        node
+    }
+
     /// Children side by side with `gap` px between them.
     pub fn row(&mut self, gap: f32, kids: &[u32]) -> u32 {
         let node = self.add(Kind::Row, "");
