@@ -1,16 +1,10 @@
 // SPDX-FileCopyrightText: 2026 RAprogramm <andrey.rozanov.vl@gmail.com>
 // SPDX-License-Identifier: MIT
-
-//! Professional models table using comfy-table — dynamic from manifests.
-
-use std::collections::HashMap;
-
-use comfy_table::{Attribute, Cell, Color, ContentArrangement, Table, presets};
+//! The model rows the table shows, built from the manifests.
 
 use crate::{
-    cli::output::{ColorScheme, scheme},
     config::Config,
-    error::{AppError, AppResult},
+    error::AppResult,
     registry::{
         ModelState, model_dir, model_size_human, model_state,
         models::{ModelKey, ModelRegistry},
@@ -55,67 +49,7 @@ pub enum ModelGroup {
     NpuSidecar
 }
 
-/// Print professional models table.
-///
-/// # Errors
-///
-/// Returns an error when the running model cannot be determined, the NPU
-/// manifest cannot be read, or the remote catalog cannot be fetched.
-pub async fn print_models_table(
-    config: &Config,
-    filter: crate::cli::args::ModelFilter,
-    group_by: crate::cli::args::GroupBy,
-    sort_by: crate::cli::args::SortBy,
-    reverse: bool,
-    names_only: bool,
-    _colors: &ColorScheme
-) -> AppResult<()> {
-    if filter == crate::cli::args::ModelFilter::Remote {
-        return print_remote_catalog().await;
-    }
-
-    let displays = collect_model_displays(config)?;
-
-    let filtered: Vec<_> = displays
-        .into_iter()
-        .filter(|m| matches_filter(m, &filter))
-        .collect();
-
-    if filtered.is_empty() {
-        eprintln!("No model matches the filter.");
-        return Ok(());
-    }
-
-    let mut sorted = filtered;
-    sort_models(&mut sorted, sort_by, reverse);
-
-    if names_only {
-        for m in sorted {
-            println!("{}", m.name);
-        }
-        return Ok(());
-    }
-
-    let sorted_refs: Vec<&ModelDisplay> = sorted.iter().collect();
-    match group_by {
-        crate::cli::args::GroupBy::Type => print_grouped_by_type(&sorted),
-        crate::cli::args::GroupBy::Size => {
-            print_single_table(&sorted_refs, "All Models (by Size)");
-        }
-        crate::cli::args::GroupBy::Name => {
-            print_single_table(&sorted_refs, "All Models (by Name)");
-        }
-        crate::cli::args::GroupBy::Status => print_grouped_by_status(&sorted)
-    }
-
-    crate::cli::output::hint(
-        "Next: install a model — `xenon model install <model>`, the report — `xenon model status`"
-    );
-
-    Ok(())
-}
-
-const fn matches_filter(model: &ModelDisplay, filter: &crate::cli::args::ModelFilter) -> bool {
+pub const fn matches_filter(model: &ModelDisplay, filter: &crate::cli::args::ModelFilter) -> bool {
     match filter {
         crate::cli::args::ModelFilter::All | crate::cli::args::ModelFilter::Remote => true,
         crate::cli::args::ModelFilter::Installed => model.state.on_disk(),
@@ -126,25 +60,6 @@ const fn matches_filter(model: &ModelDisplay, filter: &crate::cli::args::ModelFi
         }
         crate::cli::args::ModelFilter::Npu => matches!(model.group, ModelGroup::NpuSidecar)
     }
-}
-
-/// Print the model catalog the upstream account publishes on Hugging Face.
-async fn print_remote_catalog() -> AppResult<()> {
-    let catalog = crate::registry::upstream::fetch_catalog()
-        .await
-        .map_err(|error| AppError::Generic {
-            message: format!(
-                "Couldn't reach Hugging Face. Check your internet connection and run `xenon model \
-                 list remote` again: {error}"
-            )
-        })?;
-
-    println!("Models — the catalog of peonist-ai on Hugging Face");
-    println!();
-    for model in catalog {
-        println!("  {model}");
-    }
-    Ok(())
 }
 
 /// The size in bytes of a size the table shows.
@@ -168,7 +83,7 @@ const fn status_rank(model: &ModelDisplay) -> u8 {
     }
 }
 
-fn sort_models(models: &mut [ModelDisplay], sort_by: crate::cli::args::SortBy, reverse: bool) {
+pub fn sort_models(models: &mut [ModelDisplay], sort_by: crate::cli::args::SortBy, reverse: bool) {
     models.sort_by(|a, b| {
         let ord = match sort_by {
             crate::cli::args::SortBy::Name => a.name.cmp(&b.name),
@@ -180,207 +95,6 @@ fn sort_models(models: &mut [ModelDisplay], sort_by: crate::cli::args::SortBy, r
         };
         if reverse { ord.reverse() } else { ord }
     });
-}
-
-fn print_grouped_by_type(models: &[ModelDisplay]) {
-    let mut groups: HashMap<ModelGroup, Vec<&ModelDisplay>> = HashMap::new();
-    for m in models {
-        groups.entry(m.group).or_default().push(m);
-    }
-
-    let group_order = [
-        (ModelGroup::GpuMain, "Models on the graphics processor"),
-        (ModelGroup::GpuPreview, "Preview models"),
-        (ModelGroup::NpuSidecar, "Models on the accelerator")
-    ];
-
-    for (group, title) in group_order {
-        if let Some(list) = groups.get(&group)
-            && !list.is_empty()
-        {
-            print_single_table(list, title);
-        }
-    }
-}
-
-fn print_grouped_by_status(models: &[ModelDisplay]) {
-    let mut running = Vec::new();
-    let mut installed = Vec::new();
-    let mut available = Vec::new();
-
-    for m in models {
-        if m.running {
-            running.push(m);
-        } else if m.state.on_disk() {
-            installed.push(m);
-        } else {
-            available.push(m);
-        }
-    }
-
-    if !running.is_empty() {
-        print_single_table(&running, "Running");
-    }
-    if !installed.is_empty() {
-        print_single_table(&installed, "Installed");
-    }
-    if !available.is_empty() {
-        print_single_table(&available, "Available");
-    }
-}
-
-fn print_single_table(models: &[&ModelDisplay], title: &str) {
-    let mut table = Table::new();
-    table
-        .load_style(presets::UTF8_FULL)
-        .set_content_arrangement(ContentArrangement::Dynamic)
-        .set_header(vec![
-            Cell::new("MODEL").add_attribute(Attribute::Bold),
-            Cell::new("STATUS").add_attribute(Attribute::Bold),
-            Cell::new("SIZE").add_attribute(Attribute::Bold),
-            Cell::new("LOCATION").add_attribute(Attribute::Bold),
-            Cell::new("DETAILS").add_attribute(Attribute::Bold),
-        ]);
-
-    for m in models {
-        let status = format_status_cell(m);
-        let size = format_size_cell(m);
-        let location = format_location_cell(m);
-        let details = format_details_cell(m);
-
-        table.add_row(vec![
-            Cell::new(m.name.clone()),
-            status,
-            size,
-            location,
-            details,
-        ]);
-    }
-
-    if !title.is_empty() && title != "All Models (by Size)" && title != "All Models (by Name)" {
-        let colors = scheme();
-        println!();
-        println!("{}", colors.colorize("bold", title));
-    }
-    println!("{table}");
-}
-
-fn format_status_cell(model: &ModelDisplay) -> Cell {
-    if model.running {
-        Cell::new("● RUNNING")
-            .fg(Color::Green)
-            .add_attribute(Attribute::Bold)
-    } else if model.state == ModelState::Complete {
-        if model.last_used {
-            Cell::new("★ INSTALLED")
-                .fg(Color::Yellow)
-                .add_attribute(Attribute::Bold)
-        } else {
-            Cell::new("○ INSTALLED").fg(Color::Cyan)
-        }
-    } else if model.state == ModelState::Partial {
-        Cell::new("◐ PARTIAL").fg(Color::Yellow)
-    } else {
-        Cell::new("◯ AVAILABLE").fg(Color::DarkGrey)
-    }
-}
-
-fn format_size_cell(model: &ModelDisplay) -> Cell {
-    if model.state.on_disk() {
-        Cell::new(model.size.clone()).fg(Color::Green)
-    } else if model.size == "—" {
-        Cell::new(model.size.clone()).fg(Color::DarkGrey)
-    } else {
-        let size = format!("~{}", model.size.trim_start_matches('~'));
-        Cell::new(size).fg(Color::DarkGrey)
-    }
-}
-
-fn format_location_cell(model: &ModelDisplay) -> Cell {
-    if model.state.on_disk() {
-        model.local_path.as_ref().map_or_else(
-            || Cell::new("—").fg(Color::DarkGrey),
-            |path| {
-                let home = dirs::home_dir().unwrap_or_default();
-                let home_str = home.to_string_lossy();
-                let short = path.replace(&*home_str, "~");
-                Cell::new(short).fg(Color::Cyan)
-            }
-        )
-    } else {
-        Cell::new(short_repo(&model.remote_url)).fg(Color::Blue)
-    }
-}
-
-/// The repository of a model without the address of the site.
-///
-/// # Arguments
-///
-/// * `url` — the address of the repository.
-///
-/// # Returns
-///
-/// The owner and the name of the repository.
-fn short_repo(url: &str) -> String {
-    url.strip_prefix("https://huggingface.co/")
-        .unwrap_or(url)
-        .to_string()
-}
-
-fn format_details_cell(model: &ModelDisplay) -> Cell {
-    let mut parts = Vec::new();
-
-    if let Some(ctx) = model.context {
-        parts.push(format!("ctx={}", format_context(ctx)));
-    }
-    if let Some(img) = &model.image {
-        parts.push(format!("version={}", image_tag(img)));
-    }
-    if let Some(npu) = &model.npu_info {
-        parts.push(format!("task={}", npu.task));
-        if !npu.devices.is_empty() {
-            parts.push(format!("dev={}", npu.devices));
-        }
-    }
-    if !model.description.is_empty() {
-        parts.push(model.description.clone());
-    }
-
-    if parts.is_empty() {
-        Cell::new("—").fg(Color::DarkGrey)
-    } else {
-        Cell::new(parts.join(" · "))
-    }
-}
-
-/// The context length as the tables and the detail view print it.
-///
-/// # Arguments
-///
-/// * `ctx` — the context length in tokens.
-#[must_use]
-pub fn format_context(ctx: u64) -> String {
-    if ctx >= 1_000_000 {
-        format!("{}M", ctx / 1_000_000)
-    } else if ctx >= 1_000 {
-        format!("{}K", ctx / 1_000)
-    } else {
-        ctx.to_string()
-    }
-}
-
-/// The version of an image, without the name that follows it.
-///
-/// # Arguments
-///
-/// * `image` — the image reference.
-///
-/// # Returns
-///
-/// The version of the image.
-fn image_tag(image: &str) -> String {
-    let tag = image.split(':').next_back().unwrap_or(image);
-    tag.split('-').next().unwrap_or(tag).to_string()
 }
 
 /// The model row one GPU model is shown by.
@@ -541,7 +255,7 @@ fn npu_model_displays(config: &Config) -> Vec<ModelDisplay> {
 }
 
 /// Collect all model display info dynamically from manifests
-fn collect_model_displays(config: &Config) -> AppResult<Vec<ModelDisplay>> {
+pub fn collect_model_displays(config: &Config) -> AppResult<Vec<ModelDisplay>> {
     let running = running_model_key()?;
     let last_used = last_used_model().unwrap_or(ModelKey::Qwen);
 
@@ -593,12 +307,6 @@ mod tests {
         let mut rows = vec![row("qwen3-embedding-0.6b"), row("decider-0.8b")];
         sort_models(&mut rows, crate::cli::args::SortBy::Name, false);
         assert_eq!(rows[0].name, "decider-0.8b");
-    }
-
-    #[test]
-    fn test_format_context() {
-        assert_eq!(format_context(262_144), "262K");
-        assert_eq!(format_context(1_048_576), "1M");
     }
 
     #[test]
