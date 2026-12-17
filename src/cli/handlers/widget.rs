@@ -27,8 +27,8 @@ const LOG_HEAD_BYTES: usize = 65_536;
 /// How many bytes of the newest log the tail of the widget file carries: the
 /// recent events of the server.
 const LOG_TAIL_BYTES: usize = 8_192;
-/// The per-request metric line: repeated once per request, the widget file
-/// keeps only its newest one.
+/// The per-request metric line: the status rows carry its rates and
+/// counters, so the widget log drops it entirely.
 const METRIC_PREFIX: &str = "serve_api: mtp";
 /// The per-request lines that repeat for every request: the widget file
 /// drops them entirely.
@@ -365,8 +365,8 @@ fn yes_no(value: Option<bool>) -> &'static str {
 }
 
 /// The name of the newest log file and the widget's log text: the whole
-/// startup block of the server plus its recent events, the repeated
-/// per-request metric lines collapsed to the newest one.
+/// startup block of the server plus the events between the requests — the
+/// per-request metric lines go, the status rows carry what they repeat.
 fn log_for_widget() -> AppResult<(String, String)> {
     let Some(path) = crate::cli::handlers::log::newest_log_path(&server::log_dir())? else {
         return Ok((String::new(), String::new()));
@@ -419,8 +419,9 @@ fn read_head(file: &mut std::fs::File) -> AppResult<String> {
     Ok(head)
 }
 
-/// The recent events of the log: its tail, with the repeated per-request
-/// metric lines collapsed to the newest one.
+/// The recent events of the log: its tail without the per-request lines —
+/// the status rows already carry the rates and counters those lines repeat,
+/// so the widget log keeps only what happens between the requests.
 fn read_tail(file: &mut std::fs::File) -> AppResult<String> {
     file.seek(SeekFrom::End(
         -i64::try_from(LOG_TAIL_BYTES).unwrap_or(i64::MAX)
@@ -432,13 +433,9 @@ fn read_tail(file: &mut std::fs::File) -> AppResult<String> {
         text.drain(..=at);
     }
 
-    let lines: Vec<&str> = text.lines().collect();
-    let newest_metric = lines
-        .iter()
-        .rposition(|line| line.starts_with(METRIC_PREFIX));
     let mut tail = String::new();
-    for (index, line) in lines.into_iter().enumerate() {
-        if line.starts_with(METRIC_PREFIX) && newest_metric != Some(index) {
+    for line in text.lines() {
+        if line.starts_with(METRIC_PREFIX) {
             continue;
         }
         if REPEATED_PREFIXES
