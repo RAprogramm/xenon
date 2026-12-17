@@ -38,12 +38,6 @@ impl NpuDevice {
                 path
             })
     }
-
-    /// Whether the device is present on this machine.
-    #[must_use]
-    pub fn is_available(&self) -> bool {
-        self.path.exists()
-    }
 }
 
 /// NPU model entry from the image manifest.

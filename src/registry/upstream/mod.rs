@@ -24,13 +24,9 @@ mod engine;
 mod image;
 mod model;
 
-pub use cache::{
-    cache_exists, cache_is_fresh, current, current_model, embedded, fresh_cache, load_cache,
-    save_cache
-};
+pub use cache::{current, current_model, embedded, fresh_cache, load_cache, save_cache};
 pub use catalog::{fetch_catalog, refresh};
 pub use engine::{EngineUpdate, engine_update};
-pub use image::resolve_image_version;
 pub use model::{IMAGE_REPOSITORY, UpstreamFile, UpstreamImage, UpstreamModel, UpstreamRegistry};
 
 use crate::error::{AppError, AppResult};

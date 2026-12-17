@@ -83,9 +83,7 @@ fn empty_registry() -> UpstreamRegistry {
         fetched_at: 0,
         image:      UpstreamImage {
             repository: IMAGE_REPOSITORY.to_string(),
-            tags:       Vec::new(),
-            version:    None,
-            env:        BTreeMap::new()
+            tags:       Vec::new()
         },
         models:     BTreeMap::new()
     }
@@ -103,12 +101,6 @@ pub fn load_cache() -> Option<UpstreamRegistry> {
     serde_json::from_str(&content).ok()
 }
 
-/// Whether a registry cache file exists at all.
-#[must_use]
-pub fn cache_exists() -> bool {
-    cache_path().is_file()
-}
-
 /// Whether the cached answer is still fresh, and the cached registry if it is.
 #[must_use]
 pub fn fresh_cache() -> Option<UpstreamRegistry> {
@@ -118,12 +110,6 @@ pub fn fresh_cache() -> Option<UpstreamRegistry> {
     } else {
         None
     }
-}
-
-/// Whether the cached answer is still fresh.
-#[must_use]
-pub fn cache_is_fresh() -> bool {
-    fresh_cache().is_some()
 }
 
 /// Write the answer to the cache.
@@ -156,13 +142,5 @@ mod tests {
     fn test_embedded_snapshot_reads() {
         let registry = embedded().expect("the embedded snapshot parses");
         assert_eq!(registry.image.repository, IMAGE_REPOSITORY);
-    }
-
-    #[test]
-    fn test_latest_tag_with_suffix() {
-        let registry = embedded().expect("the embedded snapshot parses");
-        if let Some(tag) = registry.latest_tag_with_suffix("-flint-preview") {
-            assert!(tag.ends_with("-flint-preview"));
-        }
     }
 }

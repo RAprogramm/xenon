@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 
 use super::{
     manifest::dir_size_recursive,
-    model::{NpuDevice, NpuModel, NpuModelFile}
+    model::{NpuDevice, NpuModelFile}
 };
 use crate::error::AppResult;
 
@@ -75,22 +75,6 @@ pub fn file_matches(dest: &Path, file: &NpuModelFile) -> bool {
     dest.metadata().is_ok_and(|meta| {
         meta.len() == file.size && sha256_file(dest).is_ok_and(|hash| hash == file.sha256)
     })
-}
-
-/// Task types for probe command.
-#[must_use]
-pub fn task_for_model(model: &NpuModel) -> &'static str {
-    match model.task.as_str() {
-        "decision" => "decision",
-        "embedding" => "embedding",
-        "score" => "score",
-        "classify" => "classify",
-        "generate" => "generate",
-        "transcribe" => "transcribe",
-        "speak" => "speak",
-        "image" => "image",
-        _ => "unknown"
-    }
 }
 
 /// The size one NPU model takes on disk, in gibibytes.

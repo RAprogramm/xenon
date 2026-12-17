@@ -47,41 +47,6 @@ pub struct UpstreamModel {
 }
 
 impl UpstreamModel {
-    /// Size of one file in the weights repository.
-    ///
-    /// # Arguments
-    ///
-    /// * `path` — path of the file inside the repository.
-    ///
-    /// # Returns
-    ///
-    /// The size in bytes, or `None` when the repository does not carry the
-    /// file.
-    #[must_use]
-    pub fn file_size(&self, path: &str) -> Option<u64> {
-        self.files
-            .iter()
-            .find(|file| file.path == path)
-            .map(|file| file.size)
-    }
-
-    /// SHA256 of one file in the weights repository.
-    ///
-    /// # Arguments
-    ///
-    /// * `path` — path of the file inside the repository.
-    ///
-    /// # Returns
-    ///
-    /// The checksum, or `None` when the repository does not publish one.
-    #[must_use]
-    pub fn file_sha256(&self, path: &str) -> Option<String> {
-        self.files
-            .iter()
-            .find(|file| file.path == path)
-            .and_then(|file| file.sha256.clone())
-    }
-
     /// File whose name ends with the given suffix.
     ///
     /// # Arguments
@@ -126,11 +91,7 @@ pub struct UpstreamImage {
     /// Repository the images live in.
     pub repository: String,
     /// Every tag the repository publishes.
-    pub tags:       Vec<String>,
-    /// Version the newest stable image carries.
-    pub version:    Option<String>,
-    /// Default environment the newest stable image ships with.
-    pub env:        BTreeMap<String, String>
+    pub tags:       Vec<String>
 }
 
 /// Everything the upstream publishes, gathered in one place.
@@ -157,20 +118,6 @@ impl UpstreamRegistry {
     #[must_use]
     pub fn model(&self, key: &str) -> Option<&UpstreamModel> {
         self.models.get(key)
-    }
-
-    /// Newest tag with the given suffix.
-    ///
-    /// # Arguments
-    ///
-    /// * `suffix` — ending of the tag, for example `-inkling-preview`.
-    ///
-    /// # Returns
-    ///
-    /// The tag, or `None` when the repository publishes no such tag.
-    #[must_use]
-    pub fn latest_tag_with_suffix(&self, suffix: &str) -> Option<String> {
-        newest_tag(&self.image.tags, |tag| tag.ends_with(suffix)).map(str::to_string)
     }
 
     /// Newest stable version the repository publishes.

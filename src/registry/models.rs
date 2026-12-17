@@ -159,16 +159,6 @@ impl ModelKey {
             Self::Qwen4_35B => "qwen4-35b-a3b-ht4.hgn"
         }
     }
-
-    /// Vision sidecar for this model (since 0.22.2 for Qwen4).
-    #[must_use]
-    pub const fn vision_sidecar(&self) -> Option<&'static str> {
-        match self {
-            Self::Qwen => Some("qwen38-flash-next-vision.hgn"),
-            Self::Qwen4_35B => Some("qwen4-35b-a3b-vision.hgn"),
-            Self::Qwen27B | Self::Inkling | Self::Flint => None
-        }
-    }
 }
 
 impl fmt::Display for ModelKey {
@@ -231,12 +221,6 @@ pub const MODEL_KEYS: &[ModelKey] = &[
     ModelKey::Qwen4_35B
 ];
 
-/// Check if a string is a valid model key.
-#[must_use]
-pub fn is_model_key(s: &str) -> bool {
-    ModelKey::from_str(s).is_ok()
-}
-
 /// Model registry entry with all metadata.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ModelRegistry {
@@ -277,11 +261,6 @@ impl ModelRegistry {
             label: key.label(),
             key
         }
-    }
-
-    #[must_use]
-    pub fn all() -> Vec<Self> {
-        MODEL_KEYS.iter().map(|k| Self::from_key(*k)).collect()
     }
 }
 
@@ -363,18 +342,5 @@ mod tests {
                 "{key} has no entry under its upstream key"
             );
         }
-    }
-
-    #[test]
-    fn test_vision_sidecars() {
-        assert_eq!(
-            ModelKey::Qwen.vision_sidecar(),
-            Some("qwen38-flash-next-vision.hgn")
-        );
-        assert_eq!(
-            ModelKey::Qwen4_35B.vision_sidecar(),
-            Some("qwen4-35b-a3b-vision.hgn")
-        );
-        assert_eq!(ModelKey::Qwen27B.vision_sidecar(), None);
     }
 }

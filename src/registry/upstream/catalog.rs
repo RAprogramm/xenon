@@ -13,10 +13,9 @@ use super::{
         find_preview_suffix, find_serve_model
     },
     http_client,
-    image::{fetch_image_env, fetch_image_tags, fetch_image_version},
+    image::fetch_image_tags,
     model::{
-        IMAGE_REPOSITORY, UpstreamFile, UpstreamImage, UpstreamModel, UpstreamRegistry,
-        newest_stable_tag, newest_tag
+        IMAGE_REPOSITORY, UpstreamFile, UpstreamImage, UpstreamModel, UpstreamRegistry, newest_tag
     }
 };
 use crate::error::{AppError, AppResult};
@@ -46,9 +45,6 @@ pub async fn refresh() -> AppResult<UpstreamRegistry> {
     let client = http_client()?;
 
     let tags = fetch_image_tags(&client).await?;
-    let newest = newest_stable_tag(&tags);
-    let version = fetch_image_version(&client, newest).await?;
-    let env = fetch_image_env(&client, newest).await?;
 
     let mut models = BTreeMap::new();
     let mut incomplete = false;
@@ -82,9 +78,7 @@ pub async fn refresh() -> AppResult<UpstreamRegistry> {
         fetched_at,
         image: UpstreamImage {
             repository: IMAGE_REPOSITORY.to_string(),
-            tags,
-            version,
-            env
+            tags
         },
         models
     };

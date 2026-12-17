@@ -54,9 +54,6 @@ impl NpuManifest {
             }
 
             let parts: Vec<&str> = line.split_whitespace().collect();
-            if parts.is_empty() {
-                continue;
-            }
 
             match parts[0] {
                 "model" if parts.len() >= 3 => {
@@ -138,12 +135,6 @@ impl NpuManifest {
                 })
             })
             .collect()
-    }
-
-    /// Get models by IDs.
-    #[must_use]
-    pub fn get_models(&self, ids: &[String]) -> Vec<&NpuModel> {
-        ids.iter().filter_map(|id| self.models.get(id)).collect()
     }
 
     /// Serialize manifest back to text format for caching.
