@@ -518,21 +518,21 @@ fn activity_caption(status: &Status) -> String {
     text
 }
 
-/// The status rows in one group, the NPU row last and the sidecar list
-/// under it when it is open.
+/// The status rows of the server in one group: what runs, how fast it
+/// serves, and the load its KV pool carries. The NPU row is last, and the
+/// sidecar list sits under it when the chevron opens it.
 fn status_group(t: &mut Tree, status: &Status, npu_open: bool) -> u32 {
-    let generated = grouped(status.get("GENERATED"));
-
     let mut rows = vec![
         line(t, "package", "Model", or_dash(status.get("MODEL"))),
         line(t, "info", "Version", or_dash(status.get("VERSION"))),
         line(t, "workflow", "In flight", or_zero(status.get("IN_FLIGHT"))),
         line(t, "hourglass", "Queued", or_zero(status.get("QUEUED"))),
+        line(t, "clock", "Busy for", &busy_text(status)),
         line(t, "messages", "Chats at once", or_zero(status.get("SLOTS"))),
         line(t, "zap", "Decode", &rate_now(status, "DECODE_TOK_S")),
         line(t, "gauge", "Prefill", &rate_now(status, "PROMPT_TOK_S")),
-        line(t, "sparkles", "Generated", or_dash(&generated)),
-        line(t, "memory", "KV cache", &kv_text(status)),
+        line(t, "list", "Requests", &counter_grouped(status, "REQUESTS")),
+        line(t, "memory", "KV cache", &kv_share(status)),
         line(t, "search", "Search", or_dash(status.get("SEARCH"))),
         npu_row(t, status, npu_open),
     ];
@@ -583,28 +583,84 @@ fn sidecar_grid(t: &mut Tree, status: &Status) -> u32 {
     t.row(ROW_GAP, &[step, grid])
 }
 
-/// The model tab: what the model is and what it carries.
+/// The model tab: what the loaded model is and what it carries — its
+/// context occupancy, its drafter, and the compactions its KV pool went
+/// through.
 fn model_group(t: &mut Tree, status: &Status) -> u32 {
     let rows = vec![
         line(t, "package", "Model", or_dash(status.get("MODEL"))),
-        line(t, "layers", "Context", &context_text(status)),
-        line(t, "info", "Version", or_dash(status.get("VERSION"))),
+        line(t, "layers", "Context", &context_used(status)),
+        line(t, "memory", "KV dtype", or_dash(status.get("KV_TYPE"))),
         line(t, "eye", "Vision", &vision_text(status)),
-        line(t, "messages", "Chats at once", or_zero(status.get("SLOTS"))),
-        line(t, "memory", "KV cache", &kv_detail(status)),
+        line(t, "bolt", "Drafter", &drafter_text(status)),
         line(t, "sparkles", "Generated", &generated(status)),
-        line(t, "globe", "Search", or_dash(status.get("SEARCH"))),
+        line(t, "tiles", "Compactions", &compactions_text(status)),
     ];
     t.group(&rows)
 }
 
-/// The context as positions, grouped.
-fn context_text(status: &Status) -> String {
-    let context = status.number("CONTEXT");
-    if context <= 0.0 {
+/// The context as the positions held over the pool: the current value
+/// beside the most the pool carries.
+fn context_used(status: &Status) -> String {
+    let used = status.number("KV_USED");
+    let total = status.number("KV_TOTAL");
+    if total <= 0.0 {
         "—".to_string()
     } else {
-        format!("{} positions", grouped(&(context as u64).to_string()))
+        format!(
+            "{} / {} positions",
+            grouped(&used.to_string()),
+            grouped(&total.to_string())
+        )
+    }
+}
+
+/// The speculative drafter with the share of its tokens the engine
+/// accepted, such as `mtp · 62%`.
+fn drafter_text(status: &Status) -> String {
+    let drafter = status.get("DRAFTER");
+    if drafter.is_empty() {
+        return "—".to_string();
+    }
+    let proposed = status.number("DRAFT_TOTAL");
+    let accepted = status.number("DRAFT_ACCEPTED");
+    if proposed <= 0.0 {
+        return drafter.to_string();
+    }
+    format!("{drafter} · {:.0}%", accepted / proposed * 100.0)
+}
+
+/// The compaction count with the moment of the newest one, when the widget
+/// timer saw it happen.
+fn compactions_text(status: &Status) -> String {
+    let count = status.number("COMPACT");
+    if count <= 0.0 {
+        return "none yet".to_string();
+    }
+    let count = grouped(&count.to_string());
+    let ms = status.get("COMPACT_MS").parse::<u64>().unwrap_or(0);
+    if ms > 0 {
+        format!("{count} · {} ago", ago(host::now_unix_ms().saturating_sub(ms)))
+    } else {
+        count
+    }
+}
+
+/// How long the oldest request in flight has been running.
+fn busy_text(status: &Status) -> String {
+    if !active(status) {
+        return "—".to_string();
+    }
+    let secs = status.number("BUSY_FOR");
+    if secs < 1.0 {
+        return "just now".to_string();
+    }
+    if secs < 60.0 {
+        format!("{secs:.0} s")
+    } else if secs < 3600.0 {
+        format!("{:.0} min", secs / 60.0)
+    } else {
+        format!("{:.0} h", secs / 3600.0)
     }
 }
 
@@ -615,21 +671,6 @@ fn vision_text(status: &Status) -> String {
     } else {
         "not in use".to_string()
     }
-}
-
-/// The KV cache: its type and the positions in use over the pool.
-fn kv_detail(status: &Status) -> String {
-    let used = status.number("KV_USED");
-    let total = status.number("KV_TOTAL");
-    if total <= 0.0 {
-        return "—".to_string();
-    }
-    format!(
-        "{} · {} / {}",
-        or_dash(status.get("KV_TYPE")),
-        grouped(&(used as u64).to_string()),
-        grouped(&(total as u64).to_string())
-    )
 }
 
 /// The quiet hint for a tab that has no status yet.
@@ -684,19 +725,14 @@ fn grouped(value: &str) -> String {
     out.chars().rev().collect()
 }
 
-/// The KV cache text: the share and the positions.
-fn kv_text(status: &Status) -> String {
-    let used = status.number("KV_USED");
-    let total = status.number("KV_TOTAL");
-    if total <= 0.0 {
-        return "—".to_string();
+/// A counter grouped with thousands separators, or a dash when unknown.
+fn counter_grouped(status: &Status, key: &str) -> String {
+    let grouped = grouped(status.get(key));
+    if grouped.is_empty() {
+        "—".to_string()
+    } else {
+        grouped
     }
-    format!(
-        "{:.0}% · {} / {}",
-        used / total * 100.0,
-        grouped(&used.to_string()),
-        grouped(&total.to_string())
-    )
 }
 
 /// "Updated … ago", or a warning when the data stopped coming.
@@ -1149,3 +1185,75 @@ impl Guest for Plugin {
 }
 
 export!(Plugin);
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn status_with(pairs: &[(&str, &str)]) -> Status {
+        let text = pairs
+            .iter()
+            .map(|(key, value)| format!("{key}={value}"))
+            .collect::<Vec<_>>()
+            .join("\n");
+        Status::parse(&text)
+    }
+
+    #[test]
+    fn the_context_row_shows_the_positions_held_over_the_pool() {
+        let status = status_with(&[("KV_USED", "421888"), ("KV_TOTAL", "524288")]);
+        assert_eq!(context_used(&status), "421,888 / 524,288 positions");
+    }
+
+    #[test]
+    fn the_context_row_dashes_an_unknown_pool() {
+        let status = status_with(&[]);
+        assert_eq!(context_used(&status), "—");
+    }
+
+    #[test]
+    fn the_drafter_row_carries_the_accepted_share() {
+        let status = status_with(&[
+            ("DRAFTER", "mtp"),
+            ("DRAFT_TOTAL", "100"),
+            ("DRAFT_ACCEPTED", "62")
+        ]);
+        assert_eq!(drafter_text(&status), "mtp · 62%");
+    }
+
+    #[test]
+    fn the_drafter_row_drops_the_share_when_nothing_was_drafted() {
+        let status = status_with(&[("DRAFTER", "mtp")]);
+        assert_eq!(drafter_text(&status), "mtp");
+    }
+
+    #[test]
+    fn the_drafter_row_dashes_a_missing_drafter() {
+        let status = status_with(&[]);
+        assert_eq!(drafter_text(&status), "—");
+    }
+
+    #[test]
+    fn the_compactions_row_names_none_until_one_happens() {
+        let status = status_with(&[]);
+        assert_eq!(compactions_text(&status), "none yet");
+    }
+
+    #[test]
+    fn the_compactions_row_shows_the_count_without_a_moment() {
+        let status = status_with(&[("COMPACT", "38"), ("COMPACT_MS", "0")]);
+        assert_eq!(compactions_text(&status), "38");
+    }
+
+    #[test]
+    fn the_busy_row_dashes_an_idle_server() {
+        let status = status_with(&[("IN_FLIGHT", "0"), ("QUEUED", "0")]);
+        assert_eq!(busy_text(&status), "—");
+    }
+
+    #[test]
+    fn the_busy_row_reads_the_age_of_the_oldest_request() {
+        let status = status_with(&[("IN_FLIGHT", "1"), ("BUSY_FOR", "75")]);
+        assert_eq!(busy_text(&status), "1 min");
+    }
+}
