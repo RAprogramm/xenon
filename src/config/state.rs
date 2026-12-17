@@ -4,7 +4,10 @@
 //! Machine-level state persistence (last used model, etc.).
 //! Separate from config.env to avoid mixing with server settings.
 
-use std::path::{Path, PathBuf};
+use std::{
+    collections::HashSet,
+    path::{Path, PathBuf}
+};
 
 use crate::{
     config::{base_config_dir, set_private_permissions},
@@ -37,12 +40,13 @@ fn read_state_at(path: &Path, key: &str) -> Option<String> {
         return None;
     }
     let content = std::fs::read_to_string(path).ok()?;
+    let allowed: HashSet<&str> = ALLOWED_STATE_KEYS.iter().copied().collect();
     for line in content.lines() {
         let line = line.trim();
-        if let Some((k, v)) = line.split_once('=')
-            && k.trim() == key
+        if let Ok((parsed_key, value)) = crate::config::loader::parse_line(line, &allowed)
+            && parsed_key == key
         {
-            return Some(v.trim().to_string());
+            return Some(value.to_string());
         }
     }
     None

@@ -121,7 +121,7 @@ pub fn format_context(ctx: u64) -> String {
 ///
 /// The version of the image.
 fn image_tag(image: &str) -> String {
-    let tag = image.split(':').next_back().unwrap_or(image);
+    let tag = crate::config::images::tag_of(image);
     tag.split('-').next().unwrap_or(tag).to_string()
 }
 

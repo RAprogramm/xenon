@@ -118,8 +118,13 @@ fn blocked_by_dependents(name: &str, containers: &HashMap<String, Container>) ->
 }
 
 /// Print the names of the containers that match the filter.
+///
+/// A format that asks for `.State` gets the state behind the name, the way
+/// the real podman fills the template; every other format prints the name
+/// alone.
 fn command_ps(rest: &[String], containers: &HashMap<String, Container>) {
     let all = rest.iter().any(|argument| argument == "-a");
+    let with_state = rest.iter().any(|argument| argument.contains(".State"));
     let filter = value_after(rest, "--filter");
     let wanted = filter.map(|value| {
         value
@@ -138,7 +143,11 @@ fn command_ps(rest: &[String], containers: &HashMap<String, Container>) {
         {
             continue;
         }
-        println!("{name}");
+        if with_state {
+            println!("{name}|{}", container.state);
+        } else {
+            println!("{name}");
+        }
     }
 }
 

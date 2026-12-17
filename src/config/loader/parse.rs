@@ -42,10 +42,17 @@ pub enum LineProblem<'a> {
 /// # Returns
 ///
 /// The key and the value, or the problem that stopped the line.
-pub fn parse_line<'a>(
+///
+/// # Errors
+///
+/// Returns the [`LineProblem`] that stopped the line.
+pub fn parse_line<'a, S>(
     line: &'a str,
-    allowed: &HashSet<&str>
-) -> Result<(&'a str, &'a str), LineProblem<'a>> {
+    allowed: &HashSet<&str, S>
+) -> Result<(&'a str, &'a str), LineProblem<'a>>
+where
+    S: std::hash::BuildHasher
+{
     let Some((key, value)) = line.split_once('=') else {
         return Err(LineProblem::NotAnAssignment);
     };

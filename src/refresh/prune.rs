@@ -20,7 +20,7 @@ pub async fn prompt_prune_old_images(current_image: &str) -> AppResult<()> {
         return Ok(());
     }
 
-    let current_version = current_image.split(':').next_back().unwrap_or("");
+    let current_version = crate::config::images::tag_of(current_image);
     if !current_version
         .chars()
         .next()
@@ -31,7 +31,7 @@ pub async fn prompt_prune_old_images(current_image: &str) -> AppResult<()> {
 
     let older: Vec<_> = versions
         .iter()
-        .filter(|v| crate::config::images::version_compare(v, current_version) < 0)
+        .filter(|v| crate::config::images::version_compare(v, current_version).is_lt())
         .collect();
 
     if older.len() <= 1 {

@@ -4,8 +4,8 @@
 //! The search commands: status, install and test.
 
 use super::{
-    paths::{MIN_SEARCH_VERSION, SEARCH_CONTAINER, search_container_name, search_dir},
-    service::{container_exists, is_container_running, start_service},
+    paths::{MIN_SEARCH_VERSION, search_container_name, search_dir},
+    service::start_service,
     settings::{
         build_search_url, enable_search_in_config, is_search_configured, write_search_settings
     }
@@ -17,10 +17,11 @@ use crate::error::{AppError, AppResult};
 /// # Errors
 ///
 /// Returns an error when the operation fails.
-pub async fn cmd_status(config: &crate::config::Config) -> AppResult<()> {
+pub fn cmd_status(config: &crate::config::Config) -> AppResult<()> {
     use crate::cli::output::{field, heading, scheme};
 
-    let ver = get_server_version().await;
+    let states = crate::podman::container_states()?;
+    let ver = running_engine_version(&states);
 
     heading(scheme(), "Search — the local web search");
 
@@ -37,8 +38,8 @@ pub async fn cmd_status(config: &crate::config::Config) -> AppResult<()> {
     }
 
     let container = search_container_name();
-    let running = is_container_running(container).await?;
-    let exists = container_exists(container).await?;
+    let running = states.iter().any(|(name, up)| *up && name == container);
+    let exists = states.iter().any(|(name, _)| name == container);
     let installed = search_dir().exists();
 
     let service = if running {
@@ -74,16 +75,15 @@ pub async fn cmd_status(config: &crate::config::Config) -> AppResult<()> {
 ///
 /// Returns an error when the operation fails.
 pub async fn cmd_install(config: &crate::config::Config) -> AppResult<()> {
-    let local = std::path::PathBuf::from("config.env");
-    let fallback = crate::config::config_fallback_path();
-    let path = if local.exists() { &local } else { &fallback };
+    let path = crate::config::source_path();
     if !path.exists() {
         return Err(AppError::ConfigNotFound {
             path: "config.env (run `xenon init` first)".to_string()
         });
     }
 
-    let ver = get_server_version().await;
+    let states = crate::podman::container_states()?;
+    let ver = running_engine_version(&states);
     if !is_search_supported(ver.as_deref()) {
         let shown = ver.unwrap_or_else(|| "unknown".to_string());
         return Err(AppError::SearchNotSupported {
@@ -96,11 +96,11 @@ pub async fn cmd_install(config: &crate::config::Config) -> AppResult<()> {
     write_search_settings()?;
 
     let search_url = build_search_url(config);
-    enable_search_in_config(path, &search_url)?;
+    enable_search_in_config(&path, &search_url)?;
 
     crate::cli::output::ok("The searches now go through the local service.");
 
-    if get_server_version().await.is_some() {
+    if ver.is_some() {
         start_service(config).await?;
         crate::cli::output::info(
             "Restart Halogen Flash to apply: `xenon stop`, then `xenon model use`."
@@ -120,8 +120,8 @@ pub async fn cmd_install(config: &crate::config::Config) -> AppResult<()> {
 ///
 /// Returns an error when the operation fails.
 pub async fn cmd_test(config: &crate::config::Config) -> AppResult<()> {
-    let ver = get_server_version().await;
-    let Some(version) = ver else {
+    let states = crate::podman::container_states()?;
+    let Some(version) = running_engine_version(&states) else {
         return Err(AppError::ServerNotRunning);
     };
 
@@ -138,7 +138,10 @@ pub async fn cmd_test(config: &crate::config::Config) -> AppResult<()> {
         });
     }
 
-    if !is_container_running(search_container_name()).await? {
+    if !states
+        .iter()
+        .any(|(name, up)| *up && name == search_container_name())
+    {
         return Err(AppError::SearchNotSupported {
             reason: "The search service is stopped. Run `xenon search start`.".to_string()
         });
@@ -150,7 +153,8 @@ pub async fn cmd_test(config: &crate::config::Config) -> AppResult<()> {
 
     let client = reqwest::Client::new();
     let url = format!("http://127.0.0.1:{port}/v1/messages");
-    let response = client.post(&url)
+    let response = client
+        .post(&url)
         .header("Authorization", format!("Bearer {api_key}"))
         .header("anthropic-version", "2023-06-01")
         .header("content-type", "application/json")
@@ -211,50 +215,16 @@ pub async fn cmd_test(config: &crate::config::Config) -> AppResult<()> {
     Ok(())
 }
 
-async fn get_server_version() -> Option<String> {
-    let output = tokio::process::Command::new("podman")
-        .args(["ps", "--format", "{{.Names}}"])
-        .output()
-        .await
-        .ok()?;
-
-    let names = String::from_utf8_lossy(&output.stdout);
-    for name in names.lines() {
-        if name.starts_with("halogen-") && name != SEARCH_CONTAINER {
-            let output = tokio::process::Command::new("podman")
-                .args([
-                    "inspect",
-                    name,
-                    "--format",
-                    "{{range .Config.Env}}{{println .}}{{end}}"
-                ])
-                .output()
-                .await
-                .ok()?;
-            let env = String::from_utf8_lossy(&output.stdout);
-            for line in env.lines() {
-                if let Some(version) = line.strip_prefix("HALOGEN_IMAGE_VERSION=") {
-                    return Some(version.to_string());
-                }
-            }
-        }
-    }
-    None
+/// The version the running engine reports, when an engine runs.
+fn running_engine_version(states: &[(String, bool)]) -> Option<String> {
+    crate::podman::running_engine_container(states).and_then(crate::podman::server_version)
 }
 
+/// Whether the engine knows about the search service.
 fn is_search_supported(version: Option<&str>) -> bool {
     version.is_some_and(|value| {
-        let parts: Vec<u32> = value
-            .split('.')
-            .filter_map(|part| part.parse().ok())
-            .collect();
-        let min_parts: Vec<u32> = MIN_SEARCH_VERSION
-            .split('.')
-            .filter_map(|part| part.parse().ok())
-            .collect();
-        parts.len() >= 2
-            && min_parts.len() >= 2
-            && (parts[0] > min_parts[0] || (parts[0] == min_parts[0] && parts[1] >= min_parts[1]))
+        crate::config::images::version_compare(value, MIN_SEARCH_VERSION)
+            != std::cmp::Ordering::Less
     })
 }
 

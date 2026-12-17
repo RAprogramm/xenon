@@ -20,7 +20,7 @@ use crate::{
 pub async fn run(config: &Config, cmd: SearchCommand) -> AppResult<()> {
     match cmd {
         SearchCommand::Status => {
-            cmd_status(config).await?;
+            cmd_status(config)?;
         }
         SearchCommand::Install => {
             cmd_install(config).await?;

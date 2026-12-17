@@ -1,15 +1,20 @@
 // SPDX-FileCopyrightText: 2026 RAprogramm <andrey.rozanov.vl@gmail.com>
 // SPDX-License-Identifier: MIT
 
-//! The search container: start, stop and the podman probes.
+//! The search container: start and stop.
 
 use tokio::process::Command;
 
 use super::{
-    paths::{SEARCH_CONTAINER, search_container_name, search_dir, searxng_image},
+    paths::{search_container_name, search_dir, searxng_image},
     settings::search_port_for
 };
-use crate::error::{AppError, AppResult};
+use crate::{
+    error::{AppError, AppResult},
+    podman::{
+        HFS_SEARCH_CONTAINER, container_running, container_states, running_engine_container
+    }
+};
 
 /// Stop and remove the search container.
 ///
@@ -17,9 +22,10 @@ use crate::error::{AppError, AppResult};
 ///
 /// Returns an error when the operation fails.
 pub async fn stop_search_container() -> AppResult<()> {
-    let output = std::process::Command::new("podman")
-        .args(["stop", "-t", "5", SEARCH_CONTAINER])
-        .output()?;
+    let output = Command::new("podman")
+        .args(["stop", "-t", "5", HFS_SEARCH_CONTAINER])
+        .output()
+        .await?;
 
     if !output.status.success() && !podman_lacked_container(&output) {
         return Err(AppError::PodmanError {
@@ -28,9 +34,10 @@ pub async fn stop_search_container() -> AppResult<()> {
         });
     }
 
-    let output = std::process::Command::new("podman")
-        .args(["rm", "-f", SEARCH_CONTAINER])
-        .output()?;
+    let output = Command::new("podman")
+        .args(["rm", "-f", HFS_SEARCH_CONTAINER])
+        .output()
+        .await?;
 
     if !output.status.success() && !podman_lacked_container(&output) {
         return Err(AppError::PodmanError {
@@ -57,14 +64,14 @@ fn podman_lacked_container(output: &std::process::Output) -> bool {
 ///
 /// Returns an error when the operation fails.
 pub async fn start_service(config: &crate::config::Config) -> AppResult<()> {
-    let Some(container) = get_running_model_container().await? else {
+    let Some(container) = get_running_model_container()? else {
         crate::cli::output::info(
             "Halogen Flash is not running. Run `xenon model use`, then `xenon search start`."
         );
         return Ok(());
     };
 
-    if is_container_running(search_container_name()).await? {
+    if container_running(search_container_name()) {
         crate::cli::output::ok("The search service is running.");
         return Ok(());
     }
@@ -108,39 +115,9 @@ pub async fn start_service(config: &crate::config::Config) -> AppResult<()> {
     Ok(())
 }
 
-async fn get_running_model_container() -> AppResult<Option<String>> {
-    let output = tokio::process::Command::new("podman")
-        .args(["ps", "--format", "{{.Names}}"])
-        .output()
-        .await?;
-
-    let names = String::from_utf8_lossy(&output.stdout);
-    for name in names.lines() {
-        if name.starts_with("halogen-") && name != SEARCH_CONTAINER {
-            return Ok(Some(name.to_string()));
-        }
-    }
-    Ok(None)
-}
-
-pub async fn is_container_running(name: &str) -> AppResult<bool> {
-    let output = tokio::process::Command::new("podman")
-        .args(["ps", "--format", "{{.Names}}"])
-        .output()
-        .await?;
-
-    let names = String::from_utf8_lossy(&output.stdout);
-    Ok(names.lines().any(|n| n == name))
-}
-
-pub async fn container_exists(name: &str) -> AppResult<bool> {
-    let output = tokio::process::Command::new("podman")
-        .args(["ps", "-a", "--format", "{{.Names}}"])
-        .output()
-        .await?;
-
-    let names = String::from_utf8_lossy(&output.stdout);
-    Ok(names.lines().any(|n| n == name))
+/// The engine container the search service joins, when one runs.
+fn get_running_model_container() -> AppResult<Option<String>> {
+    Ok(running_engine_container(&container_states()?).map(std::string::ToString::to_string))
 }
 
 #[cfg(test)]

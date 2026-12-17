@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 RAprogramm <andrey.rozanov.vl@gmail.com>
 // SPDX-License-Identifier: MIT
 
-//! Image pull and version resolution.
+//! The image pull.
 
 use crate::error::{AppError, AppResult};
 
@@ -22,7 +22,7 @@ use crate::error::{AppError, AppResult};
 pub async fn pull_image(image: &str) -> AppResult<()> {
     use crate::cli::output::{info, ok};
 
-    let tag = image.split(':').next_back().unwrap_or("");
+    let tag = crate::config::images::tag_of(image);
     let pinned = tag.chars().next().is_some_and(|c| c.is_ascii_digit());
     if pinned && crate::podman::image_exists_async(image).await? {
         ok(&format!("Halogen Flash {tag} is already on disk."));
@@ -44,33 +44,4 @@ pub async fn pull_image(image: &str) -> AppResult<()> {
 
     ok(&format!("Halogen Flash {tag} is on disk."));
     Ok(())
-}
-
-/// Get local image version.
-///
-/// # Errors
-///
-/// Returns an error when the operation fails.
-pub async fn image_version_local(image: &str) -> AppResult<Option<String>> {
-    let output = tokio::process::Command::new("podman")
-        .args([
-            "image",
-            "inspect",
-            image,
-            "--format",
-            "{{ index .Config.Labels \"org.opencontainers.image.version\" }}"
-        ])
-        .output()
-        .await?;
-
-    if !output.status.success() {
-        return Ok(None);
-    }
-
-    let version = String::from_utf8_lossy(&output.stdout).trim().to_string();
-    if !version.starts_with(|character: char| character.is_ascii_digit()) {
-        return Ok(None);
-    }
-
-    Ok(Some(version))
 }

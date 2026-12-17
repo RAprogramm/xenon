@@ -11,7 +11,7 @@ use super::{
     display::{ModelDisplay, ModelGroup, collect_model_displays, matches_filter, sort_models}
 };
 use crate::{
-    cli::output::{ColorScheme, scheme},
+    cli::output::ColorScheme,
     config::Config,
     error::{AppError, AppResult}
 };
@@ -29,7 +29,7 @@ pub async fn print_models_table(
     sort_by: crate::cli::args::SortBy,
     reverse: bool,
     names_only: bool,
-    _colors: &ColorScheme
+    colors: &ColorScheme
 ) -> AppResult<()> {
     if filter == crate::cli::args::ModelFilter::Remote {
         return print_remote_catalog().await;
@@ -59,14 +59,11 @@ pub async fn print_models_table(
 
     let sorted_refs: Vec<&ModelDisplay> = sorted.iter().collect();
     match group_by {
-        crate::cli::args::GroupBy::Type => print_grouped_by_type(&sorted),
-        crate::cli::args::GroupBy::Size => {
-            print_single_table(&sorted_refs, "All Models (by Size)");
+        crate::cli::args::GroupBy::Type => print_grouped_by_type(&sorted, colors),
+        crate::cli::args::GroupBy::Size | crate::cli::args::GroupBy::Name => {
+            print_single_table(&sorted_refs, None, colors);
         }
-        crate::cli::args::GroupBy::Name => {
-            print_single_table(&sorted_refs, "All Models (by Name)");
-        }
-        crate::cli::args::GroupBy::Status => print_grouped_by_status(&sorted)
+        crate::cli::args::GroupBy::Status => print_grouped_by_status(&sorted, colors)
     }
 
     crate::cli::output::hint(
@@ -95,7 +92,7 @@ async fn print_remote_catalog() -> AppResult<()> {
     Ok(())
 }
 
-fn print_grouped_by_type(models: &[ModelDisplay]) {
+fn print_grouped_by_type(models: &[ModelDisplay], colors: &ColorScheme) {
     let mut groups: HashMap<ModelGroup, Vec<&ModelDisplay>> = HashMap::new();
     for m in models {
         groups.entry(m.group).or_default().push(m);
@@ -111,12 +108,12 @@ fn print_grouped_by_type(models: &[ModelDisplay]) {
         if let Some(list) = groups.get(&group)
             && !list.is_empty()
         {
-            print_single_table(list, title);
+            print_single_table(list, Some(title), colors);
         }
     }
 }
 
-fn print_grouped_by_status(models: &[ModelDisplay]) {
+fn print_grouped_by_status(models: &[ModelDisplay], colors: &ColorScheme) {
     let mut running = Vec::new();
     let mut installed = Vec::new();
     let mut available = Vec::new();
@@ -132,17 +129,17 @@ fn print_grouped_by_status(models: &[ModelDisplay]) {
     }
 
     if !running.is_empty() {
-        print_single_table(&running, "Running");
+        print_single_table(&running, Some("Running"), colors);
     }
     if !installed.is_empty() {
-        print_single_table(&installed, "Installed");
+        print_single_table(&installed, Some("Installed"), colors);
     }
     if !available.is_empty() {
-        print_single_table(&available, "Available");
+        print_single_table(&available, Some("Available"), colors);
     }
 }
 
-fn print_single_table(models: &[&ModelDisplay], title: &str) {
+fn print_single_table(models: &[&ModelDisplay], title: Option<&str>, colors: &ColorScheme) {
     let mut table = Table::new();
     table
         .load_style(presets::UTF8_FULL)
@@ -170,8 +167,7 @@ fn print_single_table(models: &[&ModelDisplay], title: &str) {
         ]);
     }
 
-    if !title.is_empty() && title != "All Models (by Size)" && title != "All Models (by Name)" {
-        let colors = scheme();
+    if let Some(title) = title {
         println!();
         println!("{}", colors.colorize("bold", title));
     }

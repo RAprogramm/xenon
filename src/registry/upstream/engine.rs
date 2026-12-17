@@ -53,7 +53,7 @@ pub fn engine_update(config: &crate::config::Config) -> EngineUpdate {
         return EngineUpdate::NotChecked;
     };
 
-    if crate::config::images::version_compare(&latest, &current) > 0 {
+    if crate::config::images::version_compare(&latest, &current).is_gt() {
         EngineUpdate::Available(format!(
             "{latest} available — run `xenon upgrade --engine` to update"
         ))

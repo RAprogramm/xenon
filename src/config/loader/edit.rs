@@ -64,6 +64,7 @@ pub fn rewrite_config_key(path: &Path, key: &str, value: &str) -> AppResult<Path
         })?
         .join("backups");
     fs::create_dir_all(&backup_dir)?;
+    crate::config::set_private_permissions(&backup_dir)?;
     let backup_path = backup_dir.join(format!(
         "config.env-{}-{}.bak",
         chrono::Local::now().format("%Y-%m-%d-%H-%M-%S"),

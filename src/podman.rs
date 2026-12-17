@@ -50,6 +50,44 @@ pub fn container_exists(name: &str) -> bool {
         .is_ok_and(|names| names.split_whitespace().any(|n| n == name))
 }
 
+/// The containers on this machine, each with its name and whether it runs.
+///
+/// One `ps -a` call answers both questions, so a report costs a single
+/// probe.
+///
+/// # Errors
+///
+/// Returns an error when podman cannot be asked.
+pub fn container_states() -> AppResult<Vec<(String, bool)>> {
+    let stdout = podman_stdout(&["ps", "-a", "--format", "{{.Names}}|{{.State}}"])?;
+    Ok(stdout
+        .lines()
+        .filter_map(|line| {
+            let (name, state) = line.split_once('|')?;
+            Some((name.to_string(), state == "running"))
+        })
+        .collect())
+}
+
+/// The engine container that runs now, when one does.
+///
+/// The engine containers are named `halogen-…`; the web search container
+/// shares the name space but is not the engine.
+///
+/// # Arguments
+///
+/// * `states` — the containers of the machine, as [`container_states`] lists
+///   them.
+#[must_use]
+pub fn running_engine_container(states: &[(String, bool)]) -> Option<&str> {
+    states
+        .iter()
+        .find(|(name, running)| {
+            *running && name.starts_with("halogen-") && name != HFS_SEARCH_CONTAINER
+        })
+        .map(|(name, _)| name.as_str())
+}
+
 /// Get container environment variables.
 ///
 /// # Errors

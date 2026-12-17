@@ -3,7 +3,7 @@
 
 //! Container image reference handling and version resolution.
 
-use std::process::Command;
+use std::{cmp::Ordering, process::Command};
 
 use crate::error::{AppError, AppResult};
 
@@ -89,7 +89,8 @@ pub fn image_version(image: &str) -> AppResult<String> {
 /// # Arguments
 ///
 /// * `image` — image reference, with or without a tag.
-fn tag_of(image: &str) -> &str {
+#[must_use]
+pub fn tag_of(image: &str) -> &str {
     image.split(':').next_back().unwrap_or("")
 }
 
@@ -126,7 +127,7 @@ pub fn image_tag_ge(image: &str, min_version: &str) -> bool {
     let Some(tag) = numeric_tag(image) else {
         return true;
     };
-    version_compare(tag, min_version) >= 0
+    version_compare(tag, min_version) != Ordering::Less
 }
 
 /// Compare two version strings.
@@ -138,22 +139,24 @@ pub fn image_tag_ge(image: &str, min_version: &str) -> bool {
 ///
 /// # Returns
 ///
-/// A negative number when `a` is older, zero when both versions match, and a
-/// positive number when `a` is newer.
+/// [`Ordering::Less`] when `a` is older, [`Ordering::Equal`] when both
+/// versions match, and [`Ordering::Greater`] when `a` is newer.
 #[must_use]
-pub fn version_compare(a: &str, b: &str) -> i32 {
-    let a_parts: Vec<u32> = a.split('.').filter_map(|s| s.parse().ok()).collect();
-    let b_parts: Vec<u32> = b.split('.').filter_map(|s| s.parse().ok()).collect();
+pub fn version_compare(a: &str, b: &str) -> Ordering {
+    let mut a_parts = a.split('.').filter_map(|part| part.parse::<u32>().ok());
+    let mut b_parts = b.split('.').filter_map(|part| part.parse::<u32>().ok());
 
-    let max_len = a_parts.len().max(b_parts.len());
-    for i in 0..max_len {
-        let a_val = a_parts.get(i).copied().unwrap_or(0);
-        let b_val = b_parts.get(i).copied().unwrap_or(0);
-        if a_val != b_val {
-            return a_val.cmp(&b_val) as i32;
+    loop {
+        let ordering = match (a_parts.next(), b_parts.next()) {
+            (Some(left), Some(right)) => left.cmp(&right),
+            (Some(left), None) => left.cmp(&0),
+            (None, Some(right)) => 0.cmp(&right),
+            (None, None) => return Ordering::Equal
+        };
+        if ordering != Ordering::Equal {
+            return ordering;
         }
     }
-    0
 }
 
 /// Get installed versions of Halogen Flash.
@@ -174,7 +177,7 @@ pub fn installed_versions() -> Vec<String> {
                     versions.push(tag.to_string());
                 }
             }
-            versions.sort_by(|a, b| version_compare(b, a).cmp(&0));
+            versions.sort_by(|a, b| version_compare(b, a));
             versions
         }
         _ => Vec::new()
@@ -280,10 +283,11 @@ mod tests {
 
     #[test]
     fn test_version_compare() {
-        assert_eq!(version_compare("0.20.7", "0.20.6"), 1);
-        assert_eq!(version_compare("0.20.7", "0.20.7"), 0);
-        assert_eq!(version_compare("0.20.6", "0.20.7"), -1);
-        assert_eq!(version_compare("1.0.0", "0.99.99"), 1);
+        assert_eq!(version_compare("0.20.7", "0.20.6"), Ordering::Greater);
+        assert_eq!(version_compare("0.20.7", "0.20.7"), Ordering::Equal);
+        assert_eq!(version_compare("0.20.6", "0.20.7"), Ordering::Less);
+        assert_eq!(version_compare("1.0.0", "0.99.99"), Ordering::Greater);
+        assert_eq!(version_compare("1.0", "1.0.0"), Ordering::Equal);
     }
 
     #[test]

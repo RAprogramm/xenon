@@ -10,7 +10,6 @@ use crate::config::base_config_dir;
 pub const SEARCH_DIR_NAME: &str = "search";
 pub const SETTINGS_FILE: &str = "settings.yml";
 pub const SECRET_FILE: &str = ".search-secret";
-pub const SEARCH_CONTAINER: &str = "halogen-search";
 pub const SEARXNG_IMAGE: &str = "docker.io/searxng/searxng:latest";
 pub const MIN_SEARCH_VERSION: &str = "0.21.0";
 
@@ -29,7 +28,7 @@ pub fn search_secret_path() -> PathBuf {
 /// Get the search container name.
 #[must_use]
 pub const fn search_container_name() -> &'static str {
-    SEARCH_CONTAINER
+    crate::podman::HFS_SEARCH_CONTAINER
 }
 
 /// Get the `SearXNG` image reference.

@@ -94,7 +94,7 @@ fn engine_changed(current: &str, new: &str) -> bool {
         }
         let current_version = crate::config::images::image_version(current).ok();
         return current_version.is_none_or(|current_version| {
-            crate::config::images::version_compare(new_tag, &current_version) > 0
+            crate::config::images::version_compare(new_tag, &current_version).is_gt()
         });
     }
 
