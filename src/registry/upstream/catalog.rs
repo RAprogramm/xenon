@@ -46,12 +46,33 @@ pub async fn refresh() -> AppResult<UpstreamRegistry> {
 
     let tags = fetch_image_tags(&client).await?;
 
+    let mut set = tokio::task::JoinSet::new();
+    for (index, (key, label, page)) in MODEL_PAGES.iter().enumerate() {
+        let client = client.clone();
+        let key = (*key).to_string();
+        let label = (*label).to_string();
+        let page = (*page).to_string();
+        let tags = tags.clone();
+        set.spawn(async move {
+            let outcome = fetch_model(&client, &key, &label, &page, &tags).await;
+            (index, key, outcome)
+        });
+    }
+
+    let mut outcomes = Vec::with_capacity(MODEL_PAGES.len());
+    while let Some(joined) = set.join_next().await {
+        outcomes.push(joined.map_err(|error| AppError::NetworkError {
+            message: format!("the catalog fetch failed: {error}")
+        })?);
+    }
+    outcomes.sort_by_key(|(index, _, _)| *index);
+
     let mut models = BTreeMap::new();
     let mut incomplete = false;
-    for (key, label, page) in MODEL_PAGES {
-        match fetch_model(&client, key, label, page, &tags).await {
+    for (_, key, outcome) in outcomes {
+        match outcome {
             Ok(model) => {
-                models.insert((*key).to_string(), model);
+                models.insert(key, model);
             }
             Err(error) => {
                 incomplete = true;
@@ -63,6 +84,7 @@ pub async fn refresh() -> AppResult<UpstreamRegistry> {
     }
 
     let previous = load_cache();
+    let failed_and_uncached = incomplete && previous.is_none();
     if incomplete && let Some(cached) = &previous {
         for (key, model) in &cached.models {
             models.entry(key.clone()).or_insert_with(|| model.clone());
@@ -83,7 +105,9 @@ pub async fn refresh() -> AppResult<UpstreamRegistry> {
         models
     };
 
-    let _ = save_cache(&registry);
+    if !failed_and_uncached {
+        let _ = save_cache(&registry);
+    }
     store(registry.clone());
     Ok(registry)
 }

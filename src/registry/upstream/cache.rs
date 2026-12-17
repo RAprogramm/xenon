@@ -38,7 +38,10 @@ pub fn current() -> UpstreamRegistry {
 /// Model facts the crate works with right now.
 #[must_use]
 pub fn current_model(key: &str) -> Option<UpstreamModel> {
-    current().models.get(key).cloned()
+    holder().read().map_or_else(
+        |_| initial_registry().models.get(key).cloned(),
+        |registry| registry.models.get(key).cloned()
+    )
 }
 
 /// Replace the answer the crate works with.

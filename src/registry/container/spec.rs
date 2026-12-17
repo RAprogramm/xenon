@@ -291,18 +291,15 @@ impl ContainerSpec {
         {
             Self::push_npu_env(&mut env, models, config);
             devices.push(device.to_string());
-        }
-
-        let volumes = vec![VolumeSpec {
-            source:   models_dir.clone(),
-            target:   "/models".to_string(),
-            readonly: false
-        }];
-
-        if npu_models.is_some() && npu_device.is_some() {
             let npu_dir = crate::registry::npu::npu_dir();
             Self::copy_npu_weights_into_model_dir(&npu_dir, &models_dir)?;
         }
+
+        let volumes = vec![VolumeSpec {
+            source:   models_dir,
+            target:   "/models".to_string(),
+            readonly: false
+        }];
 
         Self::check_kv8_composable_conflict(&env, kv8)?;
 
@@ -396,18 +393,15 @@ impl ContainerSpec {
         {
             Self::push_npu_env(&mut env, models, config);
             devices.push(device.to_string());
-        }
-
-        let volumes = vec![VolumeSpec {
-            source:   model_dir.clone(),
-            target:   "/models".to_string(),
-            readonly: registry.mount_readonly
-        }];
-
-        if npu_models.is_some() && npu_device.is_some() {
             let npu_dir = crate::registry::npu::npu_dir();
             Self::copy_npu_weights_into_model_dir(&npu_dir, &model_dir)?;
         }
+
+        let volumes = vec![VolumeSpec {
+            source:   model_dir,
+            target:   "/models".to_string(),
+            readonly: registry.mount_readonly
+        }];
 
         Ok(Self {
             name: registry.container,
