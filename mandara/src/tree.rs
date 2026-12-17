@@ -102,7 +102,6 @@ impl Tree {
         node
     }
 
-
     /// An inset grouped section: its children read as separated rows.
     pub fn group(&mut self, kids: &[u32]) -> u32 {
         let node = self.add(Kind::Group, "");
