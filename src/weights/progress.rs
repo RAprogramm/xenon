@@ -28,17 +28,13 @@ const fn should_print_pipe(percent: u64, previous: u64) -> bool {
 /// # Arguments
 ///
 /// * `label` — what is downloading, for example the checkpoint file.
-///
-/// # Returns
-///
-/// The callback, or `None` when the caller runs quietly.
 #[must_use]
-pub fn reporter(label: &str) -> Option<ProgressCallback> {
+pub fn reporter(label: &str) -> ProgressCallback {
     let tty = atty::is(atty::Stream::Stderr);
     let last_percent = Arc::new(AtomicU64::new(u64::MAX));
     let label = label.to_string();
 
-    Some(Arc::new(move |current, total| {
+    Arc::new(move |current, total| {
         if total == 0 {
             return;
         }
@@ -58,16 +54,16 @@ pub fn reporter(label: &str) -> Option<ProgressCallback> {
                 label,
                 colors.colorize("green", &bar),
                 percent,
-                crate::weights::gibibytes(current),
-                crate::weights::gibibytes(total)
+                crate::weights::gibibytes_f64(current),
+                crate::weights::gibibytes_f64(total)
             )
         } else {
             format!(
                 "{}: {}% ({:.1}/{:.1} GiB)",
                 label,
                 percent,
-                crate::weights::gibibytes(current),
-                crate::weights::gibibytes(total)
+                crate::weights::gibibytes_f64(current),
+                crate::weights::gibibytes_f64(total)
             )
         };
 
@@ -78,7 +74,7 @@ pub fn reporter(label: &str) -> Option<ProgressCallback> {
         } else {
             eprintln!("{line}");
         }
-    }))
+    })
 }
 
 #[cfg(test)]
@@ -97,10 +93,9 @@ mod tests {
 
     #[test]
     fn test_reporter_reaches_completion() {
-        if let Some(callback) = reporter("test") {
-            callback(0, 100);
-            callback(50, 100);
-            callback(100, 100);
-        }
+        let callback = reporter("test");
+        callback(0, 100);
+        callback(50, 100);
+        callback(100, 100);
     }
 }

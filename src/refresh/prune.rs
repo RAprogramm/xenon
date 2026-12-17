@@ -43,7 +43,7 @@ pub async fn prompt_prune_old_images(current_image: &str) -> AppResult<()> {
     info("Older Halogen Flash versions on disk:");
     for v in to_prune {
         let size = image_unique_bytes(v).unwrap_or(0);
-        let size_gib = crate::weights::gibibytes(size);
+        let size_gib = crate::weights::gibibytes_f64(size);
         info(&format!("  v{v} — {size_gib} GiB"));
     }
 

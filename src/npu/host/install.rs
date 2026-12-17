@@ -406,10 +406,6 @@ fn patch_cmdline_file(path: &str) -> AppResult<()> {
     );
     std::fs::copy(path, &backup)?;
 
-    content = content.replace(
-        &format!(" {PARAM_IOMMU_OFF} "),
-        &format!(" {IOMMU_ARGUMENT} ")
-    );
     content = content.replace(PARAM_IOMMU_OFF, IOMMU_ARGUMENT);
 
     if !content.contains(IOMMU_ARGUMENT) {

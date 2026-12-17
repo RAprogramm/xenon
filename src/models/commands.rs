@@ -57,7 +57,7 @@ pub async fn install_model(config: &Config, model: ModelKey, yes: bool) -> AppRe
         let vision = config.get_bool("HALOGEN_VISION_TOWER", "HALOGEN_VISION_TOWER", false);
         let checkpoint = crate::weights::selected_checkpoint(config);
 
-        let progress = crate::weights::progress::reporter(&checkpoint);
+        let progress = Some(crate::weights::progress::reporter(&checkpoint));
         report_download(
             download_weights(
                 &dir,
@@ -80,9 +80,9 @@ pub async fn install_model(config: &Config, model: ModelKey, yes: bool) -> AppRe
             })?;
 
         info("Downloading the model files...");
-        let progress = crate::weights::progress::reporter(
+        let progress = Some(crate::weights::progress::reporter(
             entry.checkpoint.as_deref().unwrap_or(model.as_str())
-        );
+        ));
         report_download(
             crate::weights::download_repo(
                 &dir,
@@ -328,7 +328,7 @@ pub fn estimate_download_size(model: ModelKey, config: &Config) -> String {
         entry.total_bytes()
     };
 
-    let gib = crate::weights::gibibytes(bytes);
+    let gib = crate::weights::gibibytes_f64(bytes);
     if gib <= 0.0 {
         return "—".to_string();
     }

@@ -40,7 +40,7 @@ pub use integrity::verify_checkpoint;
 pub(crate) use quant::quant_files_for_checkpoint;
 pub use quant::{hf_download_excludes, other_quant_files, quant_files};
 pub use sizes::{
-    gibibytes, quant_download_gib, quant_expected_gib, quant_floor_gib, v2_installed,
+    gibibytes_f64, quant_download_gib, quant_expected_gib, quant_floor_gib, v2_installed,
     weights_remaining_gib
 };
 

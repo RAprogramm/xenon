@@ -95,7 +95,7 @@ pub async fn prompt_quant_switch(config: &mut Config, image: &str) -> AppResult<
     )?;
 
     let vision = config.get_bool("HALOGEN_VISION_TOWER", "HALOGEN_VISION_TOWER", false);
-    let progress = crate::weights::progress::reporter(CHECKPOINT_FILE_V2);
+    let progress = Some(crate::weights::progress::reporter(CHECKPOINT_FILE_V2));
     match download_weights(
         models_dir,
         Some(image),

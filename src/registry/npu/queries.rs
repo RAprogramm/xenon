@@ -74,7 +74,7 @@ pub fn file_matches(dest: &Path, file: &NpuModelFile) -> bool {
 pub fn model_size_gib(id: &str) -> Option<f64> {
     let dir = npu_dir().join(id);
     dir.exists()
-        .then(|| crate::weights::gibibytes(dir_size_recursive(&dir)))
+        .then(|| crate::weights::gibibytes_f64(dir_size_recursive(&dir)))
 }
 
 /// The size one NPU model takes on disk, in bytes.

@@ -55,7 +55,7 @@ pub async fn recheck_weights(config: &Config, verify: bool) -> AppResult<()> {
 
         if ask_yes_no("Download the missing model files now?", true)? {
             let image = config.halogen_image.as_deref();
-            let progress = crate::weights::progress::reporter(&checkpoint);
+            let progress = Some(crate::weights::progress::reporter(&checkpoint));
             match download_weights(models_dir, image, vision, &checkpoint, progress).await? {
                 crate::weights::downloader::DownloadResult::Success => {
                     ok("The model files are downloaded.");

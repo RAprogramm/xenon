@@ -162,16 +162,28 @@ async fn fetch_one(task: &crate::registry::npu::FetchTask) -> AppResult<bool> {
     );
     let part_path = task.dest.with_extension("part");
 
-    let resume_from = part_path.metadata().map_or(0_u64, |meta| meta.len());
-
     let client = reqwest::Client::builder().build()?;
 
-    let mut req = client.get(&url);
-    if resume_from > 0 {
-        req = req.header("Range", format!("bytes={resume_from}-"));
+    let mut resume_from = part_path.metadata().map_or(0_u64, |meta| meta.len());
+    if resume_from >= task.size {
+        tokio::fs::remove_file(&part_path).await.ok();
+        resume_from = 0;
     }
 
-    let mut response = req.send().await?;
+    let mut response = loop {
+        let mut req = client.get(&url);
+        if resume_from > 0 {
+            req = req.header("Range", format!("bytes={resume_from}-"));
+        }
+        let candidate = req.send().await?;
+        if candidate.status().as_u16() == 416 {
+            tokio::fs::remove_file(&part_path).await.ok();
+            resume_from = 0;
+            continue;
+        }
+        break candidate;
+    };
+
     let status = response.status();
     if !status.is_success() && status.as_u16() != 206 {
         eprintln!("  failed {}/{}: HTTP {}", task.model_id, task.path, status);

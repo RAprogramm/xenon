@@ -11,9 +11,7 @@ use super::ladder::{DownloadResult, ProgressCallback};
 use crate::{
     error::{AppError, AppResult},
     hash::verify_file_sha256,
-    weights::{
-        HF_REPO_ID, HF_RESOLVE_URL, VISION_FILE, hf_download_excludes, quant_files_for_checkpoint
-    }
+    weights::{HF_REPO_ID, HF_RESOLVE_URL, VISION_FILE, quant_files_for_checkpoint}
 };
 
 pub async fn download_with_curl(
@@ -31,14 +29,7 @@ pub async fn download_with_curl(
         all_files.push(VISION_FILE.to_string());
     }
 
-    let excludes = hf_download_excludes(vision, checkpoint);
-    let exclude_set: std::collections::HashSet<_> = excludes.iter().collect();
-
     for file in all_files {
-        if exclude_set.contains(&file) {
-            continue;
-        }
-
         let dest = dir.join(&file);
         let expected_size = remote_table
             .as_ref()
@@ -49,6 +40,9 @@ pub async fn download_with_curl(
             && let Ok(meta) = dest.metadata()
             && meta.len() == expected
         {
+            if let Some(cb) = &progress {
+                cb(expected, expected);
+            }
             continue;
         }
 

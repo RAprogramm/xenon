@@ -14,7 +14,7 @@ use super::{
     quant::quant_files_for_checkpoint
 };
 
-/// The size in gibibytes of a size in bytes.
+/// The size in gibibytes of a size in bytes, as a fraction.
 ///
 /// # Arguments
 ///
@@ -24,7 +24,7 @@ use super::{
 ///
 /// The size in gibibytes.
 #[must_use]
-pub fn gibibytes(bytes: u64) -> f64 {
+pub fn gibibytes_f64(bytes: u64) -> f64 {
     const BYTES_IN_GIB: f64 = 1_073_741_824.0;
     const TWO_POW_32: f64 = 4_294_967_296.0;
 
@@ -139,9 +139,9 @@ mod tests {
     fn test_gibibytes_covers_large_and_empty_sizes() {
         let gib = 1024_u64.pow(3);
 
-        assert!((gibibytes(0) - 0.0).abs() < f64::EPSILON);
-        assert!((gibibytes(48 * gib) - 48.0).abs() < f64::EPSILON);
-        assert!((gibibytes(62 * gib + gib / 2) - 62.5).abs() < f64::EPSILON);
+        assert!((gibibytes_f64(0) - 0.0).abs() < f64::EPSILON);
+        assert!((gibibytes_f64(48 * gib) - 48.0).abs() < f64::EPSILON);
+        assert!((gibibytes_f64(62 * gib + gib / 2) - 62.5).abs() < f64::EPSILON);
     }
 
     #[test]

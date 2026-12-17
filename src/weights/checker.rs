@@ -178,7 +178,7 @@ fn check_file(
         check.add(FileStatus::Incomplete {
             file:         file.to_string(),
             actual_gib:   0.0,
-            expected_gib: remote.map_or(0.0, |file| crate::weights::gibibytes(file.size))
+            expected_gib: remote.map_or(0.0, |file| crate::weights::gibibytes_f64(file.size))
         });
         return Ok(());
     }
@@ -188,13 +188,13 @@ fn check_file(
         if actual == expected {
             check.add(FileStatus::Ok {
                 file:     file.to_string(),
-                size_gib: crate::weights::gibibytes(actual)
+                size_gib: crate::weights::gibibytes_f64(actual)
             });
         } else {
             check.add(FileStatus::Incomplete {
                 file:         file.to_string(),
-                actual_gib:   crate::weights::gibibytes(actual),
-                expected_gib: crate::weights::gibibytes(expected)
+                actual_gib:   crate::weights::gibibytes_f64(actual),
+                expected_gib: crate::weights::gibibytes_f64(expected)
             });
         }
     } else {
@@ -202,13 +202,13 @@ fn check_file(
         if actual < floor {
             check.add(FileStatus::Incomplete {
                 file:         file.to_string(),
-                actual_gib:   crate::weights::gibibytes(actual),
-                expected_gib: crate::weights::gibibytes(floor)
+                actual_gib:   crate::weights::gibibytes_f64(actual),
+                expected_gib: crate::weights::gibibytes_f64(floor)
             });
         } else {
             check.add(FileStatus::Unverified {
                 file:     file.to_string(),
-                size_gib: crate::weights::gibibytes(actual)
+                size_gib: crate::weights::gibibytes_f64(actual)
             });
         }
     }

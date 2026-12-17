@@ -126,7 +126,7 @@ impl StatusOutput {
             table.add_row(vec![
                 Cell::new(row.label),
                 Cell::new(state).fg(Color::Green),
-                size_cell(row.memory_bytes.map(crate::weights::gibibytes)),
+                size_cell(row.memory_bytes.map(crate::weights::gibibytes_f64)),
                 Cell::new(row.stop_command),
             ]);
         }

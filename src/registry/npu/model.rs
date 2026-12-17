@@ -72,7 +72,7 @@ impl NpuModel {
 
     #[must_use]
     pub fn total_size_gib(&self) -> f64 {
-        crate::weights::gibibytes(self.total_size())
+        crate::weights::gibibytes_f64(self.total_size())
     }
 }
 
