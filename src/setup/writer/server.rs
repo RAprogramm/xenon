@@ -14,8 +14,8 @@ use crate::config::Config;
 /// * `config` — the configuration to write.
 pub fn write_server_section(content: &mut String, config: &Config) {
     content.push_str("# Server\n");
-    write_if_some(content, "BIND_HOST", config.bind_host.clone());
-    write_if_some(content, "PORT", config.port.map(|v| v.to_string()));
+    write_if_some(content, "BIND_HOST", config.bind_host.as_deref());
+    write_if_some(content, "PORT", config.port);
     content.push('\n');
 }
 
@@ -38,10 +38,10 @@ pub fn write_weights_section(content: &mut String, config: &Config) {
     write_if_some(
         content,
         "CHECKPOINT_SHA256",
-        config.checkpoint_sha256.clone()
+        config.checkpoint_sha256.as_deref()
     );
-    write_if_some(content, "VISION_SHA256", config.vision_sha256.clone());
-    write_if_some(content, "HF_TOKEN", config.hf_token.clone());
+    write_if_some(content, "VISION_SHA256", config.vision_sha256.as_deref());
+    write_if_some(content, "HF_TOKEN", config.hf_token.as_deref());
     content.push('\n');
 }
 
@@ -75,65 +75,65 @@ pub fn write_behavior_section(content: &mut String, config: &Config) {
 /// * `config` — the configuration to write.
 pub fn write_engine_section(content: &mut String, config: &Config) {
     content.push_str("# Engine\n");
-    write_if_some(content, "HALOGEN_IMAGE", config.halogen_image.clone());
-    write_if_some(content, "HALOGEN_MODEL_ID", config.halogen_model_id.clone());
+    write_if_some(content, "HALOGEN_IMAGE", config.halogen_image.as_deref());
+    write_if_some(
+        content,
+        "HALOGEN_MODEL_ID",
+        config.halogen_model_id.as_deref()
+    );
     write_if_some(
         content,
         "HALOGEN_CHECKPOINT",
-        config.halogen_checkpoint.clone()
-    );
-    write_if_some(content, "HALOGEN_API_KEY", config.halogen_api_key.clone());
-    write_if_some(
-        content,
-        "HALOGEN_CTX",
-        config.halogen_ctx.map(|v| v.to_string())
+        config.halogen_checkpoint.as_deref()
     );
     write_if_some(
         content,
-        "HALOGEN_KV_SLOTS",
-        config.halogen_kv_slots.map(|v| v.to_string())
+        "HALOGEN_API_KEY",
+        config.halogen_api_key.as_deref()
     );
+    write_if_some(content, "HALOGEN_CTX", config.halogen_ctx);
+    write_if_some(content, "HALOGEN_KV_SLOTS", config.halogen_kv_slots);
     write_if_some(
         content,
         "HALOGEN_KV_POOL_POSITIONS",
-        config.halogen_kv_pool_positions.map(|v| v.to_string())
+        config.halogen_kv_pool_positions
     );
     write_bool(content, "HALOGEN_KV8", config.halogen_kv8);
     write_bool(content, "HALOGEN_VISION_TOWER", config.halogen_vision_tower);
     write_if_some(
         content,
         "HALOGEN_REASONING_EFFORT",
-        config.halogen_reasoning_effort.clone()
+        config.halogen_reasoning_effort.as_deref()
     );
     write_if_some(
         content,
         "HALOGEN_NPU_MODELS",
-        config.halogen_npu_models.clone()
+        config.halogen_npu_models.as_deref()
     );
     write_if_some(
         content,
         "HALOGEN_NPU_DEVICE",
-        config.halogen_npu_device.clone()
+        config.halogen_npu_device.as_deref()
     );
     write_if_some(
         content,
         "HALOGEN_NPU_HOST_FLOOR_GIB",
-        config.halogen_npu_host_floor_gib.map(|v| v.to_string())
+        config.halogen_npu_host_floor_gib
     );
     write_if_some(
         content,
         "HALOGEN_EXTRA_ENV",
-        config.halogen_extra_env.clone()
+        config.halogen_extra_env.as_deref()
     );
     write_if_some(
         content,
         "HALOGEN_INKLING_IMAGE",
-        config.halogen_inkling_image.clone()
+        config.halogen_inkling_image.as_deref()
     );
     write_if_some(
         content,
         "HALOGEN_FLINT_IMAGE",
-        config.halogen_flint_image.clone()
+        config.halogen_flint_image.as_deref()
     );
     content.push('\n');
 }
@@ -150,23 +150,12 @@ pub fn write_model_section(content: &mut String, config: &Config) {
         "HALOGEN_DOWNLOAD",
         config.halogen_download.as_deref()
     );
-    write_commented_if_some(
-        content,
-        "HALOGEN_MTP_DEPTH",
-        config.halogen_mtp_depth.map(|v| v.to_string()).as_deref()
-    );
-    write_commented_if_some(
-        content,
-        "HALOGEN_MTP_GATE_P",
-        config.halogen_mtp_gate_p.map(|v| v.to_string()).as_deref()
-    );
+    write_commented_if_some(content, "HALOGEN_MTP_DEPTH", config.halogen_mtp_depth);
+    write_commented_if_some(content, "HALOGEN_MTP_GATE_P", config.halogen_mtp_gate_p);
     write_commented_if_some(
         content,
         "HALOGEN_SAMPLED_DEPTH",
-        config
-            .halogen_sampled_depth
-            .map(|v| v.to_string())
-            .as_deref()
+        config.halogen_sampled_depth
     );
     write_commented_if_some(
         content,
@@ -183,14 +172,7 @@ pub fn write_model_section(content: &mut String, config: &Config) {
         "HALOGEN_GGUF_CACHE",
         config.halogen_gguf_cache.as_deref()
     );
-    write_commented_if_some(
-        content,
-        "HALOGEN_GGUF_THREADS",
-        config
-            .halogen_gguf_threads
-            .map(|v| v.to_string())
-            .as_deref()
-    );
+    write_commented_if_some(content, "HALOGEN_GGUF_THREADS", config.halogen_gguf_threads);
     write_commented_if_some(
         content,
         "HALOGEN_CK_OVERLAY",

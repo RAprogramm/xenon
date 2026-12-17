@@ -18,7 +18,7 @@ use std::path::{Path, PathBuf};
 
 pub use model::Config;
 
-use crate::error::AppResult;
+use crate::error::{AppError, AppResult};
 
 /// The directory that holds the machine-level files of this tool.
 #[must_use]
@@ -65,6 +65,41 @@ pub(crate) fn set_private_permissions(path: &Path) -> AppResult<()> {
         std::fs::set_permissions(path, perms)?;
     }
     Ok(())
+}
+
+/// Copy a configuration file into the `backups` folder next to it.
+///
+/// The folder is private to its owner, and the file name carries the moment
+/// of the copy, so repeated rewrites keep every generation of the file.
+///
+/// # Arguments
+///
+/// * `path` — the file to back up.
+///
+/// # Returns
+///
+/// The path of the backup.
+///
+/// # Errors
+///
+/// Returns an error when the folder or the copy fails.
+pub(crate) fn backup_config_file(path: &Path) -> AppResult<PathBuf> {
+    let backup_dir = path
+        .parent()
+        .ok_or_else(|| AppError::ConfigInvalid {
+            path:   path.display().to_string(),
+            reason: "no parent directory".to_string()
+        })?
+        .join("backups");
+    std::fs::create_dir_all(&backup_dir)?;
+    set_private_permissions(&backup_dir)?;
+    let backup_path = backup_dir.join(format!(
+        "config.env-{}-{}.bak",
+        chrono::Local::now().format("%Y-%m-%d-%H-%M-%S"),
+        uuid::Uuid::new_v4().simple()
+    ));
+    std::fs::copy(path, &backup_path)?;
+    Ok(backup_path)
 }
 
 #[cfg(test)]

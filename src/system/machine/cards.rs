@@ -60,14 +60,23 @@ fn read_trimmed(path: &Path) -> Option<String> {
         .map(|content| content.trim().to_string())
 }
 
+/// The number a card folder carries in its name, when it carries one.
+fn card_number(path: &Path) -> Option<u32> {
+    path.file_name()
+        .and_then(|name| name.to_str())
+        .and_then(|name| name.strip_prefix("card"))
+        .and_then(|number| number.parse().ok())
+}
+
 /// The graphics processor of the machine.
 ///
 /// # Returns
 ///
-/// The card folders under `/sys/class/drm`, in name order.
+/// The card folders under `/sys/class/drm`, in card number order.
 ///
 /// A connector entry such as `card1-HDMI-A-1` is not a card, so it is left
-/// out. The order is the one the machine reports its cards in.
+/// out. Names without a number keep the lexicographic order after the ones
+/// with it.
 #[must_use]
 pub fn card_dirs() -> Vec<PathBuf> {
     let Ok(entries) = std::fs::read_dir("/sys/class/drm") else {
@@ -82,7 +91,7 @@ pub fn card_dirs() -> Vec<PathBuf> {
                 .is_some_and(|name| name.starts_with("card") && !name.contains('-'))
         })
         .collect();
-    cards.sort();
+    cards.sort_by(|a, b| card_number(a).cmp(&card_number(b)).then_with(|| a.cmp(b)));
     cards
 }
 

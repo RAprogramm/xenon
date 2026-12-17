@@ -56,21 +56,7 @@ pub fn rewrite_config_key(path: &Path, key: &str, value: &str) -> AppResult<Path
         }
     })?;
 
-    let backup_dir = path
-        .parent()
-        .ok_or_else(|| AppError::ConfigInvalid {
-            path:   path.display().to_string(),
-            reason: "no parent directory".to_string()
-        })?
-        .join("backups");
-    fs::create_dir_all(&backup_dir)?;
-    crate::config::set_private_permissions(&backup_dir)?;
-    let backup_path = backup_dir.join(format!(
-        "config.env-{}-{}.bak",
-        chrono::Local::now().format("%Y-%m-%d-%H-%M-%S"),
-        uuid::Uuid::new_v4().simple()
-    ));
-    fs::copy(path, &backup_path)?;
+    let backup_path = crate::config::backup_config_file(path)?;
 
     let mut new_content = String::with_capacity(content.len() + key.len() + value.len() + 10);
     let mut seen = false;

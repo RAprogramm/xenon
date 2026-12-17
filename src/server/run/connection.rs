@@ -5,6 +5,17 @@
 
 use crate::{config::Config, registry::ContainerSpec, weights::selected_checkpoint};
 
+/// The URL the chat endpoint answers on.
+///
+/// # Arguments
+///
+/// * `host` — the host clients reach the server on.
+/// * `port` — the port the server listens on.
+#[must_use]
+pub fn chat_endpoint(host: &str, port: u16) -> String {
+    format!("http://{host}:{port}/v1/chat/completions")
+}
+
 /// Print connection info.
 pub fn print_connection_info(
     config: &Config,
@@ -67,10 +78,7 @@ pub fn print_connection_info(
     }
 
     eprintln!();
-    field(
-        "Endpoint",
-        &format!("http://{display_host}:{port}/v1/chat/completions")
-    );
+    field("Endpoint", &chat_endpoint(&display_host, port));
     field("Health", &format!("http://{display_host}:{port}/health"));
 
     if let Some(key) = &config.halogen_api_key {

@@ -7,8 +7,8 @@
 use super::{
     model::{Requirement, State},
     params::{
-        MINIMUM_KERNEL, PARAM_GTT_SIZE, PARAM_IOMMU, PARAM_IOMMU_OFF, PARAM_TTM,
-        cmdline_hides_npu, is_passthrough, kernel_version
+        MINIMUM_KERNEL, PARAM_GTT_SIZE, PARAM_IOMMU, PARAM_IOMMU_OFF, PARAM_TTM, cmdline_has_gtt,
+        cmdline_has_passthrough, cmdline_has_ttm, cmdline_hides_npu, kernel_ok, kernel_version
     }
 };
 use crate::{registry::gibibytes, system::machine::MachineInfo};
@@ -158,17 +158,12 @@ pub fn kernel_requirement(info: &MachineInfo) -> Requirement {
     let found = release.clone();
 
     match kernel_version(&release) {
-        Some((major, minor))
-            if major > MINIMUM_KERNEL.0
-                || (major == MINIMUM_KERNEL.0 && minor >= MINIMUM_KERNEL.1) =>
-        {
-            Requirement {
-                name: "Kernel",
-                found,
-                state: State::Met,
-                fix: None
-            }
-        }
+        Some((major, minor)) if kernel_ok(major, minor) => Requirement {
+            name: "Kernel",
+            found,
+            state: State::Met,
+            fix: None
+        },
         Some(_) => Requirement {
             name: "Kernel",
             found,
@@ -196,24 +191,17 @@ pub fn parameters_requirement(info: &MachineInfo) -> Requirement {
         parameters.join(" ")
     };
 
-    let has_passthrough = parameters.iter().any(|item| is_passthrough(item));
-    let has_gtt = parameters
-        .iter()
-        .any(|item| item.starts_with("ttm.pages_limit="))
-        && parameters
-            .iter()
-            .any(|item| item.starts_with("amdgpu.gttsize="));
-    let hides_npu = cmdline_hides_npu(&parameters.join(" "));
+    let cmdline = parameters.join(" ");
 
     let mut missing: Vec<String> = Vec::new();
-    if !has_passthrough {
+    if !cmdline_has_passthrough(&cmdline) {
         missing.push(PARAM_IOMMU.to_string());
     }
-    if !has_gtt {
+    if !(cmdline_has_ttm(&cmdline) && cmdline_has_gtt(&cmdline)) {
         missing.push(format!("{PARAM_TTM} {PARAM_GTT_SIZE}"));
     }
 
-    if hides_npu {
+    if cmdline_hides_npu(&cmdline) {
         return Requirement {
             name: "Kernel parameters",
             found,

@@ -39,8 +39,7 @@ const NPU_MODEL_CHOICES: &[(&str, &str)] = &[
 ///
 /// Returns an error when the operation fails.
 pub fn run_interactive_config(config: &mut Config, lowvram: bool) -> AppResult<()> {
-    let colors = crate::cli::output::scheme();
-    println!("{}", colors.colorize("bold", "Configuration"));
+    crate::cli::output::heading(crate::cli::output::scheme(), "Configuration");
 
     let bind_host = prompt_network(config)?;
 
@@ -107,18 +106,35 @@ fn prompt_network(config: &mut Config) -> AppResult<String> {
 }
 
 fn prompt_port(config: &mut Config) -> AppResult<()> {
-    let port = ask_number("Port", u64::from(config.port.unwrap_or(8731)))?;
-    let port = u16::try_from(port).map_err(|_| AppError::InvalidArgument {
-        details: "Port must be 1024-65535".to_string()
-    })?;
-    if !(1024..=65535).contains(&port) {
-        return Err(AppError::InvalidArgument {
-            details: "Port must be 1024-65535".to_string()
-        });
-    }
+    let port = ask_range::<u16>("Port", u64::from(config.server_port()), 1024, 65535)?;
     config.port = Some(port);
     ok(&format!("The server answers on port {port}"));
     Ok(())
+}
+
+/// Ask for a number and keep the answer when it fits the range.
+///
+/// # Arguments
+///
+/// * `prompt` — the question to ask.
+/// * `default` — the value the question shows.
+/// * `min` — the smallest answer the range accepts.
+/// * `max` — the largest answer the range accepts.
+///
+/// # Errors
+///
+/// Returns an error when the answer falls outside the range or does not fit
+/// the number type.
+fn ask_range<T: TryFrom<u64>>(prompt: &str, default: u64, min: u64, max: u64) -> AppResult<T> {
+    let out_of_range = || AppError::InvalidArgument {
+        details: format!("{prompt} must be {min}-{max}")
+    };
+
+    let asked = ask_number(prompt, default)?;
+    if !(min..=max).contains(&asked) {
+        return Err(out_of_range());
+    }
+    T::try_from(asked).map_err(|_| out_of_range())
 }
 
 fn prompt_api_key(config: &mut Config, bind_host: &str) -> AppResult<()> {
@@ -141,13 +157,10 @@ fn prompt_api_key(config: &mut Config, bind_host: &str) -> AppResult<()> {
 
     if requires_key {
         warn("Binding to 0.0.0.0 requires an API key.");
-        let key = generate_api_key()?;
-        config.halogen_api_key = Some(key.clone());
-        ok(&format!(
-            "The API key is ready: {}",
-            crate::cli::output::mask_secret(&key)
-        ));
-    } else if ask_yes_no("Generate an API key?", true)? {
+    }
+
+    let generate = requires_key || ask_yes_no("Generate an API key?", true)?;
+    if generate {
         let key = generate_api_key()?;
         config.halogen_api_key = Some(key.clone());
         ok(&format!(
@@ -162,10 +175,9 @@ fn prompt_api_key(config: &mut Config, bind_host: &str) -> AppResult<()> {
 }
 
 fn prompt_weights_dir(config: &mut Config) -> AppResult<()> {
-    let fallback = dirs::home_dir()
-        .unwrap_or_else(|| PathBuf::from("/"))
-        .join("models/halogen/qwen");
-    let default_dir = config.models_dir.clone().unwrap_or(fallback);
+    use crate::registry::models::ModelKey;
+
+    let default_dir = crate::registry::model_dir(ModelKey::Qwen, config);
 
     let dir = ask("Where the model files live", &default_dir.to_string_lossy())?;
     let path = PathBuf::from(dir);
@@ -225,18 +237,12 @@ fn prompt_slots(config: &mut Config) -> AppResult<()> {
         "Past 8 each chat gets slower and the total stops growing."
     ]);
 
-    let asked = ask_number(
+    let slots = ask_range::<u32>(
         "Chats at once",
-        u64::from(config.halogen_kv_slots.unwrap_or(4))
+        u64::from(config.halogen_kv_slots.unwrap_or(4)),
+        1,
+        64
     )?;
-    let slots = u32::try_from(asked).map_err(|_| AppError::InvalidArgument {
-        details: "Chats at once must be 1-64".to_string()
-    })?;
-    if !(1..=64).contains(&slots) {
-        return Err(AppError::InvalidArgument {
-            details: "Chats at once must be 1-64".to_string()
-        });
-    }
     if slots > 8 {
         warn(&format!(
             "More than 8 chats at once ({slots}): past 8 the total throughput stops growing."
@@ -283,20 +289,10 @@ fn prompt_npu_models(config: &mut Config) -> AppResult<()> {
 
 fn is_valid_ipv4(ip: &str) -> bool {
     let parts: Vec<&str> = ip.split('.').collect();
-    if parts.len() != 4 {
-        return false;
-    }
-    for part in parts {
-        if let Ok(num) = part.parse::<u8>() {
-            if part.starts_with('0') && part.len() > 1 {
-                return false;
-            }
-            let _ = num;
-        } else {
-            return false;
-        }
-    }
-    true
+    parts.len() == 4
+        && parts
+            .iter()
+            .all(|part| part.parse::<u8>().is_ok() && !(part.starts_with('0') && part.len() > 1))
 }
 
 fn generate_api_key() -> AppResult<String> {
@@ -309,8 +305,19 @@ fn generate_api_key() -> AppResult<String> {
 ///
 /// Returns an error when the operation fails.
 pub fn should_download_weights() -> AppResult<bool> {
+    use crate::{
+        registry::models::ModelLabel,
+        weights::{CHECKPOINT_FILE_HT43, CHECKPOINT_FILE_V2, quant_download_gib}
+    };
+
+    let sizes = format!(
+        "The {} model files take about {} GiB (v2) or {} GiB (ht43).",
+        ModelLabel::Qwen38FlashNext,
+        quant_download_gib(CHECKPOINT_FILE_V2),
+        quant_download_gib(CHECKPOINT_FILE_HT43)
+    );
     explain(&[
-        "The Qwen3.8-Flash-Next model files take about 110 GiB (v2) or 102 GiB (ht43).",
+        &sizes,
         "They come from Hugging Face, and the download resumes when it stops."
     ]);
     ask_yes_no("Download the model files now?", true)

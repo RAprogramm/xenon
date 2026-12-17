@@ -37,17 +37,7 @@ pub fn write_config(config: &Config) -> AppResult<()> {
         })?;
 
     if path.exists() {
-        let backup_dir = path
-            .parent()
-            .unwrap_or_else(|| std::path::Path::new("."))
-            .join("backups");
-        std::fs::create_dir_all(&backup_dir)?;
-        let backup_path = backup_dir.join(format!(
-            "config.env-{}-{}.bak",
-            chrono::Local::now().format("%Y-%m-%d-%H-%M-%S"),
-            uuid::Uuid::new_v4().simple()
-        ));
-        std::fs::copy(path, &backup_path)?;
+        crate::config::backup_config_file(path)?;
     }
 
     let mut content = String::new();
@@ -70,7 +60,7 @@ pub fn write_config(config: &Config) -> AppResult<()> {
 
     crate::paths::write_private_atomic(path, &content)
 }
-pub fn write_if_some(content: &mut String, key: &str, value: Option<String>) {
+pub fn write_if_some<V: std::fmt::Display>(content: &mut String, key: &str, value: Option<V>) {
     if let Some(value) = value {
         let line = format!("{key}={value}\n");
         content.push_str(&line);
@@ -84,7 +74,11 @@ pub fn write_bool(content: &mut String, key: &str, value: Option<bool>) {
     }
 }
 
-pub fn write_commented_if_some(content: &mut String, key: &str, value: Option<&str>) {
+pub fn write_commented_if_some<V: std::fmt::Display>(
+    content: &mut String,
+    key: &str,
+    value: Option<V>
+) {
     if let Some(value) = value {
         let line = format!("# {key}={value}\n");
         content.push_str(&line);

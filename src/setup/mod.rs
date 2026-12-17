@@ -47,12 +47,19 @@ pub async fn run_setup(config: &mut Config, options: SetupOptions) -> AppResult<
 }
 
 fn print_setup_complete(config: &Config, lowvram: bool) {
-    use crate::cli::output::{field, heading, info, scheme};
+    use crate::{
+        cli::output::{field, heading, info, scheme},
+        registry::models::ModelLabel,
+        server::run::chat_endpoint
+    };
 
     heading(scheme(), "Setup — the machine is ready");
 
     let model_name = if lowvram { "ht43 (low VRAM)" } else { "v2" };
-    field("Model", &format!("Qwen3.8-Flash-Next ({model_name})"));
+    field(
+        "Model",
+        &format!("{} ({model_name})", ModelLabel::Qwen38FlashNext)
+    );
     field(
         "Model files",
         &config
@@ -72,12 +79,9 @@ fn print_setup_complete(config: &Config, lowvram: bool) {
         field("API key", "set");
     }
 
-    let port = config.port.unwrap_or(8731);
+    let port = config.server_port();
     let bind_host = config.bind_host.as_deref().unwrap_or("127.0.0.1");
-    field(
-        "Endpoint",
-        &format!("http://{bind_host}:{port}/v1/chat/completions")
-    );
+    field("Endpoint", &chat_endpoint(bind_host, port));
 
     info("Run `xenon model use` to start the model.");
 }

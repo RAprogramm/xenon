@@ -6,9 +6,9 @@
 use std::process::Command;
 
 use crate::{
-    cli::output::{have, ok},
+    cli::output::{have, heading, ok, scheme},
     error::{AppError, AppResult},
-    system::check::{PARAM_GTT_SIZE, PARAM_IOMMU, PARAM_IOMMU_OFF, PARAM_TTM, is_passthrough}
+    system::check::{PARAM_GTT_SIZE, PARAM_IOMMU, PARAM_IOMMU_OFF, PARAM_TTM}
 };
 
 /// Run all preflight checks.
@@ -17,8 +17,7 @@ use crate::{
 ///
 /// Returns an error when the operation fails.
 pub fn run_preflight() -> AppResult<()> {
-    let colors = crate::cli::output::scheme();
-    println!("{}", colors.colorize("bold", "Preflight"));
+    heading(scheme(), "Preflight");
 
     check_tools()?;
 
@@ -127,7 +126,7 @@ fn check_kernel_version() -> AppResult<()> {
 
     let minimum = crate::system::check::MINIMUM_KERNEL;
     let minimum_text = format!("{}.{}", minimum.0, minimum.1);
-    let enough = major > minimum.0 || (major == minimum.0 && minor >= minimum.1);
+    let enough = crate::system::check::kernel_ok(major, minor);
 
     if enough {
         ok(&format!(
@@ -159,27 +158,25 @@ fn check_kernel_params() -> AppResult<()> {
     let cmdline = std::fs::read_to_string("/proc/cmdline")?;
     let mut issues: Vec<String> = Vec::new();
 
-    if cmdline.contains(PARAM_IOMMU_OFF) {
+    if crate::system::check::cmdline_hides_npu(&cmdline) {
         issues.push(format!(
             "{PARAM_IOMMU_OFF} hides the NPU from its driver — use {PARAM_IOMMU}"
         ));
     }
 
-    let has_passthrough = cmdline.split_whitespace().any(is_passthrough);
-
-    if !has_passthrough {
+    if !crate::system::check::cmdline_has_passthrough(&cmdline) {
         issues.push(format!(
             "IOMMU passthrough is off — add {PARAM_IOMMU} for the best speed and NPU access"
         ));
     }
 
-    if !cmdline.contains("ttm.pages_limit=") {
+    if !crate::system::check::cmdline_has_ttm(&cmdline) {
         issues.push(format!(
             "ttm.pages_limit is not set — add {PARAM_TTM} (120 GiB for a 128 GB machine)"
         ));
     }
 
-    if !cmdline.contains("amdgpu.gttsize=") {
+    if !crate::system::check::cmdline_has_gtt(&cmdline) {
         issues.push(format!(
             "amdgpu.gttsize is not set — add {PARAM_GTT_SIZE} (120 GiB)"
         ));

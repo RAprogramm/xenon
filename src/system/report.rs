@@ -8,7 +8,7 @@
 //! the numbers are the ones of the machine that runs the command.
 
 use crate::{
-    cli::output::ColorScheme,
+    cli::output::{ColorScheme, heading},
     registry::gibibytes,
     system::{
         check::{MachineCheck, Requirement, State},
@@ -19,6 +19,117 @@ use crate::{
 /// The gibibytes of a number of bytes, for the user to read.
 fn gibibytes_text(bytes: u64) -> String {
     format!("{} GiB", gibibytes(bytes))
+}
+
+/// The color the note of a missing row carries.
+#[derive(Clone, Copy)]
+enum MissingStyle {
+    Dim,
+    Yellow
+}
+
+impl MissingStyle {
+    const fn color_name(self) -> &'static str {
+        match self {
+            Self::Dim => "dim",
+            Self::Yellow => "yellow"
+        }
+    }
+}
+
+/// The content of one machine row: a value, or the note that replaces it when
+/// the machine does not report it.
+enum RowContent {
+    Value(String),
+    Missing(&'static str, MissingStyle)
+}
+
+/// One row of the machine report.
+struct MachineRow {
+    label:   &'static str,
+    content: RowContent
+}
+
+/// The rows of the machine report, in the order they print.
+fn machine_rows(info: &MachineInfo) -> Vec<MachineRow> {
+    let graphics = info.gpu.as_ref().map_or_else(
+        || MachineRow {
+            label:   "Graphics",
+            content: RowContent::Missing("no card found", MissingStyle::Dim)
+        },
+        |gpu| MachineRow {
+            label:   "Graphics",
+            content: RowContent::Value(format!(
+                "{} · {} unified · {}",
+                gpu.name,
+                gibibytes_text(gpu.gtt_total),
+                gpu.driver
+            ))
+        }
+    );
+
+    let accelerator = info.npu.as_ref().map_or_else(
+        || MachineRow {
+            label:   "Accelerator",
+            content: RowContent::Missing("no XDNA device", MissingStyle::Yellow)
+        },
+        |npu| MachineRow {
+            label:   "Accelerator",
+            content: RowContent::Value(format!("{} · {}", npu.device, npu.driver))
+        }
+    );
+
+    let disk = info.disk.as_ref().map_or_else(
+        || MachineRow {
+            label:   "Disk",
+            content: RowContent::Missing("not readable", MissingStyle::Yellow)
+        },
+        |disk| MachineRow {
+            label:   "Disk",
+            content: RowContent::Value(format!(
+                "{} free of {}",
+                gibibytes_text(disk.free),
+                gibibytes_text(disk.total)
+            ))
+        }
+    );
+
+    let runtime = info.runtime.as_ref().map_or_else(
+        || MachineRow {
+            label:   "Runtime",
+            content: RowContent::Missing("podman not found", MissingStyle::Yellow)
+        },
+        |runtime| MachineRow {
+            label:   "Runtime",
+            content: RowContent::Value(runtime.name.clone())
+        }
+    );
+
+    vec![
+        MachineRow {
+            label:   "Processor",
+            content: RowContent::Value(format!(
+                "{} · {} threads",
+                info.cpu.model, info.cpu.threads
+            ))
+        },
+        MachineRow {
+            label:   "Memory",
+            content: RowContent::Value(format!(
+                "{} total · {} free",
+                gibibytes_text(info.memory.total),
+                gibibytes_text(info.memory.available)
+            ))
+        },
+        graphics,
+        accelerator,
+        disk,
+        MachineRow {
+            label:   "Kernel",
+            content: RowContent::Value(info.kernel.release.clone())
+        },
+        runtime,
+    ]
 }
 
 /// The machine as it stands, checked against what the engine needs.
@@ -48,86 +159,20 @@ pub fn detect_and_check(models_dir: Option<&std::path::Path>) -> (MachineInfo, M
 pub fn print_machine(info: &MachineInfo, colors: &ColorScheme) {
     use comfy_table::{Cell, Color, ContentArrangement, Table, presets};
 
-    println!("{}", colors.colorize("bold", "Machine"));
+    heading(colors, "Machine");
 
     let mut table = Table::new();
     table
         .load_style(presets::UTF8_FULL_CONDENSED)
         .set_content_arrangement(ContentArrangement::Dynamic);
 
-    let dim = |text: &str| Cell::new(text).fg(Color::DarkGrey);
-    let row = |table: &mut Table, label: &str, value: Cell| {
-        table.add_row(vec![Cell::new(label), value]);
-    };
-
-    row(
-        &mut table,
-        "Processor",
-        Cell::new(format!("{} · {} threads", info.cpu.model, info.cpu.threads))
-    );
-    row(
-        &mut table,
-        "Memory",
-        Cell::new(format!(
-            "{} total · {} free",
-            gibibytes_text(info.memory.total),
-            gibibytes_text(info.memory.available)
-        ))
-    );
-
-    match &info.gpu {
-        Some(gpu) => row(
-            &mut table,
-            "Graphics",
-            Cell::new(format!(
-                "{} · {} unified · {}",
-                gpu.name,
-                gibibytes_text(gpu.gtt_total),
-                gpu.driver
-            ))
-        ),
-        None => row(&mut table, "Graphics", dim("no card found"))
-    }
-
-    match &info.npu {
-        Some(npu) => row(
-            &mut table,
-            "Accelerator",
-            Cell::new(format!("{} · {}", npu.device, npu.driver))
-        ),
-        None => row(
-            &mut table,
-            "Accelerator",
-            Cell::new("no XDNA device").fg(Color::Yellow)
-        )
-    }
-
-    match &info.disk {
-        Some(disk) => row(
-            &mut table,
-            "Disk",
-            Cell::new(format!(
-                "{} free of {}",
-                gibibytes_text(disk.free),
-                gibibytes_text(disk.total)
-            ))
-        ),
-        None => row(
-            &mut table,
-            "Disk",
-            Cell::new("not readable").fg(Color::Yellow)
-        )
-    }
-
-    row(&mut table, "Kernel", Cell::new(&info.kernel.release));
-
-    match &info.runtime {
-        Some(runtime) => row(&mut table, "Runtime", Cell::new(&runtime.name)),
-        None => row(
-            &mut table,
-            "Runtime",
-            Cell::new("podman not found").fg(Color::Yellow)
-        )
+    for row in machine_rows(info) {
+        let value = match row.content {
+            RowContent::Value(value) => Cell::new(value),
+            RowContent::Missing(note, MissingStyle::Dim) => Cell::new(note).fg(Color::DarkGrey),
+            RowContent::Missing(note, MissingStyle::Yellow) => Cell::new(note).fg(Color::Yellow)
+        };
+        table.add_row(vec![Cell::new(row.label), value]);
     }
 
     println!("{table}");
@@ -145,56 +190,15 @@ pub fn print_machine(info: &MachineInfo, colors: &ColorScheme) {
 pub fn print_machine_flat(info: &MachineInfo, colors: &ColorScheme) {
     use crate::cli::output::field;
 
-    println!("{}", colors.colorize("bold", "Machine"));
+    heading(colors, "Machine");
 
-    field(
-        "Processor",
-        &format!("{} · {} threads", info.cpu.model, info.cpu.threads)
-    );
-    field(
-        "Memory",
-        &format!(
-            "{} total · {} free",
-            gibibytes_text(info.memory.total),
-            gibibytes_text(info.memory.available)
-        )
-    );
-
-    match &info.gpu {
-        Some(gpu) => field(
-            "Graphics",
-            &format!(
-                "{} · {} unified · {}",
-                gpu.name,
-                gibibytes_text(gpu.gtt_total),
-                gpu.driver
-            )
-        ),
-        None => field("Graphics", &colors.colorize("yellow", "no card found"))
-    }
-
-    match &info.npu {
-        Some(npu) => field("Accelerator", &format!("{} · {}", npu.device, npu.driver)),
-        None => field("Accelerator", &colors.colorize("yellow", "no XDNA device"))
-    }
-
-    match &info.disk {
-        Some(disk) => field(
-            "Disk",
-            &format!(
-                "{} free of {}",
-                gibibytes_text(disk.free),
-                gibibytes_text(disk.total)
-            )
-        ),
-        None => field("Disk", &colors.colorize("yellow", "not readable"))
-    }
-
-    field("Kernel", &info.kernel.release);
-
-    match &info.runtime {
-        Some(runtime) => field("Runtime", &runtime.name),
-        None => field("Runtime", &colors.colorize("yellow", "podman not found"))
+    for row in machine_rows(info) {
+        match row.content {
+            RowContent::Value(value) => field(row.label, &value),
+            RowContent::Missing(note, style) => {
+                field(row.label, &colors.colorize(style.color_name(), note));
+            }
+        }
     }
 }
 

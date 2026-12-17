@@ -7,4 +7,5 @@ mod connection;
 mod signals;
 mod startup;
 
+pub use connection::chat_endpoint;
 pub use startup::{RunOptions, check_machine, run_model};

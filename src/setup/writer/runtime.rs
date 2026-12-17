@@ -13,11 +13,7 @@ use crate::config::Config;
 /// * `content` — the file content to fill.
 /// * `config` — the configuration to write.
 pub fn write_context_section(content: &mut String, config: &Config) {
-    write_commented_if_some(
-        content,
-        "HALOGEN_POOL_GROW",
-        config.halogen_pool_grow.map(|v| v.to_string()).as_deref()
-    );
+    write_commented_if_some(content, "HALOGEN_POOL_GROW", config.halogen_pool_grow);
     write_commented_if_some(
         content,
         "HALOGEN_DN_STATE",
@@ -26,36 +22,19 @@ pub fn write_context_section(content: &mut String, config: &Config) {
     write_commented_if_some(
         content,
         "HALOGEN_OOM_SCORE_ADJ",
-        config
-            .halogen_oom_score_adj
-            .map(|v| v.to_string())
-            .as_deref()
+        config.halogen_oom_score_adj
     );
     write_commented_if_some(
         content,
         "HALOGEN_HOST_RESERVE_GIB",
-        config
-            .halogen_host_reserve_gib
-            .map(|v| v.to_string())
-            .as_deref()
+        config.halogen_host_reserve_gib
     );
-    write_commented_if_some(
-        content,
-        "HALOGEN_ADMIT_CHUNK",
-        config.halogen_admit_chunk.map(|v| v.to_string()).as_deref()
-    );
-    write_commented_if_some(
-        content,
-        "HALOGEN_ADMIT_TICKS",
-        config.halogen_admit_ticks.map(|v| v.to_string()).as_deref()
-    );
+    write_commented_if_some(content, "HALOGEN_ADMIT_CHUNK", config.halogen_admit_chunk);
+    write_commented_if_some(content, "HALOGEN_ADMIT_TICKS", config.halogen_admit_ticks);
     write_commented_if_some(
         content,
         "HALOGEN_ADMIT_SPLICE_MS",
-        config
-            .halogen_admit_splice_ms
-            .map(|v| v.to_string())
-            .as_deref()
+        config.halogen_admit_splice_ms
     );
     write_commented_if_some(
         content,
@@ -66,10 +45,7 @@ pub fn write_context_section(content: &mut String, config: &Config) {
     write_commented_if_some(
         content,
         "HALOGEN_ADMIT_NEST_MAX",
-        config
-            .halogen_admit_nest_max
-            .map(|v| v.to_string())
-            .as_deref()
+        config.halogen_admit_nest_max
     );
 }
 
@@ -84,32 +60,18 @@ pub fn write_cache_section(content: &mut String, config: &Config) {
     write_commented_if_some(
         content,
         "HALOGEN_CACHE_ENTRIES",
-        config
-            .halogen_cache_entries
-            .map(|v| v.to_string())
-            .as_deref()
+        config.halogen_cache_entries
     );
-    write_commented_if_some(
-        content,
-        "HALOGEN_CACHE_EVICT",
-        config.halogen_cache_evict.map(|v| v.to_string()).as_deref()
-    );
+    write_commented_if_some(content, "HALOGEN_CACHE_EVICT", config.halogen_cache_evict);
     write_commented_bool(content, "HALOGEN_CACHE_LEAD", config.halogen_cache_lead);
     write_commented_if_some(
         content,
         "HALOGEN_CACHE_BRANCHES",
-        config
-            .halogen_cache_branches
-            .map(|v| v.to_string())
-            .as_deref()
+        config.halogen_cache_branches
     );
     write_commented_bool(content, "HALOGEN_CACHE_SNAP3", config.halogen_cache_snap3);
     write_commented_bool(content, "HALOGEN_CACHE_FULL", config.halogen_cache_full);
-    write_commented_if_some(
-        content,
-        "HALOGEN_MAX_TOK",
-        config.halogen_max_tok.map(|v| v.to_string()).as_deref()
-    );
+    write_commented_if_some(content, "HALOGEN_MAX_TOK", config.halogen_max_tok);
     write_commented_bool(
         content,
         "HALOGEN_CACHE_INPLACE",
@@ -120,23 +82,12 @@ pub fn write_cache_section(content: &mut String, config: &Config) {
         "HALOGEN_CACHE_FILE",
         config.halogen_cache_file.as_deref()
     );
-    write_commented_if_some(
-        content,
-        "HALOGEN_CACHE_STAGE",
-        config.halogen_cache_stage.map(|v| v.to_string()).as_deref()
-    );
-    write_commented_if_some(
-        content,
-        "HALOGEN_ROPE_YARN",
-        config.halogen_rope_yarn.map(|v| v.to_string()).as_deref()
-    );
+    write_commented_if_some(content, "HALOGEN_CACHE_STAGE", config.halogen_cache_stage);
+    write_commented_if_some(content, "HALOGEN_ROPE_YARN", config.halogen_rope_yarn);
     write_commented_if_some(
         content,
         "HALOGEN_INDEXER_BUDGET",
-        config
-            .halogen_indexer_budget
-            .map(|v| v.to_string())
-            .as_deref()
+        config.halogen_indexer_budget
     );
     content.push('\n');
 }
@@ -166,16 +117,12 @@ pub fn write_speed_section(content: &mut String, config: &Config) {
     write_if_some(
         content,
         "HALOGEN_COMPOSABLE_CONTEXT_FLOOR",
-        config
-            .halogen_composable_context_floor
-            .map(|v| v.to_string())
+        config.halogen_composable_context_floor
     );
     write_if_some(
         content,
         "HALOGEN_COMPOSABLE_CONTEXT_BYTES",
-        config
-            .halogen_composable_context_bytes
-            .map(|v| v.to_string())
+        config.halogen_composable_context_bytes
     );
     content.push('\n');
 }
@@ -190,46 +137,26 @@ pub fn write_npu_section(content: &mut String, config: &Config) {
     write_commented_if_some(
         content,
         "HALOGEN_NPU_DEC_RESUME",
-        config
-            .halogen_npu_dec_resume
-            .map(|v| v.to_string())
-            .as_deref()
+        config.halogen_npu_dec_resume
     );
     write_commented_if_some(
         content,
         "HALOGEN_NPU_DEC_ENTRIES",
-        config
-            .halogen_npu_dec_entries
-            .map(|v| v.to_string())
-            .as_deref()
+        config.halogen_npu_dec_entries
     );
     write_commented_bool(content, "HALOGEN_NPU_SPLICE", config.halogen_npu_splice);
     write_commented_if_some(
         content,
         "HALOGEN_GUARD_STREAMS",
-        config
-            .halogen_guard_streams
-            .map(|v| v.to_string())
-            .as_deref()
+        config.halogen_guard_streams
     );
-    write_commented_if_some(
-        content,
-        "HALOGEN_GUARD_LAG",
-        config.halogen_guard_lag.map(|v| v.to_string()).as_deref()
-    );
+    write_commented_if_some(content, "HALOGEN_GUARD_LAG", config.halogen_guard_lag);
     write_commented_if_some(
         content,
         "HALOGEN_GUARD_FINAL_S",
-        config
-            .halogen_guard_final_s
-            .map(|v| v.to_string())
-            .as_deref()
+        config.halogen_guard_final_s
     );
-    write_commented_if_some(
-        content,
-        "HALOGEN_GUARD_FLAG",
-        config.halogen_guard_flag.map(|v| v.to_string()).as_deref()
-    );
+    write_commented_if_some(content, "HALOGEN_GUARD_FLAG", config.halogen_guard_flag);
     content.push('\n');
 }
 
@@ -248,10 +175,7 @@ pub fn write_disk_section(content: &mut String, config: &Config) {
     write_commented_if_some(
         content,
         "HALOGEN_CACHE_DISK_GIB",
-        config
-            .halogen_cache_disk_gib
-            .map(|v| v.to_string())
-            .as_deref()
+        config.halogen_cache_disk_gib
     );
     write_commented_bool(
         content,
@@ -265,16 +189,8 @@ pub fn write_disk_section(content: &mut String, config: &Config) {
         "HALOGEN_RECORD_DIR",
         config.halogen_record_dir.as_deref()
     );
-    write_commented_if_some(
-        content,
-        "HALOGEN_RECORD_GIB",
-        config.halogen_record_gib.map(|v| v.to_string()).as_deref()
-    );
-    write_commented_if_some(
-        content,
-        "HALOGEN_RECORD_DAYS",
-        config.halogen_record_days.map(|v| v.to_string()).as_deref()
-    );
+    write_commented_if_some(content, "HALOGEN_RECORD_GIB", config.halogen_record_gib);
+    write_commented_if_some(content, "HALOGEN_RECORD_DAYS", config.halogen_record_days);
     write_commented_if_some(
         content,
         "HALOGEN_RECORD_TEXT",
