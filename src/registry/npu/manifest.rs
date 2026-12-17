@@ -1,86 +1,17 @@
 // SPDX-FileCopyrightText: 2026 RAprogramm <andrey.rozanov.vl@gmail.com>
 // SPDX-License-Identifier: MIT
 
-//! NPU sidecar management — manifest parsing, device detection, model
-//! definitions.
+//! Parsed NPU manifest from the container image.
 
-use std::{
-    collections::HashMap,
-    path::{Path, PathBuf}
-};
+use std::{collections::HashMap, path::Path};
 
 use serde::{Deserialize, Serialize};
 
+use super::{
+    model::{FetchTask, ModelCheckResult, NpuModel, NpuModelFile},
+    queries::file_matches
+};
 use crate::error::AppResult;
-
-/// NPU device path.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct NpuDevice {
-    pub path: PathBuf
-}
-
-impl NpuDevice {
-    /// The device the machine has, when it has one.
-    #[must_use]
-    pub fn detect() -> Option<Self> {
-        let path = PathBuf::from("/dev/accel/accel0");
-        if path.exists() {
-            Some(Self {
-                path
-            })
-        } else {
-            None
-        }
-    }
-
-    /// The device the environment names, when it names one that exists.
-    #[must_use]
-    pub fn from_env() -> Option<Self> {
-        std::env::var("HALOGEN_NPU_DEVICE")
-            .ok()
-            .map(PathBuf::from)
-            .filter(|p| p.exists())
-            .map(|path| Self {
-                path
-            })
-    }
-
-    /// Whether the device is present on this machine.
-    #[must_use]
-    pub fn is_available(&self) -> bool {
-        self.path.exists()
-    }
-}
-
-/// NPU model entry from the image manifest.
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct NpuModel {
-    pub id:       String,
-    pub repo:     String,
-    pub revision: String,
-    pub task:     String,
-    pub devices:  String,
-    pub files:    Vec<NpuModelFile>
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct NpuModelFile {
-    pub path:   String,
-    pub size:   u64,
-    pub sha256: String
-}
-
-impl NpuModel {
-    #[must_use]
-    pub fn total_size(&self) -> u64 {
-        self.files.iter().map(|f| f.size).sum()
-    }
-
-    #[must_use]
-    pub fn total_size_gib(&self) -> f64 {
-        crate::weights::gibibytes(self.total_size())
-    }
-}
 
 /// Parsed NPU manifest from the container image.
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -90,7 +21,7 @@ pub struct NpuManifest {
 }
 
 /// Recursively calculate directory size in bytes.
-fn dir_size_recursive(path: &Path) -> u64 {
+pub fn dir_size_recursive(path: &Path) -> u64 {
     let mut total = 0u64;
     if let Ok(entries) = std::fs::read_dir(path) {
         for entry in entries.flatten() {
@@ -335,169 +266,9 @@ impl NpuManifest {
     }
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
-
-pub struct ModelCheckResult {
-    pub id:       String,
-    pub state:    String,
-    pub good:     usize,
-    pub total:    usize,
-    pub size_gib: f64,
-    pub missing:  usize,
-    pub wrong:    usize
-}
-
-#[derive(Debug, Clone)]
-pub struct FetchTask {
-    pub model_id: String,
-    pub repo:     String,
-    pub revision: String,
-    pub path:     String,
-    pub size:     u64,
-    pub sha256:   String,
-    pub dest:     PathBuf
-}
-
-/// NPU models configured in config.env.
-#[must_use]
-pub fn npu_models(config: &crate::config::Config) -> Option<String> {
-    config.halogen_npu_models.clone().filter(|s| !s.is_empty())
-}
-
-/// Check if NPU sidecar is wanted.
-#[must_use]
-pub fn npu_wanted(config: &crate::config::Config) -> bool {
-    npu_models(config).is_some()
-}
-
-/// NPU device for container.
-///
-/// # Arguments
-///
-/// * `config` — loaded configuration.
-///
-/// # Returns
-///
-/// The path of the device, when the configuration wants the sidecar and the
-/// machine has the device.
-#[must_use]
-pub fn npu_device_for_container(config: &crate::config::Config) -> Option<String> {
-    if !npu_wanted(config) {
-        return None;
-    }
-    NpuDevice::from_env()
-        .or_else(NpuDevice::detect)
-        .map(|device| device.path.to_string_lossy().to_string())
-}
-
-/// Host memory available in GiB.
-#[must_use]
-pub fn host_memory_gib() -> Option<u64> {
-    let output = std::process::Command::new("awk")
-        .args([
-            "/^MemAvailable:/ { printf \"%d\", $2 / 1048576 }",
-            "/proc/meminfo"
-        ])
-        .output()
-        .ok()?;
-    String::from_utf8_lossy(&output.stdout).trim().parse().ok()
-}
-
-/// SHA256 of a file.
-fn sha256_file(path: &Path) -> AppResult<String> {
-    crate::hash::verify_file_sha256(path)
-}
-
-/// Whether the file on disk is the one the manifest describes.
-///
-/// # Arguments
-///
-/// * `dest` — where the file sits on disk.
-/// * `file` — the manifest entry the file is checked against.
-///
-/// # Returns
-///
-/// `true` when the file is present with the manifest size and checksum.
-fn file_matches(dest: &Path, file: &NpuModelFile) -> bool {
-    dest.metadata().is_ok_and(|meta| {
-        meta.len() == file.size && sha256_file(dest).is_ok_and(|hash| hash == file.sha256)
-    })
-}
-
-/// Task types for probe command.
-#[must_use]
-pub fn task_for_model(model: &NpuModel) -> &'static str {
-    match model.task.as_str() {
-        "decision" => "decision",
-        "embedding" => "embedding",
-        "score" => "score",
-        "classify" => "classify",
-        "generate" => "generate",
-        "transcribe" => "transcribe",
-        "speak" => "speak",
-        "image" => "image",
-        _ => "unknown"
-    }
-}
-
-/// The size one NPU model takes on disk, in gibibytes.
-///
-/// The accelerator loads the weights whole, so the disk size is the memory
-/// the model takes while it serves. `None` when the model has no directory.
-#[must_use]
-pub fn model_size_gib(id: &str) -> Option<f64> {
-    let dir = npu_dir().join(id);
-    dir.exists()
-        .then(|| crate::weights::gibibytes(dir_size_recursive(&dir)))
-}
-
-/// The size one NPU model takes on disk, in bytes.
-///
-/// The exact disk count the gibibyte figure rounds from; `None` when the
-/// model has no directory.
-#[must_use]
-pub fn model_size_bytes(id: &str) -> Option<u64> {
-    let dir = npu_dir().join(id);
-    dir.exists().then(|| dir_size_recursive(&dir))
-}
-
-/// NPU directory path.
-#[must_use]
-pub fn npu_dir() -> PathBuf {
-    let primary = dirs::home_dir()
-        .unwrap_or_else(|| PathBuf::from("/"))
-        .join("models/halogen/npu");
-
-    if primary.exists() {
-        return primary;
-    }
-
-    let legacy = dirs::home_dir()
-        .unwrap_or_else(|| PathBuf::from("/"))
-        .join("models/halogen/qwen/npu");
-    if legacy.exists() {
-        return legacy;
-    }
-
-    let legacy2 = dirs::home_dir()
-        .unwrap_or_else(|| PathBuf::from("/"))
-        .join("models/halogen-models/npu");
-    if legacy2.exists() {
-        return legacy2;
-    }
-
-    primary
-}
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn test_npu_device_detect() {
-        if let Some(device) = NpuDevice::detect() {
-            assert!(device.path.exists());
-        }
-    }
 
     #[test]
     fn test_npu_manifest_parse() {
@@ -546,11 +317,5 @@ model decider repo=org/b revision=def task=decision devices=npu
         let manifest = NpuManifest::parse(content).unwrap();
 
         assert_eq!(manifest.models["decider"].total_size(), 0);
-    }
-
-    #[test]
-    fn test_host_memory_gib() {
-        let mem = host_memory_gib();
-        assert_eq!(mem.is_some(), mem.is_some_and(|value| value > 0));
     }
 }

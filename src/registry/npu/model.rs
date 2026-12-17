@@ -1,0 +1,111 @@
+// SPDX-FileCopyrightText: 2026 RAprogramm <andrey.rozanov.vl@gmail.com>
+// SPDX-License-Identifier: MIT
+
+//! NPU device and model shapes.
+
+use std::path::PathBuf;
+
+use serde::{Deserialize, Serialize};
+
+/// NPU device path.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct NpuDevice {
+    pub path: PathBuf
+}
+
+impl NpuDevice {
+    /// The device the machine has, when it has one.
+    #[must_use]
+    pub fn detect() -> Option<Self> {
+        let path = PathBuf::from("/dev/accel/accel0");
+        if path.exists() {
+            Some(Self {
+                path
+            })
+        } else {
+            None
+        }
+    }
+
+    /// The device the environment names, when it names one that exists.
+    #[must_use]
+    pub fn from_env() -> Option<Self> {
+        std::env::var("HALOGEN_NPU_DEVICE")
+            .ok()
+            .map(PathBuf::from)
+            .filter(|p| p.exists())
+            .map(|path| Self {
+                path
+            })
+    }
+
+    /// Whether the device is present on this machine.
+    #[must_use]
+    pub fn is_available(&self) -> bool {
+        self.path.exists()
+    }
+}
+
+/// NPU model entry from the image manifest.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct NpuModel {
+    pub id:       String,
+    pub repo:     String,
+    pub revision: String,
+    pub task:     String,
+    pub devices:  String,
+    pub files:    Vec<NpuModelFile>
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct NpuModelFile {
+    pub path:   String,
+    pub size:   u64,
+    pub sha256: String
+}
+
+impl NpuModel {
+    #[must_use]
+    pub fn total_size(&self) -> u64 {
+        self.files.iter().map(|f| f.size).sum()
+    }
+
+    #[must_use]
+    pub fn total_size_gib(&self) -> f64 {
+        crate::weights::gibibytes(self.total_size())
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ModelCheckResult {
+    pub id:       String,
+    pub state:    String,
+    pub good:     usize,
+    pub total:    usize,
+    pub size_gib: f64,
+    pub missing:  usize,
+    pub wrong:    usize
+}
+
+#[derive(Debug, Clone)]
+pub struct FetchTask {
+    pub model_id: String,
+    pub repo:     String,
+    pub revision: String,
+    pub path:     String,
+    pub size:     u64,
+    pub sha256:   String,
+    pub dest:     PathBuf
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_npu_device_detect() {
+        if let Some(device) = NpuDevice::detect() {
+            assert!(device.path.exists());
+        }
+    }
+}
