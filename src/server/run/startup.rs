@@ -253,12 +253,12 @@ pub async fn run_model(config: &Config, options: RunOptions) -> AppResult<()> {
         .args(&cmd[1..])
         .stdin(Stdio::null())
         .stdout(if options.log {
-            Stdio::piped()
+            Stdio::null()
         } else {
             Stdio::inherit()
         })
         .stderr(if options.log {
-            Stdio::piped()
+            Stdio::null()
         } else {
             Stdio::inherit()
         })

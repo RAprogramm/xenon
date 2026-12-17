@@ -118,8 +118,8 @@ async fn running_status(
     port: u16,
     api_key: &str
 ) -> AppResult<StatusOutput> {
-    let health = query_health(port, api_key).await?;
-    let metrics = query_metrics(port, api_key).await?;
+    let health = query_health(port, api_key).await.unwrap_or_default();
+    let metrics = query_metrics(port, api_key).await.unwrap_or_default();
     let context_used = query_slots(port, api_key).await.unwrap_or(None);
 
     let version = crate::podman::server_version(key.container_name());

@@ -22,7 +22,7 @@ pub fn container_status(name: &str) -> AppResult<String> {
     .map(|status| status.trim().to_string())
 }
 
-#[derive(Debug)]
+#[derive(Debug, Default)]
 pub struct HealthResponse {
     pub context:           Option<u64>,
     pub vision:            Option<bool>,
@@ -102,7 +102,7 @@ pub async fn query_slots(port: u16, api_key: &str) -> AppResult<Option<u64>> {
     Ok(busiest)
 }
 
-#[derive(Debug)]
+#[derive(Debug, Default)]
 pub struct MetricsResponse {
     pub decode_tok_s:           Option<f64>,
     pub prompt_tok_s:           Option<f64>,

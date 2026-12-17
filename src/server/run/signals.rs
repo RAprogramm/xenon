@@ -56,18 +56,18 @@ pub fn setup_signal_handlers(pid: u32) -> SignalGuard {
     tokio::spawn(async move {
         if let Ok(mut stream) = signal::unix::signal(signal::unix::SignalKind::terminate()) {
             stream.recv().await;
-        }
-        if let Ok(guard) = term_held.lock()
-            && let Some(pid) = *guard
-        {
-            forward_signal(pid, "TERM");
+            if let Ok(guard) = term_held.lock()
+                && let Some(pid) = *guard
+            {
+                forward_signal(pid, "TERM");
+            }
         }
     });
 
     let int_held = held.clone();
     tokio::spawn(async move {
-        let _ = signal::ctrl_c().await;
-        if let Ok(guard) = int_held.lock()
+        if signal::ctrl_c().await.is_ok()
+            && let Ok(guard) = int_held.lock()
             && let Some(pid) = *guard
         {
             forward_signal(pid, "INT");

@@ -127,12 +127,18 @@ pub async fn serve(config: &Config, npu_ids: Option<String>) -> AppResult<()> {
     crate::podman::pull_image_if_missing(&image, &format!("Downloading Halogen Flash {tag}..."))?;
 
     let cmd = spec.to_command();
-    let _child = std::process::Command::new(cmd[0].as_str())
+    let mut child = std::process::Command::new(cmd[0].as_str())
         .args(cmd[1..].iter().map(std::string::String::as_str))
         .stdin(std::process::Stdio::null())
         .stdout(std::process::Stdio::null())
         .stderr(std::process::Stdio::null())
         .spawn()?;
+    let status = child.wait()?;
+    if !status.success() {
+        return Err(AppError::Generic {
+            message: format!("The server did not start.\nLook: {}", log_file.display())
+        });
+    }
 
     let search = crate::server::spawn_search_when_up(config, MAIN_CONTAINER);
 
