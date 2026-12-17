@@ -10,7 +10,7 @@ use crate::{
     cli::output::info,
     error::{AppError, AppResult},
     registry::models::ModelKey,
-    server::{WaitEnded, detached_alive, ready_timeout, wait_until_answers}
+    server::{WaitEnded, ready_timeout, wait_until_answers}
 };
 
 /// Start the model in the background.
@@ -21,10 +21,19 @@ use crate::{
 /// * `engine` — the engine options the child carries.
 /// * `log_file` — the file the child output lands in.
 ///
+/// # Returns
+///
+/// The started process, which the caller waits on to learn whether the start
+/// is still alive.
+///
 /// # Errors
 ///
 /// Returns an error when the process cannot be started.
-pub fn spawn_start(target: ModelKey, engine: EngineOptions, log_file: &Path) -> AppResult<u32> {
+pub fn spawn_start(
+    target: ModelKey,
+    engine: EngineOptions,
+    log_file: &Path
+) -> AppResult<std::process::Child> {
     let log_file_out = std::fs::File::create(log_file)?;
     let log_file_err = log_file_out.try_clone()?;
     let binary = std::env::current_exe()?;
@@ -46,10 +55,17 @@ pub fn spawn_start(target: ModelKey, engine: EngineOptions, log_file: &Path) -> 
         .stderr(std::process::Stdio::from(log_file_err))
         .spawn()?;
 
-    Ok(child.id())
+    Ok(child)
 }
 
 /// Wait until the model answers, or report why it does not.
+///
+/// The liveness of the starter comes from `try_wait`, which costs no process
+/// spawn and reaps the child when it exits.
+///
+/// # Arguments
+///
+/// * `child` — the process the start runs in.
 ///
 /// # Errors
 ///
@@ -59,12 +75,16 @@ pub async fn wait_for_answer(
     registry: &crate::registry::models::ModelRegistry,
     port: u16,
     api_key: &str,
-    pid: u32,
+    child: &mut std::process::Child,
     log_file: &Path
 ) -> AppResult<()> {
     let timeout = ready_timeout();
 
-    match wait_until_answers(port, api_key, timeout, || detached_alive(pid)).await? {
+    match wait_until_answers(port, api_key, timeout, || {
+        matches!(child.try_wait(), Ok(None))
+    })
+    .await?
+    {
         WaitEnded::Answered => {
             let answer = crate::http::first_model_id(port, api_key).await?;
             info(&format!(
@@ -94,18 +114,29 @@ pub async fn wait_for_answer(
 }
 
 /// The last lines of the child log, indented for the message body.
+///
+/// The log streams through a queue capped at the line count, so a long log
+/// never lands in memory whole.
 fn read_log_tail(path: &Path, lines: usize) -> String {
-    use std::io::{BufRead, BufReader};
+    use std::{
+        collections::VecDeque,
+        io::{BufRead, BufReader}
+    };
     let Some(file) = std::fs::File::open(path).ok() else {
         return String::new();
     };
 
     let reader = BufReader::new(file);
-    let lines_vec: Vec<_> = reader.lines().map_while(Result::ok).collect();
-    let mut result = Vec::new();
-    for line in lines_vec.into_iter().rev().take(lines) {
-        result.push(format!("  | {line}"));
+    let mut tail: VecDeque<String> = VecDeque::new();
+    for line in reader.lines().map_while(Result::ok) {
+        tail.push_back(line);
+        if tail.len() > lines {
+            tail.pop_front();
+        }
     }
-    result.reverse();
-    result.join("\n")
+
+    tail.iter()
+        .map(|line| format!("  | {line}"))
+        .collect::<Vec<_>>()
+        .join("\n")
 }

@@ -3,12 +3,13 @@
 
 //! Stop the running server.
 
+use super::container::HFS_GRACE;
 use crate::{
     cli::output::{info, ok},
     error::AppResult,
     registry::{MAIN_CONTAINER, MODEL_KEYS, models::ModelKey},
     server::{
-        HFS_SEARCH_CONTAINER, container_exists, container_running, model_stop_name, stop_model,
+        HFS_SEARCH_CONTAINER, container_exists, container_running, model_stop_name,
         stop_search_service
     }
 };
@@ -28,7 +29,28 @@ fn stop_label(key: ModelKey, container: &str) -> String {
     }
 }
 
+/// The model containers, one entry per distinct container name.
+///
+/// Qwen, `Qwen27B` and `Qwen4_35B` share the `halogen-flash` container, so
+/// the five keys collapse to the three containers that hold them.
+fn model_containers() -> Vec<(ModelKey, &'static str)> {
+    let mut seen: Vec<&'static str> = Vec::new();
+    let mut containers = Vec::new();
+    for key in MODEL_KEYS {
+        let container = key.container_name();
+        if !seen.contains(&container) {
+            seen.push(container);
+            containers.push((*key, container));
+        }
+    }
+    containers
+}
+
 /// Stop all running Halogen Flash models.
+///
+/// The search service comes down once, before the model containers. Every
+/// distinct container is visited once: a running container stops, the shared
+/// container is removed after its stop, and a stopped container is removed.
 ///
 /// # Errors
 ///
@@ -42,23 +64,27 @@ pub async fn stop_server() -> AppResult<()> {
     }
 
     let mut found = false;
-    let mut labels = Vec::new();
+    let labels: Vec<String> = MODEL_KEYS
+        .iter()
+        .map(|key| key.label().to_string())
+        .collect();
 
-    for key in MODEL_KEYS {
-        labels.push(key.label().to_string());
-        let container = key.container_name();
-
+    for (key, container) in model_containers() {
         if container_running(container) {
             found = true;
-            let label = stop_label(*key, container);
+            let label = stop_label(key, container);
             info(&format!(
                 "Stopping {}...",
                 model_stop_name(container, &label)
             ));
-            stop_model(container)?;
+            crate::podman::container_stop(container, HFS_GRACE)?;
+            if container == MAIN_CONTAINER {
+                info(&format!("Removing stopped {label}..."));
+                crate::podman::container_rm(container)?;
+            }
         } else if container_exists(container) {
             found = true;
-            let label = stop_label(*key, container);
+            let label = stop_label(key, container);
             info(&format!("Removing stopped {label}..."));
             crate::podman::container_rm(container)?;
         }

@@ -5,7 +5,12 @@
 
 use std::time::{Duration, Instant};
 
+use reqwest::Client;
+
 use crate::error::AppResult;
+
+/// How long a single probe waits for the server to answer.
+const PROBE_TIMEOUT: Duration = Duration::from_secs(3);
 
 /// Check if server answers on the given port.
 ///
@@ -16,11 +21,19 @@ use crate::error::AppResult;
 ///
 /// Returns an error when the HTTP client cannot be created.
 pub async fn server_answers(port: u16, api_key: &str) -> AppResult<bool> {
+    let client = crate::http::client_with_timeout(PROBE_TIMEOUT)?;
+    Ok(server_answers_with(&client, port, api_key).await)
+}
+
+/// The answer of the server on the given port, asked with a prepared client.
+///
+/// A server that is not listening answers `false` instead of an error, so a
+/// wait loop can poll it while the container starts.
+async fn server_answers_with(client: &Client, port: u16, api_key: &str) -> bool {
     let url = format!("http://127.0.0.1:{port}/v1/models");
-    let client = crate::http::client_with_timeout(std::time::Duration::from_secs(3))?;
-    Ok(crate::http::get_ok(&client, &url, api_key)
+    crate::http::get_ok(client, &url, api_key)
         .await
-        .unwrap_or(false))
+        .unwrap_or(false)
 }
 
 /// How long a start waits for the server to answer.
@@ -48,6 +61,9 @@ pub enum WaitEnded {
 
 /// Poll the server until it answers, its starter stops, or time runs out.
 ///
+/// One HTTP client serves the whole loop, so every poll reuses the same
+/// connections.
+///
 /// # Arguments
 ///
 /// * `port` — the port the server answers on.
@@ -62,12 +78,13 @@ pub async fn wait_until_answers(
     port: u16,
     api_key: &str,
     timeout: Duration,
-    alive: impl Fn() -> bool
+    mut alive: impl FnMut() -> bool
 ) -> AppResult<WaitEnded> {
+    let client = crate::http::client_with_timeout(PROBE_TIMEOUT)?;
     let started = Instant::now();
 
     loop {
-        if server_answers(port, api_key).await? {
+        if server_answers_with(&client, port, api_key).await {
             return Ok(WaitEnded::Answered);
         }
         if !alive() {
@@ -77,30 +94,6 @@ pub async fn wait_until_answers(
             return Ok(WaitEnded::TimedOut);
         }
         tokio::time::sleep(Duration::from_secs(2)).await;
-    }
-}
-
-/// Check if a process is alive (not zombie).
-#[must_use]
-pub fn detached_alive(pid: u32) -> bool {
-    if std::process::Command::new("kill")
-        .args(["-0", &pid.to_string()])
-        .status()
-        .map_or(true, |s| !s.success())
-    {
-        return false;
-    }
-
-    let output = std::process::Command::new("ps")
-        .args(["-o", "state=", "-p", &pid.to_string()])
-        .output();
-
-    match output {
-        Ok(out) => {
-            let state = String::from_utf8_lossy(&out.stdout).trim().to_string();
-            !state.starts_with('Z')
-        }
-        _ => false
     }
 }
 

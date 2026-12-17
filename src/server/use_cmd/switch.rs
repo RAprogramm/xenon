@@ -119,8 +119,8 @@ async fn start_target(config: &Config, target: ModelKey, options: &UseOptions) -
     ));
 
     let log_file = new_log_file(&format!("start-{target}"))?;
-    let pid = spawn_start(target, options.engine, &log_file)?;
-    wait_for_answer(target, &registry, port, &api_key, pid, &log_file).await
+    let mut child = spawn_start(target, options.engine, &log_file)?;
+    wait_for_answer(target, &registry, port, &api_key, &mut child, &log_file).await
 }
 
 /// Report the model that is not installed yet.

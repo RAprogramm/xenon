@@ -5,6 +5,8 @@
 
 use std::{collections::HashMap, process::Command};
 
+use reqwest::Client;
+
 use super::output::SearchStatus;
 use crate::{
     error::{AppError, AppResult},
@@ -34,10 +36,9 @@ pub struct HealthResponse {
     pub kv_pool_positions: Option<u64>
 }
 
-pub async fn query_health(port: u16, api_key: &str) -> AppResult<HealthResponse> {
+pub async fn query_health(client: &Client, port: u16, api_key: &str) -> AppResult<HealthResponse> {
     let url = format!("http://127.0.0.1:{port}/health");
-    let client = crate::http::client()?;
-    let response = crate::http::get(&client, &url, api_key).await?;
+    let response = crate::http::get(client, &url, api_key).await?;
     if !response.status().is_success() {
         return Err(AppError::NetworkError {
             message: format!("Health check failed: {}", response.status())
@@ -83,10 +84,9 @@ pub async fn query_health(port: u16, api_key: &str) -> AppResult<HealthResponse>
 ///
 /// This is the live context a conversation occupies, distinct from the KV
 /// pool: the pool is the shared storage, the context is what a slot fills.
-pub async fn query_slots(port: u16, api_key: &str) -> AppResult<Option<u64>> {
+pub async fn query_slots(client: &Client, port: u16, api_key: &str) -> AppResult<Option<u64>> {
     let url = format!("http://127.0.0.1:{port}/slots");
-    let client = crate::http::client()?;
-    let response = crate::http::get(&client, &url, api_key).await?;
+    let response = crate::http::get(client, &url, api_key).await?;
     if !response.status().is_success() {
         return Err(AppError::NetworkError {
             message: format!("Slot check failed: {}", response.status())
@@ -127,10 +127,13 @@ const COMPACT_COUNTERS: [&str; 4] = [
     "halogen:kv_pool_relocations_total"
 ];
 
-pub async fn query_metrics(port: u16, api_key: &str) -> AppResult<MetricsResponse> {
+pub async fn query_metrics(
+    client: &Client,
+    port: u16,
+    api_key: &str
+) -> AppResult<MetricsResponse> {
     let url = format!("http://127.0.0.1:{port}/metrics");
-    let client = crate::http::client()?;
-    let response = crate::http::get(&client, &url, api_key).await?;
+    let response = crate::http::get(client, &url, api_key).await?;
     if !response.status().is_success() {
         return Ok(MetricsResponse {
             decode_tok_s:           None,

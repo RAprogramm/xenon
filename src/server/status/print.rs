@@ -6,8 +6,7 @@
 use comfy_table::{Cell, Color, ContentArrangement, Table, presets};
 
 use super::{
-    output::{SearchStatus, StatusOutput},
-    query::container_memory,
+    output::{ModelRowState, SearchStatus, StatusOutput},
     report::config_exists,
     text::update_checked_text
 };
@@ -41,22 +40,6 @@ fn size_cell(gib: Option<f64>) -> Cell {
     gib.map_or_else(
         || Cell::new("—").fg(Color::DarkGrey),
         |gib| Cell::new(format!("{gib:.1} GiB")).fg(Color::Green)
-    )
-}
-
-/// The kibibytes as a size the user reads.
-fn memory_text(kib: u64) -> String {
-    format!(
-        "{:.1} GiB",
-        crate::weights::gibibytes(kib.saturating_mul(1024))
-    )
-}
-
-/// The memory cell of a models row: the size, or a dash when unknown.
-fn memory_cell(kib: Option<u64>) -> Cell {
-    kib.map_or_else(
-        || Cell::new("—").fg(Color::DarkGrey),
-        |kib| Cell::new(memory_text(kib)).fg(Color::Green)
     )
 }
 
@@ -120,38 +103,7 @@ impl StatusOutput {
     /// Print the models that are loaded and ready, the memory each takes,
     /// and the command that stops them.
     fn print_models(&self, colors: &ColorScheme) {
-        if !self.is_running() {
-            return;
-        }
-        let Some(key) = self.model else {
-            return;
-        };
-
-        let npu_only = self.container_status.contains("NPU-only");
-        let memory = container_memory(key.container_name());
-
-        let mut rows: Vec<Vec<Cell>> = Vec::new();
-        if !npu_only {
-            let stop = if self.npu_sidecars.is_empty() {
-                "xenon start"
-            } else {
-                "xenon npu serve"
-            };
-            rows.push(vec![
-                Cell::new(key.label().to_string()),
-                Cell::new("ready · answers").fg(Color::Green),
-                memory_cell(memory.engine),
-                Cell::new(stop),
-            ]);
-        }
-        for id in &self.npu_sidecars {
-            rows.push(vec![
-                Cell::new(id.clone()),
-                Cell::new("served").fg(Color::Green),
-                size_cell(crate::registry::npu::model_size_gib(id)),
-                Cell::new(format!("xenon npu stop {id}")),
-            ]);
-        }
+        let rows = self.model_rows();
         if rows.is_empty() {
             return;
         }
@@ -167,7 +119,16 @@ impl StatusOutput {
             Cell::new("Stop"),
         ]);
         for row in rows {
-            table.add_row(row);
+            let state = match row.state {
+                ModelRowState::Ready => "ready · answers",
+                ModelRowState::Served => "served"
+            };
+            table.add_row(vec![
+                Cell::new(row.label),
+                Cell::new(state).fg(Color::Green),
+                size_cell(row.memory_bytes.map(crate::weights::gibibytes)),
+                Cell::new(row.stop_command),
+            ]);
         }
         println!(
             "\n{}\n{table}",

@@ -3,7 +3,9 @@
 
 //! The status answer the CLI builds and prints.
 
-use super::query::{container_status, query_health, query_metrics, query_slots, search_status};
+use super::query::{
+    container_memory, container_status, query_health, query_metrics, query_slots, search_status
+};
 use crate::{
     config::Config,
     error::AppResult,
@@ -11,6 +13,30 @@ use crate::{
     server::{last_used_model, running_model_key, server_without_checkpoint},
     weights::freshness_for
 };
+
+/// The state a models row reports.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ModelRowState {
+    /// The main model, ready and answering.
+    Ready,
+    /// An NPU sidecar the server serves.
+    Served
+}
+
+/// One loaded model row, built once and rendered by both status printers.
+#[derive(Debug, Clone)]
+pub struct ModelRow {
+    /// The machine-readable id of the model.
+    pub id:           String,
+    /// The name the terminal shows.
+    pub label:        String,
+    /// The state of the row.
+    pub state:        ModelRowState,
+    /// The memory the model takes, in bytes.
+    pub memory_bytes: Option<u64>,
+    /// The command that stops the model.
+    pub stop_command: String
+}
 
 /// Status output structure.
 #[derive(Debug, Clone)]
@@ -98,6 +124,49 @@ impl StatusOutput {
             search_status: search_status()
         }
     }
+
+    /// The loaded model rows: the main model and the NPU sidecars.
+    ///
+    /// The rows stay empty when the server does not run or names no model.
+    /// An NPU-only status carries no row of its own, only its sidecars.
+    #[must_use]
+    pub fn model_rows(&self) -> Vec<ModelRow> {
+        let mut rows = Vec::new();
+        if !self.is_running() {
+            return rows;
+        }
+        let Some(key) = self.model else {
+            return rows;
+        };
+
+        let npu_only = self.container_status.contains("NPU-only");
+        let memory = container_memory(key.container_name());
+
+        if !npu_only {
+            let stop = if self.npu_sidecars.is_empty() {
+                "xenon start"
+            } else {
+                "xenon npu serve"
+            };
+            rows.push(ModelRow {
+                id:           key.to_string(),
+                label:        key.label().to_string(),
+                state:        ModelRowState::Ready,
+                memory_bytes: memory.engine.map(|kib| kib.saturating_mul(1024)),
+                stop_command: stop.to_string()
+            });
+        }
+        for id in &self.npu_sidecars {
+            rows.push(ModelRow {
+                id:           id.clone(),
+                label:        id.clone(),
+                state:        ModelRowState::Served,
+                memory_bytes: crate::registry::npu::model_size_bytes(id),
+                stop_command: format!("xenon npu stop {id}")
+            });
+        }
+        rows
+    }
 }
 
 /// The status of a server that runs the NPU models alone.
@@ -118,13 +187,19 @@ async fn running_status(
     port: u16,
     api_key: &str
 ) -> AppResult<StatusOutput> {
-    let health = query_health(port, api_key).await.unwrap_or_default();
-    let metrics = query_metrics(port, api_key).await.unwrap_or_default();
-    let context_used = query_slots(port, api_key).await.unwrap_or(None);
+    let client = crate::http::client()?;
+    let (health, metrics, context_used, sidecars) = tokio::join!(
+        query_health(&client, port, api_key),
+        query_metrics(&client, port, api_key),
+        query_slots(&client, port, api_key),
+        crate::server::served_sidecars(config)
+    );
+    let health = health.unwrap_or_default();
+    let metrics = metrics.unwrap_or_default();
+    let context_used = context_used.unwrap_or(None);
+    let sidecars = sidecars?;
 
     let version = crate::podman::server_version(key.container_name());
-
-    let sidecars = crate::server::served_sidecars(config).await?;
 
     let mut output = StatusOutput::idle(port);
     output.model = Some(key);

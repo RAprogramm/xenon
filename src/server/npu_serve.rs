@@ -40,7 +40,7 @@ fn ensure_port_free(config: &Config) -> AppResult<bool> {
 
     for key in crate::registry::MODEL_KEYS {
         let container = key.container_name();
-        if container_running(container) {
+        if container != MAIN_CONTAINER && container_running(container) {
             return Err(AppError::Generic {
                 message: format!(
                     "The {} model ({container}) already holds port {port}. Run `xenon stop` first.",

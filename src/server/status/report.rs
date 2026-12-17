@@ -6,8 +6,7 @@
 use serde::Serialize;
 
 use super::{
-    output::{SearchStatus, StatusOutput, server_status},
-    query::container_memory,
+    output::{ModelRowState, SearchStatus, StatusOutput, server_status},
     text::update_checked_minutes
 };
 use crate::{
@@ -335,42 +334,20 @@ impl StatusOutput {
 
 /// The loaded models of the report, with the memory and the stop command.
 fn model_reports(status: &StatusOutput) -> Vec<ModelReport> {
-    let mut reports = Vec::new();
-    if !status.is_running() {
-        return reports;
-    }
-    let Some(key) = status.model else {
-        return reports;
-    };
-
-    let npu_only = status.container_status.contains("NPU-only");
-    let memory = container_memory(key.container_name());
-
-    if !npu_only {
-        let stop = if status.npu_sidecars.is_empty() {
-            "xenon start"
-        } else {
-            "xenon npu serve"
-        };
-        reports.push(ModelReport {
-            id:           key.to_string(),
-            label:        key.label().to_string(),
-            state:        "ready",
-            memory_bytes: memory.engine.map(|kib| kib.saturating_mul(1024)),
-            stop_command: stop.to_string()
-        });
-    }
-    for id in &status.npu_sidecars {
-        reports.push(ModelReport {
-            id:           id.clone(),
-            label:        id.clone(),
-            state:        "served",
-            memory_bytes: crate::registry::npu::model_size_bytes(id),
-            stop_command: format!("xenon npu stop {id}")
-        });
-    }
-
-    reports
+    status
+        .model_rows()
+        .into_iter()
+        .map(|row| ModelReport {
+            id:           row.id,
+            label:        row.label,
+            state:        match row.state {
+                ModelRowState::Ready => "ready",
+                ModelRowState::Served => "served"
+            },
+            memory_bytes: row.memory_bytes,
+            stop_command: row.stop_command
+        })
+        .collect()
 }
 
 /// Whether the machine carries a configuration.
