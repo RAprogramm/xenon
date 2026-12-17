@@ -18,15 +18,28 @@
 //! ```
 
 mod cache;
+mod catalog;
 mod docs;
 mod engine;
-mod fetch;
+mod image;
 mod model;
 
 pub use cache::{
     cache_exists, cache_is_fresh, current, current_model, embedded, fresh_cache, load_cache,
     save_cache
 };
+pub use catalog::{fetch_catalog, refresh};
 pub use engine::{EngineUpdate, engine_update};
-pub use fetch::{fetch_catalog, refresh, resolve_image_version};
+pub use image::resolve_image_version;
 pub use model::{IMAGE_REPOSITORY, UpstreamFile, UpstreamImage, UpstreamModel, UpstreamRegistry};
+
+use crate::error::{AppError, AppResult};
+
+/// Create the HTTP client used for registry requests.
+fn http_client() -> AppResult<reqwest::Client> {
+    reqwest::Client::builder()
+        .timeout(std::time::Duration::from_secs(30))
+        .user_agent("xenon-registry/1.0")
+        .build()
+        .map_err(AppError::from)
+}

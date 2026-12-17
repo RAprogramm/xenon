@@ -5,6 +5,10 @@
 
 use super::model::{IMAGE_REPO_PATH, IMAGE_REPOSITORY};
 
+/// Root of the upstream documentation.
+pub const DOCS_ROOT: &str =
+    "https://raw.githubusercontent.com/peonist-ai/halogen-flash-server/main/docs";
+
 /// Model keys and the upstream page that describes each of them.
 pub const MODEL_PAGES: &[(&str, &str, &str)] = &[
     ("qwen", "Qwen3.8-Flash-Next", "getting-started"),

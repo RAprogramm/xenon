@@ -1,229 +1,16 @@
 // SPDX-FileCopyrightText: 2026 RAprogramm <andrey.rozanov.vl@gmail.com>
 // SPDX-License-Identifier: MIT
 
-//! Reading the upstream at runtime: the registry, the weights repositories
-//! and the documentation pages.
+//! Reading the registry side of the upstream at runtime: the image tags,
+//! versions, labels and environment.
 
 use std::collections::BTreeMap;
 
 use super::{
-    cache::{fresh_cache, load_cache, now_secs, save_cache, store},
-    docs::{
-        MODEL_PAGES, find_checkpoint, find_context, find_hf_repo, find_image_tag,
-        find_preview_suffix, find_serve_model
-    },
-    model::{
-        IMAGE_HOST, IMAGE_REPO_PATH, IMAGE_REPOSITORY, UpstreamFile, UpstreamImage, UpstreamModel,
-        UpstreamRegistry, newest_stable_tag, newest_tag
-    }
+    http_client,
+    model::{IMAGE_HOST, IMAGE_REPO_PATH}
 };
 use crate::error::{AppError, AppResult};
-
-/// Root of the Hugging Face model API.
-const HF_API: &str = "https://huggingface.co/api/models";
-/// Root of the upstream documentation.
-const DOCS_ROOT: &str =
-    "https://raw.githubusercontent.com/peonist-ai/halogen-flash-server/main/docs";
-
-/// Gather everything the upstream publishes and keep it for later.
-///
-/// The cache answers first when it is fresh. Otherwise the upstream is read
-/// and the answer is written to the cache. A failure keeps the previous
-/// answer, so an offline machine still works.
-///
-/// # Returns
-///
-/// The gathered registry.
-///
-/// # Errors
-///
-/// Returns an error when the operation fails.
-pub async fn refresh() -> AppResult<UpstreamRegistry> {
-    if let Some(cached) = fresh_cache() {
-        store(cached.clone());
-        return Ok(cached);
-    }
-
-    let client = http_client()?;
-
-    let tags = fetch_image_tags(&client).await?;
-    let newest = newest_stable_tag(&tags);
-    let version = fetch_image_version(&client, newest).await?;
-    let env = fetch_image_env(&client, newest).await?;
-
-    let mut models = BTreeMap::new();
-    let mut incomplete = false;
-    for (key, label, page) in MODEL_PAGES {
-        match fetch_model(&client, key, label, page, &tags).await {
-            Ok(model) => {
-                models.insert((*key).to_string(), model);
-            }
-            Err(error) => {
-                incomplete = true;
-                crate::cli::output::warn(&format!(
-                    "The catalog has no entry for {key} right now: {error}"
-                ));
-            }
-        }
-    }
-
-    let previous = load_cache();
-    if incomplete && let Some(cached) = &previous {
-        for (key, model) in &cached.models {
-            models.entry(key.clone()).or_insert_with(|| model.clone());
-        }
-    }
-    let fetched_at = if incomplete {
-        previous.map_or(0, |cached| cached.fetched_at)
-    } else {
-        now_secs()
-    };
-
-    let registry = UpstreamRegistry {
-        fetched_at,
-        image: UpstreamImage {
-            repository: IMAGE_REPOSITORY.to_string(),
-            tags,
-            version,
-            env
-        },
-        models
-    };
-
-    let _ = save_cache(&registry);
-    store(registry.clone());
-    Ok(registry)
-}
-
-/// Fetch the model catalog the upstream account publishes.
-///
-/// # Returns
-///
-/// The repository ids the account publishes, in the order the service lists
-/// them.
-///
-/// # Errors
-///
-/// Returns an error when the operation fails.
-pub async fn fetch_catalog() -> AppResult<Vec<String>> {
-    let client = http_client()?;
-
-    let response = client
-        .get(format!("{HF_API}?author=peonist-ai"))
-        .send()
-        .await?;
-
-    let entries: Vec<serde_json::Value> = response.json().await?;
-    let catalog = entries
-        .iter()
-        .filter_map(|entry| entry.get("modelId").and_then(|value| value.as_str()))
-        .map(String::from)
-        .collect();
-
-    Ok(catalog)
-}
-
-/// Read one model from the upstream documentation and the weights repository.
-///
-/// # Arguments
-///
-/// * `client` — HTTP client to use.
-/// * `key` — registry key of the model.
-/// * `label` — human-readable name.
-/// * `page` — upstream documentation page describing the model.
-/// * `tags` — image tags the repository publishes.
-///
-/// # Returns
-///
-/// The model facts.
-async fn fetch_model(
-    client: &reqwest::Client,
-    key: &str,
-    label: &str,
-    page: &str,
-    tags: &[String]
-) -> AppResult<UpstreamModel> {
-    let url = format!("{DOCS_ROOT}/{page}.md");
-    let text = client.get(&url).send().await?.text().await?;
-
-    let hf_repo = find_hf_repo(&text).ok_or_else(|| AppError::NetworkError {
-        message: format!("no weights repository in {page}.md")
-    })?;
-
-    let files = fetch_hf_files(client, &hf_repo).await?;
-    let separate_image = text.contains("separate image tag");
-    let mut image_tag = find_image_tag(&text);
-    if separate_image {
-        if let Some(tag) = find_preview_suffix(&text) {
-            image_tag = newest_tag(tags, |candidate| candidate.ends_with(&tag))
-                .map(str::to_string)
-                .or(image_tag);
-        }
-    } else {
-        image_tag = None;
-    }
-
-    Ok(UpstreamModel {
-        key: key.to_string(),
-        label: label.to_string(),
-        hf_repo,
-        image_tag,
-        checkpoint: find_checkpoint(&text),
-        context: find_context(&text),
-        serve_model: find_serve_model(&text),
-        files
-    })
-}
-
-/// Read the file list of one weights repository.
-///
-/// # Arguments
-///
-/// * `client` — HTTP client to use.
-/// * `repo` — repository on Hugging Face.
-///
-/// # Returns
-///
-/// The files the repository carries.
-async fn fetch_hf_files(client: &reqwest::Client, repo: &str) -> AppResult<Vec<UpstreamFile>> {
-    let url = format!("{HF_API}/{repo}?blobs=true");
-    let payload: serde_json::Value = client.get(&url).send().await?.json().await?;
-
-    let siblings = payload
-        .get("siblings")
-        .and_then(|value| value.as_array())
-        .ok_or_else(|| AppError::ParseError {
-            message: format!("no file list for {repo}")
-        })?;
-
-    let mut files = Vec::with_capacity(siblings.len());
-    for sibling in siblings {
-        let Some(path) = sibling.get("rfilename").and_then(|value| value.as_str()) else {
-            continue;
-        };
-        let lfs = sibling.get("lfs");
-        let size = lfs
-            .and_then(|value| value.get("size"))
-            .and_then(serde_json::Value::as_u64)
-            .or_else(|| sibling.get("size").and_then(serde_json::Value::as_u64))
-            .unwrap_or(0);
-        let sha256 = lfs
-            .and_then(|value| value.get("sha256"))
-            .and_then(|value| value.as_str())
-            .or_else(|| {
-                lfs.and_then(|value| value.get("oid"))
-                    .and_then(|v| v.as_str())
-            })
-            .map(String::from);
-        files.push(UpstreamFile {
-            path: path.to_string(),
-            size,
-            sha256
-        });
-    }
-
-    Ok(files)
-}
 
 /// Read every tag the image repository publishes.
 ///
@@ -234,7 +21,7 @@ async fn fetch_hf_files(client: &reqwest::Client, repo: &str) -> AppResult<Vec<U
 /// # Returns
 ///
 /// The tags, without the digest references.
-async fn fetch_image_tags(client: &reqwest::Client) -> AppResult<Vec<String>> {
+pub async fn fetch_image_tags(client: &reqwest::Client) -> AppResult<Vec<String>> {
     let token = fetch_registry_token(client).await?;
     let url = format!("https://{IMAGE_HOST}/v2/{IMAGE_REPO_PATH}/tags/list?n=1000");
     let payload: serde_json::Value = client
@@ -258,15 +45,6 @@ async fn fetch_image_tags(client: &reqwest::Client) -> AppResult<Vec<String>> {
         });
 
     Ok(tags)
-}
-
-/// Create the HTTP client used for registry requests.
-fn http_client() -> AppResult<reqwest::Client> {
-    reqwest::Client::builder()
-        .timeout(std::time::Duration::from_secs(30))
-        .user_agent("xenon-registry/1.0")
-        .build()
-        .map_err(AppError::from)
 }
 
 /// Extract a token from a JSON payload.
@@ -299,7 +77,7 @@ async fn fetch_registry_token(client: &reqwest::Client) -> AppResult<String> {
 /// # Returns
 ///
 /// The version, or `None` when the tag carries none.
-async fn fetch_image_version(
+pub async fn fetch_image_version(
     client: &reqwest::Client,
     tag: Option<&str>
 ) -> AppResult<Option<String>> {
@@ -322,7 +100,7 @@ async fn fetch_image_version(
 /// # Returns
 ///
 /// The environment variables, empty when the tag carries none.
-async fn fetch_image_env(
+pub async fn fetch_image_env(
     client: &reqwest::Client,
     tag: Option<&str>
 ) -> AppResult<BTreeMap<String, String>> {
