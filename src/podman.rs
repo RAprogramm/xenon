@@ -140,6 +140,19 @@ pub fn image_exists(image: &str) -> AppResult<bool> {
     Ok(podman_output(&["image", "exists", image])?.status.success())
 }
 
+/// Whether the image is on this machine, asked without blocking the runtime.
+///
+/// # Errors
+///
+/// Returns an error when podman cannot be asked.
+pub async fn image_exists_async(image: &str) -> AppResult<bool> {
+    let output = tokio::process::Command::new("podman")
+        .args(["image", "exists", image])
+        .output()
+        .await?;
+    Ok(output.status.success())
+}
+
 /// Pull the image when it is not on the machine yet.
 ///
 /// # Arguments
@@ -242,5 +255,10 @@ mod tests {
     fn test_podman_stdout_help() {
         // Just verify podman is available
         let _ = podman_stdout(&["--help"]);
+    }
+
+    #[tokio::test]
+    async fn test_image_exists_async() {
+        let _ = image_exists_async("nonexistent:image").await;
     }
 }

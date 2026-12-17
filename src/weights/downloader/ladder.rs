@@ -6,7 +6,7 @@
 use std::{path::Path, sync::Arc};
 
 use super::{
-    curl::{download_repo_with_curl, download_with_curl, image_exists},
+    curl::{download_repo_with_curl, download_with_curl},
     tools::{download_with_hf_cli, download_with_podman_hf, download_with_uvx_hf}
 };
 use crate::{
@@ -87,7 +87,7 @@ async fn download_with_ladder(
 
     if let Some(img) = image
         && which::which("podman").is_ok()
-        && image_exists(img).await?
+        && crate::podman::image_exists_async(img).await?
     {
         failure = download_with_podman_hf(repo, dir, img, excludes, progress.clone()).await?;
         if matches!(failure, DownloadResult::Success) {

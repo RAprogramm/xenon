@@ -24,7 +24,7 @@ pub async fn pull_image(image: &str) -> AppResult<()> {
 
     let tag = image.split(':').next_back().unwrap_or("");
     let pinned = tag.chars().next().is_some_and(|c| c.is_ascii_digit());
-    if pinned && image_exists(image).await? {
+    if pinned && crate::podman::image_exists_async(image).await? {
         ok(&format!("Halogen Flash {tag} is already on disk."));
         return Ok(());
     }
@@ -44,16 +44,6 @@ pub async fn pull_image(image: &str) -> AppResult<()> {
 
     ok(&format!("Halogen Flash {tag} is on disk."));
     Ok(())
-}
-
-/// Check if image exists locally.
-async fn image_exists(image: &str) -> AppResult<bool> {
-    let output = tokio::process::Command::new("podman")
-        .args(["image", "exists", image])
-        .output()
-        .await?;
-
-    Ok(output.status.success())
 }
 
 /// Get local image version.

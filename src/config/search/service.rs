@@ -71,7 +71,7 @@ pub async fn start_service(config: &crate::config::Config) -> AppResult<()> {
 
     let _ = stop_search_container().await;
 
-    if !image_exists(searxng_image()).await? {
+    if !crate::podman::image_exists_async(searxng_image()).await? {
         crate::cli::output::info("Downloading the search service (~100 MB)...");
     }
 
@@ -141,14 +141,6 @@ pub async fn container_exists(name: &str) -> AppResult<bool> {
 
     let names = String::from_utf8_lossy(&output.stdout);
     Ok(names.lines().any(|n| n == name))
-}
-
-async fn image_exists(image: &str) -> AppResult<bool> {
-    let output = tokio::process::Command::new("podman")
-        .args(["image", "exists", image])
-        .output()
-        .await?;
-    Ok(output.status.success())
 }
 
 #[cfg(test)]

@@ -192,14 +192,6 @@ pub async fn download_repo_with_curl(
     Ok(DownloadResult::Success)
 }
 
-pub async fn image_exists(image: &str) -> AppResult<bool> {
-    let output = Command::new("podman")
-        .args(["image", "exists", image])
-        .output()
-        .await?;
-    Ok(output.status.success())
-}
-
 /// Remove a file whose checksum does not match, so a resumed download starts
 /// clean.
 ///
@@ -287,9 +279,9 @@ pub async fn download_single_file(file: &str, expected_sha256: &str, dir: &Path)
     Ok(())
 }
 
+#[cfg(test)]
 mod tests {
-    #[cfg(test)]
-    use super::{discard_if_corrupt, image_exists};
+    use super::discard_if_corrupt;
 
     #[test]
     fn test_discard_if_corrupt() {
@@ -303,10 +295,5 @@ mod tests {
         assert!(discard_if_corrupt(&path, "wrong").unwrap());
         assert!(!path.exists());
         assert!(!discard_if_corrupt(&path, expected).unwrap());
-    }
-
-    #[tokio::test]
-    async fn test_image_exists() {
-        let _ = image_exists("nonexistent:image").await;
     }
 }
