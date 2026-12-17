@@ -21,7 +21,7 @@ use mandara::plugin::{
 use tree::Tree;
 
 /// The features this plugin uses (`negotiate`).
-const FEATURES: &[&str] = &["ui.layout", "ui.scroll", "broker", "files.read"];
+const FEATURES: &[&str] = &["ui.layout", "ui.choice", "ui.grid", "broker", "files.read"];
 
 /// The two files `xenon widget` writes into the granted folder.
 const STATUS_FILE: &str = "status.env";
@@ -38,13 +38,31 @@ const STALE_MS: u64 = 60_000;
 const SECTION_GAP: f32 = 16.0;
 const ROW_GAP: f32 = 8.0;
 const TIGHT_GAP: f32 = 4.0;
+/// The hero number of the widget, readable from across the room.
+const HERO_PX: f32 = 28.0;
+/// The value size of a tile and of the hero's unit.
+const VALUE_PX: f32 = 16.0;
 const TITLE_PX: f32 = 20.0;
-const CAPTION_PX: f32 = 11.0;
-/// The height of the log scroll in the panel. The panel height is capped by
-/// the screen, so the scroll stays modest to leave the footer in sight.
-const LOG_SCROLL_PX: f32 = 160.0;
-/// The width of the KV meter in a row.
-const METER_PX: f32 = 120.0;
+const CAPTION_PX: f32 = 13.0;
+/// The widest the KV meter of the widget gets.
+const METER_MAX_PX: f32 = 300.0;
+/// The log lines the widget shows while the host sizes it by content.
+const LOG_LINES_SIZED: usize = 6;
+/// The most log lines the widget shows at any height.
+const LOG_LINES_MAX: usize = 20;
+/// The chrome above the log lines of the widget, in px.
+const LOG_CHROME_PX: f32 = 120.0;
+/// The height one wrapped log entry of the widget takes, in px.
+const LOG_ENTRY_PX: f32 = 55.0;
+/// The height of the panel in logical px, as declared in plugin.toml.
+const PANEL_HEIGHT_PX: f32 = 700.0;
+/// The panel chrome around the log lines, in px: header, tabs, footer,
+/// padding and the plugin line the host draws.
+const LOG_PANEL_CHROME_PX: f32 = 224.0;
+/// The height one wrapped log line of the panel takes, in px.
+const LOG_PANEL_LINE_PX: f32 = 21.0;
+/// The characters that fit one wrapped log line of the panel.
+const LOG_PANEL_CHARS: usize = 50;
 
 /// Where the file pipeline is: one broker request in flight at a time.
 #[derive(Clone, Default)]
@@ -95,8 +113,10 @@ struct State {
     retry_at:   u64,
     /// The last problem or hint for the footer.
     note:       String,
-    /// The open widget tab.
-    tab:        Tab
+    /// The open desktop widget tab.
+    tab:        Tab,
+    /// The open panel tab.
+    panel_tab:  Tab
 }
 
 thread_local! {
@@ -362,11 +382,10 @@ fn handle_reply(body: &str) {
 // ── Views ────────────────────────────────────────────────────────────────
 
 /// The bar item: the decode rate while the server runs, its state otherwise.
-fn bar() -> ui::View {
-    let status = with(|s| s.status.clone());
+fn bar(s: &State) -> ui::View {
     let mut t = Tree::default();
 
-    let (text, tone, hint) = match &status {
+    let (text, tone, hint) = match &s.status {
         Some(status) if status.running() => {
             let decode = status.number("DECODE_TOK_S");
             (
@@ -410,12 +429,11 @@ fn line(t: &mut Tree, label: &str, value: &str) -> u32 {
 }
 
 /// The header: the title and the state caption under it.
-fn header(t: &mut Tree) -> u32 {
-    let status = with(|s| s.status.clone());
+fn header(t: &mut Tree, s: &State) -> u32 {
     let title = t.text("Xenon", TITLE_PX);
     t.bold(title);
 
-    let (caption, tone) = match &status {
+    let (caption, tone) = match &s.status {
         Some(status) if status.running() => (
             format!("Up · v{} · {}", status.get("VERSION"), status.get("MODEL")),
             Tone::Muted
@@ -452,35 +470,10 @@ fn status_group(t: &mut Tree, status: &Status) -> u32 {
         line(t, "Prompt", &rate(status.get("PROMPT_TOK_S"))),
         line(t, "Generated", or_dash(&generated)),
         line(t, "KV cache", &kv_text(status)),
-        meter(t, status),
         line(t, "Search", or_dash(status.get("SEARCH"))),
         line(t, "NPU sidecars", &sidecars),
     ];
     t.group(&rows)
-}
-
-/// The KV cache as a meter row under its text row.
-fn meter(t: &mut Tree, status: &Status) -> u32 {
-    let used = status.number("KV_USED");
-    let total = status.number("KV_TOTAL");
-    let share = if total > 0.0 {
-        (used / total).clamp(0.0, 1.0) as f32
-    } else {
-        0.0
-    };
-
-    let node = t.add(K::Meter, "");
-    let n = t.node(node);
-    n.value = share;
-    n.style.width = METER_PX;
-    n.hint = format!(
-        "KV cache: {} of {} positions",
-        grouped(&used.to_string()),
-        grouped(&total.to_string())
-    );
-    let row = t.row(0.0, &[node]);
-    t.grow(row);
-    row
 }
 
 /// An empty value reads as a dash.
@@ -533,49 +526,18 @@ fn kv_text(status: &Status) -> String {
     )
 }
 
-/// The log tail: a caption and the last lines in a scroll.
-fn log_section(t: &mut Tree) -> u32 {
-    let log = with(|s| s.log.clone());
-    let caption = t.text("Log", CAPTION_PX);
-    t.bold(caption);
-    t.tone(caption, Tone::Muted);
-
-    let mut nodes = Vec::new();
-    let lines: Vec<&str> = log.lines().rev().take(60).collect();
-    if lines.is_empty() {
-        let hint = t.text("No log yet", CAPTION_PX);
-        t.tone(hint, Tone::Muted);
-        nodes.push(hint);
-    } else {
-        for text in lines.iter().rev() {
-            let node = t.text(text, CAPTION_PX);
-            t.tone(node, Tone::Muted);
-            nodes.push(node);
-        }
-    }
-
-    let column = t.column(TIGHT_GAP, &nodes);
-    let scroll = t.add(K::Scroll, "");
-    t.node(scroll).style.height = LOG_SCROLL_PX;
-    t.children(scroll, &[column]);
-    let body = t.group(&[scroll]);
-
-    t.column(ROW_GAP, &[caption, body])
-}
-
 /// "Updated … ago", or a warning when the data stopped coming.
-fn footer(t: &mut Tree) -> u32 {
-    let (note, age, have_status) = with(|s| {
-        let age = match &s.status {
-            Some(status) => host::now_unix_ms().saturating_sub(status.updated_ms()),
-            None => 0
-        };
-        (s.note.clone(), age, s.status.is_some())
-    });
+fn footer(t: &mut Tree, s: &State) -> u32 {
+    let age = match &s.status {
+        Some(status) => host::now_unix_ms().saturating_sub(status.updated_ms()),
+        None => 0
+    };
+    let note = s.note.as_str();
+    let have_status = s.status.is_some();
 
     let had_note = !note.is_empty();
     let summary = if had_note {
-        note
+        note.to_string()
     } else if age > STALE_MS {
         format!(
             "Updated {} ago — the xenon widget timer may be off",
@@ -619,179 +581,261 @@ fn ago(ms: u64) -> String {
     }
 }
 
-/// The panel: the header, the status group, the log and the footer.
-fn panel() -> ui::View {
+/// The panel: the header, the segmented tabs, the active tab's body and the
+/// footer.
+fn panel(s: &State) -> ui::View {
     let mut t = Tree::default();
-    let mut rows = vec![header(&mut t)];
-    if let Some(status) = with(|s| s.status.clone()) {
-        rows.push(status_group(&mut t, &status));
+    let choice = tab_choice(&mut t, s.panel_tab, "panel");
+    let mut rows = vec![header(&mut t, s), choice];
+    match s.panel_tab {
+        Tab::Status => {
+            if let Some(status) = &s.status {
+                rows.push(status_group(&mut t, status));
+            }
+        }
+        Tab::Log => rows.push(log_panel(&mut t, s))
     }
-    rows.push(log_section(&mut t));
-    rows.push(footer(&mut t));
+    rows.push(footer(&mut t, s));
     let root = t.column(SECTION_GAP, &rows);
     t.view(root, "")
 }
-/// The desktop widget: tabs for status and log, then the active half.
-fn desktop(context: &ui::Context) -> ui::View {
-    let status = with(|s| s.status.clone());
-    let log = with(|s| s.log.clone());
-    let tab = with(|s| s.tab);
-    let mut t = Tree::default();
 
-    let tab_buttons = tab_buttons(&mut t, tab);
-    let body = match tab {
-        Tab::Status => status_body(&mut t, &status),
-        Tab::Log => log_body(&mut t, &log, context.height)
-    };
-
-    let root = match tab_buttons {
-        Some(buttons) => t.column(TIGHT_GAP, &[buttons, body]),
-        None => body
-    };
-    t.view(root, "")
-}
-
-/// The two tab buttons: Status and Log. The active one is accent-toned.
-fn tab_buttons(t: &mut Tree, tab: Tab) -> Option<u32> {
-    let status_button = t.add(K::Button, "Status");
-    let n = t.node(status_button);
-    n.id = "tab-status".into();
-    n.action = "tab-status".into();
-    n.style.tone = if tab == Tab::Status {
-        Tone::Accent
-    } else {
-        Tone::Muted
-    };
-
-    let log_button = t.add(K::Button, "Log");
-    let n = t.node(log_button);
-    n.id = "tab-log".into();
-    n.action = "tab-log".into();
-    n.style.tone = if tab == Tab::Log {
-        Tone::Accent
-    } else {
-        Tone::Muted
-    };
-
-    Some(t.row(TIGHT_GAP, &[status_button, log_button]))
-}
-
-/// The status half of the widget.
-fn status_body(t: &mut Tree, status: &Option<Status>) -> u32 {
-    let mut rows = Vec::new();
-
-    let (state, tone) = match status {
-        Some(status) if status.running() => ("Up", Tone::Success),
-        Some(_) => ("Down", Tone::Error),
-        None => ("No data", Tone::Muted)
-    };
-    let title = t.text(&format!("● {state}"), 14.0);
-    t.bold(title);
-    t.tone(title, tone);
-    rows.push(title);
-
-    if let Some(status) = status {
-        let model = t.text(
-            &format!(
-                "{} · v{}",
-                or_dash(status.get("MODEL")),
-                or_dash(status.get("VERSION"))
-            ),
-            CAPTION_PX
-        );
-        t.tone(model, Tone::Muted);
-        rows.push(model);
-
-        let numbers = t.text(
-            &format!(
-                "{} tok/s · {} chats · KV {}",
-                status.number("DECODE_TOK_S"),
-                status.get("IN_FLIGHT"),
-                kv_share(status)
-            ),
-            CAPTION_PX
-        );
-        rows.push(numbers);
-
-        let age = host::now_unix_ms().saturating_sub(status.updated_ms());
-        let updated = t.text(&format!("Updated {} ago", ago(age)), CAPTION_PX);
-        t.tone(updated, Tone::Muted);
-        rows.push(updated);
+/// The panel's log tab: the newest entries that fit the panel's budget,
+/// each toned by its level and counted by its wrapped lines, so the tail
+/// always fills the panel exactly.
+fn log_panel(t: &mut Tree, s: &State) -> u32 {
+    let budget = PANEL_HEIGHT_PX - LOG_PANEL_CHROME_PX;
+    let mut used = 0.0;
+    let mut rows: Vec<u32> = Vec::new();
+    for line in s.log.lines().rev() {
+        let entry = level_prefix(line);
+        let wrapped = entry.text.chars().count().div_ceil(LOG_PANEL_CHARS).max(1);
+        let height = wrapped as f32 * LOG_PANEL_LINE_PX + TIGHT_GAP;
+        if !rows.is_empty() && used + height > budget {
+            break;
+        }
+        used += height;
+        let node = t.text(&entry.text, CAPTION_PX);
+        t.tone(node, entry.tone);
+        rows.push(node);
     }
 
+    if rows.is_empty() {
+        let hint = t.text("No log yet", CAPTION_PX);
+        t.tone(hint, Tone::Muted);
+        return t.column(TIGHT_GAP, &[hint]);
+    }
+
+    rows.reverse();
     t.column(TIGHT_GAP, &rows)
 }
 
-/// The log half of the widget: server start events first, then the rest,
-/// each line coloured by its level.
+/// The desktop widget: the segmented tabs, the active half and the footer.
+fn desktop(s: &State, context: &ui::Context) -> ui::View {
+    let mut t = Tree::default();
+    let choice = tab_choice(&mut t, s.tab, "widget");
+    let body = match s.tab {
+        Tab::Status => status_body(&mut t, s, context),
+        Tab::Log => log_body(&mut t, &s.log, context.height)
+    };
+    let footer = footer(&mut t, s);
+    let root = t.column(ROW_GAP, &[choice, body, footer]);
+    t.view(root, "")
+}
+
+/// The segmented control that switches a surface between status and log.
+/// `prefix` keeps the widget's and the panel's controls apart.
+fn tab_choice(t: &mut Tree, tab: Tab, prefix: &str) -> u32 {
+    let node = t.add(K::Choice, "");
+    let n = t.node(node);
+    n.id = format!("{prefix}-tab");
+    n.action = format!("{prefix}-tab");
+    n.options = vec![
+        ui::OptionItem {
+            value: "status".into(),
+            label: "Status".into()
+        },
+        ui::OptionItem {
+            value: "log".into(),
+            label: "Log".into()
+        },
+    ];
+    n.index = match tab {
+        Tab::Status => 0,
+        Tab::Log => 1
+    };
+    node
+}
+
+/// The status half of the widget: one large glanceable number, the model
+/// under it, a grid of tiles and the KV meter.
+fn status_body(t: &mut Tree, s: &State, context: &ui::Context) -> u32 {
+    let mut rows = Vec::new();
+
+    let (hero, unit, tone) = match &s.status {
+        Some(status) if status.running() => {
+            let decode = status.number("DECODE_TOK_S");
+            if decode > 0.0 {
+                (format!("{decode:.0}"), "tok/s", Tone::Success)
+            } else {
+                ("Up".to_string(), "", Tone::Success)
+            }
+        }
+        Some(_) => ("Down".to_string(), "", Tone::Error),
+        None => ("No data".to_string(), "", Tone::Muted)
+    };
+
+    let hero = t.text(&hero, HERO_PX);
+    t.bold(hero);
+    t.tone(hero, tone);
+    let mut hero_row = vec![hero];
+    if !unit.is_empty() {
+        let unit = t.text(unit, VALUE_PX);
+        t.tone(unit, Tone::Muted);
+        hero_row.push(unit);
+    }
+    rows.push(t.row(TIGHT_GAP, &hero_row));
+
+    let caption = match &s.status {
+        Some(status) => format!(
+            "{} · v{}",
+            or_dash(status.get("MODEL")),
+            or_dash(status.get("VERSION"))
+        ),
+        None => "Waiting for the status files".to_string()
+    };
+    let caption = t.text(&caption, CAPTION_PX);
+    t.tone(caption, Tone::Muted);
+    rows.push(caption);
+
+    if let Some(status) = &s.status {
+        let cols = if context.width >= 280.0 || context.width == 0.0 {
+            2
+        } else {
+            1
+        };
+        let kv = tile(&mut *t, "KV cache", &kv_share(status));
+        let chats = tile(&mut *t, "Chats", &chats(status));
+        let queued = tile(&mut *t, "Queued", or_zero(status.get("QUEUED")));
+        let generated = tile(&mut *t, "Generated", &generated(status));
+        let tiles = t.grid(cols, ROW_GAP, &[kv, chats, queued, generated]);
+        rows.push(tiles);
+        rows.push(meter_row(&mut *t, status, context.width));
+    }
+
+    t.column(ROW_GAP, &rows)
+}
+
+/// One stat tile: a muted label over its bold value.
+fn tile(t: &mut Tree, label: &str, value: &str) -> u32 {
+    let label = t.text(label, CAPTION_PX);
+    t.tone(label, Tone::Muted);
+    let value = t.text(value, VALUE_PX);
+    t.bold(value);
+    t.column(TIGHT_GAP, &[label, value])
+}
+
+/// The KV meter under the tiles, as wide as the widget leaves.
+fn meter_row(t: &mut Tree, status: &Status, width: f32) -> u32 {
+    let used = status.number("KV_USED");
+    let total = status.number("KV_TOTAL");
+    let share = if total > 0.0 {
+        (used / total).clamp(0.0, 1.0) as f32
+    } else {
+        0.0
+    };
+
+    let node = t.add(K::Meter, "");
+    let n = t.node(node);
+    n.value = share;
+    n.style.width = if width > 0.0 {
+        (width - 40.0).clamp(120.0, METER_MAX_PX)
+    } else {
+        METER_MAX_PX
+    };
+    n.hint = format!(
+        "KV cache: {} of {} positions",
+        grouped(&used.to_string()),
+        grouped(&total.to_string())
+    );
+    let row = t.row(0.0, &[node]);
+    t.grow(row);
+    row
+}
+
+/// The chats tile: in flight over the slots.
+fn chats(status: &Status) -> String {
+    format!(
+        "{} / {}",
+        or_zero(status.get("IN_FLIGHT")),
+        or_dash(status.get("SLOTS"))
+    )
+}
+
+/// The generated counter, or a dash.
+fn generated(status: &Status) -> String {
+    let generated = grouped(status.get("GENERATED"));
+    if generated.is_empty() {
+        "—".to_string()
+    } else {
+        generated
+    }
+}
+
+/// The log half of the widget: the newest lines, each toned by its level.
+/// The count adapts to the widget height; 0 means the host sizes the
+/// widget by its content.
 fn log_body(t: &mut Tree, log: &str, height: f32) -> u32 {
-    let lines: Vec<&str> = log.lines().collect::<Vec<_>>();
+    let lines: Vec<&str> = log.lines().collect();
     if lines.is_empty() {
         let hint = t.text("No log yet", CAPTION_PX);
         t.tone(hint, Tone::Muted);
         return t.column(TIGHT_GAP, &[hint]);
     }
 
-    let mut start_rows = Vec::new();
-    let mut rest_rows = Vec::new();
-
-    let show = if height >= 220.0 { 6 } else { 3 };
-    let tail: Vec<&str> = lines.iter().rev().take(show).copied().collect();
-
-    for text in tail.iter().rev() {
-        let entry = level_prefix(text);
-        let node = t.text(&entry.text, CAPTION_PX);
-        t.tone(node, entry.tone);
-        if entry.is_start {
-            start_rows.push(node);
-        } else {
-            rest_rows.push(node);
-        }
+    let shown = if height == 0.0 {
+        LOG_LINES_SIZED
+    } else {
+        (((height - LOG_CHROME_PX) / LOG_ENTRY_PX).floor() as usize).clamp(3, LOG_LINES_MAX)
     }
+    .min(lines.len());
 
-    let mut rows = Vec::new();
-    if !start_rows.is_empty() {
-        let head = t.text("Server start", CAPTION_PX);
-        t.bold(head);
-        t.tone(head, Tone::Muted);
-        rows.push(head);
-        rows.extend(start_rows);
-    }
-    if !rest_rows.is_empty() {
-        let head = t.text("Log", CAPTION_PX);
-        t.bold(head);
-        t.tone(head, Tone::Muted);
-        rows.push(head);
-        rows.extend(rest_rows);
-    }
+    let rows = lines
+        .iter()
+        .rev()
+        .take(shown)
+        .rev()
+        .map(|line| {
+            let entry = level_prefix(line);
+            let node = t.text(&entry.text, CAPTION_PX);
+            t.tone(node, entry.tone);
+            node
+        })
+        .collect::<Vec<u32>>();
 
     t.column(TIGHT_GAP, &rows)
 }
 
-/// One log line with its level prefix and Mandara tone.
+/// One log line split into its text and its level tone.
 struct LogEntry {
-    /// The text with a one-character level prefix.
-    text:     String,
+    /// The text without the level prefix.
+    text: String,
     /// The Mandara tone for the line.
-    tone:     Tone,
-    /// Whether the line belongs to the server-start block.
-    is_start: bool
+    tone: Tone
 }
 
-/// Split a widget log line into its prefix, tone and block.
+/// Split a widget log line into its text and tone by its level prefix.
 fn level_prefix(line: &str) -> LogEntry {
-    let (prefix, rest) = line.split_at(2.min(line.len()));
-    let (tone, is_start) = match prefix {
-        "\u{2716} " => (Tone::Error, false),
-        "\u{25b2} " => (Tone::Warning, false),
-        "\u{25cf} " => (Tone::Success, true),
-        "\u{2022} " => (Tone::Muted, false),
-        _ => (Tone::Muted, false)
+    let (prefix, rest) = line.split_once(' ').unwrap_or(("", line));
+    let tone = match prefix.trim() {
+        "\u{2716}" => Tone::Error,
+        "\u{25b2}" => Tone::Warning,
+        "\u{25cf}" => Tone::Success,
+        _ => Tone::Muted
     };
     LogEntry {
-        text: rest.to_string(),
-        tone,
-        is_start
+        text: rest.trim().to_string(),
+        tone
     }
 }
 
@@ -825,6 +869,10 @@ impl Guest for Plugin {
         if let Some(text) = storage::get("log") {
             with(|s| s.log = text);
         }
+        if let Some(tab) = storage::get("tab") {
+            let tab = if tab == "log" { Tab::Log } else { Tab::Status };
+            with(|s| s.tab = tab);
+        }
         Ok(())
     }
 
@@ -834,12 +882,15 @@ impl Guest for Plugin {
 
     fn render(_theme: Palette, context: ui::Context) -> Option<ui::View> {
         kick();
-        match context.surface {
-            Surface::Bar => Some(bar()),
-            Surface::Panel => Some(panel()),
-            Surface::Desktop if context.outlet == "status" => Some(desktop(&context)),
-            _ => None
-        }
+        STATE.with(|state| {
+            let s = state.borrow();
+            match context.surface {
+                Surface::Bar => Some(bar(&s)),
+                Surface::Panel => Some(panel(&s)),
+                Surface::Desktop if context.outlet == "status" => Some(desktop(&s, &context)),
+                _ => None
+            }
+        })
     }
 
     fn on_event(event: ui::Event) {
@@ -863,11 +914,22 @@ impl Guest for Plugin {
                     fail(&why);
                 }
             }
-            ("tab-status", Value::Activate) => {
-                with(|s| s.tab = Tab::Status);
+            ("widget-tab", Value::Choice(choice)) => {
+                let tab = if choice == "log" {
+                    Tab::Log
+                } else {
+                    Tab::Status
+                };
+                with(|s| s.tab = tab);
+                let _ = storage::set("tab", if tab == Tab::Log { "log" } else { "status" });
             }
-            ("tab-log", Value::Activate) => {
-                with(|s| s.tab = Tab::Log);
+            ("panel-tab", Value::Choice(choice)) => {
+                let tab = if choice == "log" {
+                    Tab::Log
+                } else {
+                    Tab::Status
+                };
+                with(|s| s.panel_tab = tab);
             }
             (_, Value::Command(words)) => {
                 if words.first().map(String::as_str) == Some("choose-folder")

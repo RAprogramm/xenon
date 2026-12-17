@@ -27,16 +27,17 @@ max = 60
 step = 1
 unit = " s"
 
-# The panel's size in logical px. It carries the header, twelve status rows,
-# the log scroll and the footer, so it is taller than a pop-up menu.
+# The panel's size in logical px. Both tabs are tuned to this height: the
+# status rows and the log tail each fill it exactly.
 [panel]
 width = 380
-height = 940
+height = 700
 
-# A desktop widget, drawn by `render` with a desktop context.
+# A desktop widget, drawn by `render` with a desktop context. The height
+# is 0: Mandara sizes the widget by its content, so it grows with the log.
 [[widgets]]
 id = "status"
 name = "Xenon server"
 description = "The server status and the log tail on the desktop"
 width = 340
-height = 320
+height = 0

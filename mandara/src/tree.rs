@@ -77,6 +77,16 @@ impl Tree {
         node
     }
 
+    /// Children in `cols` equal columns, wrapping into rows.
+    pub fn grid(&mut self, cols: u32, gap: f32, kids: &[u32]) -> u32 {
+        let node = self.add(Kind::Grid, "");
+        let n = self.node(node);
+        n.index = cols;
+        n.style.gap = gap;
+        self.children(node, kids);
+        node
+    }
+
     /// An inset grouped section: its children read as separated rows.
     pub fn group(&mut self, kids: &[u32]) -> u32 {
         let node = self.add(Kind::Group, "");
