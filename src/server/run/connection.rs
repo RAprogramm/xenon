@@ -1,0 +1,114 @@
+// SPDX-FileCopyrightText: 2026 RAprogramm <andrey.rozanov.vl@gmail.com>
+// SPDX-License-Identifier: MIT
+
+//! Show how to reach the model once the container starts.
+
+use crate::{config::Config, registry::ContainerSpec, weights::selected_checkpoint};
+
+/// Print connection info.
+pub fn print_connection_info(
+    config: &Config,
+    spec: &ContainerSpec,
+    kv8_on: bool,
+    npu_models: Option<&str>,
+    weights_status: &crate::weights::checker::WeightsCheck,
+    download_gib: u64
+) {
+    use crate::cli::output::{field, scheme};
+    let colors = scheme();
+
+    let bind_host = config.get_string("BIND_HOST", "BIND_HOST", "127.0.0.1");
+    let port = config.server_port();
+
+    let display_host = if bind_host == "0.0.0.0" {
+        get_first_local_ip().unwrap_or_else(|| "0.0.0.0".to_string())
+    } else {
+        bind_host.clone()
+    };
+
+    let version_display = crate::config::images::image_display(&spec.image);
+
+    eprintln!();
+    eprintln!(
+        "Xenon — {}",
+        colors.colorize(
+            "bold",
+            &crate::registry::models::ModelLabel::Qwen38FlashNext.to_string()
+        )
+    );
+    eprintln!();
+    field("Version", &version_display);
+    field(
+        "Model files",
+        &config
+            .models_dir
+            .as_ref()
+            .map_or_else(|| "-".to_string(), |path| path.display().to_string())
+    );
+    field("Model", &selected_checkpoint(config));
+    field(
+        "Chats at once",
+        &config
+            .get::<u32>("HALOGEN_KV_SLOTS", "HALOGEN_KV_SLOTS", 4)
+            .to_string()
+    );
+    field(
+        "Vision file",
+        if config.get_bool("HALOGEN_VISION_TOWER", "HALOGEN_VISION_TOWER", false) {
+            "in use"
+        } else {
+            "not in use"
+        }
+    );
+    field("KV cache", if kv8_on { "8-bit" } else { "16-bit" });
+
+    if let Some(models) = npu_models {
+        field("NPU models", models);
+    }
+
+    eprintln!();
+    field(
+        "Endpoint",
+        &format!("http://{display_host}:{port}/v1/chat/completions")
+    );
+    field("Health", &format!("http://{display_host}:{port}/health"));
+
+    if let Some(key) = &config.halogen_api_key {
+        if !key.is_empty() {
+            field("API key", &crate::cli::output::mask_secret(key));
+            eprintln!("  Clients send it as   Authorization: Bearer <key>");
+            eprintln!("                   or  x-api-key: <key>");
+        }
+    } else if bind_host != "127.0.0.1" {
+        eprintln!();
+        eprintln!(
+            "  ! Anyone who can reach {display_host} can use this server: it answers without a key."
+        );
+        eprintln!("  Run `xenon upgrade --models` to add one.");
+    }
+
+    eprintln!();
+    eprintln!("  Stop:      Ctrl + C");
+    eprintln!("             OR run `xenon stop` from another terminal");
+    eprintln!();
+
+    if weights_status.has_errors {
+        eprintln!(
+            "  The model files are not complete: this start downloads them (~{download_gib} GiB,"
+        );
+        eprintln!("  resumes if interrupted) and then loads them for minutes.");
+    }
+
+    eprintln!();
+}
+
+fn get_first_local_ip() -> Option<String> {
+    let output = std::process::Command::new("hostname")
+        .args(["-I"])
+        .output()
+        .ok()?;
+    let ips = String::from_utf8_lossy(&output.stdout);
+    ips.split_whitespace()
+        .next()
+        .map(std::string::ToString::to_string)
+}

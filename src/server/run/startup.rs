@@ -1,13 +1,14 @@
 // SPDX-FileCopyrightText: 2026 RAprogramm <andrey.rozanov.vl@gmail.com>
 // SPDX-License-Identifier: MIT
 
-//! Run a model — preflight, weights check, container start.
+//! Preflight the machine and weights, then start the container.
 
 use std::{
     path::{Path, PathBuf},
     process::{Command, Stdio}
 };
 
+use super::{connection::print_connection_info, signals::setup_signal_handlers};
 use crate::{
     config::Config,
     error::{AppError, AppResult},
@@ -345,207 +346,9 @@ async fn take_port_from_running_server(config: &Config) -> AppResult<()> {
     Ok(())
 }
 
-/// Print connection info.
-fn print_connection_info(
-    config: &Config,
-    spec: &ContainerSpec,
-    kv8_on: bool,
-    npu_models: Option<&str>,
-    weights_status: &crate::weights::checker::WeightsCheck,
-    download_gib: u64
-) {
-    use crate::cli::output::{field, scheme};
-    let colors = scheme();
-
-    let bind_host = config.get_string("BIND_HOST", "BIND_HOST", "127.0.0.1");
-    let port = config.server_port();
-
-    let display_host = if bind_host == "0.0.0.0" {
-        get_first_local_ip().unwrap_or_else(|| "0.0.0.0".to_string())
-    } else {
-        bind_host.clone()
-    };
-
-    let version_display = crate::config::images::image_display(&spec.image);
-
-    eprintln!();
-    eprintln!(
-        "Xenon — {}",
-        colors.colorize(
-            "bold",
-            &crate::registry::models::ModelLabel::Qwen38FlashNext.to_string()
-        )
-    );
-    eprintln!();
-    field("Version", &version_display);
-    field(
-        "Model files",
-        &config
-            .models_dir
-            .as_ref()
-            .map_or_else(|| "-".to_string(), |path| path.display().to_string())
-    );
-    field("Model", &selected_checkpoint(config));
-    field(
-        "Chats at once",
-        &config
-            .get::<u32>("HALOGEN_KV_SLOTS", "HALOGEN_KV_SLOTS", 4)
-            .to_string()
-    );
-    field(
-        "Vision file",
-        if config.get_bool("HALOGEN_VISION_TOWER", "HALOGEN_VISION_TOWER", false) {
-            "in use"
-        } else {
-            "not in use"
-        }
-    );
-    field("KV cache", if kv8_on { "8-bit" } else { "16-bit" });
-
-    if let Some(models) = npu_models {
-        field("NPU models", models);
-    }
-
-    eprintln!();
-    field(
-        "Endpoint",
-        &format!("http://{display_host}:{port}/v1/chat/completions")
-    );
-    field("Health", &format!("http://{display_host}:{port}/health"));
-
-    if let Some(key) = &config.halogen_api_key {
-        if !key.is_empty() {
-            field("API key", &crate::cli::output::mask_secret(key));
-            eprintln!("  Clients send it as   Authorization: Bearer <key>");
-            eprintln!("                   or  x-api-key: <key>");
-        }
-    } else if bind_host != "127.0.0.1" {
-        eprintln!();
-        eprintln!(
-            "  ! Anyone who can reach {display_host} can use this server: it answers without a key."
-        );
-        eprintln!("  Run `xenon upgrade --models` to add one.");
-    }
-
-    eprintln!();
-    eprintln!("  Stop:      Ctrl + C");
-    eprintln!("             OR run `xenon stop` from another terminal");
-    eprintln!();
-
-    if weights_status.has_errors {
-        eprintln!(
-            "  The model files are not complete: this start downloads them (~{download_gib} GiB,"
-        );
-        eprintln!("  resumes if interrupted) and then loads them for minutes.");
-    }
-
-    eprintln!();
-}
-
-fn get_first_local_ip() -> Option<String> {
-    let output = std::process::Command::new("hostname")
-        .args(["-I"])
-        .output()
-        .ok()?;
-    let ips = String::from_utf8_lossy(&output.stdout);
-    ips.split_whitespace()
-        .next()
-        .map(std::string::ToString::to_string)
-}
-
-/// The container process the signal handlers forward to, while it runs.
-///
-/// Dropping the guard clears the process id, so a signal that arrives after
-/// the child was waited on cannot reach a pid the kernel gave to another
-/// process.
-struct SignalGuard(std::sync::Arc<std::sync::Mutex<Option<u32>>>);
-
-impl Drop for SignalGuard {
-    fn drop(&mut self) {
-        if let Ok(mut held) = self.0.lock() {
-            *held = None;
-        }
-    }
-}
-
-/// Send one signal to the container process and report a refusal.
-///
-/// # Arguments
-///
-/// * `pid` — the process the signal goes to.
-/// * `flag` — the signal name `kill` takes, such as `TERM`.
-fn forward_signal(pid: u32, flag: &str) {
-    let signal = format!("-{flag}");
-    match std::process::Command::new("kill")
-        .args([&signal, &pid.to_string()])
-        .status()
-    {
-        Ok(status) if status.success() => {}
-        Ok(status) => crate::cli::output::warn(&format!(
-            "The server did not take {flag} (exit {}); it may have stopped already.",
-            status.code().unwrap_or(1)
-        )),
-        Err(error) => {
-            crate::cli::output::warn(&format!("kill did not send {flag} to the server: {error}"));
-        }
-    }
-}
-
-/// Forward a terminate or interrupt signal to the container while it runs.
-///
-/// The guard clears the forwarded process id once the caller drops it, which
-/// happens as soon as the child is waited on.
-fn setup_signal_handlers(pid: u32) -> SignalGuard {
-    use tokio::signal;
-
-    let held = std::sync::Arc::new(std::sync::Mutex::new(Some(pid)));
-
-    let term_held = held.clone();
-    tokio::spawn(async move {
-        if let Ok(mut stream) = signal::unix::signal(signal::unix::SignalKind::terminate()) {
-            stream.recv().await;
-        }
-        if let Ok(guard) = term_held.lock()
-            && let Some(pid) = *guard
-        {
-            forward_signal(pid, "TERM");
-        }
-    });
-
-    let int_held = held.clone();
-    tokio::spawn(async move {
-        let _ = signal::ctrl_c().await;
-        if let Ok(guard) = int_held.lock()
-            && let Some(pid) = *guard
-        {
-            forward_signal(pid, "INT");
-        }
-    });
-
-    SignalGuard(held)
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn a_forwarded_signal_stops_the_process() {
-        let mut child = std::process::Command::new("sleep")
-            .arg("30")
-            .spawn()
-            .unwrap();
-        forward_signal(child.id(), "TERM");
-        assert!(!child.wait().unwrap().success());
-    }
-
-    #[test]
-    fn a_dropped_guard_holds_no_process() {
-        let held = std::sync::Arc::new(std::sync::Mutex::new(Some(4321_u32)));
-        let guard = SignalGuard(held.clone());
-        drop(guard);
-        assert!(held.lock().unwrap().is_none());
-    }
 
     #[test]
     fn test_run_options_default() {
