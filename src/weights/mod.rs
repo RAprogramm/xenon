@@ -31,7 +31,7 @@ pub use constants::{
 };
 pub use downloader::{DownloadResult, download_repo, download_weights};
 pub use freshness::freshness_for;
-pub use hf_api::{HfApi, RemoteFileInfo};
+pub use hf_api::{HfApi, RemoteFileInfo, resolve_url};
 pub use quant::hf_download_excludes;
 pub(crate) use quant::quant_files_for_checkpoint;
 pub use sizes::{gibibytes_f64, quant_download_gib, quant_floor_gib, weights_remaining_gib};

@@ -36,6 +36,17 @@ pub fn is_passthrough(parameter: &str) -> bool {
         || parameter.starts_with("iommu=passthrough")
 }
 
+/// Whether the kernel command line carries the argument that hides the NPU.
+///
+/// The argument counts only as a whole token, so a parameter that merely
+/// carries the text inside it does not answer.
+#[must_use]
+pub fn cmdline_hides_npu(cmdline: &str) -> bool {
+    cmdline
+        .split_whitespace()
+        .any(|token| token.starts_with(PARAM_IOMMU_OFF))
+}
+
 /// The version of a kernel release.
 ///
 /// # Arguments
@@ -56,7 +67,7 @@ pub fn kernel_version(release: &str) -> Option<(u32, u32)> {
 
 #[cfg(test)]
 mod tests {
-    use super::is_passthrough;
+    use super::{cmdline_hides_npu, is_passthrough};
 
     #[test]
     fn every_passthrough_spelling_is_understood() {
@@ -65,5 +76,14 @@ mod tests {
         assert!(is_passthrough("iommu=passthrough"));
         assert!(!is_passthrough("iommu.passthrough=0"));
         assert!(!is_passthrough("amd_iommu=off"));
+    }
+
+    #[test]
+    fn the_hiding_argument_counts_only_as_a_whole_token() {
+        assert!(cmdline_hides_npu("amd_iommu=off"));
+        assert!(cmdline_hides_npu("ro quiet amd_iommu=off splash"));
+        assert!(!cmdline_hides_npu("ro quiet"));
+        assert!(!cmdline_hides_npu("iommu.passthrough=1"));
+        assert!(!cmdline_hides_npu("notamd_iommu=off"));
     }
 }

@@ -9,7 +9,7 @@ use crate::{
     error::AppResult,
     npu::load_manifest,
     registry::npu::npu_dir,
-    system::check::{PARAM_IOMMU_OFF, is_passthrough}
+    system::check::{PARAM_IOMMU_OFF, cmdline_hides_npu, is_passthrough}
 };
 
 /// Check host gates for NPU.
@@ -100,7 +100,7 @@ impl IommuState {
 fn iommu_state() -> AppResult<IommuState> {
     let cmdline = std::fs::read_to_string("/proc/cmdline")?;
 
-    if cmdline.contains(PARAM_IOMMU_OFF) {
+    if cmdline_hides_npu(&cmdline) {
         Ok(IommuState::Off)
     } else if cmdline.split_whitespace().any(is_passthrough) {
         Ok(IommuState::Passthrough)

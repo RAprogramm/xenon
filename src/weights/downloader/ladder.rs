@@ -44,6 +44,23 @@ enum CurlPlan<'a> {
     }
 }
 
+/// Run one rung of the ladder, recording its answer as the failure so far.
+///
+/// # Returns
+///
+/// `Ok(true)` when the rung answered [`DownloadResult::Success`].
+///
+/// # Errors
+///
+/// Returns an error when the rung itself fails.
+async fn run_rung(
+    failure: &mut DownloadResult,
+    run: impl std::future::Future<Output = AppResult<DownloadResult>>
+) -> AppResult<bool> {
+    *failure = run.await?;
+    Ok(matches!(failure, DownloadResult::Success))
+}
+
 /// Try the download methods in order until one succeeds.
 ///
 /// The methods are tried in order: the `hf` command on the host, the `hf`
@@ -71,28 +88,36 @@ async fn download_with_ladder(
         } => repo
     };
 
-    if which::which("hf").is_ok() {
-        failure = download_with_hf_cli(repo, dir, excludes, progress.clone()).await?;
-        if matches!(failure, DownloadResult::Success) {
-            return Ok(failure);
-        }
+    if which::which("hf").is_ok()
+        && run_rung(
+            &mut failure,
+            download_with_hf_cli(repo, dir, excludes, progress.clone())
+        )
+        .await?
+    {
+        return Ok(failure.clone());
     }
 
-    if which::which("uvx").is_ok() {
-        failure = download_with_uvx_hf(repo, dir, excludes, progress.clone()).await?;
-        if matches!(failure, DownloadResult::Success) {
-            return Ok(failure);
-        }
+    if which::which("uvx").is_ok()
+        && run_rung(
+            &mut failure,
+            download_with_uvx_hf(repo, dir, excludes, progress.clone())
+        )
+        .await?
+    {
+        return Ok(failure.clone());
     }
 
     if let Some(img) = image
         && which::which("podman").is_ok()
         && crate::podman::image_exists_async(img).await?
+        && run_rung(
+            &mut failure,
+            download_with_podman_hf(repo, dir, img, excludes, progress.clone())
+        )
+        .await?
     {
-        failure = download_with_podman_hf(repo, dir, img, excludes, progress.clone()).await?;
-        if matches!(failure, DownloadResult::Success) {
-            return Ok(failure);
-        }
+        return Ok(failure.clone());
     }
 
     if which::which("curl").is_ok() {

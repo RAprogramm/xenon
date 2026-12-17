@@ -93,6 +93,24 @@ fn manifest_text(image: &str) -> AppResult<String> {
 pub fn load_manifest_sync(config: &Config) -> AppResult<NpuManifest> {
     let image = config.configured_image()?;
     let digest = image_digest(&image)?;
+    load_manifest_sync_with(&image, &digest)
+}
+
+/// The manifest of one image whose digest is already read.
+///
+/// The disk cache answers when the digest matches the cached one; a cache
+/// that does not parse is replaced by a fresh read of the image.
+///
+/// # Arguments
+///
+/// * `image` — the image reference the configuration names.
+/// * `digest` — the digest the local image carries.
+///
+/// # Errors
+///
+/// Returns an error when the image is not on the machine or its manifest
+/// cannot be read.
+fn load_manifest_sync_with(image: &str, digest: &str) -> AppResult<NpuManifest> {
     let dir = cache_dir();
     let manifest_file = dir.join(MANIFEST_FILE);
     let digest_file = dir.join(DIGEST_FILE);
@@ -104,13 +122,29 @@ pub fn load_manifest_sync(config: &Config) -> AppResult<NpuManifest> {
         return Ok(manifest);
     }
 
-    let manifest = NpuManifest::parse(&manifest_text(&image)?)?;
+    let manifest = NpuManifest::parse(&manifest_text(image)?)?;
 
     std::fs::create_dir_all(&dir).ok();
     std::fs::write(&manifest_file, manifest.to_text()).ok();
-    std::fs::write(&digest_file, &digest).ok();
+    std::fs::write(&digest_file, digest).ok();
 
     Ok(manifest)
+}
+
+/// Run one blocking manifest call on the blocking pool, off the async
+/// runtime threads.
+///
+/// # Errors
+///
+/// Returns an error when the blocking task could not run.
+async fn run_blocking<T: Send + 'static>(
+    call: impl FnOnce() -> AppResult<T> + Send + 'static
+) -> AppResult<T> {
+    tokio::task::spawn_blocking(call)
+        .await
+        .map_err(|error| AppError::Generic {
+            message: format!("the manifest read could not run: {error}")
+        })?
 }
 
 /// Manifest cache with image digest tracking.
@@ -137,7 +171,9 @@ impl ManifestCache {
     /// on the machine, or when its manifest cannot be read.
     pub async fn get(&self, config: &Config) -> AppResult<NpuManifest> {
         let image = config.configured_image()?;
-        let digest = image_digest(&image)?;
+
+        let image_for_digest = image.clone();
+        let digest = run_blocking(move || image_digest(&image_for_digest)).await?;
 
         if let Some(manifest) = self.manifest.lock().await.clone()
             && self.current_image_digest.lock().await.as_deref() == Some(digest.as_str())
@@ -145,7 +181,9 @@ impl ManifestCache {
             return Ok(manifest);
         }
 
-        let manifest = load_manifest_sync(config)?;
+        let digest_for_load = digest.clone();
+        let manifest =
+            run_blocking(move || load_manifest_sync_with(&image, &digest_for_load)).await?;
         *self.manifest.lock().await = Some(manifest.clone());
         *self.current_image_digest.lock().await = Some(digest);
 

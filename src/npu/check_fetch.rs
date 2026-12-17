@@ -10,7 +10,8 @@ use crate::{
     error::{AppError, AppResult},
     hash::verify_file_sha256,
     npu::{manifest::load_manifest, print_model_check_results},
-    registry::npu::npu_dir
+    registry::npu::npu_dir,
+    weights::resolve_url
 };
 
 /// Whether a resumed request returned the whole file instead of the requested
@@ -18,6 +19,28 @@ use crate::{
 #[must_use]
 const fn must_restart_download(resume_from: u64, status: u16) -> bool {
     resume_from > 0 && status == 200
+}
+
+/// The model ids to act on: the ones named, or every configured id.
+///
+/// # Errors
+///
+/// Returns an error when no id is named anywhere.
+fn target_ids(config: &Config, ids: &[String]) -> AppResult<Vec<String>> {
+    let resolved = if ids.is_empty() {
+        crate::npu::configured_npu_ids(config)
+    } else {
+        ids.to_vec()
+    };
+
+    if resolved.is_empty() {
+        return Err(AppError::Generic {
+            message: "Nothing named: put HALOGEN_NPU_MODELS in config.env or pass the ids."
+                .to_string()
+        });
+    }
+
+    Ok(resolved)
 }
 
 /// Check NPU models against manifest.
@@ -28,18 +51,7 @@ const fn must_restart_download(resume_from: u64, status: u16) -> bool {
 pub async fn check_npu_models(config: &Config, ids: &[String]) -> AppResult<()> {
     let colors = crate::cli::output::scheme();
 
-    let target_ids = if ids.is_empty() {
-        crate::npu::configured_npu_ids(config)
-    } else {
-        ids.to_vec()
-    };
-
-    if target_ids.is_empty() {
-        return Err(AppError::Generic {
-            message: "Nothing named: put HALOGEN_NPU_MODELS in config.env or pass the ids."
-                .to_string()
-        });
-    }
+    let target_ids = target_ids(config, ids)?;
 
     let manifest = load_manifest(config).await?;
     let npu_dir = npu_dir();
@@ -77,18 +89,7 @@ pub async fn check_npu_models(config: &Config, ids: &[String]) -> AppResult<()> 
 ///
 /// Returns an error when the operation fails.
 pub async fn fetch_npu_models(config: &Config, ids: &[String]) -> AppResult<()> {
-    let target_ids = if ids.is_empty() {
-        crate::npu::configured_npu_ids(config)
-    } else {
-        ids.to_vec()
-    };
-
-    if target_ids.is_empty() {
-        return Err(AppError::Generic {
-            message: "Nothing named: put HALOGEN_NPU_MODELS in config.env or pass the ids."
-                .to_string()
-        });
-    }
+    let target_ids = target_ids(config, ids)?;
 
     let manifest = load_manifest(config).await?;
     let npu_dir = npu_dir();
@@ -156,10 +157,7 @@ async fn fetch_one(task: &crate::registry::npu::FetchTask) -> AppResult<bool> {
         tokio::fs::create_dir_all(parent).await?;
     }
 
-    let url = format!(
-        "https://huggingface.co/{}/resolve/{}/{}",
-        task.repo, task.revision, task.path
-    );
+    let url = resolve_url(&task.repo, &task.revision, &task.path);
     let part_path = task.dest.with_extension("part");
 
     let client = reqwest::Client::builder().build()?;
@@ -225,7 +223,12 @@ async fn fetch_one(task: &crate::registry::npu::FetchTask) -> AppResult<bool> {
         return Ok(false);
     }
 
-    let actual_sha = verify_file_sha256(&part_path)?;
+    let part_for_sha = part_path.clone();
+    let actual_sha = tokio::task::spawn_blocking(move || verify_file_sha256(&part_for_sha))
+        .await
+        .map_err(|_| AppError::Generic {
+            message: "the checksum read was interrupted".to_string()
+        })??;
     if actual_sha != task.sha256 {
         eprintln!("  wrong checksum {}/{}", task.model_id, task.path);
         tokio::fs::remove_file(&part_path).await.ok();

@@ -7,8 +7,8 @@
 use super::{
     model::{Requirement, State},
     params::{
-        MINIMUM_KERNEL, PARAM_GTT_SIZE, PARAM_IOMMU, PARAM_IOMMU_OFF, PARAM_TTM, is_passthrough,
-        kernel_version
+        MINIMUM_KERNEL, PARAM_GTT_SIZE, PARAM_IOMMU, PARAM_IOMMU_OFF, PARAM_TTM,
+        cmdline_hides_npu, is_passthrough, kernel_version
     }
 };
 use crate::{registry::gibibytes, system::machine::MachineInfo};
@@ -125,11 +125,7 @@ pub fn graphics_requirement(info: &MachineInfo) -> Requirement {
 pub fn accelerator_requirement(info: &MachineInfo) -> Requirement {
     info.npu.as_ref().map_or_else(
         || {
-            let hides = info
-                .kernel
-                .parameters
-                .iter()
-                .any(|item| item.starts_with(PARAM_IOMMU_OFF));
+            let hides = cmdline_hides_npu(&info.kernel.parameters.join(" "));
             let fix = if hides {
                 format!(
                     "{PARAM_IOMMU_OFF} hides the accelerator from its driver; remove it from the kernel command line and reboot"
@@ -207,9 +203,7 @@ pub fn parameters_requirement(info: &MachineInfo) -> Requirement {
         && parameters
             .iter()
             .any(|item| item.starts_with("amdgpu.gttsize="));
-    let hides_npu = parameters
-        .iter()
-        .any(|item| item.starts_with(PARAM_IOMMU_OFF));
+    let hides_npu = cmdline_hides_npu(&parameters.join(" "));
 
     let mut missing: Vec<String> = Vec::new();
     if !has_passthrough {

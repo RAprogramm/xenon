@@ -96,6 +96,18 @@ impl HfApi {
     }
 }
 
+/// The direct download address of one file of a repository.
+///
+/// # Arguments
+///
+/// * `repo` — the repository on Hugging Face.
+/// * `revision` — the branch, tag, or commit the file is read from.
+/// * `path` — the file path inside the repository.
+#[must_use]
+pub fn resolve_url(repo: &str, revision: &str, path: &str) -> String {
+    format!("https://huggingface.co/{repo}/resolve/{revision}/{path}")
+}
+
 /// The file entries of a tree JSON document, keeping only well-formed hashes.
 ///
 /// # Arguments
@@ -137,6 +149,14 @@ mod tests {
     fn test_hf_api_creation() {
         let api = HfApi::new();
         assert!(format!("{api:?}").contains("peonist-ai/halogen-qwen3.8-flash-next"));
+    }
+
+    #[test]
+    fn the_resolve_url_carries_repo_revision_and_path() {
+        assert_eq!(
+            resolve_url("peonist-ai/model", "main", "files/model.hgn"),
+            "https://huggingface.co/peonist-ai/model/resolve/main/files/model.hgn"
+        );
     }
 
     #[test]

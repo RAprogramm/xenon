@@ -45,6 +45,10 @@ pub async fn probe_npu_models(config: &Config) -> AppResult<()> {
     println!();
     println!("  {:<26} {:<26} {:>9}  answer", "MODEL", "ROUTE", "TIME");
 
+    let client = reqwest::Client::builder()
+        .timeout(std::time::Duration::from_secs(180))
+        .build()?;
+
     for mid in sides {
         let task = tasks_map.get(&mid).cloned().unwrap_or_default();
         let (route, payload, content_type, body) = build_probe_request(&mid, &task);
@@ -58,17 +62,13 @@ pub async fn probe_npu_models(config: &Config) -> AppResult<()> {
         }
 
         let start = std::time::Instant::now();
-        let result = make_probe_call(port, &api_key, &route, payload, content_type, body).await;
+        let result =
+            make_probe_call(&client, port, &api_key, &route, payload, content_type, body).await;
         let elapsed = start.elapsed().as_millis();
 
         match result {
-            Ok(body) => {
-                let note = format_response_body(&route, &body);
-                println!("  {mid:<26} {route:<26} {elapsed:>7}ms  {note}");
-            }
-            Err(e) => {
-                println!("  {mid:<26} {route:<26} {elapsed:>7}ms  {e}");
-            }
+            Ok(note) => println!("  {mid:<26} {route:<26} {elapsed:>7}ms  {note}"),
+            Err(e) => println!("  {mid:<26} {route:<26} {elapsed:>7}ms  {e}")
         }
     }
 
@@ -189,17 +189,15 @@ fn generate_silent_wav(seconds: u32) -> Vec<u8> {
 }
 
 async fn make_probe_call(
+    client: &reqwest::Client,
     port: u16,
     api_key: &str,
     route: &str,
     payload: Option<serde_json::Value>,
     content_type: Option<String>,
     body: Option<Vec<u8>>
-) -> AppResult<Vec<u8>> {
+) -> AppResult<String> {
     let url = format!("http://127.0.0.1:{port}{route}");
-    let client = reqwest::Client::builder()
-        .timeout(std::time::Duration::from_secs(180))
-        .build()?;
 
     let mut req = client.post(&url);
     if !api_key.is_empty() {
@@ -226,7 +224,7 @@ async fn make_probe_call(
             message: format!("the server answered {status}: {snippet}")
         });
     }
-    Ok(body.to_vec())
+    Ok(format_response_body(route, &body))
 }
 
 fn format_response_body(route: &str, body: &[u8]) -> String {

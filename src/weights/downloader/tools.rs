@@ -114,15 +114,7 @@ pub async fn download_with_hf_cli(
     excludes: &[String],
     progress: Option<ProgressCallback>
 ) -> AppResult<DownloadResult> {
-    let mut cmd = Command::new("hf");
-    cmd.args(["download", repo, "--local-dir", &dir.to_string_lossy()]);
-    for excl in excludes {
-        cmd.args(["--exclude", excl]);
-    }
-    cmd.env("HF_HUB_OFFLINE", "0");
-    cmd.env("HF_HUB_DOWNLOAD_TIMEOUT", "30");
-
-    run_hf_child(cmd, progress, "hf").await
+    run_hf_download("hf", &[], repo, dir, excludes, progress).await
 }
 
 pub async fn download_with_uvx_hf(
@@ -131,21 +123,34 @@ pub async fn download_with_uvx_hf(
     excludes: &[String],
     progress: Option<ProgressCallback>
 ) -> AppResult<DownloadResult> {
-    let mut cmd = Command::new("uvx");
-    cmd.args([
-        "hf",
-        "download",
-        repo,
-        "--local-dir",
-        &dir.to_string_lossy()
-    ]);
+    run_hf_download("uvx", &["hf"], repo, dir, excludes, progress).await
+}
+
+/// Run one `hf download` through its tool: `hf` itself, or `hf` behind
+/// another tool that takes the `hf` command as a prefix argument.
+///
+/// # Errors
+///
+/// Returns an error when the tool cannot be started.
+async fn run_hf_download(
+    tool: &'static str,
+    prefix: &[&str],
+    repo: &str,
+    dir: &Path,
+    excludes: &[String],
+    progress: Option<ProgressCallback>
+) -> AppResult<DownloadResult> {
+    let mut cmd = Command::new(tool);
+    cmd.args(prefix);
+    cmd.args(["download", repo, "--local-dir"]);
+    cmd.arg(&*dir.to_string_lossy());
     for excl in excludes {
         cmd.args(["--exclude", excl]);
     }
     cmd.env("HF_HUB_OFFLINE", "0");
     cmd.env("HF_HUB_DOWNLOAD_TIMEOUT", "30");
 
-    run_hf_child(cmd, progress, "uvx").await
+    run_hf_child(cmd, progress, tool).await
 }
 
 pub async fn download_with_podman_hf(

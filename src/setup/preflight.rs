@@ -6,10 +6,10 @@
 use std::process::Command;
 
 use crate::{
-    cli::output::{have, ok, warn},
+    cli::output::{have, ok},
     error::{AppError, AppResult},
     system::{
-        bootloader::grub_rebuild_cmd,
+        bootloader::{CmdlineRepair, grub_rebuild_cmd, repair_kernel_cmdline},
         check::{PARAM_GTT_SIZE, PARAM_IOMMU, PARAM_IOMMU_OFF, PARAM_TTM, is_passthrough}
     }
 };
@@ -201,115 +201,53 @@ fn check_kernel_params() -> AppResult<()> {
     Ok(())
 }
 
-/// Write new content over a file, keeping a timestamped copy of the old one.
-///
-/// # Arguments
-///
-/// * `path` — the file to replace.
-/// * `content` — the content the file gets.
-///
-/// # Errors
-///
-/// Returns an error when the copy or the write fails.
-fn backup_and_write(path: &str, content: String) -> AppResult<()> {
-    let backup = format!(
-        "{}.bak.{}",
-        path,
-        chrono::Local::now().format("%Y%m%d-%H%M%S")
-    );
-    std::fs::copy(path, &backup)?;
-    std::fs::write(path, content)?;
-
-    Ok(())
-}
-
 /// Apply kernel parameter fixes (requires root).
 ///
 /// # Errors
 ///
 /// Returns an error when the operation fails.
 pub fn apply_kernel_params() -> AppResult<()> {
-    use crate::cli::output::ok;
+    use crate::cli::output::{ok, warn};
 
     ok("The kernel parameters are on their way in.");
 
-    let cmdline_path = "/etc/default/grub";
+    let params = [
+        PARAM_IOMMU.to_string(),
+        PARAM_TTM.to_string(),
+        PARAM_GTT_SIZE.to_string()
+    ];
 
-    if std::path::Path::new(cmdline_path).exists() {
-        let mut content = std::fs::read_to_string(cmdline_path)?;
-
-        content = content.replace(PARAM_IOMMU_OFF, "");
-
-        let key = "GRUB_CMDLINE_LINUX_DEFAULT=\"";
-        let Some(found) = content.find(key) else {
-            return Err(AppError::Generic {
-                message: format!(
-                    "{cmdline_path} carries no GRUB_CMDLINE_LINUX_DEFAULT line — add \
-                     {PARAM_IOMMU}, {PARAM_TTM}, and {PARAM_GTT_SIZE} to the kernel command \
-                     line by hand."
-                )
-            });
-        };
-        let insert_pos = found + key.len();
-
-        if !content[insert_pos..].contains(PARAM_IOMMU) {
-            content.insert_str(insert_pos, &format!("{PARAM_IOMMU} "));
-        }
-
-        if !content.contains("ttm.pages_limit=") {
-            content.insert_str(insert_pos, &format!("{PARAM_TTM} {PARAM_GTT_SIZE} "));
-        }
-
-        backup_and_write(cmdline_path, content)?;
-
-        let rebuild_cmd = grub_rebuild_cmd();
-        let output = Command::new("sh").args(["-c", &rebuild_cmd]).output()?;
-        if output.status.success() {
-            ok("GRUB configuration updated and rebuilt.");
-        } else {
-            warn(&format!(
-                "GRUB rebuild failed — run '{rebuild_cmd}' manually"
-            ));
-        }
-    } else {
-        let cmdline_path = "/etc/kernel/cmdline";
-        if std::path::Path::new(cmdline_path).exists() {
-            let mut content = std::fs::read_to_string(cmdline_path)?;
-            content = content.replace(PARAM_IOMMU_OFF, PARAM_IOMMU);
-            if !content.contains(PARAM_IOMMU) {
-                content.push(' ');
-                content.push_str(PARAM_IOMMU);
+    match repair_kernel_cmdline(&params)? {
+        CmdlineRepair::Grub {
+            rebuilt
+        } => {
+            if rebuilt {
+                ok("GRUB configuration updated and rebuilt.");
+            } else {
+                warn(&format!(
+                    "GRUB rebuild failed — run '{}' manually",
+                    grub_rebuild_cmd()
+                ));
             }
-            if !content.contains("ttm.pages_limit=") {
-                content.push(' ');
-                content.push_str(PARAM_TTM);
-                content.push(' ');
-                content.push_str(PARAM_GTT_SIZE);
-            }
-            backup_and_write(cmdline_path, content)?;
-
-            let entries_dir = "/boot/loader/entries";
-            if std::path::Path::new(entries_dir).exists()
-                && let Ok(entries) = std::fs::read_dir(entries_dir)
-            {
-                for entry in entries.flatten() {
-                    let path = entry.path();
-                    if path.extension() != Some(std::ffi::OsStr::new("conf")) {
-                        continue;
-                    }
-                    if let Ok(mut ec) = std::fs::read_to_string(&path)
-                        && ec.contains(PARAM_IOMMU_OFF)
-                    {
-                        ec = ec.replace(PARAM_IOMMU_OFF, PARAM_IOMMU);
-                        let _ = std::fs::write(&path, ec);
-                    }
-                }
-            }
+        }
+        CmdlineRepair::CmdlineFile {
+            ..
+        } => {
             if crate::npu::host::patch_sdboot_manage()? {
                 ok("sdboot-manage options cleaned.");
             }
             ok("systemd-boot cmdline updated.");
-        } else {
+        }
+        CmdlineRepair::NoGrubKey => {
+            return Err(AppError::Generic {
+                message: format!(
+                    "/etc/default/grub carries no GRUB_CMDLINE_LINUX_DEFAULT line — add \
+                     {PARAM_IOMMU}, {PARAM_TTM}, and {PARAM_GTT_SIZE} to the kernel command \
+                     line by hand."
+                )
+            });
+        }
+        CmdlineRepair::NotFound => {
             warn("No known bootloader config found. Add kernel parameters manually.");
         }
     }

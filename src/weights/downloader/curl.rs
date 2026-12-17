@@ -1,16 +1,16 @@
 // SPDX-FileCopyrightText: 2026 RAprogramm <andrey.rozanov.vl@gmail.com>
 // SPDX-License-Identifier: MIT
 
-//! The `curl` fallback: the resumable walks, the probes and the single file.
+//! The `curl` fallback: the resumable walks of the weights and the catalog.
 
-use std::{path::Path, process::Stdio};
+use std::path::Path;
 
 use tokio::process::Command;
 
 use super::ladder::{DownloadResult, ProgressCallback};
 use crate::{
-    error::AppResult,
-    weights::{HF_RESOLVE_URL, VISION_FILE, quant_files_for_checkpoint}
+    error::{AppError, AppResult},
+    weights::{HF_RESOLVE_URL, VISION_FILE, quant_files_for_checkpoint, resolve_url}
 };
 
 pub async fn download_with_curl(
@@ -50,24 +50,7 @@ pub async fn download_with_curl(
             std::fs::create_dir_all(parent)?;
         }
 
-        let mut cmd = Command::new("curl");
-        cmd.args([
-            "-fL",
-            "-C",
-            "-",
-            "--retry",
-            "3",
-            "--retry-delay",
-            "5",
-            "-o",
-            &dest.to_string_lossy(),
-            &url
-        ]);
-
-        let mut child = cmd.stdout(Stdio::piped()).stderr(Stdio::piped()).spawn()?;
-
-        let status = child.wait().await?;
-        if !status.success() {
+        if !curl_download(&dest, &url).await? {
             return Ok(DownloadResult::Failed(format!("curl failed for {file}")));
         }
 
@@ -134,23 +117,8 @@ pub async fn download_repo_with_curl(
             std::fs::create_dir_all(parent)?;
         }
 
-        let url = format!("https://huggingface.co/{repo}/resolve/main/{}", file.path);
-        let status = Command::new("curl")
-            .args([
-                "-fL",
-                "-C",
-                "-",
-                "--retry",
-                "3",
-                "--retry-delay",
-                "5",
-                "-o",
-                &dest.to_string_lossy(),
-                &url
-            ])
-            .status()
-            .await?;
-        if !status.success() {
+        let url = resolve_url(repo, "main", &file.path);
+        if !curl_download(&dest, &url).await? {
             return Ok(DownloadResult::Failed(format!(
                 "curl failed for {}",
                 file.path
@@ -168,7 +136,12 @@ pub async fn download_repo_with_curl(
         }
 
         if let Some(expected) = &file.sha256 {
-            let actual = crate::hash::verify_file_sha256(&dest)?;
+            let actual =
+                tokio::task::spawn_blocking(move || crate::hash::verify_file_sha256(&dest))
+                    .await
+                    .map_err(|_| AppError::Generic {
+                        message: "the checksum read was interrupted".to_string()
+                    })??;
             if actual != *expected {
                 return Ok(DownloadResult::Failed(format!(
                     "Checksum mismatch for {}",
@@ -183,4 +156,38 @@ pub async fn download_repo_with_curl(
     }
 
     Ok(DownloadResult::Success)
+}
+
+/// Run one resumable `curl` download.
+///
+/// # Arguments
+///
+/// * `dest` — the file the download lands in.
+/// * `url` — the address the file is fetched from.
+///
+/// # Returns
+///
+/// `Ok(true)` when curl exited successfully.
+///
+/// # Errors
+///
+/// Returns an error when curl cannot be started.
+async fn curl_download(dest: &Path, url: &str) -> AppResult<bool> {
+    let status = Command::new("curl")
+        .args([
+            "-fL",
+            "-C",
+            "-",
+            "--retry",
+            "3",
+            "--retry-delay",
+            "5",
+            "-o",
+            &dest.to_string_lossy(),
+            url
+        ])
+        .status()
+        .await?;
+
+    Ok(status.success())
 }

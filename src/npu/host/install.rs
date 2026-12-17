@@ -7,7 +7,10 @@ use std::{os::unix::fs::PermissionsExt, process::Command};
 
 use crate::{
     error::{AppError, AppResult},
-    system::{bootloader::grub_rebuild_cmd, check::PARAM_IOMMU_OFF}
+    system::{
+        bootloader::{CmdlineRepair, backup_and_write, grub_rebuild_cmd, repair_kernel_cmdline},
+        check::PARAM_IOMMU_OFF
+    }
 };
 
 const UPSTREAM: &str =
@@ -81,11 +84,43 @@ fn install_iommu_fix() -> AppResult<bool> {
         return Ok(true);
     }
 
-    if patch_systemd_boot()? {
-        return Ok(true);
+    let cleaned = patch_sdboot_manage()?;
+    if cleaned {
+        println!("  {PARAM_IOMMU_OFF} removed from LINUX_OPTIONS in {SDBOOT_MANAGE_CONF}");
     }
 
-    patch_grub()
+    let repaired = repair_kernel_cmdline(&[IOMMU_ARGUMENT.to_string()])?;
+    let changed = matches!(
+        repaired,
+        CmdlineRepair::Grub { .. } | CmdlineRepair::CmdlineFile { .. }
+    );
+
+    match repaired {
+        CmdlineRepair::Grub {
+            rebuilt
+        } => {
+            println!("  {IOMMU_ARGUMENT} added to /etc/default/grub");
+            if rebuilt {
+                println!("  grub.cfg rebuilt");
+            } else {
+                eprintln!(
+                    "  \x1b[33mgrub rebuild failed — run '{}' by hand\x1b[0m",
+                    grub_rebuild_cmd()
+                );
+            }
+        }
+        CmdlineRepair::CmdlineFile {
+            entries
+        } => {
+            println!("  {PARAM_IOMMU_OFF} replaced with {IOMMU_ARGUMENT} in /etc/kernel/cmdline");
+            for name in entries {
+                println!("  patched {name}");
+            }
+        }
+        CmdlineRepair::NoGrubKey | CmdlineRepair::NotFound => {}
+    }
+
+    Ok(cleaned || changed)
 }
 
 /// Add the IOMMU argument to every kernel entry grubby knows.
@@ -156,54 +191,6 @@ fn kernels_hiding_iommu(info: &str) -> Vec<&str> {
     found
 }
 
-/// Add the IOMMU argument to the systemd-boot entries.
-///
-/// # Returns
-///
-/// `Ok(true)` when an entry was changed.
-///
-/// # Errors
-///
-/// Returns an error when the operation fails.
-fn patch_systemd_boot() -> AppResult<bool> {
-    let fixed = patch_sdboot_manage()?;
-    if fixed {
-        println!("  {PARAM_IOMMU_OFF} removed from LINUX_OPTIONS in {SDBOOT_MANAGE_CONF}");
-    }
-
-    if !std::path::Path::new("/etc/kernel/cmdline").exists() {
-        return Ok(fixed);
-    }
-
-    patch_cmdline_file("/etc/kernel/cmdline")?;
-    println!("  {PARAM_IOMMU_OFF} replaced with {IOMMU_ARGUMENT} in /etc/kernel/cmdline");
-
-    let entries_dir = "/boot/loader/entries";
-    if std::path::Path::new(entries_dir).exists()
-        && let Ok(entries) = std::fs::read_dir(entries_dir)
-    {
-        for entry in entries.flatten() {
-            let path = entry.path();
-            if path.extension() != Some(std::ffi::OsStr::new("conf")) {
-                continue;
-            }
-            if let Ok(content) = std::fs::read_to_string(&path)
-                && content.contains(PARAM_IOMMU_OFF)
-            {
-                let new_content = content.replace(PARAM_IOMMU_OFF, IOMMU_ARGUMENT);
-                if std::fs::write(&path, new_content).is_ok() {
-                    let name = path
-                        .file_name()
-                        .map_or_else(String::new, |n| n.to_string_lossy().to_string());
-                    println!("  patched {name}");
-                }
-            }
-        }
-    }
-
-    Ok(true)
-}
-
 /// Remove the hiding argument from the options config.
 ///
 /// `sdboot-manage` appends its `LINUX_OPTIONS` verbatim to every boot entry
@@ -227,13 +214,7 @@ pub fn patch_sdboot_manage() -> AppResult<bool> {
         return Ok(false);
     };
 
-    let backup = format!(
-        "{}.bak.{}",
-        SDBOOT_MANAGE_CONF,
-        chrono::Local::now().format("%Y%m%d-%H%M%S")
-    );
-    std::fs::copy(SDBOOT_MANAGE_CONF, &backup)?;
-    std::fs::write(SDBOOT_MANAGE_CONF, stripped)?;
+    backup_and_write(std::path::Path::new(SDBOOT_MANAGE_CONF), &stripped)?;
 
     Ok(true)
 }
@@ -291,50 +272,6 @@ fn strip_iommu_off(content: &str) -> Option<String> {
     changed.then_some(out)
 }
 
-/// Add the IOMMU argument to the GRUB configuration.
-///
-/// # Returns
-///
-/// `Ok(true)` when the configuration was changed.
-///
-/// # Errors
-///
-/// Returns an error when the operation fails.
-fn patch_grub() -> AppResult<bool> {
-    if !std::path::Path::new("/etc/default/grub").exists() {
-        return Ok(false);
-    }
-
-    let mut content = std::fs::read_to_string("/etc/default/grub")?;
-    let marker = "GRUB_CMDLINE_LINUX_DEFAULT=\"";
-    if !content.contains(PARAM_IOMMU_OFF) || !content.contains(marker) {
-        return Ok(false);
-    }
-
-    std::fs::copy(
-        "/etc/default/grub",
-        format!(
-            "/etc/default/grub.bak.{}",
-            chrono::Local::now().format("%Y%m%d-%H%M%S")
-        )
-    )?;
-    content = content.replace(PARAM_IOMMU_OFF, "");
-
-    content = content.replacen(marker, &format!("{marker}{IOMMU_ARGUMENT} "), 1);
-    std::fs::write("/etc/default/grub", content)?;
-    println!("  {IOMMU_ARGUMENT} added to /etc/default/grub");
-
-    let grub_rebuild = grub_rebuild_cmd();
-    let output = Command::new("sh").args(["-c", &grub_rebuild]).output()?;
-    if output.status.success() {
-        println!("  grub.cfg rebuilt");
-    } else {
-        eprintln!("  \x1b[33mgrub rebuild failed — run '{grub_rebuild}' by hand\x1b[0m");
-    }
-
-    Ok(true)
-}
-
 /// Install the fabric clock unit and enable it.
 ///
 /// # Errors
@@ -389,31 +326,6 @@ fn install_fabric_clock_unit() -> AppResult<()> {
         println!("  {line}");
     }
 
-    Ok(())
-}
-
-/// Replace the IOMMU argument in a kernel command line file.
-///
-/// # Errors
-///
-/// Returns an error when the operation fails.
-fn patch_cmdline_file(path: &str) -> AppResult<()> {
-    let mut content = std::fs::read_to_string(path)?;
-    let backup = format!(
-        "{}.bak.{}",
-        path,
-        chrono::Local::now().format("%Y%m%d-%H%M%S")
-    );
-    std::fs::copy(path, &backup)?;
-
-    content = content.replace(PARAM_IOMMU_OFF, IOMMU_ARGUMENT);
-
-    if !content.contains(IOMMU_ARGUMENT) {
-        let argument = format!(" {IOMMU_ARGUMENT}");
-        content.push_str(&argument);
-    }
-
-    std::fs::write(path, content)?;
     Ok(())
 }
 
