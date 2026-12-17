@@ -6,6 +6,7 @@
 //! The wrapper exists for one machine class, so it reads the machine first and
 //! tells what it found and what is still missing before anything starts.
 
+pub mod bootloader;
 pub mod check;
 pub mod machine;
 pub mod report;

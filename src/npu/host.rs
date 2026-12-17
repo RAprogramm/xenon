@@ -10,7 +10,10 @@ use crate::{
     error::{AppError, AppResult},
     npu::load_manifest,
     registry::npu::npu_dir,
-    system::check::{PARAM_IOMMU_OFF, is_passthrough}
+    system::{
+        bootloader::grub_rebuild_cmd,
+        check::{PARAM_IOMMU_OFF, is_passthrough}
+    }
 };
 
 /// The upstream folder that holds the fabric clock files.
@@ -688,46 +691,6 @@ fn patch_cmdline_file(path: &str) -> AppResult<()> {
 
     std::fs::write(path, content)?;
     Ok(())
-}
-
-/// The command that rebuilds the boot configuration.
-///
-/// # Returns
-///
-/// The command line that rebuilds the boot configuration.
-fn grub_rebuild_cmd() -> String {
-    let id = std::fs::read_to_string("/etc/os-release")
-        .ok()
-        .and_then(|content| {
-            content.lines().find_map(|line| {
-                line.strip_prefix("ID=")
-                    .map(|value| value.trim_matches('"').to_string())
-            })
-        })
-        .unwrap_or_default();
-
-    match id.as_str() {
-        "ubuntu" | "debian" => {
-            if which::which("update-grub").is_ok() {
-                "update-grub".to_string()
-            } else {
-                "grub-mkconfig -o /boot/grub/grub.cfg".to_string()
-            }
-        }
-        "fedora" | "rhel" | "centos" | "rocky" | "almalinux" => {
-            "grub2-mkconfig -o /boot/grub2/grub.cfg".to_string()
-        }
-        "arch" => "grub-mkconfig -o /boot/grub/grub.cfg".to_string(),
-        _ => {
-            if which::which("update-grub").is_ok() {
-                "update-grub".to_string()
-            } else if which::which("grub2-mkconfig").is_ok() {
-                "grub2-mkconfig -o /boot/grub2/grub.cfg".to_string()
-            } else {
-                "grub-mkconfig -o /boot/grub/grub.cfg".to_string()
-            }
-        }
-    }
 }
 
 #[cfg(test)]

@@ -3,16 +3,14 @@
 
 //! NPU manifest loading and caching.
 
-use std::{
-    path::PathBuf,
-    sync::{Arc, LazyLock}
-};
+use std::sync::{Arc, LazyLock};
 
 use tokio::sync::Mutex;
 
 use crate::{
     config::Config,
     error::{AppError, AppResult},
+    paths::cache_dir,
     registry::npu::NpuManifest
 };
 
@@ -21,14 +19,6 @@ const MANIFEST_FILE: &str = "npu-manifest.txt";
 
 /// The file the digest of the cached manifest's image lives in.
 const DIGEST_FILE: &str = "npu-manifest.image";
-
-/// The folder the manifest cache lives in.
-fn cache_dir() -> PathBuf {
-    dirs::cache_dir()
-        .or_else(|| dirs::home_dir().map(|home| home.join(".cache")))
-        .unwrap_or_else(|| PathBuf::from(".cache"))
-        .join("xenon")
-}
 
 /// The digest the local image carries.
 ///

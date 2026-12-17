@@ -8,7 +8,10 @@ use std::process::Command;
 use crate::{
     cli::output::{have, ok, warn},
     error::{AppError, AppResult},
-    system::check::{PARAM_GTT_SIZE, PARAM_IOMMU, PARAM_IOMMU_OFF, PARAM_TTM, is_passthrough}
+    system::{
+        bootloader::grub_rebuild_cmd,
+        check::{PARAM_GTT_SIZE, PARAM_IOMMU, PARAM_IOMMU_OFF, PARAM_TTM, is_passthrough}
+    }
 };
 
 /// Run all preflight checks.
@@ -198,45 +201,6 @@ fn check_kernel_params() -> AppResult<()> {
     Ok(())
 }
 
-/// Get the GRUB rebuild command for the current distro.
-#[must_use]
-pub fn grub_rebuild_cmd() -> String {
-    let id = std::fs::read_to_string("/etc/os-release")
-        .ok()
-        .and_then(|s| {
-            for line in s.lines() {
-                if line.starts_with("ID=") {
-                    return Some(line.trim_start_matches("ID=").trim_matches('"').to_string());
-                }
-            }
-            None
-        })
-        .unwrap_or_default();
-
-    match id.as_str() {
-        "ubuntu" | "debian" => {
-            if which::which("update-grub").is_ok() {
-                "update-grub".to_string()
-            } else {
-                "grub-mkconfig -o /boot/grub/grub.cfg".to_string()
-            }
-        }
-        "fedora" | "rhel" | "centos" | "rocky" | "almalinux" => {
-            "grub2-mkconfig -o /boot/grub2/grub.cfg".to_string()
-        }
-        "arch" => "grub-mkconfig -o /boot/grub/grub.cfg".to_string(),
-        _ => {
-            if which::which("update-grub").is_ok() {
-                "update-grub".to_string()
-            } else if which::which("grub2-mkconfig").is_ok() {
-                "grub2-mkconfig -o /boot/grub2/grub.cfg".to_string()
-            } else {
-                "grub-mkconfig -o /boot/grub/grub.cfg".to_string()
-            }
-        }
-    }
-}
-
 /// Write new content over a file, keeping a timestamped copy of the old one.
 ///
 /// # Arguments
@@ -352,15 +316,4 @@ pub fn apply_kernel_params() -> AppResult<()> {
 
     ok("Kernel parameters applied. Reboot required for changes to take effect.");
     Ok(())
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn test_grub_rebuild_cmd() {
-        let cmd = grub_rebuild_cmd();
-        assert_ne!(cmd, "");
-    }
 }

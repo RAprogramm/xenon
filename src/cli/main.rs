@@ -272,28 +272,8 @@ fn create_config(path: &std::path::Path) -> AppResult<Config> {
 fn write_machine_config(config: &Config, path: &std::path::Path) -> AppResult<()> {
     if let Some(parent) = path.parent() {
         std::fs::create_dir_all(parent)?;
-        set_private_permissions(parent)?;
+        crate::config::set_private_permissions(parent)?;
     }
 
     crate::setup::writer::write_config(config)
-}
-
-/// Set the permissions of a folder so only its owner reaches it.
-///
-/// # Arguments
-///
-/// * `path` — the folder to protect.
-///
-/// # Returns
-///
-/// `Ok(())` when the permissions were set.
-fn set_private_permissions(path: &std::path::Path) -> AppResult<()> {
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        let mut permissions = std::fs::metadata(path)?.permissions();
-        permissions.set_mode(0o700);
-        std::fs::set_permissions(path, permissions)?;
-    }
-    Ok(())
 }

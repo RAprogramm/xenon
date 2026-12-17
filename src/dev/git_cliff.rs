@@ -20,12 +20,8 @@ use crate::error::{AppError, AppResult};
 const VERSION: &str = "2.14.2";
 
 /// The folder the fetched release lives in.
-fn cache_dir() -> PathBuf {
-    dirs::cache_dir()
-        .unwrap_or_else(|| PathBuf::from(".cache"))
-        .join("xenon")
-        .join("git-cliff")
-        .join(VERSION)
+fn release_dir() -> PathBuf {
+    crate::paths::cache_dir().join("git-cliff").join(VERSION)
 }
 
 /// The archive that holds the binary for this machine.
@@ -179,7 +175,7 @@ fn unpack(archive: &Path, directory: &Path) -> AppResult<PathBuf> {
 /// Fetch the pinned release into the cache folder.
 fn fetch() -> AppResult<PathBuf> {
     let archive = archive_name()?;
-    let directory = cache_dir();
+    let directory = release_dir();
     std::fs::create_dir_all(&directory)?;
 
     let downloaded = directory.join(&archive);
@@ -211,7 +207,7 @@ pub fn program() -> AppResult<PathBuf> {
         return Ok(path);
     }
 
-    let cached = cache_dir().join("git-cliff");
+    let cached = release_dir().join("git-cliff");
     if cached.is_file() {
         return Ok(cached);
     }

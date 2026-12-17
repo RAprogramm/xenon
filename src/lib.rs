@@ -18,6 +18,7 @@ pub mod integrations;
 pub mod models;
 pub mod notify;
 pub mod npu;
+pub mod paths;
 pub mod podman;
 pub mod refresh;
 pub mod registry;

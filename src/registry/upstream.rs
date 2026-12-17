@@ -26,7 +26,10 @@ use std::{
 
 use serde::{Deserialize, Serialize};
 
-use crate::error::{AppError, AppResult};
+use crate::{
+    error::{AppError, AppResult},
+    paths::cache_dir
+};
 /// Image repository published by the upstream author.
 pub const IMAGE_REPOSITORY: &str = "ghcr.io/peonist-ai/halogen-flash-server";
 /// Host serving that repository.
@@ -336,14 +339,6 @@ fn empty_registry() -> UpstreamRegistry {
         },
         models:     BTreeMap::new()
     }
-}
-
-/// Directory the cache lives in.
-fn cache_dir() -> PathBuf {
-    dirs::cache_dir()
-        .or_else(|| dirs::home_dir().map(|home| home.join(".cache")))
-        .unwrap_or_else(|| PathBuf::from(".cache"))
-        .join("xenon")
 }
 
 /// Path of the cache file.
