@@ -4,14 +4,13 @@
 //! The refresh timer: the user systemd units that keep the widget files
 //! current, and the entry point of the command.
 
-use std::path::PathBuf;
-
 use super::env::write_files;
 use crate::{
     cli::output::{info, ok},
     config::Config,
     error::{AppError, AppResult},
-    server
+    server,
+    system::systemd::{systemctl, unit_dir, user_systemd_reachable}
 };
 
 /// The unit the refresh runs under.
@@ -46,54 +45,6 @@ pub async fn run(config: &Config, timer: bool, no_timer: bool) -> AppResult<()> 
         ));
         Ok(())
     }
-}
-
-/// The directory the user units of systemd live in.
-fn unit_dir() -> PathBuf {
-    dirs::home_dir()
-        .unwrap_or_else(|| PathBuf::from("/"))
-        .join(".config/systemd/user")
-}
-
-/// Whether the machine answers as a user systemd instance.
-async fn user_systemd_reachable() -> bool {
-    tokio::process::Command::new("systemctl")
-        .args(["--user", "show-environment"])
-        .output()
-        .await
-        .is_ok_and(|output| output.status.success())
-}
-
-/// Run one `systemctl --user` command and fail when it does not work.
-///
-/// # Arguments
-///
-/// * `args` — the command and its arguments, without `--user`.
-///
-/// # Errors
-///
-/// Returns an error when systemd cannot be reached or answers with a failure.
-async fn systemctl(args: &[&str]) -> AppResult<()> {
-    let output = tokio::process::Command::new("systemctl")
-        .arg("--user")
-        .args(args)
-        .output()
-        .await
-        .map_err(|error| AppError::Generic {
-            message: format!("systemctl did not answer: {error}")
-        })?;
-
-    if !output.status.success() {
-        return Err(AppError::Generic {
-            message: format!(
-                "`systemctl --user {}` did not work: {}",
-                args.join(" "),
-                String::from_utf8_lossy(&output.stderr).trim()
-            )
-        });
-    }
-
-    Ok(())
 }
 
 /// Install the timer that refreshes the widget files every 10 seconds.

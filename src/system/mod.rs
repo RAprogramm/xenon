@@ -10,6 +10,7 @@ pub mod bootloader;
 pub mod check;
 pub mod machine;
 pub mod report;
+pub mod systemd;
 
 pub use check::{MachineCheck, Requirement, State};
 pub use machine::MachineInfo;

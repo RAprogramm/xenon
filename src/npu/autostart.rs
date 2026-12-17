@@ -8,62 +8,15 @@ use std::path::PathBuf;
 use crate::{
     cli::output::{info, ok},
     config::Config,
-    error::{AppError, AppResult}
+    error::{AppError, AppResult},
+    system::systemd::{systemctl, unit_dir, user_systemd_reachable}
 };
 
 const SERVICE_NAME: &str = "halogen-flash.service";
 
-/// The directory the user units of systemd live in.
-fn unit_dir() -> PathBuf {
-    dirs::home_dir()
-        .unwrap_or_else(|| PathBuf::from("/"))
-        .join(".config/systemd/user")
-}
-
 /// The path of the autostart unit.
 fn unit_path() -> PathBuf {
     unit_dir().join(SERVICE_NAME)
-}
-
-/// Whether the machine answers as a user systemd instance.
-async fn user_systemd_reachable() -> bool {
-    tokio::process::Command::new("systemctl")
-        .args(["--user", "show-environment"])
-        .output()
-        .await
-        .is_ok_and(|output| output.status.success())
-}
-
-/// Run one `systemctl --user` command and fail when it does not work.
-///
-/// # Arguments
-///
-/// * `args` — the command and its arguments, without `--user`.
-///
-/// # Errors
-///
-/// Returns an error when systemd cannot be reached or answers with a failure.
-async fn systemctl(args: &[&str]) -> AppResult<()> {
-    let output = tokio::process::Command::new("systemctl")
-        .arg("--user")
-        .args(args)
-        .output()
-        .await
-        .map_err(|error| AppError::Generic {
-            message: format!("systemctl did not answer: {error}")
-        })?;
-
-    if !output.status.success() {
-        return Err(AppError::Generic {
-            message: format!(
-                "`systemctl --user {}` did not work: {}",
-                args.join(" "),
-                String::from_utf8_lossy(&output.stderr).trim()
-            )
-        });
-    }
-
-    Ok(())
 }
 
 /// Show autostart status
