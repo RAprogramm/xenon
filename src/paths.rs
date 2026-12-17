@@ -50,9 +50,10 @@ fn write_temporary(path: &Path, content: &str, mode: Option<u32>) -> AppResult<(
 
     let result = (|| -> AppResult<()> {
         use std::io::Write as _;
-        let mut file = std::fs::File::create(&temporary)?;
+        let mut file = open_temporary(&temporary, mode)?;
         file.write_all(content.as_bytes())?;
         file.sync_all()?;
+        drop(file);
         apply_mode(&temporary, mode)?;
         std::fs::rename(&temporary, path)?;
         Ok(())
@@ -62,6 +63,25 @@ fn write_temporary(path: &Path, content: &str, mode: Option<u32>) -> AppResult<(
         let _ = std::fs::remove_file(&temporary);
     }
     result
+}
+
+/// Create the temporary file carrying the caller's mode from the first byte,
+/// so a private file is never world-readable, even for a moment.
+#[cfg(unix)]
+fn open_temporary(temporary: &Path, mode: Option<u32>) -> AppResult<std::fs::File> {
+    use std::os::unix::fs::OpenOptionsExt as _;
+    let mut options = std::fs::OpenOptions::new();
+    options.create(true).write(true).truncate(true);
+    if let Some(mode) = mode {
+        options.mode(mode);
+    }
+    Ok(options.open(temporary)?)
+}
+
+/// The mode does not exist at creation off Unix; the write keeps the defaults.
+#[cfg(not(unix))]
+fn open_temporary(temporary: &Path, _mode: Option<u32>) -> AppResult<std::fs::File> {
+    std::fs::File::create(temporary).map_err(Into::into)
 }
 
 /// Give the temporary file the mode the caller asked for.
