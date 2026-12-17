@@ -94,6 +94,15 @@ impl Tree {
         node
     }
 
+    /// A fixed-width blank: the indent step that nests a row under the one
+    /// above it.
+    pub fn indent(&mut self, px: f32) -> u32 {
+        let node = self.add(Kind::Text, "");
+        self.node(node).style.width = px;
+        node
+    }
+
+
     /// An inset grouped section: its children read as separated rows.
     pub fn group(&mut self, kids: &[u32]) -> u32 {
         let node = self.add(Kind::Group, "");

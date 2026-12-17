@@ -46,6 +46,12 @@ const TITLE_PX: f32 = 20.0;
 const CAPTION_PX: f32 = 13.0;
 /// The icon of one status row, in px.
 const ICON_PX: f32 = 16.0;
+/// The indent of a nested row: the icon width plus the gap, so a nested
+/// icon sits under the label of the row above it.
+const INDENT_PX: f32 = ICON_PX + ROW_GAP;
+/// The sidecar names: one step smaller than the captions, so the longest
+/// name stays on one line in a two-column grid.
+const SIDECAR_PX: f32 = 12.0;
 /// The header icon, beside the title, in px.
 const HEADER_ICON_PX: f32 = 22.0;
 /// The icon of one widget tile, in px.
@@ -63,7 +69,7 @@ const LOG_ENTRY_PX: f32 = 21.0;
 /// The characters that fit one log line of the widget.
 const WIDGET_LOG_CHARS: usize = 44;
 /// The height of the panel in logical px, as declared in plugin.toml.
-const PANEL_HEIGHT_PX: f32 = 700.0;
+const PANEL_HEIGHT_PX: f32 = 740.0;
 /// The panel chrome around the log lines, in px: header, tabs, footer,
 /// padding and the plugin line the host draws.
 const LOG_PANEL_CHROME_PX: f32 = 224.0;
@@ -101,7 +107,26 @@ enum Stage {
 enum Tab {
     #[default]
     Status,
+    Model,
     Log
+}
+
+/// The tab a choice value names.
+fn tab_of(value: &str) -> Tab {
+    match value {
+        "log" => Tab::Log,
+        "model" => Tab::Model,
+        _ => Tab::Status
+    }
+}
+
+/// The choice value of a tab.
+fn tab_name(tab: Tab) -> &'static str {
+    match tab {
+        Tab::Status => "status",
+        Tab::Model => "model",
+        Tab::Log => "log"
+    }
 }
 
 /// Everything the views remember between calls: small, nothing that grows.
@@ -124,7 +149,9 @@ struct State {
     /// The open desktop widget tab.
     tab:        Tab,
     /// The open panel tab.
-    panel_tab:  Tab
+    panel_tab:  Tab,
+    /// Whether the NPU sidecar list is expanded.
+    npu_open:   bool
 }
 
 thread_local! {
@@ -491,18 +518,12 @@ fn activity_caption(status: &Status) -> String {
     text
 }
 
-/// The status rows in one group.
-fn status_group(t: &mut Tree, status: &Status) -> u32 {
-    let sidecars = status.get("NPU");
-    let sidecars = if sidecars.is_empty() {
-        "0".to_string()
-    } else {
-        (sidecars.split(',').count()).to_string()
-    };
-
+/// The status rows in one group, the NPU row last and the sidecar list
+/// under it when it is open.
+fn status_group(t: &mut Tree, status: &Status, npu_open: bool) -> u32 {
     let generated = grouped(status.get("GENERATED"));
 
-    let rows = vec![
+    let mut rows = vec![
         line(t, "package", "Model", or_dash(status.get("MODEL"))),
         line(t, "info", "Version", or_dash(status.get("VERSION"))),
         line(t, "workflow", "In flight", or_zero(status.get("IN_FLIGHT"))),
@@ -513,9 +534,109 @@ fn status_group(t: &mut Tree, status: &Status) -> u32 {
         line(t, "sparkles", "Generated", or_dash(&generated)),
         line(t, "memory", "KV cache", &kv_text(status)),
         line(t, "search", "Search", or_dash(status.get("SEARCH"))),
-        line(t, "cpu", "NPU sidecars", &sidecars),
+        npu_row(t, status, npu_open),
+    ];
+    if npu_open {
+        rows.push(sidecar_grid(t, status));
+    }
+    t.group(&rows)
+}
+
+/// The NPU sidecar row: the count with a chevron, and the names of the
+/// sidecars when the chevron opens the list.
+fn npu_row(t: &mut Tree, status: &Status, open: bool) -> u32 {
+    let sidecars = status.get("NPU");
+    let count = if sidecars.is_empty() {
+        "0".to_string()
+    } else {
+        (sidecars.split(',').count()).to_string()
+    };
+
+    let glyph = t.icon("cpu", ICON_PX);
+    t.tone(glyph, Tone::Muted);
+    let label = t.text("NPU sidecars", 0.0);
+    t.tone(label, Tone::Muted);
+    t.node(label).action = "npu".into();
+    let spacer = t.add(K::Spacer, "");
+    let count = t.text(&count, 0.0);
+    t.node(count).action = "npu".into();
+    let chevron = t.icon(if open { "chevron-up" } else { "chevron-down" }, ICON_PX);
+    t.tone(chevron, Tone::Muted);
+    t.node(chevron).action = "npu".into();
+
+    let row = t.row(ROW_GAP, &[glyph, label, spacer, count, chevron]);
+    t.grow(row);
+    row
+}
+
+/// The sidecar names under an opened NPU row: an indented grid, two
+/// names to a line, so the whole list stays inside the panel.
+fn sidecar_grid(t: &mut Tree, status: &Status) -> u32 {
+    let names: Vec<u32> = status
+        .get("NPU")
+        .split(',')
+        .filter(|name| !name.is_empty())
+        .map(|name| t.text(name, SIDECAR_PX))
+        .collect();
+    let grid = t.grid(2, TIGHT_GAP, &names);
+    let step = t.indent(INDENT_PX);
+    t.row(ROW_GAP, &[step, grid])
+}
+
+/// The model tab: what the model is and what it carries.
+fn model_group(t: &mut Tree, status: &Status) -> u32 {
+    let rows = vec![
+        line(t, "package", "Model", or_dash(status.get("MODEL"))),
+        line(t, "layers", "Context", &context_text(status)),
+        line(t, "info", "Version", or_dash(status.get("VERSION"))),
+        line(t, "eye", "Vision", &vision_text(status)),
+        line(t, "messages", "Chats at once", or_zero(status.get("SLOTS"))),
+        line(t, "memory", "KV cache", &kv_detail(status)),
+        line(t, "sparkles", "Generated", &generated(status)),
+        line(t, "globe", "Search", or_dash(status.get("SEARCH"))),
     ];
     t.group(&rows)
+}
+
+/// The context as positions, grouped.
+fn context_text(status: &Status) -> String {
+    let context = status.number("CONTEXT");
+    if context <= 0.0 {
+        "—".to_string()
+    } else {
+        format!("{} positions", grouped(&(context as u64).to_string()))
+    }
+}
+
+/// Whether the vision tower carries the model.
+fn vision_text(status: &Status) -> String {
+    if status.get("VISION") == "1" {
+        "in use".to_string()
+    } else {
+        "not in use".to_string()
+    }
+}
+
+/// The KV cache: its type and the positions in use over the pool.
+fn kv_detail(status: &Status) -> String {
+    let used = status.number("KV_USED");
+    let total = status.number("KV_TOTAL");
+    if total <= 0.0 {
+        return "—".to_string();
+    }
+    format!(
+        "{} · {} / {}",
+        or_dash(status.get("KV_TYPE")),
+        grouped(&(used as u64).to_string()),
+        grouped(&(total as u64).to_string())
+    )
+}
+
+/// The quiet hint for a tab that has no status yet.
+fn no_data(t: &mut Tree) -> u32 {
+    let hint = t.text("No data yet", CAPTION_PX);
+    t.tone(hint, Tone::Muted);
+    hint
 }
 
 /// An empty value reads as a dash.
@@ -642,7 +763,12 @@ fn panel(s: &State) -> ui::View {
     match s.panel_tab {
         Tab::Status => {
             if let Some(status) = &s.status {
-                rows.push(status_group(&mut t, status));
+                rows.push(status_group(&mut t, status, s.npu_open));
+            }
+        }
+        Tab::Model => {
+            if let Some(status) = &s.status {
+                rows.push(model_group(&mut t, status));
             }
         }
         Tab::Log => rows.push(log_panel(&mut t, s))
@@ -698,6 +824,10 @@ fn desktop(s: &State, context: &ui::Context) -> ui::View {
     let choice = tab_choice(&mut t, s.tab, "widget");
     let body = match s.tab {
         Tab::Status => status_body(&mut t, s, context),
+        Tab::Model => match &s.status {
+            Some(status) => model_group(&mut t, status),
+            None => no_data(&mut t)
+        },
         Tab::Log => log_body(&mut t, &s.log, context.height)
     };
     let footer = footer(&mut t, s);
@@ -718,13 +848,18 @@ fn tab_choice(t: &mut Tree, tab: Tab, prefix: &str) -> u32 {
             label: "Status".into()
         },
         ui::OptionItem {
+            value: "model".into(),
+            label: "Model".into()
+        },
+        ui::OptionItem {
             value: "log".into(),
             label: "Log".into()
         },
     ];
     n.index = match tab {
         Tab::Status => 0,
-        Tab::Log => 1
+        Tab::Model => 1,
+        Tab::Log => 2
     };
     node
 }
@@ -736,13 +871,11 @@ fn status_body(t: &mut Tree, s: &State, context: &ui::Context) -> u32 {
 
     let (hero, unit, tone) = match &s.status {
         Some(status) if status.running() => {
-            if active(status) {
-                let decode = status.number("DECODE_TOK_S");
-                if decode > 0.0 {
-                    (format!("{decode:.0}"), "tok/s", Tone::Success)
-                } else {
-                    ("Working".to_string(), "", Tone::Success)
-                }
+            let decode = status.number("DECODE_AVG_TOK_S");
+            if decode > 0.0 {
+                (format!("{decode:.0}"), "tok/s", Tone::Success)
+            } else if active(status) {
+                ("Working".to_string(), "", Tone::Success)
             } else {
                 ("Idle".to_string(), "", Tone::Muted)
             }
@@ -940,7 +1073,7 @@ impl Guest for Plugin {
             with(|s| s.log = text);
         }
         if let Some(tab) = storage::get("tab") {
-            let tab = if tab == "log" { Tab::Log } else { Tab::Status };
+            let tab = tab_of(&tab);
             with(|s| s.tab = tab);
         }
         Ok(())
@@ -985,21 +1118,15 @@ impl Guest for Plugin {
                 }
             }
             ("widget-tab", Value::Choice(choice)) => {
-                let tab = if choice == "log" {
-                    Tab::Log
-                } else {
-                    Tab::Status
-                };
+                let tab = tab_of(&choice);
                 with(|s| s.tab = tab);
-                let _ = storage::set("tab", if tab == Tab::Log { "log" } else { "status" });
+                let _ = storage::set("tab", tab_name(tab));
             }
             ("panel-tab", Value::Choice(choice)) => {
-                let tab = if choice == "log" {
-                    Tab::Log
-                } else {
-                    Tab::Status
-                };
-                with(|s| s.panel_tab = tab);
+                with(|s| s.panel_tab = tab_of(&choice));
+            }
+            ("npu", Value::Activate) => {
+                with(|s| s.npu_open = !s.npu_open);
             }
             (_, Value::Command(words)) => {
                 if words.first().map(String::as_str) == Some("choose-folder")

@@ -132,6 +132,22 @@ fn status_env(
     put(&mut out, "PROMPT_TOK_S", prompt_now);
     put(
         &mut out,
+        "DECODE_AVG_TOK_S",
+        &decimal(average(
+            status.generated_tokens_total.map(|value| value as f64),
+            status.decode_seconds_total
+        ))
+    );
+    put(
+        &mut out,
+        "PROMPT_AVG_TOK_S",
+        &decimal(average(
+            status.prompt_tokens_total.map(|value| value as f64),
+            status.prompt_seconds_total
+        ))
+    );
+    put(
+        &mut out,
         "GENERATED",
         &show(status.generated_tokens_total.as_ref())
     );
@@ -226,6 +242,13 @@ fn number_of(values: &std::collections::HashMap<String, String>, key: &str) -> f
         .get(key)
         .and_then(|value| value.parse().ok())
         .unwrap_or(f64::NAN)
+}
+
+/// The lifetime average: the total tokens over the total engine seconds.
+/// `None` when the engine holds no seconds yet.
+fn average(tokens: Option<f64>, seconds: Option<f64>) -> Option<f64> {
+    let (tokens, seconds) = (tokens?, seconds?);
+    (seconds > 0.001).then_some(tokens / seconds)
 }
 
 /// The rate of a window: the tokens gained over the seconds gained. `None`

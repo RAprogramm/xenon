@@ -31,7 +31,7 @@ unit = " s"
 # status rows and the log tail each fill it exactly.
 [panel]
 width = 380
-height = 700
+height = 740
 
 # A desktop widget, drawn by `render` with a desktop context. The height
 # is 0: Mandara sizes the widget by its content, so it grows with the log.
