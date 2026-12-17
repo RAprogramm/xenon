@@ -590,7 +590,6 @@ fn model_group(t: &mut Tree, status: &Status) -> u32 {
     let rows = vec![
         line(t, "package", "Model", or_dash(status.get("MODEL"))),
         line(t, "layers", "Context", &context_used(status)),
-        line(t, "crosshair", "Window", &context_max(status)),
         line(t, "memory", "KV dtype", or_dash(status.get("KV_TYPE"))),
         line(t, "eye", "Vision", &vision_text(status)),
         line(t, "bolt", "Drafter", &drafter_text(status)),
@@ -600,30 +599,23 @@ fn model_group(t: &mut Tree, status: &Status) -> u32 {
     t.group(&rows)
 }
 
-/// The context as the positions held over the pool: the current value
-/// beside the most the pool carries.
+/// The context a conversation holds right now, beside the window the model
+/// carries: the live positions over the most one request may use. The KV pool
+/// is a separate figure and lives on the status tab.
 fn context_used(status: &Status) -> String {
-    let used = status.number("KV_USED");
-    let total = status.number("KV_TOTAL");
-    if total <= 0.0 {
-        "—".to_string()
-    } else {
-        format!(
-            "{} / {} positions",
-            grouped(&used.to_string()),
-            grouped(&total.to_string())
-        )
+    let window = status.number("CONTEXT");
+    if window <= 0.0 {
+        return "—".to_string();
     }
-}
-
-/// The context window the engine started with, as positions.
-fn context_max(status: &Status) -> String {
-    let context = status.number("CONTEXT");
-    if context <= 0.0 {
-        "—".to_string()
-    } else {
-        format!("{} positions", grouped(&context.to_string()))
+    let used = status.number("CONTEXT_USED");
+    if used <= 0.0 {
+        return format!("{} positions", grouped(&window.to_string()));
     }
+    format!(
+        "{} / {} positions",
+        grouped(&used.to_string()),
+        grouped(&window.to_string())
+    )
 }
 
 /// The speculative drafter with the share of its tokens the engine
@@ -1211,21 +1203,21 @@ mod tests {
     }
 
     #[test]
-    fn the_context_row_shows_the_positions_held_over_the_pool() {
-        let status = status_with(&[("KV_USED", "421888"), ("KV_TOTAL", "524288")]);
-        assert_eq!(context_used(&status), "421,888 / 524,288 positions");
+    fn the_context_row_shows_the_live_positions_over_the_window() {
+        let status = status_with(&[("CONTEXT_USED", "74444"), ("CONTEXT", "262144")]);
+        assert_eq!(context_used(&status), "74,444 / 262,144 positions");
     }
 
     #[test]
-    fn the_context_row_dashes_an_unknown_pool() {
+    fn the_context_row_shows_only_the_window_when_no_context_is_held() {
+        let status = status_with(&[("CONTEXT", "262144")]);
+        assert_eq!(context_used(&status), "262,144 positions");
+    }
+
+    #[test]
+    fn the_context_row_dashes_an_unknown_window() {
         let status = status_with(&[]);
         assert_eq!(context_used(&status), "—");
-    }
-
-    #[test]
-    fn the_window_row_shows_the_positions_the_engine_started_with() {
-        let status = status_with(&[("CONTEXT", "262144")]);
-        assert_eq!(context_max(&status), "262,144 positions");
     }
 
     #[test]

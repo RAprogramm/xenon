@@ -125,6 +125,11 @@ fn status_env(
     put(&mut out, "PORT", &status.port.to_string());
     put(&mut out, "CONTAINER", &status.container_status);
     put(&mut out, "CONTEXT", &show(status.context.as_ref()));
+    put(
+        &mut out,
+        "CONTEXT_USED",
+        &show(status.context_used_positions.as_ref())
+    );
     put(&mut out, "VISION", yes_no(status.vision));
     put(&mut out, "SLOTS", &show(status.slots.as_ref()));
     put(&mut out, "IN_FLIGHT", &show(status.in_flight.as_ref()));

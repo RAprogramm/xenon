@@ -38,6 +38,7 @@ pub struct StatusOutput {
     pub port:                   u16,
     pub last_used:              Option<ModelKey>,
     pub context:                Option<u64>,
+    pub context_used_positions: Option<u64>,
     pub vision:                 Option<bool>,
     pub slots:                  Option<u32>,
     pub in_flight:              Option<u32>,
@@ -87,6 +88,7 @@ impl StatusOutput {
             port,
             last_used: last_used_model(),
             context: None,
+            context_used_positions: None,
             vision: None,
             slots: None,
             in_flight: None,
@@ -134,6 +136,7 @@ async fn running_status(
 ) -> AppResult<StatusOutput> {
     let health = query_health(port, api_key).await?;
     let metrics = query_metrics(port, api_key).await?;
+    let context_used = query_slots(port, api_key).await.unwrap_or(None);
 
     let version = container_env(key.container_name())?
         .into_iter()
@@ -150,6 +153,7 @@ async fn running_status(
     output.container_status = status;
     output.version = version;
     output.context = health.context;
+    output.context_used_positions = context_used;
     output.vision = health.vision;
     output.slots = health.slots;
     output.in_flight = health.in_flight;
@@ -323,6 +327,30 @@ async fn query_health(port: u16, api_key: &str) -> AppResult<HealthResponse> {
             .get("kv_pool_positions")
             .and_then(serde_json::Value::as_u64)
     })
+}
+
+/// The largest context the engine's slots hold right now, in positions, or
+/// `None` when the engine reports no per-slot context.
+///
+/// This is the live context a conversation occupies, distinct from the KV
+/// pool: the pool is the shared storage, the context is what a slot fills.
+async fn query_slots(port: u16, api_key: &str) -> AppResult<Option<u64>> {
+    let url = format!("http://127.0.0.1:{port}/slots");
+    let client = crate::http::client()?;
+    let response = crate::http::get(&client, &url, api_key).await?;
+    if !response.status().is_success() {
+        return Err(AppError::NetworkError {
+            message: format!("Slot check failed: {}", response.status())
+        });
+    }
+    let json: serde_json::Value = response.json().await?;
+    let busiest = json.as_array().and_then(|slots| {
+        slots
+            .iter()
+            .filter_map(|slot| slot.get("n_past").and_then(serde_json::Value::as_u64))
+            .max()
+    });
+    Ok(busiest)
 }
 
 #[derive(Debug)]
