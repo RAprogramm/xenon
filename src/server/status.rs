@@ -48,6 +48,12 @@ pub struct StatusOutput {
     pub generated_tokens_total: Option<f64>,
     pub decode_seconds_total:   Option<f64>,
     pub prompt_seconds_total:   Option<f64>,
+    pub requests_total:         Option<u64>,
+    pub busy_for_s:             Option<f64>,
+    pub drafter:                Option<String>,
+    pub draft_tokens_total:     Option<f64>,
+    pub draft_accepted_total:   Option<f64>,
+    pub compact_total:          Option<u64>,
     pub kv_cache_type:          Option<String>,
     pub kv_pool_positions:      Option<u64>,
     pub kv_used_positions:      Option<u64>,
@@ -91,6 +97,12 @@ impl StatusOutput {
             generated_tokens_total: None,
             decode_seconds_total: None,
             prompt_seconds_total: None,
+            requests_total: None,
+            busy_for_s: None,
+            drafter: None,
+            draft_tokens_total: None,
+            draft_accepted_total: None,
+            compact_total: None,
             kv_cache_type: None,
             kv_pool_positions: None,
             kv_used_positions: None,
@@ -148,6 +160,12 @@ async fn running_status(
     output.generated_tokens_total = metrics.generated_tokens_total;
     output.decode_seconds_total = metrics.decode_seconds_total;
     output.prompt_seconds_total = metrics.prompt_seconds_total;
+    output.requests_total = metrics.requests_total;
+    output.busy_for_s = metrics.busy_for_s;
+    output.drafter = health.drafter;
+    output.draft_tokens_total = metrics.draft_tokens_total;
+    output.draft_accepted_total = metrics.draft_accepted_total;
+    output.compact_total = metrics.compact_total;
     output.kv_cache_type = health.kv_cache_type;
     output.kv_pool_positions = health.kv_pool_positions;
     output.kv_used_positions = metrics.kv_used_positions;
@@ -258,6 +276,7 @@ struct HealthResponse {
     slots:             Option<u32>,
     in_flight:         Option<u32>,
     queued:            Option<u32>,
+    drafter:           Option<String>,
     kv_cache_type:     Option<String>,
     kv_pool_positions: Option<u64>
 }
@@ -292,6 +311,10 @@ async fn query_health(port: u16, api_key: &str) -> AppResult<HealthResponse> {
             .get("queued")
             .and_then(serde_json::Value::as_u64)
             .and_then(|value| u32::try_from(value).ok()),
+        drafter:           json
+            .get("drafter_default")
+            .and_then(serde_json::Value::as_str)
+            .map(String::from),
         kv_cache_type:     json
             .get("kv_cache")
             .and_then(|v| v.as_str())
@@ -310,8 +333,22 @@ struct MetricsResponse {
     generated_tokens_total: Option<f64>,
     decode_seconds_total:   Option<f64>,
     prompt_seconds_total:   Option<f64>,
+    requests_total:         Option<u64>,
+    busy_for_s:             Option<f64>,
+    draft_tokens_total:     Option<f64>,
+    draft_accepted_total:   Option<f64>,
+    compact_total:          Option<u64>,
     kv_used_positions:      Option<u64>
 }
+
+/// The KV pool counters that count compaction events: a move, a pack, a
+/// grow, or a relocation of positions inside the pool.
+const COMPACT_COUNTERS: [&str; 4] = [
+    "halogen:kv_pool_moves_total",
+    "halogen:kv_pool_packs_total",
+    "halogen:kv_pool_grows_total",
+    "halogen:kv_pool_relocations_total"
+];
 
 async fn query_metrics(port: u16, api_key: &str) -> AppResult<MetricsResponse> {
     let url = format!("http://127.0.0.1:{port}/metrics");
@@ -325,6 +362,11 @@ async fn query_metrics(port: u16, api_key: &str) -> AppResult<MetricsResponse> {
             generated_tokens_total: None,
             decode_seconds_total:   None,
             prompt_seconds_total:   None,
+            requests_total:         None,
+            busy_for_s:             None,
+            draft_tokens_total:     None,
+            draft_accepted_total:   None,
+            compact_total:          None,
             kv_used_positions:      None
         });
     }
@@ -333,7 +375,7 @@ async fn query_metrics(port: u16, api_key: &str) -> AppResult<MetricsResponse> {
     let mut metrics = HashMap::new();
 
     for line in text.lines() {
-        if line.starts_with("llamacpp:") {
+        if line.starts_with("llamacpp:") || line.starts_with("halogen:") {
             let parts: Vec<&str> = line.split_whitespace().collect();
             if parts.len() >= 2 {
                 metrics.insert(parts[0].to_string(), parts[1].to_string());
@@ -356,6 +398,26 @@ async fn query_metrics(port: u16, api_key: &str) -> AppResult<MetricsResponse> {
     let kv_used = metrics
         .get("llamacpp:kv_cache_tokens")
         .and_then(|s| s.parse().ok());
+    let requests = metrics
+        .get("halogen:requests_total")
+        .and_then(|s| s.parse().ok());
+    let busy_for = metrics
+        .get("halogen:busy_for_seconds")
+        .and_then(|s| s.parse().ok());
+    let draft_total = metrics
+        .get("halogen:draft_tokens_total")
+        .and_then(|s| s.parse().ok());
+    let draft_accepted = metrics
+        .get("halogen:draft_tokens_accepted_total")
+        .and_then(|s| s.parse().ok());
+    let mut found = false;
+    let mut compact = 0u64;
+    for key in COMPACT_COUNTERS {
+        if let Some(value) = metrics.get(key).and_then(|s| s.parse::<u64>().ok()) {
+            found = true;
+            compact += value;
+        }
+    }
 
     Ok(MetricsResponse {
         decode_tok_s:           gt
@@ -370,6 +432,11 @@ async fn query_metrics(port: u16, api_key: &str) -> AppResult<MetricsResponse> {
         prompt_seconds_total:   ps,
         prompt_tokens_total:    pt,
         generated_tokens_total: gt,
+        requests_total:         requests,
+        busy_for_s:             busy_for,
+        draft_tokens_total:     draft_total,
+        draft_accepted_total:   draft_accepted,
+        compact_total:          found.then_some(compact),
         kv_used_positions:      kv_used
     })
 }
@@ -995,6 +1062,18 @@ struct ServerReport {
     prompt_tokens_total:    Option<f64>,
     /// The tokens generated since the start.
     generated_tokens_total: Option<f64>,
+    /// The requests the engine completed since its start.
+    requests_total:         Option<u64>,
+    /// How long the oldest request in flight has been running, in seconds.
+    busy_for_seconds:       Option<f64>,
+    /// The speculative drafter the engine uses, such as `mtp`.
+    drafter:                Option<String>,
+    /// The draft tokens the drafter proposed since its start.
+    draft_tokens_total:     Option<f64>,
+    /// The draft tokens the engine accepted since its start.
+    draft_accepted_total:   Option<f64>,
+    /// The KV pool compaction events since the engine start.
+    compact_total:          Option<u64>,
     /// The KV cache dtype.
     kv_cache_type:          Option<String>,
     /// The KV cache pool, in positions.
@@ -1095,6 +1174,12 @@ impl StatusOutput {
             prompt_tok_s:           self.prompt_tok_s,
             prompt_tokens_total:    self.prompt_tokens_total,
             generated_tokens_total: self.generated_tokens_total,
+            requests_total:         self.requests_total,
+            busy_for_seconds:       self.busy_for_s,
+            drafter:                self.drafter.clone(),
+            draft_tokens_total:     self.draft_tokens_total,
+            draft_accepted_total:   self.draft_accepted_total,
+            compact_total:          self.compact_total,
             kv_cache_type:          self.kv_cache_type.clone(),
             kv_pool_positions:      self.kv_pool_positions,
             kv_used_positions:      self.kv_used_positions,
