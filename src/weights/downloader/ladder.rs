@@ -26,6 +26,33 @@ pub enum DownloadResult {
     NoTool
 }
 
+/// Report a download result the way the commands report their outcome.
+///
+/// # Arguments
+///
+/// * `label` — what was downloaded, as the messages name it.
+/// * `result` — the answer the ladder returned.
+///
+/// # Errors
+///
+/// Returns an error when the download failed or no download tool is
+/// installed.
+pub fn report_download(label: &str, result: DownloadResult) -> AppResult<()> {
+    match result {
+        DownloadResult::Success => {
+            crate::cli::output::ok(&format!("The {label} are downloaded."));
+            Ok(())
+        }
+        DownloadResult::Failed(reason) => Err(AppError::DownloadFailed {
+            file: label.to_string(),
+            reason
+        }),
+        DownloadResult::NoTool => Err(AppError::Generic {
+            message: "No download tool found. Install hf, uvx, podman, or curl.".to_string()
+        })
+    }
+}
+
 /// The `curl` fallback the ladder ends with.
 ///
 /// The callers differ only in what the fallback walks: the main model names
@@ -219,4 +246,29 @@ pub async fn download_repo(
         progress
     )
     .await
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn success_is_ok() {
+        assert!(report_download("model files", DownloadResult::Success).is_ok());
+    }
+
+    #[test]
+    fn failed_download_is_an_error() {
+        let result = report_download(
+            "model files",
+            DownloadResult::Failed("curl failed".to_string())
+        );
+        assert!(matches!(result, Err(AppError::DownloadFailed { .. })));
+    }
+
+    #[test]
+    fn missing_tool_is_an_error() {
+        let result = report_download("model files", DownloadResult::NoTool);
+        assert!(matches!(result, Err(AppError::Generic { .. })));
+    }
 }

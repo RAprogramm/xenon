@@ -46,7 +46,7 @@ pub async fn upgrade_engine(
     let changed = engine_changed(&current_image, &new_image);
 
     if !changed && image_override.is_none() {
-        let tag = new_image.split(':').next_back().unwrap_or(&new_image);
+        let tag = crate::config::images::tag_of(&new_image);
         ok(&format!("Halogen Flash {tag} is up to date."));
         return Ok(());
     }
@@ -56,18 +56,12 @@ pub async fn upgrade_engine(
     crate::refresh::image::pull_image(&new_image).await?;
     config.halogen_image = Some(new_image.clone());
     crate::config::loader::rewrite_config_key(
-        config
-            .source_path
-            .as_ref()
-            .ok_or_else(|| AppError::ConfigInvalid {
-                path:   "unknown".to_string(),
-                reason: "the configuration has no source path".to_string()
-            })?,
+        config.configured_source_path()?,
         "HALOGEN_IMAGE",
         &new_image
     )?;
 
-    let tag = new_image.split(':').next_back().unwrap_or(&new_image);
+    let tag = crate::config::images::tag_of(&new_image);
     ok(&format!("Halogen Flash {tag} runs now."));
     crate::refresh::prune::prompt_prune_old_images(&new_image, yes).await
 }
@@ -87,7 +81,7 @@ pub async fn upgrade_engine(
 ///
 /// `true` when the pull is due.
 fn engine_changed(current: &str, new: &str) -> bool {
-    let new_tag = new.split(':').next_back().unwrap_or("");
+    let new_tag = crate::config::images::tag_of(new);
     if new_tag.chars().next().is_some_and(|c| c.is_ascii_digit()) {
         if current == new {
             return false;
@@ -107,7 +101,7 @@ fn engine_changed(current: &str, new: &str) -> bool {
 ///
 /// Returns an error when the operation fails or the caller declines.
 fn stop_server_if_running(yes: bool) -> AppResult<()> {
-    use crate::server::{server_running, stop_model};
+    use crate::server::{server_running, stop_all_model_containers};
 
     if !server_running() {
         return Ok(());
@@ -120,11 +114,7 @@ fn stop_server_if_running(yes: bool) -> AppResult<()> {
     }
 
     info("Stopping the running models for the update.");
-    for key in crate::registry::MODEL_KEYS {
-        if crate::server::container_running(key.container_name()) {
-            stop_model(key.container_name())?;
-        }
-    }
+    stop_all_model_containers()?;
     warn("The models stay stopped. Start one with `xenon model use`.");
     Ok(())
 }

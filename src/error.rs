@@ -3,7 +3,7 @@
 
 //! Typed error handling for Xenon.
 
-use masterror::{AppCode, AppErrorKind, Error};
+use masterror::{AppErrorKind, Error};
 
 /// Application error type. All functions return `Result<T, AppError>`.
 #[derive(Debug, Error)]
@@ -192,7 +192,7 @@ impl From<toml::de::Error> for AppError {
 /// Map a domain error into the masterror taxonomy for transports and telemetry.
 impl From<AppError> for masterror::AppError {
     fn from(source: AppError) -> Self {
-        let code = match &source {
+        let kind = match &source {
             AppError::ConfigNotFound {
                 ..
             }
@@ -208,7 +208,7 @@ impl From<AppError> for masterror::AppError {
             | AppError::NpuDeviceMissing {
                 ..
             }
-            | AppError::ServerNotRunning => AppCode::NotFound,
+            | AppError::ServerNotRunning => AppErrorKind::NotFound,
             AppError::ConfigInvalid {
                 ..
             }
@@ -220,46 +220,34 @@ impl From<AppError> for masterror::AppError {
             }
             | AppError::InvalidArgument {
                 ..
-            } => AppCode::Validation,
+            } => AppErrorKind::Validation,
             AppError::PodmanError {
                 ..
-            } => AppCode::Service,
+            } => AppErrorKind::Service,
             AppError::NetworkError {
                 ..
             }
             | AppError::DownloadFailed {
                 ..
-            } => AppCode::Network,
+            } => AppErrorKind::Network,
             AppError::PermissionDenied {
                 ..
-            } => AppCode::Forbidden,
+            } => AppErrorKind::Forbidden,
             AppError::InsufficientResources {
                 ..
-            } => AppCode::BadRequest,
+            } => AppErrorKind::BadRequest,
             AppError::Generic {
                 ..
             }
             | AppError::IoError {
                 ..
-            } => AppCode::Internal,
+            } => AppErrorKind::Internal,
             AppError::SearchNotSupported {
                 ..
-            } => AppCode::NotImplemented,
+            } => AppErrorKind::NotImplemented,
             AppError::ParseError {
                 ..
-            } => AppCode::Deserialization
-        };
-        let kind = match code.as_str() {
-            "NOT_FOUND" => AppErrorKind::NotFound,
-            "VALIDATION" => AppErrorKind::Validation,
-            "CONFLICT" => AppErrorKind::Conflict,
-            "SERVICE" => AppErrorKind::Service,
-            "NETWORK" => AppErrorKind::Network,
-            "FORBIDDEN" => AppErrorKind::Forbidden,
-            "BAD_REQUEST" => AppErrorKind::BadRequest,
-            "NOT_IMPLEMENTED" => AppErrorKind::NotImplemented,
-            "DESERIALIZATION" => AppErrorKind::Deserialization,
-            _ => AppErrorKind::Internal
+            } => AppErrorKind::Deserialization
         };
         Self::new(kind, source.to_string())
     }

@@ -13,7 +13,7 @@ use serde_json::{Map, Value};
 use crate::{
     config::Config,
     error::{AppError, AppResult},
-    integrations::settings::{backup_settings, read_settings, write_settings},
+    integrations::settings::{backup_settings_announced, read_settings, write_settings},
     registry::models::{ModelKey, ModelRegistry}
 };
 
@@ -283,8 +283,7 @@ pub fn sync_opencode_config(
     }
 
     if path.exists() {
-        let backup = backup_settings(&path)?;
-        crate::cli::output::info(&format!("The old settings are in {}.", backup.display()));
+        backup_settings_announced(&path)?;
     }
 
     write_settings(&path, &data)?;

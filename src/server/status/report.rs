@@ -19,11 +19,22 @@ use crate::{
     }
 };
 
+/// Collect the warnings the status carries.
+///
+/// # Arguments
+///
+/// * `status` — the server status the warnings come from.
+/// * `check` — the machine requirements the warnings name.
+/// * `staleness` — why the CLI binary is outdated, when it is.
 #[must_use]
-pub fn collect_warnings(status: &StatusOutput, check: &MachineCheck) -> Vec<Warning> {
+pub fn collect_warnings(
+    status: &StatusOutput,
+    check: &MachineCheck,
+    staleness: Option<&str>
+) -> Vec<Warning> {
     let mut warnings = Vec::new();
 
-    if let Some(reason) = crate::dev::install::staleness() {
+    if let Some(reason) = staleness {
         warnings.push(Warning::new(
             WarningCode::BinaryOutdated,
             format!("The CLI binary is outdated — {reason}"),
@@ -67,14 +78,15 @@ pub fn collect_warnings(status: &StatusOutput, check: &MachineCheck) -> Vec<Warn
 pub async fn build_status_report(config: &Config) -> AppResult<StatusReport> {
     let (machine, check) = crate::system::report::detect_and_check(config.models_dir.as_deref());
     let status = server_status(config).await?;
-    let warnings = collect_warnings(&status, &check);
+    let staleness = crate::dev::install::staleness();
+    let warnings = collect_warnings(&status, &check, staleness.as_deref());
 
     Ok(StatusReport {
         schema_version: SCHEMA_VERSION,
         cli: CliReport {
             version:      env!("CARGO_PKG_VERSION"),
             install_path: crate::dev::install::installed_path().display().to_string(),
-            up_to_date:   crate::dev::install::staleness().is_none()
+            up_to_date:   staleness.is_none()
         },
         machine: MachineReport::new(&machine, &check),
         server: status.to_server_report(),

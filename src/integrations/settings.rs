@@ -61,3 +61,14 @@ pub fn backup_settings(path: &Path) -> AppResult<PathBuf> {
 
     Ok(backup)
 }
+
+/// Back the settings file up and tell the user where the copy is.
+///
+/// # Errors
+///
+/// Returns an error when the copy fails.
+pub fn backup_settings_announced(path: &Path) -> AppResult<()> {
+    let backup = backup_settings(path)?;
+    crate::cli::output::info(&format!("The old settings are in {}.", backup.display()));
+    Ok(())
+}

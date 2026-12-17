@@ -12,18 +12,6 @@
 pub mod curl;
 pub mod podman;
 
-use std::path::Path;
-
-/// The name the binary was called under.
-#[must_use]
-fn program_name() -> Option<String> {
-    std::env::args_os().next().and_then(|argument| {
-        Path::new(&argument)
-            .file_name()
-            .map(|name| name.to_string_lossy().to_string())
-    })
-}
-
 /// Run the stand-in that matches the program name.
 ///
 /// # Returns
@@ -32,7 +20,7 @@ fn program_name() -> Option<String> {
 /// stand-in.
 #[must_use]
 pub fn run_stand_in() -> Option<std::process::ExitCode> {
-    let program = program_name()?;
+    let program = crate::dev::hooks::program_name()?;
 
     match program.as_str() {
         "podman" => Some(podman::run()),

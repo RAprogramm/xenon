@@ -15,7 +15,7 @@ use crate::{
     registry::{ContainerSpec, MAIN_CONTAINER, models::ModelKey},
     server::{
         check_start_preflight, container_exists, container_running, server_without_checkpoint,
-        stop_model
+        stop_all_model_containers, stop_model
     },
     weights::{
         CHECKPOINT_FILE_HT43, quant_download_gib, selected_checkpoint, weights_check_auto,
@@ -291,11 +291,7 @@ fn run_registry_model(config: &Config, options: &RunOptions) -> AppResult<()> {
     let registry = crate::registry::models::ModelRegistry::from_key(options.model);
     let container_name = registry.container;
 
-    for key in crate::registry::MODEL_KEYS {
-        if container_running(key.container_name()) {
-            stop_model(key.container_name())?;
-        }
-    }
+    stop_all_model_containers()?;
 
     if let Err(e) = crate::podman::container_rm(&container_name) {
         eprintln!("warning: failed to remove container {container_name}: {e}");

@@ -4,7 +4,7 @@
 //! Integration installer — register the local tool with Claude Code and
 //! `OpenCode`.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use crate::{
     config::base_config_dir,
@@ -42,6 +42,31 @@ fn opencode_command_path() -> PathBuf {
         .join("xenon.md")
 }
 
+/// Put the source at the destination: a link on unix, a copy elsewhere.
+///
+/// The destination directory is created, and an older destination goes away
+/// before the new one lands.
+///
+/// # Errors
+///
+/// Returns an error when the directory or the destination cannot be touched.
+fn link_or_copy(source: &Path, destination: &Path) -> AppResult<()> {
+    if let Some(parent) = destination.parent() {
+        std::fs::create_dir_all(parent)?;
+    }
+
+    if destination.symlink_metadata().is_ok() {
+        std::fs::remove_file(destination)?;
+    }
+
+    #[cfg(unix)]
+    std::os::unix::fs::symlink(source, destination)?;
+    #[cfg(not(unix))]
+    std::fs::copy(source, destination)?;
+
+    Ok(())
+}
+
 /// Install the `OpenCode` command as a symlink to the repository command file.
 ///
 /// # Errors
@@ -51,20 +76,8 @@ pub fn install_opencode_command() -> AppResult<()> {
     let source = repository_root().join(".opencode/commands/xenon.md");
     let destination = opencode_command_path();
 
-    if let Some(parent) = destination.parent() {
-        std::fs::create_dir_all(parent)?;
-    }
+    link_or_copy(&source, &destination)?;
 
-    if destination.exists() || destination.symlink_metadata().is_ok() {
-        std::fs::remove_file(&destination)?;
-    }
-
-    #[cfg(unix)]
-    std::os::unix::fs::symlink(&source, &destination)?;
-    #[cfg(not(unix))]
-    std::fs::copy(&source, &destination)?;
-
-    write_repo_pointer()?;
     crate::cli::output::ok(&format!(
         "OpenCode has the /xenon command: {} points at {}",
         destination.display(),
@@ -91,24 +104,9 @@ pub fn install_binary_link() -> AppResult<()> {
             )
         })?;
 
-    let destination = dirs::home_dir()
-        .unwrap_or_else(|| PathBuf::from("."))
-        .join(".local")
-        .join("bin")
-        .join("xenon");
+    let destination = crate::dev::install::installed_path();
 
-    if let Some(parent) = destination.parent() {
-        std::fs::create_dir_all(parent)?;
-    }
-
-    if destination.symlink_metadata().is_ok() {
-        std::fs::remove_file(&destination)?;
-    }
-
-    #[cfg(unix)]
-    std::os::unix::fs::symlink(&source, &destination)?;
-    #[cfg(not(unix))]
-    std::fs::copy(&source, &destination)?;
+    link_or_copy(&source, &destination)?;
 
     crate::cli::output::ok(&format!(
         "The xenon command is on the path: {} points at {}",

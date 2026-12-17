@@ -58,7 +58,8 @@ pub async fn install_model(config: &Config, model: ModelKey, yes: bool) -> AppRe
         let checkpoint = crate::weights::selected_checkpoint(config);
 
         let progress = Some(crate::weights::progress::reporter(&checkpoint));
-        report_download(
+        crate::weights::report_download(
+            "model files",
             download_weights(
                 &dir,
                 config.halogen_image.as_deref(),
@@ -83,7 +84,8 @@ pub async fn install_model(config: &Config, model: ModelKey, yes: bool) -> AppRe
         let progress = Some(crate::weights::progress::reporter(
             entry.checkpoint.as_deref().unwrap_or(model.as_str())
         ));
-        report_download(
+        crate::weights::report_download(
+            "model files",
             crate::weights::download_repo(
                 &dir,
                 &entry.hf_repo,
@@ -97,23 +99,6 @@ pub async fn install_model(config: &Config, model: ModelKey, yes: bool) -> AppRe
 
     ok(&format!("{} is installed.", registry.label));
     Ok(())
-}
-
-/// Turn a download result into the outcome of the install command.
-fn report_download(result: crate::weights::DownloadResult) -> AppResult<()> {
-    match result {
-        crate::weights::DownloadResult::Success => {
-            ok("The model files are downloaded.");
-            Ok(())
-        }
-        crate::weights::DownloadResult::Failed(e) => Err(AppError::DownloadFailed {
-            file:   "model files".to_string(),
-            reason: e
-        }),
-        crate::weights::DownloadResult::NoTool => Err(AppError::Generic {
-            message: "No download tool found. Install hf, uvx, podman, or curl.".to_string()
-        })
-    }
 }
 
 /// Remove a model (delete weights, cleanup).
@@ -333,28 +318,4 @@ pub fn estimate_download_size(model: ModelKey, config: &Config) -> String {
         return "—".to_string();
     }
     format!("{gib:.0} GiB")
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn success_is_ok() {
-        assert!(report_download(crate::weights::DownloadResult::Success).is_ok());
-    }
-
-    #[test]
-    fn failed_download_is_an_error() {
-        let result = report_download(crate::weights::DownloadResult::Failed(
-            "curl failed".to_string()
-        ));
-        assert!(matches!(result, Err(AppError::DownloadFailed { .. })));
-    }
-
-    #[test]
-    fn missing_tool_is_an_error() {
-        let result = report_download(crate::weights::DownloadResult::NoTool);
-        assert!(matches!(result, Err(AppError::Generic { .. })));
-    }
 }

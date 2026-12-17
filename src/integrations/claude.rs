@@ -14,7 +14,7 @@ use serde_json::{Map, Value};
 use crate::{
     config::Config,
     error::{AppError, AppResult},
-    integrations::settings::{backup_settings, read_settings, write_settings}
+    integrations::settings::{backup_settings_announced, read_settings, write_settings}
 };
 
 /// The settings file Claude Code reads.
@@ -125,8 +125,7 @@ pub fn write_claude_config(config: &Config, repo_root: Option<&Path>) -> AppResu
     }
 
     if path.exists() {
-        let backup = backup_settings(&path)?;
-        crate::cli::output::info(&format!("The old settings are in {}.", backup.display()));
+        backup_settings_announced(&path)?;
     }
 
     let target = data.as_object_mut().ok_or_else(|| AppError::Generic {
@@ -210,8 +209,7 @@ pub fn update_api_key(api_key: &str) -> AppResult<bool> {
     if !env.contains_key("ANTHROPIC_API_KEY") {
         return Ok(false);
     }
-    let backup = backup_settings(&path)?;
-    crate::cli::output::info(&format!("The old settings are in {}.", backup.display()));
+    backup_settings_announced(&path)?;
     env.insert(
         "ANTHROPIC_API_KEY".to_string(),
         Value::String(api_key.to_string())

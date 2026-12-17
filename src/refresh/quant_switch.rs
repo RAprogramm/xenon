@@ -9,7 +9,6 @@ use crate::{
         images::{V2_MIN_IMAGE, image_tag_ge, image_version_local}
     },
     error::{AppError, AppResult},
-    server::stop_model,
     weights::{
         CHECKPOINT_FILE_LEGACY, CHECKPOINT_FILE_V2, LEGACY_OVERLAY_FILE,
         checker::weights_check_auto, downloader::download_weights, quant_download_gib
@@ -69,36 +68,22 @@ pub async fn prompt_quant_switch(config: &mut Config, image: &str) -> AppResult<
 
     if crate::server::server_running() {
         info("Stopping the server to switch the model...");
-        stop_running_models()?;
+        crate::server::stop_all_model_containers()?;
     }
 
     let vision = config.get_bool("HALOGEN_VISION_TOWER", "HALOGEN_VISION_TOWER", false);
     let progress = Some(crate::weights::progress::reporter(CHECKPOINT_FILE_V2));
-    match download_weights(
-        models_dir,
-        Some(image),
-        vision,
-        CHECKPOINT_FILE_V2,
-        progress
-    )
-    .await?
-    {
-        crate::weights::downloader::DownloadResult::Success => {
-            ok("The v2 model files are downloaded.");
-        }
-        crate::weights::downloader::DownloadResult::Failed(e) => {
-            return Err(AppError::DownloadFailed {
-                file:   "v2 model files".to_string(),
-                reason: e
-            });
-        }
-        crate::weights::downloader::DownloadResult::NoTool => {
-            return Err(AppError::Generic {
-                message: "No download tool available. Install hf, uvx, podman, or curl."
-                    .to_string()
-            });
-        }
-    }
+    crate::weights::report_download(
+        "v2 model files",
+        download_weights(
+            models_dir,
+            Some(image),
+            vision,
+            CHECKPOINT_FILE_V2,
+            progress
+        )
+        .await?
+    )?;
 
     info("Deleting the w4b model files...");
     for file in [CHECKPOINT_FILE_LEGACY, LEGACY_OVERLAY_FILE] {
@@ -111,13 +96,7 @@ pub async fn prompt_quant_switch(config: &mut Config, image: &str) -> AppResult<
 
     config.halogen_checkpoint = Some("/models/qwen38-flash-next-v2.hgn".to_string());
     crate::config::loader::rewrite_config_key(
-        config
-            .source_path
-            .as_deref()
-            .ok_or_else(|| AppError::ConfigInvalid {
-                path:   "unknown".to_string(),
-                reason: "the configuration has no source path".to_string()
-            })?,
+        config.configured_source_path()?,
         "HALOGEN_CHECKPOINT",
         "/models/qwen38-flash-next-v2.hgn"
     )?;
@@ -151,18 +130,4 @@ fn switch_confirmed() -> AppResult<bool> {
         ),
         false
     )
-}
-
-/// Stop the models that run, so the weights on disk can change.
-///
-/// # Errors
-///
-/// Returns an error when the operation fails.
-fn stop_running_models() -> AppResult<()> {
-    for key in crate::registry::MODEL_KEYS {
-        if crate::server::container_running(key.container_name()) {
-            stop_model(key.container_name())?;
-        }
-    }
-    Ok(())
 }

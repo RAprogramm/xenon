@@ -7,4 +7,6 @@ mod curl;
 mod ladder;
 mod tools;
 
-pub use ladder::{DownloadResult, ProgressCallback, download_repo, download_weights};
+pub use ladder::{
+    DownloadResult, ProgressCallback, download_repo, download_weights, report_download
+};

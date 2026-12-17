@@ -72,7 +72,11 @@ async fn status_human(config: &Config, args: StatusArgs) -> AppResult<()> {
         }
 
         crate::server::status::print_cli(colors);
-        let warnings = crate::server::status::collect_warnings(&status, &check);
+        let warnings = crate::server::status::collect_warnings(
+            &status,
+            &check,
+            crate::dev::install::staleness().as_deref()
+        );
         crate::cli::report::print_warnings(&warnings, colors);
         println!();
 

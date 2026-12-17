@@ -5,18 +5,16 @@
 
 use std::{io::Write, process::ExitCode};
 
-use clap::Parser;
+use clap::{CommandFactory, Parser};
 use xenon::cli::{args::Cli, main::run};
 
 #[tokio::main]
 async fn main() -> ExitCode {
     restore_sigpipe_default();
 
-    clap_complete::CompleteEnv::with_factory(|| {
-        <xenon::cli::args::Cli as clap::CommandFactory>::command()
-    })
-    .completer("xenon")
-    .complete();
+    clap_complete::CompleteEnv::with_factory(Cli::command)
+        .completer("xenon")
+        .complete();
 
     if let Some(code) = xenon::testing::run_stand_in() {
         return code;
@@ -25,10 +23,7 @@ async fn main() -> ExitCode {
     if let Some(hook) = xenon::dev::hooks::invoked_hook() {
         return match xenon::dev::hooks::run(&hook) {
             Ok(_) => ExitCode::SUCCESS,
-            Err(error) => {
-                let _ = writeln!(std::io::stderr(), "Error: {error}");
-                ExitCode::FAILURE
-            }
+            Err(error) => fail(&error)
         };
     }
 
@@ -37,10 +32,15 @@ async fn main() -> ExitCode {
         Ok(()) => ExitCode::SUCCESS,
         Err(err) => {
             xenon::notify::notify("Xenon", &format!("Error: {err}"));
-            let _ = writeln!(std::io::stderr(), "Error: {err}");
-            ExitCode::FAILURE
+            fail(&err)
         }
     }
+}
+
+/// Report the failure on stderr and return the failure code.
+fn fail(error: &dyn std::fmt::Display) -> ExitCode {
+    let _ = writeln!(std::io::stderr(), "Error: {error}");
+    ExitCode::FAILURE
 }
 
 /// Restore the platform default for SIGPIPE.

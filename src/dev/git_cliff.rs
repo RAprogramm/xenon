@@ -24,6 +24,15 @@ fn release_dir() -> PathBuf {
     crate::paths::cache_dir().join("git-cliff").join(VERSION)
 }
 
+/// The error a platform git-cliff cannot be fetched for gets.
+fn unsupported(platform: &str) -> AppError {
+    AppError::Generic {
+        message: format!(
+            "git-cliff is not fetched automatically on {platform} — install it and put it on the path"
+        )
+    }
+}
+
 /// The archive that holds the binary for this machine.
 fn archive_name() -> AppResult<String> {
     let system = if cfg!(target_os = "macos") {
@@ -31,12 +40,7 @@ fn archive_name() -> AppResult<String> {
     } else if cfg!(target_os = "linux") {
         "unknown-linux-gnu"
     } else {
-        return Err(AppError::Generic {
-            message: format!(
-                "git-cliff is not fetched automatically on {} — install it and put it on the path",
-                std::env::consts::OS
-            )
-        });
+        return Err(unsupported(std::env::consts::OS));
     };
 
     let architecture = if cfg!(target_arch = "aarch64") {
@@ -44,12 +48,7 @@ fn archive_name() -> AppResult<String> {
     } else if cfg!(target_arch = "x86_64") {
         "x86_64"
     } else {
-        return Err(AppError::Generic {
-            message: format!(
-                "git-cliff is not fetched automatically on {} — install it and put it on the path",
-                std::env::consts::ARCH
-            )
-        });
+        return Err(unsupported(std::env::consts::ARCH));
     };
 
     Ok(format!(
@@ -111,13 +110,7 @@ fn archive_checksum(path: &Path) -> AppResult<String> {
         hasher.update(&buffer[..read]);
     }
 
-    let digest = hasher.finalize();
-    let mut checksum = String::with_capacity(digest.len() * 2);
-    for byte in digest {
-        let pair = format!("{byte:02x}");
-        checksum.push_str(&pair);
-    }
-    Ok(checksum)
+    Ok(hex::encode(hasher.finalize()))
 }
 
 /// Download the release and check it against the published checksum.

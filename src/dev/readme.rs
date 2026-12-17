@@ -142,7 +142,7 @@ pub fn build_table(commands: &[PluginCommand]) -> String {
         let description = if command.description.is_empty() {
             "-".to_string()
         } else {
-            command.description.replace('\n', " ")
+            command.description.replace('\n', " ").replace('|', "\\|")
         };
         let row = format!(
             "| {} | `{}` | {} |\n",

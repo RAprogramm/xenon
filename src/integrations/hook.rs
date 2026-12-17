@@ -62,11 +62,8 @@ fn working_root() -> PathBuf {
         return current;
     }
 
-    if let Ok(content) = std::fs::read_to_string(crate::integrations::install::repo_pointer()) {
-        let path = PathBuf::from(content.trim());
-        if path.is_dir() {
-            return path;
-        }
+    if let Some(path) = crate::integrations::install::recorded_repo_root() {
+        return path;
     }
 
     std::env::current_dir().unwrap_or_else(|_| PathBuf::from("."))

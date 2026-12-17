@@ -21,14 +21,20 @@ const HOOKS: &[&str] = &["pre-commit", "pre-push"];
 /// The hooks path the old shell layout used.
 const RETIRED_HOOKS_PATH: &str = ".githooks";
 
+/// The name the binary was called under.
+#[must_use]
+pub fn program_name() -> Option<String> {
+    std::env::args_os().next().and_then(|argument| {
+        Path::new(&argument)
+            .file_name()
+            .map(|name| name.to_string_lossy().to_string())
+    })
+}
+
 /// The hook the caller invoked, when the binary was called as a hook.
 #[must_use]
 pub fn invoked_hook() -> Option<String> {
-    let program = std::env::args().next()?;
-    let name = Path::new(&program)
-        .file_name()?
-        .to_string_lossy()
-        .to_string();
+    let name = program_name()?;
     HOOKS
         .iter()
         .find(|hook| **hook == name)

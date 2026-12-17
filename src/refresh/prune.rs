@@ -5,7 +5,7 @@
 
 use crate::{
     cli::output::{ask_yes_no, info, ok, warn},
-    config::images::{image_unique_bytes, installed_versions},
+    config::images::{HALOGEN_IMAGE_REPO, image_unique_bytes, installed_versions},
     error::AppResult
 };
 
@@ -54,7 +54,7 @@ pub async fn prompt_prune_old_images(current_image: &str, yes: bool) -> AppResul
 
     if !yes && ask_yes_no("Delete these older versions?", false)? {
         for v in to_prune {
-            let image_ref = format!("ghcr.io/peonist-ai/halogen-flash-server:{v}");
+            let image_ref = format!("{HALOGEN_IMAGE_REPO}:{v}");
             info(&format!("Removing v{v}..."));
             let status = tokio::process::Command::new("podman")
                 .args(["rmi", &image_ref])

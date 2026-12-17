@@ -29,7 +29,7 @@ pub use constants::{
     HF_TREE_API, LEGACY_OVERLAY_FILE, MTP_FILE, NGRAM_FILE, SPEED_OVERLAY_FILE, TOKENIZER_FILES,
     TOKENIZER_REQUIRED, VISION_FILE
 };
-pub use downloader::{DownloadResult, download_repo, download_weights};
+pub use downloader::{DownloadResult, download_repo, download_weights, report_download};
 pub use freshness::freshness_for;
 pub use hf_api::{HfApi, RemoteFileInfo, resolve_url};
 pub use quant::hf_download_excludes;

@@ -313,6 +313,20 @@ impl Config {
             .ok_or_else(|| self.config_invalid("MODELS_DIR not set"))
     }
 
+    /// The file the configuration was read from.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the configuration names no file.
+    pub fn configured_source_path(&self) -> AppResult<&Path> {
+        self.source_path
+            .as_deref()
+            .ok_or_else(|| AppError::ConfigInvalid {
+                path:   "unknown".to_string(),
+                reason: "the configuration has no source path".to_string()
+            })
+    }
+
     /// Validate required fields for server start.
     ///
     /// # Errors

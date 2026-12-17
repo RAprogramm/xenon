@@ -9,7 +9,7 @@ use crate::{
     error::AppResult,
     registry::{MAIN_CONTAINER, MODEL_KEYS, models::ModelKey},
     server::{
-        HFS_SEARCH_CONTAINER, container_exists, container_running, model_stop_name,
+        HFS_SEARCH_CONTAINER, container_exists, container_running, model_stop_name, stop_model,
         stop_search_service
     }
 };
@@ -100,6 +100,23 @@ pub async fn stop_server() -> AppResult<()> {
 
     ok("Server stopped.");
     crate::notify::notify("Xenon", "Server stopped.");
+    Ok(())
+}
+
+/// Stop every model container that runs.
+///
+/// The upgrade and the start flows all clear the running models the same
+/// way: every key is visited, and a container that runs is stopped.
+///
+/// # Errors
+///
+/// Returns an error when a container cannot be stopped.
+pub fn stop_all_model_containers() -> AppResult<()> {
+    for key in MODEL_KEYS {
+        if container_running(key.container_name()) {
+            stop_model(key.container_name())?;
+        }
+    }
     Ok(())
 }
 

@@ -121,16 +121,21 @@ fn about_at(command: &ClapCommand, path: &[&str]) -> Option<String> {
 
 /// The description one plugin command file should hold.
 ///
+/// # Arguments
+///
+/// * `command` — the built CLI command the description comes from.
+/// * `source` — the plugin command file and where its text comes from.
+///
 /// # Errors
 ///
 /// Returns an error when the CLI definition names no command the source
 /// expects.
-fn wanted_description(source: &Source) -> AppResult<String> {
+fn wanted_description(command: &ClapCommand, source: &Source) -> AppResult<String> {
     if let Some(fixed) = source.fixed {
         return Ok(fixed.to_string());
     }
 
-    about_at(&Cli::command(), source.path).ok_or_else(|| AppError::Generic {
+    about_at(command, source.path).ok_or_else(|| AppError::Generic {
         message: format!("the CLI names no command at {}", source.path.join(" "))
     })
 }
@@ -167,14 +172,14 @@ fn set_description(content: &str, description: &str) -> AppResult<String> {
 }
 
 /// Report the CLI commands that hold no plugin command file.
-fn report_uncovered() {
+fn report_uncovered(command: &ClapCommand) {
     let covered = SOURCES
         .iter()
         .filter_map(|source| source.path.first().copied())
         .chain(std::iter::once("help"))
         .collect::<Vec<_>>();
 
-    let missing = Cli::command()
+    let missing = command
         .get_subcommands()
         .filter(|sub| !sub.is_hide_set() && !covered.iter().any(|name| *name == sub.get_name()))
         .map(|sub| sub.get_name().to_string())
@@ -204,11 +209,12 @@ fn report_uncovered() {
 /// names no command the sync expects.
 pub fn run(check: bool) -> AppResult<bool> {
     let root = crate::dev::repo_root();
+    let command = Cli::command();
     let mut drifted = Vec::new();
     let mut updated = 0;
 
     for source in SOURCES {
-        let wanted = wanted_description(source)?;
+        let wanted = wanted_description(&command, source)?;
         let path = root
             .join(".claude-plugin/commands")
             .join(format!("{}.md", source.file));
@@ -235,7 +241,7 @@ pub fn run(check: bool) -> AppResult<bool> {
         }
     }
 
-    report_uncovered();
+    report_uncovered(&command);
 
     if check {
         if drifted.is_empty() {

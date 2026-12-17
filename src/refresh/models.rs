@@ -22,7 +22,7 @@ pub async fn upgrade_models(config: &mut Config, image: &str, yes: bool) -> AppR
         super::quant_switch::prompt_quant_switch(config, image).await?;
     }
 
-    super::weights_recheck::recheck_weights(config, false, yes).await?;
+    super::weights_recheck::recheck_weights(config, yes).await?;
     ok("The model files are in place.");
     Ok(())
 }
