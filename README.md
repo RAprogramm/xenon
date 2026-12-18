@@ -5,11 +5,11 @@
 **Complete, tested management for [Halogen Flash Server](https://github.com/peonist-ai/halogen-flash-server) and its models — Qwen3.8-Flash-Next and the NPU sidecars — from one CLI.**
 
 
-[![Checks](https://github.com/RAprogramm/halogen-flash-helper/actions/workflows/ci.yml/badge.svg)](https://github.com/RAprogramm/halogen-flash-helper/actions/workflows/ci.yml)
+[![Checks](https://github.com/RAprogramm/xenon/actions/workflows/ci.yml/badge.svg)](https://github.com/RAprogramm/xenon/actions/workflows/ci.yml)
 [![Validated on](https://img.shields.io/badge/validated%20on-Ryzen%20AI%20Max%2B%20395%20%C2%B7%20128%20GB%20%C2%B7%20GPU%20%2B%20NPU-8A2BE2)](https://www.amd.com/en/products/processors/laptop/ryzen/ai-300-series/amd-ryzen-ai-max-plus-395.html)
 [![Engine](https://img.shields.io/badge/engine-Halogen%20Flash%20Server-00A67E)](https://github.com/peonist-ai/halogen-flash-server)
 [![Plugin](https://img.shields.io/badge/Claude%20Code-plugin%20%2Fxenon-00A67E)](https://github.com/RAprogramm/ccplugins)
-[![License](https://img.shields.io/badge/license-MIT-green)](https://github.com/RAprogramm/halogen-flash-helper/blob/main/LICENSE)
+[![License](https://img.shields.io/badge/license-MIT-green)](https://github.com/RAprogramm/xenon/blob/main/LICENSE)
 
 </div>
 
@@ -42,8 +42,8 @@ This repo is a single Rust binary, `xenon`, for running **Qwen3.8-Flash-Next** �
 ### Set up and run
 
 ```bash
-git clone https://github.com/RAprogramm/halogen-flash-helper
-cd halogen-flash-helper
+git clone https://github.com/RAprogramm/xenon
+cd xenon
 cargo build --release
 xenon init         # checks the machine, asks a few questions, downloads the weights
 xenon model use    # starts the server with the model

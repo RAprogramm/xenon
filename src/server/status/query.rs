@@ -10,7 +10,7 @@ use reqwest::Client;
 use super::output::SearchStatus;
 use crate::{
     error::{AppError, AppResult},
-    server::{HFS_SEARCH_CONTAINER, container_running}
+    server::{SEARCH_CONTAINER, container_running}
 };
 
 pub fn container_status(name: &str) -> AppResult<String> {
@@ -222,9 +222,9 @@ pub async fn query_metrics(
 }
 
 pub fn search_status() -> SearchStatus {
-    if container_running(HFS_SEARCH_CONTAINER) {
+    if container_running(SEARCH_CONTAINER) {
         SearchStatus::Running
-    } else if crate::server::container_exists(HFS_SEARCH_CONTAINER) {
+    } else if crate::server::container_exists(SEARCH_CONTAINER) {
         SearchStatus::Stopped
     } else {
         SearchStatus::NotSetup

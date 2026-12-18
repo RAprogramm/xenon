@@ -6,7 +6,7 @@
 use crate::{config::Config, error::AppResult};
 
 /// Grace period for model stop (seconds).
-pub const HFS_GRACE: u32 = 60;
+pub const STOP_GRACE: u32 = 60;
 
 /// Stop a model container with grace period.
 ///
@@ -15,7 +15,7 @@ pub const HFS_GRACE: u32 = 60;
 /// Returns an error when the operation fails.
 pub fn stop_model(container_name: &str) -> AppResult<()> {
     crate::podman::stop_search_service();
-    crate::podman::container_stop(container_name, HFS_GRACE)
+    crate::podman::container_stop(container_name, STOP_GRACE)
 }
 
 /// The sidecar models the NPU engine keeps resident right now.
@@ -92,12 +92,12 @@ pub async fn resident_sidecars(config: &Config) -> AppResult<Vec<String>> {
 
 #[cfg(test)]
 mod tests {
-    use super::HFS_GRACE;
+    use super::STOP_GRACE;
     use crate::podman::model_stop_name;
 
     #[test]
     fn test_xenon_grace() {
-        assert_eq!(HFS_GRACE, 60);
+        assert_eq!(STOP_GRACE, 60);
     }
 
     #[test]

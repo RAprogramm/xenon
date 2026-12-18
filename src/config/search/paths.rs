@@ -28,7 +28,7 @@ pub fn search_secret_path() -> PathBuf {
 /// Get the search container name.
 #[must_use]
 pub const fn search_container_name() -> &'static str {
-    crate::podman::HFS_SEARCH_CONTAINER
+    crate::podman::SEARCH_CONTAINER
 }
 
 /// Get the `SearXNG` image reference.

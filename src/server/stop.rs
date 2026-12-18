@@ -3,13 +3,13 @@
 
 //! Stop the running server.
 
-use super::container::HFS_GRACE;
+use super::container::STOP_GRACE;
 use crate::{
     cli::output::{info, ok},
     error::AppResult,
     registry::{MAIN_CONTAINER, MODEL_KEYS, models::ModelKey},
     server::{
-        HFS_SEARCH_CONTAINER, container_exists, container_running, model_stop_name, stop_model,
+        SEARCH_CONTAINER, container_exists, container_running, model_stop_name, stop_model,
         stop_search_service
     }
 };
@@ -56,8 +56,8 @@ fn model_containers() -> Vec<(ModelKey, &'static str)> {
 ///
 /// Returns an error when the operation fails.
 pub async fn stop_server() -> AppResult<()> {
-    if container_exists(HFS_SEARCH_CONTAINER) {
-        if container_running(HFS_SEARCH_CONTAINER) {
+    if container_exists(SEARCH_CONTAINER) {
+        if container_running(SEARCH_CONTAINER) {
             info("Stopping the search service...");
         }
         stop_search_service();
@@ -77,7 +77,7 @@ pub async fn stop_server() -> AppResult<()> {
                 "Stopping {}...",
                 model_stop_name(container, &label)
             ));
-            crate::podman::container_stop(container, HFS_GRACE)?;
+            crate::podman::container_stop(container, STOP_GRACE)?;
             if container == MAIN_CONTAINER {
                 info(&format!("Removing stopped {label}..."));
                 crate::podman::container_rm(container)?;

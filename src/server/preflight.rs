@@ -14,7 +14,7 @@ use crate::{
 ///
 /// Returns an error when the operation fails.
 pub fn check_start_preflight(model: ModelKey) -> AppResult<()> {
-    if std::env::var("HFS_SKIP_PREFLIGHT").unwrap_or_default() == "1" {
+    if std::env::var("XENON_SKIP_PREFLIGHT").unwrap_or_default() == "1" {
         return Ok(());
     }
 

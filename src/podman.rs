@@ -83,7 +83,7 @@ pub fn running_engine_container(states: &[(String, bool)]) -> Option<&str> {
     states
         .iter()
         .find(|(name, running)| {
-            *running && name.starts_with("halogen-") && name != HFS_SEARCH_CONTAINER
+            *running && name.starts_with("halogen-") && name != SEARCH_CONTAINER
         })
         .map(|(name, _)| name.as_str())
 }
@@ -250,12 +250,12 @@ pub fn container_stop_and_rm(name: &str, timeout: u32) -> AppResult<()> {
 }
 
 /// The container name of the web search service.
-pub const HFS_SEARCH_CONTAINER: &str = "halogen-search";
+pub const SEARCH_CONTAINER: &str = "halogen-search";
 
 /// Stop the search service.
 pub fn stop_search_service() {
-    let _ = container_stop(HFS_SEARCH_CONTAINER, 5);
-    let _ = container_rm(HFS_SEARCH_CONTAINER);
+    let _ = container_stop(SEARCH_CONTAINER, 5);
+    let _ = container_rm(SEARCH_CONTAINER);
 }
 
 /// Get the server version from a container's `HALOGEN_IMAGE_VERSION` env.

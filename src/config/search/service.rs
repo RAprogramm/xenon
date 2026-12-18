@@ -11,9 +11,7 @@ use super::{
 };
 use crate::{
     error::{AppError, AppResult},
-    podman::{
-        HFS_SEARCH_CONTAINER, container_running, container_states, running_engine_container
-    }
+    podman::{SEARCH_CONTAINER, container_running, container_states, running_engine_container}
 };
 
 /// Stop and remove the search container.
@@ -23,7 +21,7 @@ use crate::{
 /// Returns an error when the operation fails.
 pub async fn stop_search_container() -> AppResult<()> {
     let output = Command::new("podman")
-        .args(["stop", "-t", "5", HFS_SEARCH_CONTAINER])
+        .args(["stop", "-t", "5", SEARCH_CONTAINER])
         .output()
         .await?;
 
@@ -35,7 +33,7 @@ pub async fn stop_search_container() -> AppResult<()> {
     }
 
     let output = Command::new("podman")
-        .args(["rm", "-f", HFS_SEARCH_CONTAINER])
+        .args(["rm", "-f", SEARCH_CONTAINER])
         .output()
         .await?;
 
