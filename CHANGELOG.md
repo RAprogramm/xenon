@@ -507,6 +507,7 @@ All notable changes are generated from the commit history by `xenon dev changelo
 
 
 ### Maintenance
+- bump the xenon plugin to 1.1.6 [skip ci]
 - restore the nightly formatting
 - anchor the search ignore rule to the repo root and add the search module files
 - remove a stray blank line the formatter flagged
