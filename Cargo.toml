@@ -7,7 +7,7 @@ description = "Xenon — manage Qwen3.8-Flash-Next server and models"
 version = "0.1.0"
 edition = "2024"
 license = "MIT"
-repository = "https://github.com/RAprogramm/halogen-flash-helper"
+repository = "https://github.com/RAprogramm/xenon"
 
 [lib]
 name = "xenon"
@@ -18,7 +18,12 @@ name = "xenon"
 path = "src/main.rs"
 
 [dependencies]
-clap = { version = "4", features = ["derive", "env", "wrap_help", "unstable-styles"] }
+clap = { version = "4", features = [
+  "derive",
+  "env",
+  "wrap_help",
+  "unstable-styles",
+] }
 comfy-table = "8"
 
 serde = { version = "1", features = ["derive"] }
@@ -26,14 +31,14 @@ serde_json = "1"
 dirs = "7"
 
 tokio = { version = "1", features = [
-    "full",
-    "signal",
-    "rt-multi-thread",
-    "tokio-macros",
-    "process",
-    "fs",
-    "io-util",
-    "time",
+  "full",
+  "signal",
+  "rt-multi-thread",
+  "tokio-macros",
+  "process",
+  "fs",
+  "io-util",
+  "time",
 ] }
 
 reqwest = { version = "0.13", features = ["json", "rustls", "blocking"] }
