@@ -14,7 +14,10 @@ use serde_json::{Map, Value};
 use crate::{
     config::Config,
     error::{AppError, AppResult},
-    integrations::settings::{backup_settings_announced, read_settings, write_settings}
+    integrations::{
+        CLIENT_MODEL_ALIAS,
+        settings::{backup_settings_announced, read_settings, write_settings}
+    }
 };
 
 /// The settings file Claude Code reads.
@@ -28,37 +31,11 @@ pub(crate) fn settings_path() -> PathBuf {
         .join("settings.json")
 }
 
-/// The model id the configuration names, when it names one.
-fn server_model(config: &Config) -> Option<String> {
-    config
-        .halogen_model_id
-        .clone()
-        .filter(|model| !model.is_empty())
-}
-
-/// The model id the running server answers with, read from `/health`.
+/// Point Claude Code at the server with the stable model name.
 ///
-/// The answer is the truth of the moment: whichever checkpoint the server
-/// loaded, that is the id every client must ask for.
-async fn health_model_id(config: &Config) -> Option<String> {
-    let port = config.server_port();
-    let client = crate::http::client_with_timeout(std::time::Duration::from_secs(5)).ok()?;
-    let url = format!("http://{}:{port}/health", config.client_host());
-    let health = crate::http::get_json::<Value>(&client, &url, &config.api_key_or_empty())
-        .await
-        .ok()?;
-    health
-        .get("model")
-        .and_then(Value::as_str)
-        .map(String::from)
-}
-
-/// Point Claude Code at the server as it runs now.
-///
-/// The model id comes from the configuration, or from the running server when
-/// the configuration names none — the server is the truth of which model
-/// answers. Callers that switch a model call this right after the model
-/// answers, so the settings never keep naming a model the server dropped.
+/// The settings always name [`CLIENT_MODEL_ALIAS`]: the server passes that
+/// name through to whichever checkpoint it loaded, so a model switch never
+/// invalidates the settings and never needs a rewrite.
 ///
 /// # Arguments
 ///
@@ -71,20 +48,10 @@ async fn health_model_id(config: &Config) -> Option<String> {
 ///
 /// # Errors
 ///
-/// Returns an error when the operation fails.
-pub async fn sync_claude_config(config: &Config) -> AppResult<bool> {
+/// Returns an error when the settings cannot be read or written.
+pub fn sync_claude_config(config: &Config) -> AppResult<bool> {
     let root = crate::integrations::install::recorded_repo_root();
-    let model = match server_model(config) {
-        Some(model) => Some(model),
-        None => health_model_id(config).await
-    };
-    let model = model.ok_or_else(|| AppError::Generic {
-        message:
-            "Can't tell which model the server answers with. Start it (`xenon model use`) and run \
-                  `xenon integrations claude` again."
-                .to_string()
-    })?;
-    write_claude_config(config, root.as_deref(), &model)
+    write_claude_config(config, root.as_deref(), CLIENT_MODEL_ALIAS)
 }
 
 /// Write the Halogen Flash entries into Claude Code settings.
@@ -94,7 +61,7 @@ pub async fn sync_claude_config(config: &Config) -> AppResult<bool> {
 /// * `config` — the loaded Halogen Flash configuration.
 /// * `repo_root` — the repository root recorded for the hook, when it is the
 ///   real repository and not a plugin cache copy.
-/// * `model` — the model id the server answers with.
+/// * `model` — the model name the client settings carry.
 ///
 /// # Returns
 ///

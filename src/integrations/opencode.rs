@@ -13,8 +13,11 @@ use serde_json::{Map, Value};
 use crate::{
     config::Config,
     error::{AppError, AppResult},
-    integrations::settings::{backup_settings_announced, read_settings, write_settings},
-    registry::models::{ModelKey, ModelRegistry}
+    integrations::{
+        CLIENT_MODEL_ALIAS,
+        settings::{backup_settings_announced, read_settings, write_settings}
+    },
+    registry::models::ModelKey
 };
 
 /// The settings file `OpenCode` reads.
@@ -33,20 +36,6 @@ const DEFAULT_CONTEXT: u64 = 262_144;
 
 /// The output window a model gets when nothing names one for it.
 const DEFAULT_OUTPUT: u64 = 32_768;
-
-/// The display name and the limits of a known model.
-///
-/// The window comes from the registry, so the client budgets the same window
-/// the server serves.
-fn model_limits(key: ModelKey) -> (String, u64, u64) {
-    (
-        format!("{} (Halogen)", key.label()),
-        ModelRegistry::from_key(key)
-            .context
-            .unwrap_or(DEFAULT_CONTEXT),
-        DEFAULT_OUTPUT
-    )
-}
 
 /// What the command should do with the provider entry.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -108,40 +97,43 @@ fn provider_credentials(provider: &mut Map<String, Value>, api_key: &str) {
     }
 }
 
-/// Register one model in the provider and make it the active one.
+/// Register the stable alias entry and make it the active model.
 ///
-/// The entry the older Xenon wrote under the upstream key goes away with the
-/// canonical one, so the settings never hold two entries of one model.
-fn register_model(root: &mut Map<String, Value>, models: &mut Map<String, Value>, key: ModelKey) {
-    let (name, limit_context, limit_output) = model_limits(key);
-    let id = key.as_str();
-
-    let legacy = key.upstream_key();
-    if legacy != id {
-        models.remove(legacy);
-    }
+/// The alias resolves to whichever checkpoint the server loads, so the entry
+/// never goes stale across a model switch. Entries the older Xenon wrote
+/// under a physical model id go away with it — they name a model the server
+/// may not be serving.
+fn register_alias(root: &mut Map<String, Value>, models: &mut Map<String, Value>) {
+    models.retain(|id, _| id == CLIENT_MODEL_ALIAS);
 
     let mut entry = models
-        .get(id)
+        .get(CLIENT_MODEL_ALIAS)
         .and_then(|value| value.as_object().cloned())
         .unwrap_or_default();
 
-    entry.insert("name".to_string(), Value::String(name));
+    entry.insert(
+        "name".to_string(),
+        Value::String("Xenon (local server)".to_string())
+    );
     entry.insert(
         "limit".to_string(),
         serde_json::json!({
-            "context": limit_context,
-            "output": limit_output,
+            "context": DEFAULT_CONTEXT,
+            "output": DEFAULT_OUTPUT,
         })
     );
-    models.insert(id.to_string(), Value::Object(entry));
+    models.insert(CLIENT_MODEL_ALIAS.to_string(), Value::Object(entry));
 
-    root.insert("model".to_string(), Value::String(format!("xenon/{id}")));
+    root.insert(
+        "model".to_string(),
+        Value::String(format!("xenon/{CLIENT_MODEL_ALIAS}"))
+    );
 }
 
-/// Remove one model from the provider and pick another active model.
+/// Remove one model entry from the provider and keep the alias active.
 ///
-/// The legacy entry of the model goes away with the canonical one.
+/// The entry the older Xenon wrote under the upstream key goes away with the
+/// canonical one.
 fn unregister_model(
     root: &mut Map<String, Value>,
     models: &mut Map<String, Value>,
@@ -155,20 +147,17 @@ fn unregister_model(
         removed |= models.remove(legacy).is_some();
     }
 
-    let Some(active) = root.get("model").and_then(Value::as_str) else {
-        return removed;
-    };
-    let active_is = |candidate: &str| active == format!("xenon/{candidate}");
-    if active_is(id) || (legacy != id && active_is(legacy)) {
-        let next = models.keys().next().cloned();
-        match next {
-            Some(next) => {
-                root.insert("model".to_string(), Value::String(format!("xenon/{next}")));
-            }
-            None => {
-                root.remove("model");
-            }
-        }
+    let active_gone = root
+        .get("model")
+        .and_then(Value::as_str)
+        .is_some_and(|active| {
+            active == format!("xenon/{id}") || active == format!("xenon/{legacy}")
+        });
+    if active_gone {
+        root.insert(
+            "model".to_string(),
+            Value::String(format!("xenon/{CLIENT_MODEL_ALIAS}"))
+        );
     }
 
     removed
@@ -180,8 +169,9 @@ fn unregister_model(
 ///
 /// * `config` — the loaded Halogen Flash configuration.
 /// * `action` — whether to register the provider or to remove a model.
-/// * `model` — the model for a single-model change; the name resolves to the
-///   canonical model key the registry knows.
+/// * `model` — the model a removal names; the name resolves to the canonical
+///   model key the registry knows. A sync registers the stable alias and the
+///   name does not change what it writes.
 ///
 /// # Returns
 ///
@@ -245,12 +235,8 @@ pub fn sync_opencode_config(
     let mut outcome: Option<String> = None;
     match action {
         SyncAction::Sync => {
-            if let Some(key) = key {
-                register_model(&mut root, &mut models, key);
-                outcome = Some(format!("OpenCode now uses xenon/{}.", key.as_str()));
-            } else {
-                outcome = Some("The xenon provider is in the OpenCode settings.".to_string());
-            }
+            register_alias(&mut root, &mut models);
+            outcome = Some(format!("OpenCode now uses xenon/{CLIENT_MODEL_ALIAS}."));
         }
         SyncAction::Remove => {
             let Some(remove_key) = key else {
@@ -302,12 +288,45 @@ mod tests {
     use super::*;
 
     #[test]
-    fn the_client_limits_come_from_the_registry() {
-        for key in crate::registry::MODEL_KEYS {
-            let (name, context, output) = model_limits(*key);
-            assert_eq!(name, format!("{} (Halogen)", key.label()));
-            assert_eq!(Some(context), ModelRegistry::from_key(*key).context);
-            assert_eq!(output, DEFAULT_OUTPUT);
-        }
+    fn a_sync_registers_the_alias_and_prunes_physical_entries() {
+        let mut root = Map::new();
+        let mut models = Map::new();
+        models.insert("qwen3.8".to_string(), serde_json::json!({"name": "old"}));
+
+        register_alias(&mut root, &mut models);
+
+        assert_eq!(
+            root.get("model").and_then(Value::as_str),
+            Some(format!("xenon/{CLIENT_MODEL_ALIAS}").as_str())
+        );
+        assert!(models.contains_key(CLIENT_MODEL_ALIAS));
+        assert!(!models.contains_key("qwen3.8"));
+    }
+
+    #[test]
+    fn a_removal_of_the_active_model_keeps_the_alias_active() {
+        let mut root = Map::new();
+        let mut models = Map::new();
+        models.insert(
+            "qwen3.8".to_string(),
+            serde_json::json!({"name": "Qwen3.8-Flash-Next (Halogen)"})
+        );
+        models.insert(
+            CLIENT_MODEL_ALIAS.to_string(),
+            serde_json::json!({"name": "Xenon (local server)"})
+        );
+        root.insert(
+            "model".to_string(),
+            Value::String("xenon/qwen3.8".to_string())
+        );
+
+        let removed = unregister_model(&mut root, &mut models, ModelKey::Qwen);
+
+        assert!(removed);
+        assert!(!models.contains_key("qwen3.8"));
+        assert_eq!(
+            root.get("model").and_then(Value::as_str),
+            Some(format!("xenon/{CLIENT_MODEL_ALIAS}").as_str())
+        );
     }
 }

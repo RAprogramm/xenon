@@ -14,12 +14,12 @@ use crate::{
 /// # Errors
 ///
 /// Returns an error when the integration cannot be installed or written.
-pub async fn run(config: &Config, cmd: IntegrationsCmd) -> AppResult<()> {
+pub fn run(config: &Config, cmd: IntegrationsCmd) -> AppResult<()> {
     match cmd {
         IntegrationsCmd::Install => crate::integrations::install::install_all(),
         IntegrationsCmd::Status => crate::integrations::install::status(),
         IntegrationsCmd::Claude => {
-            crate::integrations::claude::sync_claude_config(config).await?;
+            crate::integrations::claude::sync_claude_config(config)?;
             Ok(())
         }
         IntegrationsCmd::Opencode {

@@ -127,7 +127,7 @@ pub async fn rotate_key(config: &mut Config) -> AppResult<()> {
     ));
 
     if crate::integrations::claude::settings_point_at_server() {
-        let synced = match crate::integrations::claude::sync_claude_config(config).await {
+        let synced = match crate::integrations::claude::sync_claude_config(config) {
             Ok(_) => true,
             Err(_) => crate::integrations::claude::update_api_key(&key).unwrap_or(false)
         };

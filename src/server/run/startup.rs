@@ -307,7 +307,7 @@ async fn sync_tools_when_answered(config: &Config, child: &mut std::process::Chi
         })
         .await;
     if matches!(answered, Ok(crate::server::WaitEnded::Answered)) {
-        let _ = crate::integrations::claude::sync_claude_config(config).await;
+        let _ = crate::integrations::claude::sync_claude_config(config);
     }
 }
 

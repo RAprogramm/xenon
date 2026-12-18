@@ -110,7 +110,7 @@ pub async fn run(cli: Cli) -> AppResult<()> {
             }
         },
         Commands::Integrations(integrations_cmd) => {
-            handlers::integrations::run(&config, integrations_cmd).await
+            handlers::integrations::run(&config, integrations_cmd)
         }
         Commands::Hook {
             kind

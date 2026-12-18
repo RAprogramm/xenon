@@ -36,7 +36,7 @@ pub enum IntegrationsCmd {
         #[arg(value_enum, default_value = "sync")]
         action: OpencodeAction,
 
-        /// The model key for a single-model change.
+        /// The model key to remove.
         model: Option<String>
     }
 }
@@ -44,11 +44,11 @@ pub enum IntegrationsCmd {
 /// The opencode integration actions.
 #[derive(Debug, Clone, clap::ValueEnum)]
 pub enum OpencodeAction {
-    /// Register the provider and list the models.
+    /// Register the provider and its stable model entry.
     Sync,
-    /// Set the active model.
+    /// Register the provider and make the stable entry active.
     Use,
-    /// Remove a model from the provider.
+    /// Remove a leftover model entry from the provider.
     Remove
 }
 

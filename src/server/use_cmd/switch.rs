@@ -106,12 +106,6 @@ async fn start_target(config: &Config, target: ModelKey, options: &UseOptions) -
         return Ok(());
     }
 
-    let _ = crate::integrations::opencode::sync_opencode_config(
-        config,
-        crate::integrations::opencode::SyncAction::Sync,
-        Some(&target.to_string())
-    );
-
     print_start_update_hints(config, target);
 
     info(&format!(
@@ -122,7 +116,7 @@ async fn start_target(config: &Config, target: ModelKey, options: &UseOptions) -
     let mut child = spawn_start(target, options.engine, &log_file)?;
     let started = wait_for_answer(target, &registry, port, &api_key, &mut child, &log_file).await;
     if started.is_ok() {
-        let _ = crate::integrations::claude::sync_claude_config(config).await;
+        let _ = crate::integrations::claude::sync_claude_config(config);
     }
     started
 }

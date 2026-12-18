@@ -181,14 +181,14 @@ To install a global `/xenon` command and sync the local Halogen provider/model c
 ```bash
 xenon integrations install
 # or manually:
-xenon integrations opencode sync qwen
+xenon integrations opencode sync
 ```
 
-`xenon integrations opencode` registers an `xenon` OpenAI-compatible provider in `~/.config/opencode/opencode.json` (or `OPENCODE_CONFIG`) and selects `xenon/<model>`. On `use/install/remove`, the local model selection is synced/removed automatically.
+`xenon integrations opencode` registers an `xenon` OpenAI-compatible provider in `~/.config/opencode/opencode.json` (or `OPENCODE_CONFIG`) with one stable model, `xenon/xenon-local`. The server passes that name through to whichever model it loads, so the entry never goes stale when you switch models. `xenon integrations opencode remove <model>` clears a leftover entry from older versions.
 
 ### Claude Code
 
-Run `xenon integrations claude` after setup to point Claude Code at this server. It adds the server address, the API key, and the model names to `~/.claude/settings.json`, leaves everything else in that file untouched, and changes nothing when the values already match. Restart Claude Code to apply.
+Run `xenon integrations claude` after setup to point Claude Code at this server. It adds the server address, the API key, and the stable model name `xenon-local` to `~/.claude/settings.json`, leaves everything else in that file untouched, and changes nothing when the values already match. The server serves whichever model you load under that one name, so a model switch never rewrites the settings. Restart Claude Code to apply.
 
 The repo ships a `/xenon` integration that answers from the local binary, without a request to the server: `status`, `start`, `stop`, `restart`, `serve`, `npu`, `use`, `models`, `installed`, `install`, `delete`, `init`, and `help`. Open Claude Code in this repo's folder and the commands work as they are (approve the project hook when asked, once).
 
