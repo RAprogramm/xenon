@@ -8,9 +8,9 @@ use std::{collections::HashSet, fs, path::Path};
 use crate::{
     config::{
         Config,
-        fields::{all_keys, try_set_all}
+        fields::{all_keys, try_set_all},
     },
-    error::{AppError, AppResult}
+    error::{AppError, AppResult},
 };
 
 /// What the parser does with a line it cannot use.
@@ -19,7 +19,7 @@ pub enum LinePolicy {
     /// Stop and report the line as an error.
     Fail,
     /// Warn about the line and go on without it.
-    Skip
+    Skip,
 }
 
 /// A line the parser cannot use, and why.
@@ -29,7 +29,7 @@ pub enum LineProblem<'a> {
     /// The name cannot be a variable name.
     InvalidName(&'a str),
     /// The key is not one this program knows.
-    Unknown(&'a str)
+    Unknown(&'a str),
 }
 
 /// Read one line of config.env.
@@ -48,10 +48,10 @@ pub enum LineProblem<'a> {
 /// Returns the [`LineProblem`] that stopped the line.
 pub fn parse_line<'a, S>(
     line: &'a str,
-    allowed: &HashSet<&str, S>
+    allowed: &HashSet<&str, S>,
 ) -> Result<(&'a str, &'a str), LineProblem<'a>>
 where
-    S: std::hash::BuildHasher
+    S: std::hash::BuildHasher,
 {
     let Some((key, value)) = line.split_once('=') else {
         return Err(LineProblem::NotAnAssignment);
@@ -94,12 +94,12 @@ where
 /// used and the policy is `LinePolicy::Fail`.
 pub fn parse_config_env<F>(path: &Path, lookup: F, policy: LinePolicy) -> AppResult<Config>
 where
-    F: Fn(&str) -> Option<String>
+    F: Fn(&str) -> Option<String>,
 {
     let content = fs::read_to_string(path).map_err(|e| {
         if e.kind() == std::io::ErrorKind::NotFound {
             AppError::ConfigNotFound {
-                path: path.display().to_string()
+                path: path.display().to_string(),
             }
         } else {
             AppError::from(e)
@@ -127,19 +127,19 @@ where
             Err(problem) => match (problem, policy) {
                 (LineProblem::NotAnAssignment, LinePolicy::Fail) => {
                     return Err(AppError::ConfigInvalid {
-                        path:   path_text.clone(),
-                        reason: format!("line {line_num}: expected KEY=value, got: {line}")
+                        path: path_text.clone(),
+                        reason: format!("line {line_num}: expected KEY=value, got: {line}"),
                     });
                 }
                 (LineProblem::InvalidName(name), LinePolicy::Fail) => {
                     return Err(AppError::ConfigInvalid {
-                        path:   path_text.clone(),
-                        reason: format!("line {line_num}: invalid variable name: {name}")
+                        path: path_text.clone(),
+                        reason: format!("line {line_num}: invalid variable name: {name}"),
                     });
                 }
                 (LineProblem::Unknown(key), LinePolicy::Fail) => {
                     return Err(AppError::UnknownKey {
-                        key: key.to_string()
+                        key: key.to_string(),
                     });
                 }
                 (LineProblem::NotAnAssignment, LinePolicy::Skip) => {
@@ -160,7 +160,7 @@ where
                     ));
                     continue;
                 }
-            }
+            },
         };
 
         let effective = lookup(key)
@@ -172,7 +172,7 @@ where
                 LinePolicy::Fail => return Err(error),
                 LinePolicy::Skip => crate::cli::output::warn(&format!(
                     "Line {line_num} of config.env holds a value this key does not take — it was left out: {error}"
-                ))
+                )),
             }
         }
     }

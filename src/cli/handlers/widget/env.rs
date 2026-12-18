@@ -12,7 +12,7 @@ use crate::{
     config::Config,
     error::AppResult,
     paths::write_atomic,
-    server::{self, status::SearchStatus}
+    server::{self, status::SearchStatus},
 };
 
 /// Write the status document and the log tail into the widget directory.
@@ -35,7 +35,7 @@ pub async fn write_files(config: &Config) -> AppResult<()> {
 
     write_atomic(
         &dir.join("status.env"),
-        &status_env(&status, &log_name, &decode_now, &prompt_now, &compact_ms)
+        &status_env(&status, &log_name, &decode_now, &prompt_now, &compact_ms),
     )?;
     write_atomic(&dir.join("log.txt"), &format_for_widget(&log_text))
 }
@@ -46,13 +46,13 @@ fn status_env(
     log_name: &str,
     decode_now: &str,
     prompt_now: &str,
-    compact_ms: &str
+    compact_ms: &str,
 ) -> String {
     let running = status.is_running();
     let search = match status.search_status {
         SearchStatus::Running => "running",
         SearchStatus::Stopped => "stopped",
-        SearchStatus::NotSetup => "not-setup"
+        SearchStatus::NotSetup => "not-setup",
     };
 
     let mut out = String::new();
@@ -67,7 +67,7 @@ fn status_env(
     put(
         &mut out,
         "CONTEXT_USED",
-        &show(status.context_used_positions.as_ref())
+        &show(status.context_used_positions.as_ref()),
     );
     put(&mut out, "VISION", yes_no(status.vision));
     put(&mut out, "SLOTS", &show(status.slots.as_ref()));
@@ -80,21 +80,21 @@ fn status_env(
         "DECODE_AVG_TOK_S",
         &decimal(average(
             status.generated_tokens_total,
-            status.decode_seconds_total
-        ))
+            status.decode_seconds_total,
+        )),
     );
     put(
         &mut out,
         "PROMPT_AVG_TOK_S",
         &decimal(average(
             status.prompt_tokens_total,
-            status.prompt_seconds_total
-        ))
+            status.prompt_seconds_total,
+        )),
     );
     put(
         &mut out,
         "GENERATED",
-        &show(status.generated_tokens_total.as_ref())
+        &show(status.generated_tokens_total.as_ref()),
     );
     put(&mut out, "REQUESTS", &show(status.requests_total.as_ref()));
     put(&mut out, "BUSY_FOR", &decimal(status.busy_for_s));
@@ -102,24 +102,24 @@ fn status_env(
     put(
         &mut out,
         "DRAFT_TOTAL",
-        &show(status.draft_tokens_total.as_ref())
+        &show(status.draft_tokens_total.as_ref()),
     );
     put(
         &mut out,
         "DRAFT_ACCEPTED",
-        &show(status.draft_accepted_total.as_ref())
+        &show(status.draft_accepted_total.as_ref()),
     );
     put(&mut out, "COMPACT", &show(status.compact_total.as_ref()));
     put(&mut out, "COMPACT_MS", compact_ms);
     put(
         &mut out,
         "KV_USED",
-        &show(status.kv_used_positions.as_ref())
+        &show(status.kv_used_positions.as_ref()),
     );
     put(
         &mut out,
         "KV_TOTAL",
-        &show(status.kv_pool_positions.as_ref())
+        &show(status.kv_pool_positions.as_ref()),
     );
     put(&mut out, "KV_TYPE", &show(status.kv_cache_type.as_ref()));
     put(&mut out, "SEARCH", search);
@@ -164,14 +164,14 @@ fn current_rates(status: &server::status::StatusOutput) -> AppResult<(String, St
         decode_tokens,
         status.decode_seconds_total,
         number_of(&previous, "DECODE_TOKENS"),
-        number_of(&previous, "DECODE_SECONDS")
+        number_of(&previous, "DECODE_SECONDS"),
     );
     let prompt = prompt_window(
         prompt_tokens,
         status.prompt_seconds_total,
         number_of(&previous, "PROMPT_TOKENS"),
         number_of(&previous, "PROMPT_SECONDS"),
-        number_of(&previous, "PROMPT_RATE")
+        number_of(&previous, "PROMPT_RATE"),
     );
     let (compact_total, compact_ms) = compact_counters(status.compact_total, &previous, now_ms());
 
@@ -180,13 +180,13 @@ fn current_rates(status: &server::status::StatusOutput) -> AppResult<(String, St
     put(
         &mut sample,
         "DECODE_SECONDS",
-        &show(status.decode_seconds_total.as_ref())
+        &show(status.decode_seconds_total.as_ref()),
     );
     put(&mut sample, "PROMPT_TOKENS", &show(prompt_tokens.as_ref()));
     put(
         &mut sample,
         "PROMPT_SECONDS",
-        &show(status.prompt_seconds_total.as_ref())
+        &show(status.prompt_seconds_total.as_ref()),
     );
     put(&mut sample, "PROMPT_RATE", &decimal(prompt));
     put(&mut sample, "COMPACT_TOTAL", &compact_total);
@@ -208,12 +208,12 @@ fn current_rates(status: &server::status::StatusOutput) -> AppResult<(String, St
 fn compact_counters(
     cur: Option<u64>,
     previous: &std::collections::HashMap<String, String>,
-    now: u64
+    now: u64,
 ) -> (String, String) {
     let Some(cur) = cur else {
         return (
             previous.get("COMPACT_TOTAL").cloned().unwrap_or_default(),
-            previous.get("COMPACT_MS").cloned().unwrap_or_default()
+            previous.get("COMPACT_MS").cloned().unwrap_or_default(),
         );
     };
     let counter = |key: &str| previous.get(key).and_then(|value| value.parse().ok());
@@ -230,7 +230,7 @@ fn compact_moment(cur_total: u64, prev_total: Option<u64>, prev_ms: Option<u64>,
     match cur_total.cmp(&prev_total) {
         std::cmp::Ordering::Less => 0,
         std::cmp::Ordering::Greater => now,
-        std::cmp::Ordering::Equal => prev_ms.unwrap_or(0)
+        std::cmp::Ordering::Equal => prev_ms.unwrap_or(0),
     }
 }
 
@@ -248,7 +248,7 @@ fn prompt_window(
     cur_seconds: Option<f64>,
     prev_tokens: f64,
     prev_seconds: f64,
-    carried: f64
+    carried: f64,
 ) -> Option<f64> {
     if let Some(rate) = rate_since(cur_tokens, cur_seconds, prev_tokens, prev_seconds) {
         return Some(rate);
@@ -286,7 +286,7 @@ fn rate_since(
     cur_tokens: Option<f64>,
     cur_seconds: Option<f64>,
     prev_tokens: f64,
-    prev_seconds: f64
+    prev_seconds: f64,
 ) -> Option<f64> {
     let (cur_tokens, cur_seconds) = (cur_tokens?, cur_seconds?);
     let gained_tokens = cur_tokens - prev_tokens;

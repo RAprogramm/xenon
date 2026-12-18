@@ -8,7 +8,7 @@ use std::path::{Path, PathBuf};
 
 use crate::{
     config::base_config_dir,
-    error::{AppError, AppResult}
+    error::{AppError, AppResult},
 };
 
 /// The pointer file that records the repository root for the hook.
@@ -101,7 +101,7 @@ pub fn install_binary_link() -> AppResult<()> {
             message: format!(
                 "No built binary in {}. Run `cargo build --release` first.",
                 root.join("target").display()
-            )
+            ),
         })?;
 
     let destination = crate::dev::install::installed_path();
@@ -130,22 +130,22 @@ pub fn status() -> AppResult<()> {
 
     heading(
         colors,
-        "Integrations — the tools that talk to Halogen Flash"
+        "Integrations — the tools that talk to Halogen Flash",
     );
     println!();
     field(
         "Claude Code",
         &claude.as_ref().map_or_else(
             || colors.colorize("yellow", "not found"),
-            |path| colors.colorize("green", &format!("found ({})", path.display()))
-        )
+            |path| colors.colorize("green", &format!("found ({})", path.display())),
+        ),
     );
     field(
         "OpenCode",
         &opencode.as_ref().map_or_else(
             || colors.colorize("yellow", "not found"),
-            |path| colors.colorize("green", &format!("found ({})", path.display()))
-        )
+            |path| colors.colorize("green", &format!("found ({})", path.display())),
+        ),
     );
 
     let command = opencode_command_path();
@@ -155,7 +155,7 @@ pub fn status() -> AppResult<()> {
             colors.colorize("green", "installed for every project")
         } else {
             colors.colorize("yellow", "not installed for every project")
-        }
+        },
     );
 
     let settings = crate::integrations::claude::settings_path();
@@ -165,7 +165,7 @@ pub fn status() -> AppResult<()> {
             colors.colorize("green", "in place")
         } else {
             colors.colorize("yellow", "not in place")
-        }
+        },
     );
 
     Ok(())
@@ -187,7 +187,7 @@ pub fn install_claude_plugin() -> AppResult<()> {
         "plugin",
         "marketplace",
         "add",
-        &repository.display().to_string()
+        &repository.display().to_string(),
     ]);
 
     let plugin_id =

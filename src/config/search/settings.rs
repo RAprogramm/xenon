@@ -8,7 +8,7 @@ use std::path::Path;
 use super::paths::{SETTINGS_FILE, search_dir, search_secret_path};
 use crate::{
     config::set_private_permissions,
-    error::{AppError, AppResult}
+    error::{AppError, AppResult},
 };
 
 /// Generate search service settings.yml and secret.
@@ -92,7 +92,7 @@ fn reclaim_search_dir(dir: &Path) -> AppResult<()> {
     if !output.status.success() {
         return Err(AppError::PodmanError {
             command: "podman unshare chown".to_string(),
-            message: String::from_utf8_lossy(&output.stderr).to_string()
+            message: String::from_utf8_lossy(&output.stderr).to_string(),
         });
     }
 
@@ -172,7 +172,7 @@ pub fn enable_search_in_config(config_path: &Path, search_url: &str) -> AppResul
 fn generate_secret() -> AppResult<String> {
     let mut bytes = [0u8; 32];
     getrandom::fill(&mut bytes).map_err(|e| AppError::Generic {
-        message: format!("failed to generate search secret: {e}")
+        message: format!("failed to generate search secret: {e}"),
     })?;
     Ok(hex::encode(bytes))
 }

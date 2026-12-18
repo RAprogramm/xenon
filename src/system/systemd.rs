@@ -41,7 +41,7 @@ pub async fn systemctl(args: &[&str]) -> AppResult<()> {
         .output()
         .await
         .map_err(|error| AppError::Generic {
-            message: format!("systemctl did not answer: {error}")
+            message: format!("systemctl did not answer: {error}"),
         })?;
 
     if !output.status.success() {
@@ -50,7 +50,7 @@ pub async fn systemctl(args: &[&str]) -> AppResult<()> {
                 "`systemctl --user {}` did not work: {}",
                 args.join(" "),
                 String::from_utf8_lossy(&output.stderr).trim()
-            )
+            ),
         });
     }
 
@@ -74,7 +74,7 @@ async fn disable_unit(unit: &str) -> AppResult<()> {
         .output()
         .await
         .map_err(|error| AppError::Generic {
-            message: format!("systemctl did not answer: {error}")
+            message: format!("systemctl did not answer: {error}"),
         })?;
 
     if output.status.success() {
@@ -90,7 +90,7 @@ async fn disable_unit(unit: &str) -> AppResult<()> {
         message: format!(
             "`systemctl --user disable --now {unit}` did not work: {}",
             stderr.trim()
-        )
+        ),
     })
 }
 

@@ -9,7 +9,7 @@ use std::path::Path;
 use super::{
     cards, cpu,
     info::{DiskInfo, KernelInfo, MachineInfo, RuntimeInfo},
-    memory
+    memory,
 };
 
 /// The disk the weights live on.
@@ -26,14 +26,14 @@ use super::{
 pub fn disk(path: Option<&Path>) -> Option<DiskInfo> {
     let target = path.map_or_else(
         || dirs::home_dir().unwrap_or_else(|| std::path::PathBuf::from("/")),
-        Path::to_path_buf
+        Path::to_path_buf,
     );
 
     let output = std::process::Command::new("df")
         .args([
             "-B1",
             "--output=size,avail,target",
-            &target.to_string_lossy()
+            &target.to_string_lossy(),
         ])
         .output()
         .ok()?;
@@ -50,7 +50,7 @@ pub fn disk(path: Option<&Path>) -> Option<DiskInfo> {
     Some(DiskInfo {
         path: target.to_string_lossy().to_string(),
         free,
-        total
+        total,
     })
 }
 
@@ -67,7 +67,7 @@ pub fn kernel() -> KernelInfo {
         .ok()
         .map_or_else(
             || "unknown".to_string(),
-            |output| String::from_utf8_lossy(&output.stdout).trim().to_string()
+            |output| String::from_utf8_lossy(&output.stdout).trim().to_string(),
         );
 
     let cmdline = std::fs::read_to_string("/proc/cmdline").unwrap_or_default();
@@ -83,7 +83,7 @@ pub fn kernel() -> KernelInfo {
 
     KernelInfo {
         release,
-        parameters
+        parameters,
     }
 }
 
@@ -107,9 +107,7 @@ pub fn runtime() -> Option<RuntimeInfo> {
         return None;
     }
 
-    Some(RuntimeInfo {
-        name
-    })
+    Some(RuntimeInfo { name })
 }
 
 /// Read everything the engine needs from the machine.
@@ -125,12 +123,12 @@ pub fn runtime() -> Option<RuntimeInfo> {
 #[must_use]
 pub fn detect(weights_path: Option<&Path>) -> MachineInfo {
     MachineInfo {
-        cpu:     cpu::cpu(),
-        memory:  memory::memory(),
-        gpu:     cards::gpu(),
-        npu:     cards::npu(),
-        disk:    disk(weights_path),
-        kernel:  kernel(),
-        runtime: runtime()
+        cpu: cpu::cpu(),
+        memory: memory::memory(),
+        gpu: cards::gpu(),
+        npu: cards::npu(),
+        disk: disk(weights_path),
+        kernel: kernel(),
+        runtime: runtime(),
     }
 }

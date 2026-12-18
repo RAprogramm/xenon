@@ -56,7 +56,7 @@ pub enum WaitEnded {
     /// The process that starts the server stopped before the answer.
     StarterStopped,
     /// The wait ran out of time.
-    TimedOut
+    TimedOut,
 }
 
 /// Poll the server until it answers, its starter stops, or time runs out.
@@ -78,7 +78,7 @@ pub async fn wait_until_answers(
     port: u16,
     api_key: &str,
     timeout: Duration,
-    mut alive: impl FnMut() -> bool
+    mut alive: impl FnMut() -> bool,
 ) -> AppResult<WaitEnded> {
     let client = crate::http::client_with_timeout(PROBE_TIMEOUT)?;
     let started = Instant::now();

@@ -6,7 +6,7 @@
 use crate::{
     cli::output::{field, scheme},
     config::Config,
-    error::AppResult
+    error::AppResult,
 };
 
 /// Print the model report.
@@ -36,12 +36,12 @@ pub async fn show(config: &Config) -> AppResult<()> {
         "Running",
         &running.map_or_else(
             || "none — the server runs without a model or is down".to_string(),
-            |key| format!("{key} — {}", key.label())
-        )
+            |key| format!("{key} — {}", key.label()),
+        ),
     );
     field(
         "Last used",
-        &last.map_or_else(|| "none".to_string(), |key| key.to_string())
+        &last.map_or_else(|| "none".to_string(), |key| key.to_string()),
     );
 
     let measured_model = running.unwrap_or(crate::registry::models::ModelKey::Qwen);
@@ -54,20 +54,23 @@ pub async fn show(config: &Config) -> AppResult<()> {
             }
             "changed" => colors.colorize(
                 "yellow",
-                "changed upstream — run `xenon upgrade --models` to repair"
+                "changed upstream — run `xenon upgrade --models` to repair",
             ),
-            other => other.to_string()
+            other => other.to_string(),
         };
         field("Model files", &line);
     }
 
-    let sidecars = crate::server::served_sidecars(config).await?;
+    let sidecars = crate::server::resident_sidecars(config).await?;
     if sidecars.is_empty() {
-        field("NPU models", &colors.colorize("yellow", "none served"));
+        field(
+            "NPU models",
+            &colors.colorize("yellow", "none resident — they load on first use"),
+        );
     } else {
         field(
             "NPU models",
-            &colors.colorize("green", &sidecars.join(", "))
+            &colors.colorize("green", &sidecars.join(", ")),
         );
     }
 
@@ -75,13 +78,13 @@ pub async fn show(config: &Config) -> AppResult<()> {
     if named.is_none_or(|named| named.is_empty()) {
         field(
             "NPU configured",
-            &colors.colorize("yellow", "HALOGEN_NPU_MODELS names nothing")
+            &colors.colorize("yellow", "HALOGEN_NPU_MODELS names nothing"),
         );
     }
 
     println!();
     crate::cli::output::hint(
-        "Next: load the selected — `xenon model use <model>`, the table — `xenon model list`"
+        "Next: load the selected — `xenon model use <model>`, the table — `xenon model list`",
     );
     Ok(())
 }

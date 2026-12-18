@@ -7,15 +7,15 @@ use std::{path::PathBuf, time::Duration};
 
 use tokio::{
     fs::File,
-    io::{self, AsyncReadExt, AsyncSeekExt, SeekFrom}
+    io::{self, AsyncReadExt, AsyncSeekExt, SeekFrom},
 };
 
 use crate::{
     cli::{
         handlers::pretty_log::{Entry, Level, format_line},
-        output::{MARKER_OK, hint, scheme}
+        output::{MARKER_OK, hint, scheme},
     },
-    error::{AppError, AppResult}
+    error::{AppError, AppResult},
 };
 
 /// Show the newest log file, then follow it as it grows.
@@ -146,28 +146,28 @@ async fn print_plain_tail(path: &std::path::Path) -> AppResult<()> {
 async fn follow(
     path: PathBuf,
     pretty: bool,
-    colors: &crate::cli::output::ColorScheme
+    colors: &crate::cli::output::ColorScheme,
 ) -> AppResult<()> {
     let mut file = File::open(&path)
         .await
         .map_err(|source| AppError::IoError {
-            code:    source.raw_os_error().unwrap_or(-1),
-            message: source.to_string()
+            code: source.raw_os_error().unwrap_or(-1),
+            message: source.to_string(),
         })?;
 
     file.seek(SeekFrom::End(0))
         .await
         .map_err(|source| AppError::IoError {
-            code:    source.raw_os_error().unwrap_or(-1),
-            message: source.to_string()
+            code: source.raw_os_error().unwrap_or(-1),
+            message: source.to_string(),
         })?;
 
     let mut position = file
         .stream_position()
         .await
         .map_err(|source| AppError::IoError {
-            code:    source.raw_os_error().unwrap_or(-1),
-            message: source.to_string()
+            code: source.raw_os_error().unwrap_or(-1),
+            message: source.to_string(),
         })? as u64;
 
     let mut partial = String::new();
@@ -184,14 +184,14 @@ async fn follow(
 
         let len = match tokio::fs::metadata(&path).await {
             Ok(meta) => meta.len(),
-            Err(_) => continue
+            Err(_) => continue,
         };
         if len < position {
             file.seek(SeekFrom::Start(0))
                 .await
                 .map_err(|source| AppError::IoError {
-                    code:    source.raw_os_error().unwrap_or(-1),
-                    message: source.to_string()
+                    code: source.raw_os_error().unwrap_or(-1),
+                    message: source.to_string(),
                 })?;
             position = 0;
         }
@@ -202,24 +202,24 @@ async fn follow(
         file.seek(SeekFrom::Start(position))
             .await
             .map_err(|source| AppError::IoError {
-                code:    source.raw_os_error().unwrap_or(-1),
-                message: source.to_string()
+                code: source.raw_os_error().unwrap_or(-1),
+                message: source.to_string(),
             })?;
 
         let mut buf = Vec::new();
         file.read_to_end(&mut buf)
             .await
             .map_err(|source: io::Error| AppError::IoError {
-                code:    source.raw_os_error().unwrap_or(-1),
-                message: source.to_string()
+                code: source.raw_os_error().unwrap_or(-1),
+                message: source.to_string(),
             })?;
 
         position = file
             .stream_position()
             .await
             .map_err(|source| AppError::IoError {
-                code:    source.raw_os_error().unwrap_or(-1),
-                message: source.to_string()
+                code: source.raw_os_error().unwrap_or(-1),
+                message: source.to_string(),
             })?;
 
         let text = String::from_utf8_lossy(&buf);
@@ -309,7 +309,7 @@ fn styled_entry(colors: &crate::cli::output::ColorScheme, entry: &Entry) -> Stri
         Level::Warning => colors.colorize("yellow", text),
         Level::Success => colors.colorize("green", &format!("{MARKER_OK} {text}")),
         Level::Info => colors.colorize("cyan", text),
-        Level::Muted => colors.colorize("dim", text)
+        Level::Muted => colors.colorize("dim", text),
     }
 }
 
@@ -416,7 +416,7 @@ mod tests {
             access("200 OK"),
             access("200 OK"),
             access("200 OK"),
-            access("404 Not Found")
+            access("404 Not Found"),
         ]
         .join("\n");
 

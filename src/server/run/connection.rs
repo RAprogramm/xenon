@@ -23,7 +23,7 @@ pub fn print_connection_info(
     kv8_on: bool,
     npu_models: Option<&str>,
     weights_status: &crate::weights::checker::WeightsCheck,
-    download_gib: u64
+    download_gib: u64,
 ) {
     use crate::cli::output::{field, scheme};
     let colors = scheme();
@@ -54,14 +54,14 @@ pub fn print_connection_info(
         &config
             .models_dir
             .as_ref()
-            .map_or_else(|| "-".to_string(), |path| path.display().to_string())
+            .map_or_else(|| "-".to_string(), |path| path.display().to_string()),
     );
     field("Model", &selected_checkpoint(config));
     field(
         "Chats at once",
         &config
             .get::<u32>("HALOGEN_KV_SLOTS", "HALOGEN_KV_SLOTS", 4)
-            .to_string()
+            .to_string(),
     );
     field(
         "Vision file",
@@ -69,7 +69,7 @@ pub fn print_connection_info(
             "in use"
         } else {
             "not in use"
-        }
+        },
     );
     field("KV cache", if kv8_on { "8-bit" } else { "16-bit" });
 

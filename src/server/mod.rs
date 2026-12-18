@@ -16,7 +16,7 @@ pub mod status;
 pub mod stop;
 pub mod use_cmd;
 
-pub use container::{served_sidecars, stop_model};
+pub use container::{resident_sidecars, stop_model};
 pub use npu_serve::{serve_npu, start_server_only};
 pub use paths::{log_dir, new_log_file, widget_dir};
 pub use preflight::check_start_preflight;
@@ -32,7 +32,7 @@ pub use use_cmd::{EngineOptions, UseOptions, use_model};
 use crate::podman::{model_stop_name, stop_search_service};
 pub use crate::{
     podman::{
-        HFS_SEARCH_CONTAINER, container_exists, container_running, server_without_checkpoint
+        HFS_SEARCH_CONTAINER, container_exists, container_running, server_without_checkpoint,
     },
-    registry::{running_model_key, server_running}
+    registry::{running_model_key, server_running},
 };

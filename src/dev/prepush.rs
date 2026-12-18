@@ -22,7 +22,7 @@ pub enum Decision {
     /// The push may go on.
     Allow,
     /// The push stops with a message.
-    Stop
+    Stop,
 }
 
 /// The branch the push comes from.

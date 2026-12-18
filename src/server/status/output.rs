@@ -4,14 +4,14 @@
 //! The status answer the CLI builds and prints.
 
 use super::query::{
-    container_memory, container_status, query_health, query_metrics, query_slots, search_status
+    container_memory, container_status, query_health, query_metrics, query_slots, search_status,
 };
 use crate::{
     config::Config,
     error::AppResult,
     registry::models::ModelKey,
     server::{last_used_model, running_model_key, server_without_checkpoint},
-    weights::freshness_for
+    weights::freshness_for,
 };
 
 /// The state a models row reports.
@@ -20,64 +20,64 @@ pub enum ModelRowState {
     /// The main model, ready and answering.
     Ready,
     /// An NPU sidecar the server serves.
-    Served
+    Served,
 }
 
 /// One loaded model row, built once and rendered by both status printers.
 #[derive(Debug, Clone)]
 pub struct ModelRow {
     /// The machine-readable id of the model.
-    pub id:           String,
+    pub id: String,
     /// The name the terminal shows.
-    pub label:        String,
+    pub label: String,
     /// The state of the row.
-    pub state:        ModelRowState,
+    pub state: ModelRowState,
     /// The memory the model takes, in bytes.
     pub memory_bytes: Option<u64>,
     /// The command that stops the model.
-    pub stop_command: String
+    pub stop_command: String,
 }
 
 /// Status output structure.
 #[derive(Debug, Clone)]
 pub struct StatusOutput {
-    pub model:                  Option<ModelKey>,
-    pub container_status:       String,
-    pub version:                Option<String>,
-    pub port:                   u16,
-    pub last_used:              Option<ModelKey>,
-    pub context:                Option<u64>,
+    pub model: Option<ModelKey>,
+    pub container_status: String,
+    pub version: Option<String>,
+    pub port: u16,
+    pub last_used: Option<ModelKey>,
+    pub context: Option<u64>,
     pub context_used_positions: Option<u64>,
-    pub vision:                 Option<bool>,
-    pub slots:                  Option<u32>,
-    pub in_flight:              Option<u32>,
-    pub queued:                 Option<u32>,
-    pub decode_tok_s:           Option<f64>,
-    pub prompt_tok_s:           Option<f64>,
-    pub prompt_tokens_total:    Option<f64>,
+    pub vision: Option<bool>,
+    pub slots: Option<u32>,
+    pub in_flight: Option<u32>,
+    pub queued: Option<u32>,
+    pub decode_tok_s: Option<f64>,
+    pub prompt_tok_s: Option<f64>,
+    pub prompt_tokens_total: Option<f64>,
     pub generated_tokens_total: Option<f64>,
-    pub decode_seconds_total:   Option<f64>,
-    pub prompt_seconds_total:   Option<f64>,
-    pub requests_total:         Option<u64>,
-    pub busy_for_s:             Option<f64>,
-    pub drafter:                Option<String>,
-    pub draft_tokens_total:     Option<f64>,
-    pub draft_accepted_total:   Option<f64>,
-    pub compact_total:          Option<u64>,
-    pub kv_cache_type:          Option<String>,
-    pub kv_pool_positions:      Option<u64>,
-    pub kv_used_positions:      Option<u64>,
-    pub npu_sidecars:           Vec<String>,
-    pub weights_freshness:      Option<String>,
-    pub update_hint:            Option<String>,
-    pub search_status:          SearchStatus
+    pub decode_seconds_total: Option<f64>,
+    pub prompt_seconds_total: Option<f64>,
+    pub requests_total: Option<u64>,
+    pub busy_for_s: Option<f64>,
+    pub drafter: Option<String>,
+    pub draft_tokens_total: Option<f64>,
+    pub draft_accepted_total: Option<f64>,
+    pub compact_total: Option<u64>,
+    pub kv_cache_type: Option<String>,
+    pub kv_pool_positions: Option<u64>,
+    pub kv_used_positions: Option<u64>,
+    pub npu_sidecars: Vec<String>,
+    pub weights_freshness: Option<String>,
+    pub update_hint: Option<String>,
+    pub search_status: SearchStatus,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum SearchStatus {
     Running,
     Stopped,
-    NotSetup
+    NotSetup,
 }
 
 impl StatusOutput {
@@ -121,7 +121,7 @@ impl StatusOutput {
             npu_sidecars: Vec::new(),
             weights_freshness: None,
             update_hint: None,
-            search_status: search_status()
+            search_status: search_status(),
         }
     }
 
@@ -149,20 +149,20 @@ impl StatusOutput {
                 "xenon npu serve"
             };
             rows.push(ModelRow {
-                id:           key.to_string(),
-                label:        key.label().to_string(),
-                state:        ModelRowState::Ready,
+                id: key.to_string(),
+                label: key.label().to_string(),
+                state: ModelRowState::Ready,
                 memory_bytes: memory.engine.map(|kib| kib.saturating_mul(1024)),
-                stop_command: stop.to_string()
+                stop_command: stop.to_string(),
             });
         }
         for id in &self.npu_sidecars {
             rows.push(ModelRow {
-                id:           id.clone(),
-                label:        id.clone(),
-                state:        ModelRowState::Served,
+                id: id.clone(),
+                label: id.clone(),
+                state: ModelRowState::Served,
                 memory_bytes: crate::registry::npu::model_size_bytes(id),
-                stop_command: format!("xenon npu stop {id}")
+                stop_command: format!("xenon npu stop {id}"),
             });
         }
         rows
@@ -185,14 +185,14 @@ async fn running_status(
     key: ModelKey,
     status: String,
     port: u16,
-    api_key: &str
+    api_key: &str,
 ) -> AppResult<StatusOutput> {
     let client = crate::http::client()?;
     let (health, metrics, context_used, sidecars) = tokio::join!(
         query_health(&client, port, api_key),
         query_metrics(&client, port, api_key),
         query_slots(&client, port, api_key),
-        crate::server::served_sidecars(config)
+        crate::server::resident_sidecars(config)
     );
     let health = health.unwrap_or_default();
     let metrics = metrics.unwrap_or_default();
@@ -289,7 +289,7 @@ pub async fn server_status(config: &Config) -> AppResult<StatusOutput> {
     }
 
     if server_without_checkpoint(container) {
-        let sidecars = crate::server::served_sidecars(config).await?;
+        let sidecars = crate::server::resident_sidecars(config).await?;
         let mut output = if sidecars.is_empty() {
             bare_server_status(port, &status)
         } else {

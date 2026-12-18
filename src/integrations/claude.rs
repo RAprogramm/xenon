@@ -14,7 +14,7 @@ use serde_json::{Map, Value};
 use crate::{
     config::Config,
     error::{AppError, AppResult},
-    integrations::settings::{backup_settings_announced, read_settings, write_settings}
+    integrations::settings::{backup_settings_announced, read_settings, write_settings},
 };
 
 /// The settings file Claude Code reads.
@@ -28,7 +28,7 @@ pub(crate) fn settings_path() -> PathBuf {
         .join("settings.json")
 }
 
-/// The model id the server answers with.
+/// The model id the configuration names, when it names one.
 fn server_model(config: &Config) -> Option<String> {
     config
         .halogen_model_id
@@ -36,13 +36,33 @@ fn server_model(config: &Config) -> Option<String> {
         .filter(|model| !model.is_empty())
 }
 
-/// Write the Halogen Flash entries into Claude Code settings.
+/// The model id the running server answers with, read from `/health`.
+///
+/// The answer is the truth of the moment: whichever checkpoint the server
+/// loaded, that is the id every client must ask for.
+async fn health_model_id(config: &Config) -> Option<String> {
+    let port = config.server_port();
+    let client = crate::http::client_with_timeout(std::time::Duration::from_secs(5)).ok()?;
+    let url = format!("http://{}:{port}/health", config.client_host());
+    let health = crate::http::get_json::<Value>(&client, &url, &config.api_key_or_empty())
+        .await
+        .ok()?;
+    health
+        .get("model")
+        .and_then(Value::as_str)
+        .map(String::from)
+}
+
+/// Point Claude Code at the server as it runs now.
+///
+/// The model id comes from the configuration, or from the running server when
+/// the configuration names none — the server is the truth of which model
+/// answers. Callers that switch a model call this right after the model
+/// answers, so the settings never keep naming a model the server dropped.
 ///
 /// # Arguments
 ///
 /// * `config` — the loaded Halogen Flash configuration.
-/// * `repo_root` — the repository root recorded for the hook, when it is the
-///   real repository and not a plugin cache copy.
 ///
 /// # Returns
 ///
@@ -52,7 +72,39 @@ fn server_model(config: &Config) -> Option<String> {
 /// # Errors
 ///
 /// Returns an error when the operation fails.
-pub fn write_claude_config(config: &Config, repo_root: Option<&Path>) -> AppResult<bool> {
+pub async fn sync_claude_config(config: &Config) -> AppResult<bool> {
+    let root = crate::integrations::install::recorded_repo_root();
+    let model = match server_model(config) {
+        Some(model) => Some(model),
+        None => health_model_id(config).await,
+    };
+    let model = model.ok_or_else(|| AppError::Generic {
+        message:
+            "Can't tell which model the server answers with. Start it (`xenon model use`) and run \
+                  `xenon integrations claude` again."
+                .to_string(),
+    })?;
+    write_claude_config(config, root.as_deref(), &model)
+}
+
+/// Write the Halogen Flash entries into Claude Code settings.
+///
+/// # Arguments
+///
+/// * `config` — the loaded Halogen Flash configuration.
+/// * `repo_root` — the repository root recorded for the hook, when it is the
+///   real repository and not a plugin cache copy.
+/// * `model` — the model id the server answers with.
+///
+/// # Returns
+///
+/// `Ok(true)` when the settings changed, `Ok(false)` when they were already
+/// correct.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
+fn write_claude_config(config: &Config, repo_root: Option<&Path>, model: &str) -> AppResult<bool> {
     let path = settings_path();
 
     let port = config.get::<u16>("PORT", "PORT", 0);
@@ -60,16 +112,11 @@ pub fn write_claude_config(config: &Config, repo_root: Option<&Path>) -> AppResu
     if port == 0 || api_key.is_empty() {
         return Err(AppError::Generic {
             message: "Xenon is not configured on this machine yet. Run `xenon init` first."
-                .to_string()
+                .to_string(),
         });
     }
 
-    let model = server_model(config).ok_or_else(|| AppError::Generic {
-        message:
-            "Can't tell which model the server answers with. Start it (`xenon model use`) and run \
-                  `xenon integrations claude` again."
-                .to_string()
-    })?;
+    let model = model.to_string();
 
     let base_url = format!("http://{}:{port}", config.client_host());
     let mut data = read_settings(&path)?;
@@ -79,21 +126,21 @@ pub fn write_claude_config(config: &Config, repo_root: Option<&Path>) -> AppResu
     environment.insert("ANTHROPIC_API_KEY".to_string(), Value::String(api_key));
     environment.insert(
         "ANTHROPIC_DEFAULT_SONNET_MODEL".to_string(),
-        Value::String(model.clone())
+        Value::String(model.clone()),
     );
     environment.insert(
         "ANTHROPIC_DEFAULT_OPUS_MODEL".to_string(),
-        Value::String(model.clone())
+        Value::String(model.clone()),
     );
     environment.insert(
         "ANTHROPIC_DEFAULT_HAIKU_MODEL".to_string(),
-        Value::String(model.clone())
+        Value::String(model.clone()),
     );
 
     if let Some(root) = repo_root {
         environment.insert(
             "XENON_REPO_DIR".to_string(),
-            Value::String(root.display().to_string())
+            Value::String(root.display().to_string()),
         );
     }
 
@@ -129,7 +176,7 @@ pub fn write_claude_config(config: &Config, repo_root: Option<&Path>) -> AppResu
     }
 
     let target = data.as_object_mut().ok_or_else(|| AppError::Generic {
-        message: format!("{} is not a JSON object.", path.display())
+        message: format!("{} is not a JSON object.", path.display()),
     })?;
 
     let environment_entry = target
@@ -139,7 +186,7 @@ pub fn write_claude_config(config: &Config, repo_root: Option<&Path>) -> AppResu
         environment_entry
             .as_object_mut()
             .ok_or_else(|| AppError::Generic {
-                message: format!("{} has a non-object env entry.", path.display())
+                message: format!("{} has a non-object env entry.", path.display()),
             })?;
     environment_entry.extend(environment);
     if stale_repo_dir {
@@ -212,7 +259,7 @@ pub fn update_api_key(api_key: &str) -> AppResult<bool> {
     backup_settings_announced(&path)?;
     env.insert(
         "ANTHROPIC_API_KEY".to_string(),
-        Value::String(api_key.to_string())
+        Value::String(api_key.to_string()),
     );
     write_settings(&path, &data)?;
     crate::cli::output::ok("Set ANTHROPIC_API_KEY = <the server key>");

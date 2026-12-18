@@ -25,7 +25,7 @@ pub const KERNEL_PARAMETERS: [&str; 6] = [
     "iommu=passthrough",
     "amd_iommu",
     "ttm.pages_limit",
-    "amdgpu.gttsize"
+    "amdgpu.gttsize",
 ];
 
 /// Whether one kernel parameter passes the accelerator through the IOMMU.
@@ -111,7 +111,7 @@ pub fn kernel_version(release: &str) -> Option<(u32, u32)> {
 mod tests {
     use super::{
         MINIMUM_KERNEL, cmdline_has_gtt, cmdline_has_passthrough, cmdline_has_ttm,
-        cmdline_hides_npu, is_passthrough, kernel_ok
+        cmdline_hides_npu, is_passthrough, kernel_ok,
     };
 
     #[test]

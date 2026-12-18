@@ -6,7 +6,7 @@
 use crate::{
     config::Config,
     error::{AppError, AppResult},
-    weights::{download_weights, quant_download_gib, selected_checkpoint}
+    weights::{download_weights, quant_download_gib, selected_checkpoint},
 };
 
 /// Download weights during setup.
@@ -36,7 +36,7 @@ pub async fn download_weights_step(config: &Config) -> AppResult<()> {
         config.halogen_image.as_deref(),
         vision,
         &checkpoint,
-        progress
+        progress,
     )
     .await?
     {
@@ -45,13 +45,13 @@ pub async fn download_weights_step(config: &Config) -> AppResult<()> {
         }
         crate::weights::downloader::DownloadResult::Failed(e) => {
             return Err(AppError::DownloadFailed {
-                file:   "model files".to_string(),
-                reason: e
+                file: "model files".to_string(),
+                reason: e,
             });
         }
         crate::weights::downloader::DownloadResult::NoTool => {
             return Err(AppError::Generic {
-                message: "No download tool found. Install hf, uvx, podman, or curl.".to_string()
+                message: "No download tool found. Install hf, uvx, podman, or curl.".to_string(),
             });
         }
     }
@@ -65,7 +65,7 @@ pub async fn download_weights_step(config: &Config) -> AppResult<()> {
 fn verify_downloaded_weights(config: &Config) -> AppResult<()> {
     use crate::{
         cli::output::{ok, warn},
-        weights::weights_check_auto
+        weights::weights_check_auto,
     };
 
     let models_dir = config.configured_models_dir()?;

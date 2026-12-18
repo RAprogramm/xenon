@@ -26,16 +26,16 @@ pub enum UpgradeScope {
     /// The NPU sidecar models.
     Npu,
     /// The CLI binary.
-    Cli
+    Cli,
 }
 
 /// What an upgrade covers.
 #[derive(Debug, Clone, Default)]
 pub struct UpgradeOptions {
     /// The parts the upgrade touches. An empty list covers everything.
-    pub scopes:         Vec<UpgradeScope>,
+    pub scopes: Vec<UpgradeScope>,
     /// A specific image tag to pull.
     pub image_override: Option<String>,
     /// Apply without the questions.
-    pub yes:            bool
+    pub yes: bool,
 }

@@ -7,7 +7,7 @@ use serde::Serialize;
 
 use super::{
     output::{ModelRowState, SearchStatus, StatusOutput, server_status},
-    text::update_checked_minutes
+    text::update_checked_minutes,
 };
 use crate::{
     cli::report::{SCHEMA_VERSION, Warning, WarningCode},
@@ -15,8 +15,8 @@ use crate::{
     error::AppResult,
     system::{
         check::{MachineCheck, Requirement, State},
-        machine::MachineInfo
-    }
+        machine::MachineInfo,
+    },
 };
 
 /// Collect the warnings the status carries.
@@ -30,7 +30,7 @@ use crate::{
 pub fn collect_warnings(
     status: &StatusOutput,
     check: &MachineCheck,
-    staleness: Option<&str>
+    staleness: Option<&str>,
 ) -> Vec<Warning> {
     let mut warnings = Vec::new();
 
@@ -38,14 +38,14 @@ pub fn collect_warnings(
         warnings.push(Warning::new(
             WarningCode::BinaryOutdated,
             format!("The CLI binary is outdated — {reason}"),
-            Some("xenon dev install".to_string())
+            Some("xenon dev install".to_string()),
         ));
     }
     if let Some(hint) = &status.update_hint {
         warnings.push(Warning::new(
             WarningCode::EngineUpdateAvailable,
             hint.clone(),
-            Some("xenon upgrade --engine".to_string())
+            Some("xenon upgrade --engine".to_string()),
         ));
     }
     if let Some(percent) = status.kv_percent()
@@ -62,7 +62,7 @@ pub fn collect_warnings(
             warnings.push(Warning::new(
                 WarningCode::RequirementUnmet,
                 format!("{} — {}", requirement.name, requirement.found),
-                requirement.fix.clone()
+                requirement.fix.clone(),
             ));
         }
     }
@@ -84,14 +84,14 @@ pub async fn build_status_report(config: &Config) -> AppResult<StatusReport> {
     Ok(StatusReport {
         schema_version: SCHEMA_VERSION,
         cli: CliReport {
-            version:      env!("CARGO_PKG_VERSION"),
+            version: env!("CARGO_PKG_VERSION"),
             install_path: crate::dev::install::installed_path().display().to_string(),
-            up_to_date:   staleness.is_none()
+            up_to_date: staleness.is_none(),
         },
         machine: MachineReport::new(&machine, &check),
         server: status.to_server_report(),
         models: model_reports(&status),
-        warnings
+        warnings,
     })
 }
 
@@ -102,178 +102,178 @@ pub struct StatusReport {
     /// The version of the JSON contract, for the scripts that read it.
     schema_version: u32,
     /// The CLI itself: its version and its install.
-    cli:            CliReport,
+    cli: CliReport,
     /// The machine and the requirements it meets.
-    machine:        MachineReport,
+    machine: MachineReport,
     /// The server, its engine, and its counters.
-    server:         ServerReport,
+    server: ServerReport,
     /// The models loaded and ready.
-    models:         Vec<ModelReport>,
+    models: Vec<ModelReport>,
     /// The warnings, each with its code and its fix.
-    warnings:       Vec<Warning>
+    warnings: Vec<Warning>,
 }
 
 /// The CLI section of the report.
 #[derive(Debug, Serialize)]
 struct CliReport {
     /// The version of the CLI binary.
-    version:      &'static str,
+    version: &'static str,
     /// Where the CLI binary lives.
     install_path: String,
     /// Whether the binary is up to date with the source.
-    up_to_date:   bool
+    up_to_date: bool,
 }
 
 /// The machine section of the report, in raw bytes and stable keys.
 #[derive(Debug, Serialize)]
 struct MachineReport {
     /// The processor model.
-    cpu_model:              String,
+    cpu_model: String,
     /// The processor thread count.
-    cpu_threads:            usize,
+    cpu_threads: usize,
     /// The total memory, in bytes.
-    memory_total_bytes:     u64,
+    memory_total_bytes: u64,
     /// The memory free right now, in bytes.
     memory_available_bytes: u64,
     /// The graphics card name, when one was found.
-    gpu_name:               Option<String>,
+    gpu_name: Option<String>,
     /// The graphics driver, when one was found.
-    gpu_driver:             Option<String>,
+    gpu_driver: Option<String>,
     /// The graphics memory, in bytes.
-    gpu_vram_total_bytes:   Option<u64>,
+    gpu_vram_total_bytes: Option<u64>,
     /// The unified graphics memory, in bytes.
-    gpu_gtt_total_bytes:    Option<u64>,
+    gpu_gtt_total_bytes: Option<u64>,
     /// The accelerator device, when one was found.
-    npu_device:             Option<String>,
+    npu_device: Option<String>,
     /// The accelerator driver, when one was found.
-    npu_driver:             Option<String>,
+    npu_driver: Option<String>,
     /// The free disk space, in bytes.
-    disk_free_bytes:        Option<u64>,
+    disk_free_bytes: Option<u64>,
     /// The total disk space, in bytes.
-    disk_total_bytes:       Option<u64>,
+    disk_total_bytes: Option<u64>,
     /// The kernel release.
-    kernel_release:         String,
+    kernel_release: String,
     /// The container runtime, when one was found.
-    runtime:                Option<String>,
+    runtime: Option<String>,
     /// Every requirement, with the state the machine meets it in.
-    requirements:           Vec<RequirementReport>
+    requirements: Vec<RequirementReport>,
 }
 
 /// One machine requirement in the report.
 #[derive(Debug, Serialize)]
 struct RequirementReport {
     /// What the requirement is.
-    name:  &'static str,
+    name: &'static str,
     /// The state: `met`, `warning`, or `missing`.
     state: &'static str,
     /// What to do when the requirement is not met.
-    fix:   Option<String>
+    fix: Option<String>,
 }
 
 /// The server section of the report.
 #[derive(Debug, Serialize)]
 struct ServerReport {
     /// Whether the server container runs.
-    running:                bool,
+    running: bool,
     /// The container status text, when it runs.
-    container_status:       Option<String>,
+    container_status: Option<String>,
     /// The engine version.
-    version:                Option<String>,
+    version: Option<String>,
     /// The port the server answers on.
-    port:                   u16,
+    port: u16,
     /// The last model the server served.
-    last_used_model:        Option<String>,
+    last_used_model: Option<String>,
     /// The context the engine started with, in tokens.
-    context_tokens:         Option<u64>,
+    context_tokens: Option<u64>,
     /// Whether vision is enabled.
-    vision:                 Option<bool>,
+    vision: Option<bool>,
     /// The chat slots the engine serves.
-    slots:                  Option<u32>,
+    slots: Option<u32>,
     /// The requests in flight.
-    in_flight:              Option<u32>,
+    in_flight: Option<u32>,
     /// The requests queued.
-    queued:                 Option<u32>,
+    queued: Option<u32>,
     /// The decode speed, in tokens per second.
-    decode_tok_s:           Option<f64>,
+    decode_tok_s: Option<f64>,
     /// The prefill speed, in tokens per second.
-    prompt_tok_s:           Option<f64>,
+    prompt_tok_s: Option<f64>,
     /// The prompt tokens served since the start.
-    prompt_tokens_total:    Option<f64>,
+    prompt_tokens_total: Option<f64>,
     /// The tokens generated since the start.
     generated_tokens_total: Option<f64>,
     /// The requests the engine completed since its start.
-    requests_total:         Option<u64>,
+    requests_total: Option<u64>,
     /// How long the oldest request in flight has been running, in seconds.
-    busy_for_seconds:       Option<f64>,
+    busy_for_seconds: Option<f64>,
     /// The speculative drafter the engine uses, such as `mtp`.
-    drafter:                Option<String>,
+    drafter: Option<String>,
     /// The draft tokens the drafter proposed since its start.
-    draft_tokens_total:     Option<f64>,
+    draft_tokens_total: Option<f64>,
     /// The draft tokens the engine accepted since its start.
-    draft_accepted_total:   Option<f64>,
+    draft_accepted_total: Option<f64>,
     /// The KV pool compaction events since the engine start.
-    compact_total:          Option<u64>,
+    compact_total: Option<u64>,
     /// The KV cache dtype.
-    kv_cache_type:          Option<String>,
+    kv_cache_type: Option<String>,
     /// The KV cache pool, in positions.
-    kv_pool_positions:      Option<u64>,
+    kv_pool_positions: Option<u64>,
     /// The KV cache positions in use.
-    kv_used_positions:      Option<u64>,
+    kv_used_positions: Option<u64>,
     /// The engine image against the upstream registry.
-    update:                 UpdateReport,
+    update: UpdateReport,
     /// The web search service: `running`, `stopped`, or `not_setup`.
-    search:                 &'static str
+    search: &'static str,
 }
 
 /// The update section of the report.
 #[derive(Debug, Serialize)]
 struct UpdateReport {
     /// Whether the engine image is up to date.
-    up_to_date:          bool,
+    up_to_date: bool,
     /// The verdict of the update check, when an update exists.
-    hint:                Option<String>,
+    hint: Option<String>,
     /// The age of the last registry check, in minutes.
-    checked_minutes_ago: Option<u64>
+    checked_minutes_ago: Option<u64>,
 }
 
 /// One loaded model in the report.
 #[derive(Debug, Serialize)]
 struct ModelReport {
     /// The machine-readable id of the model.
-    id:           String,
+    id: String,
     /// The name the terminal shows.
-    label:        String,
+    label: String,
     /// The state: `ready` for the big model, `served` for a sidecar.
-    state:        &'static str,
+    state: &'static str,
     /// The memory the model takes, in bytes.
     memory_bytes: Option<u64>,
     /// The command that stops the model.
-    stop_command: String
+    stop_command: String,
 }
 
 impl MachineReport {
     /// Build the machine section from the facts and the check.
     fn new(info: &MachineInfo, check: &MachineCheck) -> Self {
         Self {
-            cpu_model:              info.cpu.model.clone(),
-            cpu_threads:            info.cpu.threads,
-            memory_total_bytes:     info.memory.total,
+            cpu_model: info.cpu.model.clone(),
+            cpu_threads: info.cpu.threads,
+            memory_total_bytes: info.memory.total,
             memory_available_bytes: info.memory.available,
-            gpu_name:               info.gpu.as_ref().map(|gpu| gpu.name.clone()),
-            gpu_driver:             info.gpu.as_ref().map(|gpu| gpu.driver.clone()),
-            gpu_vram_total_bytes:   info.gpu.as_ref().map(|gpu| gpu.vram_total),
-            gpu_gtt_total_bytes:    info.gpu.as_ref().map(|gpu| gpu.gtt_total),
-            npu_device:             info.npu.as_ref().map(|npu| npu.device.clone()),
-            npu_driver:             info.npu.as_ref().map(|npu| npu.driver.clone()),
-            disk_free_bytes:        info.disk.as_ref().map(|disk| disk.free),
-            disk_total_bytes:       info.disk.as_ref().map(|disk| disk.total),
-            kernel_release:         info.kernel.release.clone(),
-            runtime:                info.runtime.as_ref().map(|runtime| runtime.name.clone()),
-            requirements:           check
+            gpu_name: info.gpu.as_ref().map(|gpu| gpu.name.clone()),
+            gpu_driver: info.gpu.as_ref().map(|gpu| gpu.driver.clone()),
+            gpu_vram_total_bytes: info.gpu.as_ref().map(|gpu| gpu.vram_total),
+            gpu_gtt_total_bytes: info.gpu.as_ref().map(|gpu| gpu.gtt_total),
+            npu_device: info.npu.as_ref().map(|npu| npu.device.clone()),
+            npu_driver: info.npu.as_ref().map(|npu| npu.driver.clone()),
+            disk_free_bytes: info.disk.as_ref().map(|disk| disk.free),
+            disk_total_bytes: info.disk.as_ref().map(|disk| disk.total),
+            kernel_release: info.kernel.release.clone(),
+            runtime: info.runtime.as_ref().map(|runtime| runtime.name.clone()),
+            requirements: check
                 .requirements
                 .iter()
                 .map(RequirementReport::new)
-                .collect()
+                .collect(),
         }
     }
 }
@@ -284,12 +284,12 @@ impl RequirementReport {
         let state = match requirement.state {
             State::Met => "met",
             State::Missing => "missing",
-            State::Warning => "warning"
+            State::Warning => "warning",
         };
         Self {
             name: requirement.name,
             state,
-            fix: requirement.fix.clone()
+            fix: requirement.fix.clone(),
         }
     }
 }
@@ -298,40 +298,40 @@ impl StatusOutput {
     /// The server section of the report.
     fn to_server_report(&self) -> ServerReport {
         ServerReport {
-            running:                self.is_running(),
-            container_status:       (!self.container_status.is_empty())
+            running: self.is_running(),
+            container_status: (!self.container_status.is_empty())
                 .then(|| self.container_status.clone()),
-            version:                self.version.clone(),
-            port:                   self.port,
-            last_used_model:        self.last_used.map(|key| key.to_string()),
-            context_tokens:         self.context,
-            vision:                 self.vision,
-            slots:                  self.slots,
-            in_flight:              self.in_flight,
-            queued:                 self.queued,
-            decode_tok_s:           self.decode_tok_s,
-            prompt_tok_s:           self.prompt_tok_s,
-            prompt_tokens_total:    self.prompt_tokens_total,
+            version: self.version.clone(),
+            port: self.port,
+            last_used_model: self.last_used.map(|key| key.to_string()),
+            context_tokens: self.context,
+            vision: self.vision,
+            slots: self.slots,
+            in_flight: self.in_flight,
+            queued: self.queued,
+            decode_tok_s: self.decode_tok_s,
+            prompt_tok_s: self.prompt_tok_s,
+            prompt_tokens_total: self.prompt_tokens_total,
             generated_tokens_total: self.generated_tokens_total,
-            requests_total:         self.requests_total,
-            busy_for_seconds:       self.busy_for_s,
-            drafter:                self.drafter.clone(),
-            draft_tokens_total:     self.draft_tokens_total,
-            draft_accepted_total:   self.draft_accepted_total,
-            compact_total:          self.compact_total,
-            kv_cache_type:          self.kv_cache_type.clone(),
-            kv_pool_positions:      self.kv_pool_positions,
-            kv_used_positions:      self.kv_used_positions,
-            update:                 UpdateReport {
-                up_to_date:          self.update_hint.is_none(),
-                hint:                self.update_hint.clone(),
-                checked_minutes_ago: update_checked_minutes()
+            requests_total: self.requests_total,
+            busy_for_seconds: self.busy_for_s,
+            drafter: self.drafter.clone(),
+            draft_tokens_total: self.draft_tokens_total,
+            draft_accepted_total: self.draft_accepted_total,
+            compact_total: self.compact_total,
+            kv_cache_type: self.kv_cache_type.clone(),
+            kv_pool_positions: self.kv_pool_positions,
+            kv_used_positions: self.kv_used_positions,
+            update: UpdateReport {
+                up_to_date: self.update_hint.is_none(),
+                hint: self.update_hint.clone(),
+                checked_minutes_ago: update_checked_minutes(),
             },
-            search:                 match self.search_status {
+            search: match self.search_status {
                 SearchStatus::Running => "running",
                 SearchStatus::Stopped => "stopped",
-                SearchStatus::NotSetup => "not_setup"
-            }
+                SearchStatus::NotSetup => "not_setup",
+            },
         }
     }
 
@@ -350,14 +350,14 @@ fn model_reports(status: &StatusOutput) -> Vec<ModelReport> {
         .model_rows()
         .into_iter()
         .map(|row| ModelReport {
-            id:           row.id,
-            label:        row.label,
-            state:        match row.state {
+            id: row.id,
+            label: row.label,
+            state: match row.state {
                 ModelRowState::Ready => "ready",
-                ModelRowState::Served => "served"
+                ModelRowState::Served => "served",
             },
             memory_bytes: row.memory_bytes,
-            stop_command: row.stop_command
+            stop_command: row.stop_command,
         })
         .collect()
 }

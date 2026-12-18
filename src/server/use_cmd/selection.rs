@@ -6,7 +6,7 @@
 use crate::{
     config::Config,
     error::{AppError, AppResult},
-    registry::models::ModelKey
+    registry::models::ModelKey,
 };
 
 /// The model a spec names.
@@ -26,7 +26,7 @@ pub fn resolve_model(spec: &str) -> AppResult<ModelKey> {
     match matches.len() {
         1 => Ok(matches[0]),
         0 => Err(AppError::ModelNotFound {
-            key: spec.to_string()
+            key: spec.to_string(),
         }),
         _ => Err(AppError::Generic {
             message: format!(
@@ -36,8 +36,8 @@ pub fn resolve_model(spec: &str) -> AppResult<ModelKey> {
                     .map(ModelKey::as_str)
                     .collect::<Vec<_>>()
                     .join(", ")
-            )
-        })
+            ),
+        }),
     }
 }
 
@@ -53,7 +53,7 @@ pub fn print_start_update_hints(config: &Config, model: ModelKey) {
         && freshness == "changed"
     {
         crate::cli::output::info(
-            "The model files changed upstream. Run: `xenon upgrade --models`"
+            "The model files changed upstream. Run: `xenon upgrade --models`",
         );
     }
 }

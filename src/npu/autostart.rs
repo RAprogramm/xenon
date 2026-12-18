@@ -9,7 +9,7 @@ use crate::{
     cli::output::{info, ok},
     config::Config,
     error::{AppError, AppResult},
-    system::systemd::{remove_units, systemctl, unit_dir, user_systemd_reachable}
+    system::systemd::{remove_units, systemctl, unit_dir, user_systemd_reachable},
 };
 
 const SERVICE_NAME: &str = "halogen-flash.service";
@@ -34,7 +34,7 @@ pub async fn autostart_status(_config: &Config) -> AppResult<()> {
     if !path.exists() {
         field(
             "Autostart",
-            "off — start it yourself after a boot: `xenon start`"
+            "off — start it yourself after a boot: `xenon start`",
         );
         return Ok(());
     }
@@ -52,7 +52,7 @@ pub async fn autostart_status(_config: &Config) -> AppResult<()> {
     {
         field(
             "Autostart",
-            &format!("on, but it starts {target}, which is not there anymore")
+            &format!("on, but it starts {target}, which is not there anymore"),
         );
         crate::cli::output::info("Rewrite it: `xenon npu autostart on`");
         return Ok(());
@@ -61,7 +61,7 @@ pub async fn autostart_status(_config: &Config) -> AppResult<()> {
     if !user_systemd_reachable().await {
         field(
             "Autostart",
-            "the unit is there, but this machine has no user systemd"
+            "the unit is there, but this machine has no user systemd",
         );
         return Ok(());
     }
@@ -85,7 +85,7 @@ pub async fn autostart_enable(_config: &Config) -> AppResult<()> {
     if !user_systemd_reachable().await {
         return Err(AppError::Generic {
             message: "This machine has no user systemd, so autostart cannot be set up."
-                .to_string()
+                .to_string(),
         });
     }
 

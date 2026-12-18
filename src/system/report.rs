@@ -12,8 +12,8 @@ use crate::{
     registry::gibibytes,
     system::{
         check::{MachineCheck, Requirement, State},
-        machine::MachineInfo
-    }
+        machine::MachineInfo,
+    },
 };
 
 /// The gibibytes of a number of bytes, for the user to read.
@@ -25,14 +25,14 @@ fn gibibytes_text(bytes: u64) -> String {
 #[derive(Clone, Copy)]
 enum MissingStyle {
     Dim,
-    Yellow
+    Yellow,
 }
 
 impl MissingStyle {
     const fn color_name(self) -> &'static str {
         match self {
             Self::Dim => "dim",
-            Self::Yellow => "yellow"
+            Self::Yellow => "yellow",
         }
     }
 }
@@ -41,92 +41,92 @@ impl MissingStyle {
 /// the machine does not report it.
 enum RowContent {
     Value(String),
-    Missing(&'static str, MissingStyle)
+    Missing(&'static str, MissingStyle),
 }
 
 /// One row of the machine report.
 struct MachineRow {
-    label:   &'static str,
-    content: RowContent
+    label: &'static str,
+    content: RowContent,
 }
 
 /// The rows of the machine report, in the order they print.
 fn machine_rows(info: &MachineInfo) -> Vec<MachineRow> {
     let graphics = info.gpu.as_ref().map_or_else(
         || MachineRow {
-            label:   "Graphics",
-            content: RowContent::Missing("no card found", MissingStyle::Dim)
+            label: "Graphics",
+            content: RowContent::Missing("no card found", MissingStyle::Dim),
         },
         |gpu| MachineRow {
-            label:   "Graphics",
+            label: "Graphics",
             content: RowContent::Value(format!(
                 "{} · {} unified · {}",
                 gpu.name,
                 gibibytes_text(gpu.gtt_total),
                 gpu.driver
-            ))
-        }
+            )),
+        },
     );
 
     let accelerator = info.npu.as_ref().map_or_else(
         || MachineRow {
-            label:   "Accelerator",
-            content: RowContent::Missing("no XDNA device", MissingStyle::Yellow)
+            label: "Accelerator",
+            content: RowContent::Missing("no XDNA device", MissingStyle::Yellow),
         },
         |npu| MachineRow {
-            label:   "Accelerator",
-            content: RowContent::Value(format!("{} · {}", npu.device, npu.driver))
-        }
+            label: "Accelerator",
+            content: RowContent::Value(format!("{} · {}", npu.device, npu.driver)),
+        },
     );
 
     let disk = info.disk.as_ref().map_or_else(
         || MachineRow {
-            label:   "Disk",
-            content: RowContent::Missing("not readable", MissingStyle::Yellow)
+            label: "Disk",
+            content: RowContent::Missing("not readable", MissingStyle::Yellow),
         },
         |disk| MachineRow {
-            label:   "Disk",
+            label: "Disk",
             content: RowContent::Value(format!(
                 "{} free of {}",
                 gibibytes_text(disk.free),
                 gibibytes_text(disk.total)
-            ))
-        }
+            )),
+        },
     );
 
     let runtime = info.runtime.as_ref().map_or_else(
         || MachineRow {
-            label:   "Runtime",
-            content: RowContent::Missing("podman not found", MissingStyle::Yellow)
+            label: "Runtime",
+            content: RowContent::Missing("podman not found", MissingStyle::Yellow),
         },
         |runtime| MachineRow {
-            label:   "Runtime",
-            content: RowContent::Value(runtime.name.clone())
-        }
+            label: "Runtime",
+            content: RowContent::Value(runtime.name.clone()),
+        },
     );
 
     vec![
         MachineRow {
-            label:   "Processor",
+            label: "Processor",
             content: RowContent::Value(format!(
                 "{} · {} threads",
                 info.cpu.model, info.cpu.threads
-            ))
+            )),
         },
         MachineRow {
-            label:   "Memory",
+            label: "Memory",
             content: RowContent::Value(format!(
                 "{} total · {} free",
                 gibibytes_text(info.memory.total),
                 gibibytes_text(info.memory.available)
-            ))
+            )),
         },
         graphics,
         accelerator,
         disk,
         MachineRow {
-            label:   "Kernel",
-            content: RowContent::Value(info.kernel.release.clone())
+            label: "Kernel",
+            content: RowContent::Value(info.kernel.release.clone()),
         },
         runtime,
     ]
@@ -170,7 +170,7 @@ pub fn print_machine(info: &MachineInfo, colors: &ColorScheme) {
         let value = match row.content {
             RowContent::Value(value) => Cell::new(value),
             RowContent::Missing(note, MissingStyle::Dim) => Cell::new(note).fg(Color::DarkGrey),
-            RowContent::Missing(note, MissingStyle::Yellow) => Cell::new(note).fg(Color::Yellow)
+            RowContent::Missing(note, MissingStyle::Yellow) => Cell::new(note).fg(Color::Yellow),
         };
         table.add_row(vec![Cell::new(row.label), value]);
     }
@@ -214,7 +214,7 @@ fn print_requirement(requirement: &Requirement, colors: &ColorScheme, with_found
     let mark = match requirement.state {
         State::Met => colors.colorize("green", "●"),
         State::Warning => colors.colorize("yellow", "▲"),
-        State::Missing => colors.colorize("red", "✖")
+        State::Missing => colors.colorize("red", "✖"),
     };
     let found = if with_found {
         format!(" {}", requirement.found)
@@ -260,7 +260,7 @@ fn unmet_heading(result: &MachineCheck, colors: &ColorScheme) -> String {
         &format!(
             "▲ {unmet} of {} requirements unmet",
             result.requirements.len()
-        )
+        ),
     )
 }
 

@@ -17,6 +17,6 @@ mod memory;
 pub use cards::card_dirs;
 pub use host::detect;
 pub use info::{
-    CpuInfo, DiskInfo, GpuInfo, KernelInfo, MachineInfo, MemoryInfo, NpuInfo, RuntimeInfo
+    CpuInfo, DiskInfo, GpuInfo, KernelInfo, MachineInfo, MemoryInfo, NpuInfo, RuntimeInfo,
 };
 pub use memory::memory;

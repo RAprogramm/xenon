@@ -14,5 +14,5 @@ pub use colors::{ColorScheme, LABEL_WIDTH, init_colors, scheme};
 pub use numbers::{fmt_count, fmt_num};
 pub use prompt::{ask, ask_number, ask_yes_no, mask_secret};
 pub use text::{
-    MARKER_ERR, MARKER_OK, MARKER_WARN, bold_field, field, field_w, heading, hint, info, ok, warn
+    MARKER_ERR, MARKER_OK, MARKER_WARN, bold_field, field, field_w, heading, hint, info, ok, warn,
 };

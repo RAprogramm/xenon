@@ -16,7 +16,7 @@
 
 use crate::{
     dev::{git, git_output},
-    error::{AppError, AppResult}
+    error::{AppError, AppResult},
 };
 
 /// The paths the plugin ships.
@@ -72,7 +72,7 @@ fn commit(paths: &[&str], message: &str) -> AppResult<bool> {
     add.extend_from_slice(paths);
     if !git(&add)? {
         return Err(AppError::Generic {
-            message: format!("git add failed for {}", paths.join(", "))
+            message: format!("git add failed for {}", paths.join(", ")),
         });
     }
 
@@ -83,7 +83,7 @@ fn commit(paths: &[&str], message: &str) -> AppResult<bool> {
 
     if !git(&["commit", "-m", message])? {
         return Err(AppError::Generic {
-            message: "git commit failed — nothing was committed".to_string()
+            message: "git commit failed — nothing was committed".to_string(),
         });
     }
     Ok(true)
@@ -97,7 +97,7 @@ fn commit(paths: &[&str], message: &str) -> AppResult<bool> {
 fn push() -> AppResult<()> {
     if !git(&["push"])? {
         return Err(AppError::Generic {
-            message: "the push failed — the commit stays local".to_string()
+            message: "the push failed — the commit stays local".to_string(),
         });
     }
     Ok(())

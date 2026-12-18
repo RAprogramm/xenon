@@ -14,7 +14,7 @@ use crate::{cli::output::info, config::Config, error::AppResult};
 /// Setup options.
 #[derive(Debug, Clone, Default)]
 pub struct SetupOptions {
-    pub lowvram: bool
+    pub lowvram: bool,
 }
 
 /// Run the full setup flow.
@@ -50,7 +50,7 @@ fn print_setup_complete(config: &Config, lowvram: bool) {
     use crate::{
         cli::output::{field, heading, info, scheme},
         registry::models::ModelLabel,
-        server::run::chat_endpoint
+        server::run::chat_endpoint,
     };
 
     heading(scheme(), "Setup — the machine is ready");
@@ -58,21 +58,21 @@ fn print_setup_complete(config: &Config, lowvram: bool) {
     let model_name = if lowvram { "ht43 (low VRAM)" } else { "v2" };
     field(
         "Model",
-        &format!("{} ({model_name})", ModelLabel::Qwen38FlashNext)
+        &format!("{} ({model_name})", ModelLabel::Qwen38FlashNext),
     );
     field(
         "Model files",
         &config
             .models_dir
             .as_ref()
-            .map_or_else(|| "not set".to_string(), |p| p.display().to_string())
+            .map_or_else(|| "not set".to_string(), |p| p.display().to_string()),
     );
     field(
         "Settings",
         &config
             .source_path
             .as_ref()
-            .map_or_else(|| "config.env".to_string(), |p| p.display().to_string())
+            .map_or_else(|| "config.env".to_string(), |p| p.display().to_string()),
     );
 
     if config.halogen_api_key.is_some() {

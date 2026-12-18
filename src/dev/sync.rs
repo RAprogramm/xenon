@@ -13,10 +13,10 @@ use clap::{Command as ClapCommand, CommandFactory};
 use crate::{
     cli::{
         args::Cli,
-        output::{ok, warn}
+        output::{ok, warn},
     },
     dev::readme,
-    error::{AppError, AppResult}
+    error::{AppError, AppResult},
 };
 
 /// One plugin command file and the CLI command its description comes from.
@@ -26,80 +26,80 @@ use crate::{
 /// the whole surface instead of a single command.
 struct Source {
     /// The file stem in the plugin command folder.
-    file:  &'static str,
+    file: &'static str,
     /// The path of the CLI command the description comes from.
-    path:  &'static [&'static str],
+    path: &'static [&'static str],
     /// The description the plugin command keeps instead of the CLI one.
-    fixed: Option<&'static str>
+    fixed: Option<&'static str>,
 }
 
 /// Every plugin command file and where its description comes from.
 const SOURCES: &[Source] = &[
     Source {
-        file:  "status",
-        path:  &["status"],
-        fixed: None
+        file: "status",
+        path: &["status"],
+        fixed: None,
     },
     Source {
-        file:  "start",
-        path:  &["start"],
-        fixed: None
+        file: "start",
+        path: &["start"],
+        fixed: None,
     },
     Source {
-        file:  "stop",
-        path:  &["stop"],
-        fixed: None
+        file: "stop",
+        path: &["stop"],
+        fixed: None,
     },
     Source {
-        file:  "npu",
-        path:  &["npu"],
-        fixed: None
+        file: "npu",
+        path: &["npu"],
+        fixed: None,
     },
     Source {
-        file:  "models",
-        path:  &["model", "list"],
-        fixed: None
+        file: "models",
+        path: &["model", "list"],
+        fixed: None,
     },
     Source {
-        file:  "installed",
-        path:  &["model", "list"],
-        fixed: Some("List installed main and NPU models")
+        file: "installed",
+        path: &["model", "list"],
+        fixed: Some("List installed main and NPU models"),
     },
     Source {
-        file:  "install",
-        path:  &["model", "install"],
-        fixed: None
+        file: "install",
+        path: &["model", "install"],
+        fixed: None,
     },
     Source {
-        file:  "delete",
-        path:  &["model", "remove"],
-        fixed: None
+        file: "delete",
+        path: &["model", "remove"],
+        fixed: None,
     },
     Source {
-        file:  "use",
-        path:  &["model", "use"],
-        fixed: None
+        file: "use",
+        path: &["model", "use"],
+        fixed: None,
     },
     Source {
-        file:  "restart",
-        path:  &["model", "restart"],
-        fixed: None
+        file: "restart",
+        path: &["model", "restart"],
+        fixed: None,
     },
     Source {
-        file:  "serve",
-        path:  &["npu", "serve"],
-        fixed: None
+        file: "serve",
+        path: &["npu", "serve"],
+        fixed: None,
     },
     Source {
-        file:  "init",
-        path:  &["init"],
-        fixed: None
+        file: "init",
+        path: &["init"],
+        fixed: None,
     },
     Source {
-        file:  "help",
-        path:  &[],
-        fixed: Some("List all Xenon commands with one line each")
-    }
+        file: "help",
+        path: &[],
+        fixed: Some("List all Xenon commands with one line each"),
+    },
 ];
 
 /// The description of the CLI command at a path of names.
@@ -115,7 +115,7 @@ fn about_at(command: &ClapCommand, path: &[&str]) -> Option<String> {
         command
             .get_subcommands()
             .find(|sub| sub.get_name() == *head)?,
-        tail
+        tail,
     )
 }
 
@@ -136,7 +136,7 @@ fn wanted_description(command: &ClapCommand, source: &Source) -> AppResult<Strin
     }
 
     about_at(command, source.path).ok_or_else(|| AppError::Generic {
-        message: format!("the CLI names no command at {}", source.path.join(" "))
+        message: format!("the CLI names no command at {}", source.path.join(" ")),
     })
 }
 
@@ -164,7 +164,7 @@ fn set_description(content: &str, description: &str) -> AppResult<String> {
 
     if !found {
         return Err(AppError::Generic {
-            message: "the plugin command file holds no description".to_string()
+            message: "the plugin command file holds no description".to_string(),
         });
     }
 

@@ -10,9 +10,9 @@ use super::model::{Requirement, State};
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct DeviceAccess {
     /// `/dev/kfd` opens for reading and writing.
-    pub kfd:    bool,
+    pub kfd: bool,
     /// A `/dev/dri/render*` node opens for reading and writing.
-    pub render: bool
+    pub render: bool,
 }
 
 impl DeviceAccess {
@@ -49,10 +49,7 @@ pub fn device_access() -> DeviceAccess {
             })
         });
 
-    DeviceAccess {
-        kfd,
-        render
-    }
+    DeviceAccess { kfd, render }
 }
 
 /// The access to the graphics devices.
@@ -61,10 +58,10 @@ pub fn access_requirement() -> Requirement {
 
     if access.complete() {
         return Requirement {
-            name:  "Device access",
+            name: "Device access",
             found: "/dev/kfd · /dev/dri/render*".to_string(),
             state: State::Met,
-            fix:   None
+            fix: None,
         };
     }
 

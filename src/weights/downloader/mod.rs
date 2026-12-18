@@ -8,5 +8,5 @@ mod ladder;
 mod tools;
 
 pub use ladder::{
-    DownloadResult, ProgressCallback, download_repo, download_weights, report_download
+    DownloadResult, ProgressCallback, download_repo, download_weights, report_download,
 };

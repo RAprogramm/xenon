@@ -12,7 +12,7 @@ pub fn print_firmware() {
     if !std::path::Path::new(firmware_dir).exists() {
         field(
             "Firmware",
-            &colors.colorize("red", "missing — install linux-firmware")
+            &colors.colorize("red", "missing — install linux-firmware"),
         );
         return;
     }
@@ -23,14 +23,14 @@ pub fn print_firmware() {
         &if count == 0 {
             colors.colorize(
                 "red",
-                &format!("empty — {firmware_dir} holds no firmware, install linux-firmware")
+                &format!("empty — {firmware_dir} holds no firmware, install linux-firmware"),
             )
         } else {
             colors.colorize(
                 "green",
-                &format!("present — {count} files under {firmware_dir}")
+                &format!("present — {count} files under {firmware_dir}"),
             )
-        }
+        },
     );
 }
 
@@ -78,9 +78,9 @@ fn first_card_sysfs_file(name: &str) -> Option<String> {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct FclkLevel {
     /// The clock the level runs at, in megahertz.
-    mhz:      u32,
+    mhz: u32,
     /// Whether the control marks this level as the one in use.
-    pub held: bool
+    pub held: bool,
 }
 
 /// Parse one line of the `pp_dpm_fclk` control, such as `7: 2000Mhz *`.
@@ -95,10 +95,7 @@ fn parse_fclk_line(line: &str) -> Option<FclkLevel> {
         .take_while(char::is_ascii_digit)
         .collect();
     let mhz: u32 = digits.parse().ok()?;
-    Some(FclkLevel {
-        mhz,
-        held
-    })
+    Some(FclkLevel { mhz, held })
 }
 
 /// The highest level the fabric clock control lists, when it answers.
@@ -148,7 +145,7 @@ mod tests {
         assert_eq!(
             parse_fclk_line("7: 2000Mhz *"),
             Some(FclkLevel {
-                mhz:  2000,
+                mhz: 2000,
                 held: true
             })
         );
@@ -159,7 +156,7 @@ mod tests {
         assert_eq!(
             parse_fclk_line("6: 1850Mhz "),
             Some(FclkLevel {
-                mhz:  1850,
+                mhz: 1850,
                 held: false
             })
         );

@@ -5,7 +5,7 @@
 
 use std::sync::{
     Arc,
-    atomic::{AtomicU64, Ordering}
+    atomic::{AtomicU64, Ordering},
 };
 
 use crate::weights::downloader::ProgressCallback;

@@ -9,8 +9,8 @@ use crate::{
     error::AppResult,
     models::{
         commands::{detail_model, install_model, remove_model, switch_model},
-        table::print_models_table
-    }
+        table::print_models_table,
+    },
 };
 
 /// Run the model command the caller chose.
@@ -25,21 +25,15 @@ pub async fn run(config: &Config, cmd: ModelsCmd, colors: &ColorScheme) -> AppRe
             group,
             sort,
             reverse,
-            names_only
+            names_only,
         } => print_models_table(config, filter, group, sort, reverse, names_only, colors).await,
-        ModelsCmd::Install {
-            model,
-            yes
-        } => install_model(config, model, yes).await,
-        ModelsCmd::Remove {
-            model,
-            yes
-        } => remove_model(config, model, yes).await,
+        ModelsCmd::Install { model, yes } => install_model(config, model, yes).await,
+        ModelsCmd::Remove { model, yes } => remove_model(config, model, yes).await,
         ModelsCmd::Use {
             model,
             force,
             detach,
-            engine
+            engine,
         } => {
             switch_model(
                 config,
@@ -47,18 +41,16 @@ pub async fn run(config: &Config, cmd: ModelsCmd, colors: &ColorScheme) -> AppRe
                 force,
                 detach,
                 crate::server::EngineOptions {
-                    log:     engine.log,
-                    lowvram: engine.lowvram
-                }
+                    log: engine.log,
+                    lowvram: engine.lowvram,
+                },
             )
             .await
         }
         ModelsCmd::Restart => restart(config).await,
         ModelsCmd::Npu(npu_cmd) => crate::npu::execute_npu(config, npu_cmd).await,
         ModelsCmd::Status => crate::models::status::show(config).await,
-        ModelsCmd::Detail {
-            model
-        } => detail_model(config, model).await
+        ModelsCmd::Detail { model } => detail_model(config, model).await,
     }
 }
 
@@ -72,7 +64,7 @@ pub async fn restart(config: &Config) -> AppResult<()> {
     let target = running
         .or_else(crate::server::last_used_model)
         .ok_or_else(|| crate::error::AppError::Generic {
-            message: "Nothing to restart. Start a model: `xenon model use <model>`".to_string()
+            message: "Nothing to restart. Start a model: `xenon model use <model>`".to_string(),
         })?;
     crate::server::stop_server().await?;
     switch_model(
@@ -80,7 +72,7 @@ pub async fn restart(config: &Config) -> AppResult<()> {
         Some(target.to_string()),
         true,
         false,
-        crate::server::EngineOptions::default()
+        crate::server::EngineOptions::default(),
     )
     .await
 }

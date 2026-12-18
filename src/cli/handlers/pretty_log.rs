@@ -15,14 +15,14 @@ pub enum Level {
     Info,
     Success,
     Warning,
-    Error
+    Error,
 }
 
 /// One formatted log line: the level plus the text ready to display.
 #[derive(Clone, Debug)]
 pub struct Entry {
     pub level: Level,
-    pub text:  String
+    pub text: String,
 }
 
 /// Format every line of the raw log with a one-character level prefix, so a
@@ -44,7 +44,7 @@ pub fn format_for_widget(raw: &str) -> String {
                 Level::Warning => format!("{MARKER_WARN} "),
                 Level::Success => format!("{MARKER_OK} "),
                 Level::Info => "• ".to_string(),
-                Level::Muted => "  ".to_string()
+                Level::Muted => "  ".to_string(),
             };
             out.push_str(&prefix);
             out.push_str(&entry.text);
@@ -98,7 +98,7 @@ pub fn format_line(line: &str) -> Option<Entry> {
         if let Some(error) = access_log_error(content) {
             return Some(Entry {
                 level: Level::Error,
-                text:  error
+                text: error,
             });
         }
     }
@@ -107,10 +107,7 @@ pub fn format_line(line: &str) -> Option<Entry> {
     let level = level_of(content);
     let text = shorten(content);
 
-    Some(Entry {
-        level,
-        text
-    })
+    Some(Entry { level, text })
 }
 
 /// Strip the `<time> <stream> F ` prefix from a podman log line.
@@ -219,7 +216,7 @@ const fn status_phrase(code: u16) -> &'static str {
         503 => "Service Unavailable",
         _ if code >= 500 => "Server Error",
         _ if code >= 400 => "Client Error",
-        _ => "Error"
+        _ => "Error",
     }
 }
 

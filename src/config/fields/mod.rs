@@ -21,7 +21,7 @@ use std::path::PathBuf;
 
 use crate::{
     config::Config,
-    error::{AppError, AppResult}
+    error::{AppError, AppResult},
 };
 
 /// Helper to parse a boolean value.
@@ -34,9 +34,9 @@ pub fn parse_bool(path: &str, raw: &str, field: &str) -> AppResult<bool> {
         "1" | "true" | "yes" | "on" => Ok(true),
         "0" | "false" | "no" | "off" => Ok(false),
         _ => Err(AppError::ConfigInvalid {
-            path:   path.to_string(),
-            reason: format!("{field} must be 1, true, yes, on, 0, false, no, or off, got: {raw}")
-        })
+            path: path.to_string(),
+            reason: format!("{field} must be 1, true, yes, on, 0, false, no, or off, got: {raw}"),
+        }),
     }
 }
 
@@ -49,11 +49,11 @@ pub fn parse_number<T: std::str::FromStr>(
     path: &str,
     raw: &str,
     field: &str,
-    expected: &str
+    expected: &str,
 ) -> AppResult<T> {
     raw.parse::<T>().map_err(|_| AppError::ConfigInvalid {
-        path:   path.to_string(),
-        reason: format!("{field} must be a {expected}, got: {raw}")
+        path: path.to_string(),
+        reason: format!("{field} must be a {expected}, got: {raw}"),
     })
 }
 
@@ -81,7 +81,7 @@ pub fn set_number<T: std::str::FromStr + 'static>(
     path: &str,
     raw: &str,
     field_name: &str,
-    expected: &str
+    expected: &str,
 ) -> AppResult<bool> {
     *field = Some(parse_number(path, raw, field_name, expected)?);
     Ok(true)
@@ -96,7 +96,7 @@ pub fn set_bool(
     field: &mut Option<bool>,
     path: &str,
     raw: &str,
-    field_name: &str
+    field_name: &str,
 ) -> AppResult<bool> {
     *field = Some(parse_bool(path, raw, field_name)?);
     Ok(true)
@@ -131,9 +131,9 @@ struct Group {
     /// The keys the group owns.
     keys: fn() -> &'static [&'static str],
     /// Writes one key of the group.
-    set:  fn(&mut Config, &str, &str, &str) -> AppResult<bool>,
+    set: fn(&mut Config, &str, &str, &str) -> AppResult<bool>,
     /// Reads one key of the group.
-    get:  fn(&Config, &str) -> Option<String>
+    get: fn(&Config, &str) -> Option<String>,
 }
 
 /// Every group of settings, in the order the settings are read.
@@ -142,69 +142,69 @@ struct Group {
 const GROUPS: [Group; 13] = [
     Group {
         keys: core::CoreFields::keys,
-        set:  core::CoreFields::set,
-        get:  core::CoreFields::get
+        set: core::CoreFields::set,
+        get: core::CoreFields::get,
     },
     Group {
         keys: behavior::BehaviorFields::keys,
-        set:  behavior::BehaviorFields::set,
-        get:  behavior::BehaviorFields::get
+        set: behavior::BehaviorFields::set,
+        get: behavior::BehaviorFields::get,
     },
     Group {
         keys: alias::AliasFields::keys,
-        set:  alias::AliasFields::set,
-        get:  alias::AliasFields::get
+        set: alias::AliasFields::set,
+        get: alias::AliasFields::get,
     },
     Group {
         keys: network::NetworkFields::keys,
-        set:  network::NetworkFields::set,
-        get:  network::NetworkFields::get
+        set: network::NetworkFields::set,
+        get: network::NetworkFields::get,
     },
     Group {
         keys: model::ModelFields::keys,
-        set:  model::ModelFields::set,
-        get:  model::ModelFields::get
+        set: model::ModelFields::set,
+        get: model::ModelFields::get,
     },
     Group {
         keys: policy::PolicyFields::keys,
-        set:  policy::PolicyFields::set,
-        get:  policy::PolicyFields::get
+        set: policy::PolicyFields::set,
+        get: policy::PolicyFields::get,
     },
     Group {
         keys: thinking::ThinkingFields::keys,
-        set:  thinking::ThinkingFields::set,
-        get:  thinking::ThinkingFields::get
+        set: thinking::ThinkingFields::set,
+        get: thinking::ThinkingFields::get,
     },
     Group {
         keys: image::ImageFields::keys,
-        set:  image::ImageFields::set,
-        get:  image::ImageFields::get
+        set: image::ImageFields::set,
+        get: image::ImageFields::get,
     },
     Group {
         keys: context::ContextFields::keys,
-        set:  context::ContextFields::set,
-        get:  context::ContextFields::get
+        set: context::ContextFields::set,
+        get: context::ContextFields::get,
     },
     Group {
         keys: cache::CacheFields::keys,
-        set:  cache::CacheFields::set,
-        get:  cache::CacheFields::get
+        set: cache::CacheFields::set,
+        get: cache::CacheFields::get,
     },
     Group {
         keys: speed::SpeedFields::keys,
-        set:  speed::SpeedFields::set,
-        get:  speed::SpeedFields::get
+        set: speed::SpeedFields::set,
+        get: speed::SpeedFields::get,
     },
     Group {
         keys: npu::NpuFields::keys,
-        set:  npu::NpuFields::set,
-        get:  npu::NpuFields::get
+        set: npu::NpuFields::set,
+        get: npu::NpuFields::get,
     },
     Group {
         keys: disk::DiskFields::keys,
-        set:  disk::DiskFields::set,
-        get:  disk::DiskFields::get
-    }
+        set: disk::DiskFields::set,
+        get: disk::DiskFields::get,
+    },
 ];
 
 /// Every setting key the field groups know.

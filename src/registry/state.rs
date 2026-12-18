@@ -5,7 +5,7 @@
 
 use super::{
     dir::model_dir,
-    models::{MAIN_CONTAINER, MODEL_KEYS, ModelKey}
+    models::{MAIN_CONTAINER, MODEL_KEYS, ModelKey},
 };
 use crate::{config::Config, error::AppResult};
 
@@ -18,7 +18,7 @@ pub enum ModelState {
     /// at the size it should carry.
     Partial,
     /// Every file the model needs is in place.
-    Complete
+    Complete,
 }
 
 impl ModelState {
@@ -62,9 +62,9 @@ pub fn model_state(key: ModelKey, config: &Config) -> ModelState {
             .files
             .iter()
             .map(|file| crate::weights::RemoteFileInfo {
-                path:   file.path.clone(),
+                path: file.path.clone(),
                 sha256: file.sha256.clone().unwrap_or_default(),
-                size:   file.size
+                size: file.size,
             })
             .collect();
         let complete = crate::weights::weights_check(&dir, vision, &checkpoint, Some(&table))
@@ -79,7 +79,7 @@ pub fn model_state(key: ModelKey, config: &Config) -> ModelState {
     match catalog.model(key.upstream_key()) {
         Some(entry) if entry.files_complete(&dir) => ModelState::Complete,
         Some(_) => ModelState::Partial,
-        None => ModelState::Complete
+        None => ModelState::Complete,
     }
 }
 
@@ -103,7 +103,7 @@ pub fn resolve_shared_container_model() -> ModelKey {
     match crate::config::state::last_used_model().as_deref() {
         Some("qwen27b") => ModelKey::Qwen27B,
         Some("qwen4-35b") => ModelKey::Qwen4_35B,
-        _ => ModelKey::Qwen
+        _ => ModelKey::Qwen,
     }
 }
 
@@ -132,7 +132,7 @@ fn running_container_names() -> AppResult<Vec<String>> {
     if !output.status.success() {
         return Err(crate::error::AppError::PodmanError {
             command: "podman ps".to_string(),
-            message: String::from_utf8_lossy(&output.stderr).trim().to_string()
+            message: String::from_utf8_lossy(&output.stderr).trim().to_string(),
         });
     }
     let names = String::from_utf8_lossy(&output.stdout);
@@ -227,7 +227,7 @@ mod tests {
             crate::weights::CHECKPOINT_FILE_V2,
             crate::weights::NGRAM_FILE,
             crate::weights::TOKENIZER_REQUIRED[0],
-            crate::weights::TOKENIZER_REQUIRED[1]
+            crate::weights::TOKENIZER_REQUIRED[1],
         ];
 
         for name in needed {

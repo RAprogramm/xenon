@@ -47,7 +47,7 @@ pub fn format_location_cell(model: &ModelDisplay) -> Cell {
                 let home_str = home.to_string_lossy();
                 let short = path.replace(&*home_str, "~");
                 Cell::new(short).fg(Color::Cyan)
-            }
+            },
         )
     } else {
         Cell::new(short_repo(&model.remote_url)).fg(Color::Blue)

@@ -5,7 +5,7 @@
 
 use std::{
     path::{Path, PathBuf},
-    process::{Command, Stdio}
+    process::{Command, Stdio},
 };
 
 use super::{connection::print_connection_info, signals::setup_signal_handlers};
@@ -15,28 +15,28 @@ use crate::{
     registry::{ContainerSpec, MAIN_CONTAINER, models::ModelKey},
     server::{
         check_start_preflight, container_exists, container_running, server_without_checkpoint,
-        stop_all_model_containers, stop_model
+        stop_all_model_containers, stop_model,
     },
     weights::{
         CHECKPOINT_FILE_HT43, quant_download_gib, selected_checkpoint, weights_check_auto,
-        weights_remaining_gib
-    }
+        weights_remaining_gib,
+    },
 };
 
 /// Options for running a model.
 #[derive(Debug, Clone)]
 pub struct RunOptions {
-    pub model:   ModelKey,
-    pub log:     bool,
-    pub lowvram: bool
+    pub model: ModelKey,
+    pub log: bool,
+    pub lowvram: bool,
 }
 
 impl Default for RunOptions {
     fn default() -> Self {
         Self {
-            model:   ModelKey::Qwen,
-            log:     false,
-            lowvram: false
+            model: ModelKey::Qwen,
+            log: false,
+            lowvram: false,
         }
     }
 }
@@ -61,7 +61,7 @@ async fn offer_weights_download(
     vision: bool,
     checkpoint: &str,
     weights_status: &crate::weights::checker::WeightsCheck,
-    download_gib: u64
+    download_gib: u64,
 ) -> AppResult<u64> {
     use crate::cli::output::{ask_yes_no, warn};
 
@@ -86,21 +86,21 @@ async fn offer_weights_download(
     if !atty::is(atty::Stream::Stdin) {
         warn("This is not a terminal, so the download is not offered.");
         warn(
-            "The server fetches a missing model file on start; a corrupt one needs `xenon init`."
+            "The server fetches a missing model file on start; a corrupt one needs `xenon init`.",
         );
         return Ok(download_gib);
     }
 
     if ask_yes_no(
         &format!("Download or repair the model files now (~{download_gib} GiB)?"),
-        true
+        true,
     )? {
         crate::weights::downloader::download_weights(
             models_dir,
             config.halogen_image.as_deref(),
             vision,
             checkpoint,
-            None
+            None,
         )
         .await?;
     } else {
@@ -127,7 +127,7 @@ fn prepare_container(
     config: &Config,
     options: &RunOptions,
     kv8_on: bool,
-    npu_models: Option<&str>
+    npu_models: Option<&str>,
 ) -> AppResult<(ContainerSpec, Option<PathBuf>)> {
     let npu_device = if npu_models.is_some() {
         crate::registry::npu::npu_device_for_container(config)
@@ -187,16 +187,16 @@ pub async fn run_model(config: &Config, options: RunOptions) -> AppResult<()> {
         .models_dir
         .as_ref()
         .ok_or_else(|| AppError::ConfigInvalid {
-            path:   config
+            path: config
                 .source_path
                 .as_ref()
                 .map_or_default(|p| p.display().to_string()),
-            reason: "MODELS_DIR not set".to_string()
+            reason: "MODELS_DIR not set".to_string(),
         })?;
 
     if !models_dir.exists() {
         return Err(AppError::WeightsDirMissing {
-            path: models_dir.display().to_string()
+            path: models_dir.display().to_string(),
         });
     }
 
@@ -215,7 +215,7 @@ pub async fn run_model(config: &Config, options: RunOptions) -> AppResult<()> {
         vision,
         &checkpoint,
         &weights_status,
-        download_gib
+        download_gib,
     )
     .await?;
 
@@ -225,7 +225,7 @@ pub async fn run_model(config: &Config, options: RunOptions) -> AppResult<()> {
         return Err(AppError::Generic {
             message: format!(
                 "A container named '{MAIN_CONTAINER}' already exists. Run stop first."
-            )
+            ),
         });
     }
 
@@ -234,7 +234,7 @@ pub async fn run_model(config: &Config, options: RunOptions) -> AppResult<()> {
 
     crate::podman::pull_image_if_missing(
         &spec.image,
-        &format!("The server is not here yet; fetching {} ...", spec.image)
+        &format!("The server is not here yet; fetching {} ...", spec.image),
     )?;
 
     print_connection_info(
@@ -243,7 +243,7 @@ pub async fn run_model(config: &Config, options: RunOptions) -> AppResult<()> {
         kv8_on,
         npu_models.as_deref(),
         &weights_status,
-        download_gib
+        download_gib,
     );
 
     let search_handle = crate::server::spawn_search_when_up(config, &spec.name);
@@ -267,6 +267,8 @@ pub async fn run_model(config: &Config, options: RunOptions) -> AppResult<()> {
     let child_pid = child.id();
     let signals = setup_signal_handlers(child_pid);
 
+    sync_tools_when_answered(config, &mut child).await;
+
     let status = child.wait()?;
 
     drop(signals);
@@ -279,11 +281,34 @@ pub async fn run_model(config: &Config, options: RunOptions) -> AppResult<()> {
     if !status.success() {
         return Err(AppError::PodmanError {
             command: "podman run".to_string(),
-            message: format!("Container exited with status: {status}")
+            message: format!("Container exited with status: {status}"),
         });
     }
 
     Ok(())
+}
+
+/// Sync the surrounding tools once the model answers.
+///
+/// The detached owner waits beside the container, so a start made from any
+/// terminal leaves the Claude Code settings naming the model that answers.
+/// A start that dies before answering syncs nothing.
+///
+/// # Arguments
+///
+/// * `config` — the loaded configuration the port and the key come from.
+/// * `child` — the container process, alive while the wait lasts.
+async fn sync_tools_when_answered(config: &Config, child: &mut std::process::Child) {
+    let port = config.server_port();
+    let api_key = config.api_key_or_empty();
+    let answered =
+        crate::server::wait_until_answers(port, &api_key, crate::server::ready_timeout(), || {
+            matches!(child.try_wait(), Ok(None))
+        })
+        .await;
+    if matches!(answered, Ok(crate::server::WaitEnded::Answered)) {
+        let _ = crate::integrations::claude::sync_claude_config(config).await;
+    }
 }
 
 /// Run a registry model (inkling, flint).
@@ -301,7 +326,7 @@ fn run_registry_model(config: &Config, options: &RunOptions) -> AppResult<()> {
 
     crate::podman::pull_image_if_missing(
         &spec.image,
-        &format!("The server is not here yet; fetching {} ...", spec.image)
+        &format!("The server is not here yet; fetching {} ...", spec.image),
     )?;
 
     let search = crate::server::spawn_search_when_up(config, &container_name);
@@ -314,7 +339,7 @@ fn run_registry_model(config: &Config, options: &RunOptions) -> AppResult<()> {
     if !status.success() {
         return Err(AppError::PodmanError {
             command: "podman run".to_string(),
-            message: format!("Container exited with status: {status}")
+            message: format!("Container exited with status: {status}"),
         });
     }
 

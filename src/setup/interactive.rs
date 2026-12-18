@@ -8,7 +8,7 @@ use std::path::PathBuf;
 use crate::{
     cli::output::{ask, ask_number, ask_yes_no, have, info, ok, warn},
     config::Config,
-    error::{AppError, AppResult}
+    error::{AppError, AppResult},
 };
 
 /// The NPU models the server can serve.
@@ -30,7 +30,7 @@ const NPU_MODEL_CHOICES: &[(&str, &str)] = &[
     ("qwen3-asr-0.6b", "speech to text"),
     ("qwen3-asr-1.7b", "better speech to text"),
     ("qwen3-tts-0.6b-customvoice", "text to speech"),
-    ("qwen3-tts-1.7b-customvoice", "better text to speech")
+    ("qwen3-tts-1.7b-customvoice", "better text to speech"),
 ];
 
 /// Run interactive configuration prompts.
@@ -77,7 +77,7 @@ fn prompt_network(config: &mut Config) -> AppResult<String> {
     explain(&[
         "1) 127.0.0.1 — local only (default, recommended)",
         "2) 0.0.0.0  — all interfaces (requires an API key)",
-        "3) custom IPv4 address"
+        "3) custom IPv4 address",
     ]);
 
     let choice = ask("Where the server listens", "1")?;
@@ -88,14 +88,14 @@ fn prompt_network(config: &mut Config) -> AppResult<String> {
             let custom = ask("IPv4 address", "")?;
             if !is_valid_ipv4(&custom) {
                 return Err(AppError::InvalidArgument {
-                    details: "Invalid IPv4 address".to_string()
+                    details: "Invalid IPv4 address".to_string(),
                 });
             }
             custom
         }
         _ => {
             return Err(AppError::InvalidArgument {
-                details: "Invalid choice".to_string()
+                details: "Invalid choice".to_string(),
             });
         }
     };
@@ -127,7 +127,7 @@ fn prompt_port(config: &mut Config) -> AppResult<()> {
 /// the number type.
 fn ask_range<T: TryFrom<u64>>(prompt: &str, default: u64, min: u64, max: u64) -> AppResult<T> {
     let out_of_range = || AppError::InvalidArgument {
-        details: format!("{prompt} must be {min}-{max}")
+        details: format!("{prompt} must be {min}-{max}"),
     };
 
     let asked = ask_number(prompt, default)?;
@@ -152,7 +152,7 @@ fn prompt_api_key(config: &mut Config, bind_host: &str) -> AppResult<()> {
     explain(&[
         "The server can ask for an API key on the API port.",
         "Clients send it as 'Authorization: Bearer <key>' or 'x-api-key: <key>'.",
-        "/health stays open; every other route answers 401 without a key."
+        "/health stays open; every other route answers 401 without a key.",
     ]);
 
     if requires_key {
@@ -184,7 +184,7 @@ fn prompt_weights_dir(config: &mut Config) -> AppResult<()> {
 
     if !path.is_absolute() {
         return Err(AppError::InvalidArgument {
-            details: "The model files directory must be an absolute path".to_string()
+            details: "The model files directory must be an absolute path".to_string(),
         });
     }
 
@@ -201,7 +201,7 @@ fn prompt_tuned_profile(_config: &mut Config) -> AppResult<()> {
 
     explain(&[
         "The 'accelerator-performance' profile maximizes throughput.",
-        "It sets the CPU governor to performance and turns off C-states."
+        "It sets the CPU governor to performance and turns off C-states.",
     ]);
 
     if ask_yes_no("Apply the accelerator-performance profile?", true)? {
@@ -221,7 +221,7 @@ fn prompt_tuned_profile(_config: &mut Config) -> AppResult<()> {
 fn prompt_vision(config: &mut Config) -> AppResult<()> {
     explain(&[
         "The vision file takes images on /v1/chat/completions and /v1/responses.",
-        "It takes about 0.84 GiB beside the model files."
+        "It takes about 0.84 GiB beside the model files.",
     ]);
 
     let vision = ask_yes_no("Take images?", config.halogen_vision_tower.unwrap_or(false))?;
@@ -234,14 +234,14 @@ fn prompt_slots(config: &mut Config) -> AppResult<()> {
     explain(&[
         "Each chat at once holds one conversation.",
         "The default is 4; the total throughput peaks around 8.",
-        "Past 8 each chat gets slower and the total stops growing."
+        "Past 8 each chat gets slower and the total stops growing.",
     ]);
 
     let slots = ask_range::<u32>(
         "Chats at once",
         u64::from(config.halogen_kv_slots.unwrap_or(4)),
         1,
-        64
+        64,
     )?;
     if slots > 8 {
         warn(&format!(
@@ -279,7 +279,7 @@ fn prompt_npu_models(config: &mut Config) -> AppResult<()> {
     if ask_yes_no("Name the NPU models to serve?", false)? {
         let models = ask(
             "Model names, separated by commas",
-            "decider-0.8b,qwen3-embedding-0.6b,qwen3-reranker-0.6b"
+            "decider-0.8b,qwen3-embedding-0.6b,qwen3-reranker-0.6b",
         )?;
         config.halogen_npu_models = Some(models.trim().to_string());
         ok(&format!("The NPU serves: {}", models.trim()));
@@ -307,7 +307,7 @@ fn generate_api_key() -> AppResult<String> {
 pub fn should_download_weights() -> AppResult<bool> {
     use crate::{
         registry::models::ModelLabel,
-        weights::{CHECKPOINT_FILE_HT43, CHECKPOINT_FILE_V2, quant_download_gib}
+        weights::{CHECKPOINT_FILE_HT43, CHECKPOINT_FILE_V2, quant_download_gib},
     };
 
     let sizes = format!(
@@ -318,7 +318,7 @@ pub fn should_download_weights() -> AppResult<bool> {
     );
     explain(&[
         &sizes,
-        "They come from Hugging Face, and the download resumes when it stops."
+        "They come from Hugging Face, and the download resumes when it stops.",
     ]);
     ask_yes_no("Download the model files now?", true)
 }

@@ -60,8 +60,8 @@ pub enum AppError {
     #[error("insufficient {resource}: have {have} GiB, need {need} GiB")]
     InsufficientResources {
         resource: String,
-        have:     u64,
-        need:     u64
+        have: u64,
+        need: u64,
     },
 
     /// Download failed
@@ -86,7 +86,7 @@ pub enum AppError {
 
     /// Invalid argument
     #[error("invalid argument: {details}")]
-    InvalidArgument { details: String }
+    InvalidArgument { details: String },
 }
 
 impl AppError {
@@ -97,61 +97,25 @@ impl AppError {
     #[must_use]
     pub const fn code(&self) -> &'static str {
         match self {
-            Self::ConfigNotFound {
-                ..
-            } => "config_not_found",
-            Self::ConfigInvalid {
-                ..
-            } => "config_invalid",
-            Self::UnknownKey {
-                ..
-            } => "unknown_key",
-            Self::ModelNotFound {
-                ..
-            } => "model_not_found",
-            Self::PodmanError {
-                ..
-            } => "podman_error",
-            Self::WeightsDirMissing {
-                ..
-            } => "weights_dir_missing",
-            Self::NetworkError {
-                ..
-            } => "network_error",
-            Self::IoError {
-                ..
-            } => "io_error",
-            Self::ParseError {
-                ..
-            } => "parse_error",
-            Self::Generic {
-                ..
-            } => "generic",
-            Self::ImageNotFound {
-                ..
-            } => "image_not_found",
-            Self::NpuDeviceMissing {
-                ..
-            } => "npu_device_missing",
-            Self::InsufficientResources {
-                ..
-            } => "insufficient_resources",
-            Self::DownloadFailed {
-                ..
-            } => "download_failed",
-            Self::PermissionDenied {
-                ..
-            } => "permission_denied",
-            Self::VersionParseError {
-                ..
-            } => "version_parse_error",
+            Self::ConfigNotFound { .. } => "config_not_found",
+            Self::ConfigInvalid { .. } => "config_invalid",
+            Self::UnknownKey { .. } => "unknown_key",
+            Self::ModelNotFound { .. } => "model_not_found",
+            Self::PodmanError { .. } => "podman_error",
+            Self::WeightsDirMissing { .. } => "weights_dir_missing",
+            Self::NetworkError { .. } => "network_error",
+            Self::IoError { .. } => "io_error",
+            Self::ParseError { .. } => "parse_error",
+            Self::Generic { .. } => "generic",
+            Self::ImageNotFound { .. } => "image_not_found",
+            Self::NpuDeviceMissing { .. } => "npu_device_missing",
+            Self::InsufficientResources { .. } => "insufficient_resources",
+            Self::DownloadFailed { .. } => "download_failed",
+            Self::PermissionDenied { .. } => "permission_denied",
+            Self::VersionParseError { .. } => "version_parse_error",
             Self::ServerNotRunning => "server_not_running",
-            Self::SearchNotSupported {
-                ..
-            } => "search_not_supported",
-            Self::InvalidArgument {
-                ..
-            } => "invalid_argument"
+            Self::SearchNotSupported { .. } => "search_not_supported",
+            Self::InvalidArgument { .. } => "invalid_argument",
         }
     }
 }
@@ -159,8 +123,8 @@ impl AppError {
 impl From<std::io::Error> for AppError {
     fn from(source: std::io::Error) -> Self {
         Self::IoError {
-            code:    source.raw_os_error().unwrap_or(-1),
-            message: source.to_string()
+            code: source.raw_os_error().unwrap_or(-1),
+            message: source.to_string(),
         }
     }
 }
@@ -168,7 +132,7 @@ impl From<std::io::Error> for AppError {
 impl From<reqwest::Error> for AppError {
     fn from(source: reqwest::Error) -> Self {
         Self::NetworkError {
-            message: source.to_string()
+            message: source.to_string(),
         }
     }
 }
@@ -176,7 +140,7 @@ impl From<reqwest::Error> for AppError {
 impl From<serde_json::Error> for AppError {
     fn from(source: serde_json::Error) -> Self {
         Self::ParseError {
-            message: source.to_string()
+            message: source.to_string(),
         }
     }
 }
@@ -184,7 +148,7 @@ impl From<serde_json::Error> for AppError {
 impl From<toml::de::Error> for AppError {
     fn from(source: toml::de::Error) -> Self {
         Self::ParseError {
-            message: source.to_string()
+            message: source.to_string(),
         }
     }
 }
@@ -193,61 +157,25 @@ impl From<toml::de::Error> for AppError {
 impl From<AppError> for masterror::AppError {
     fn from(source: AppError) -> Self {
         let kind = match &source {
-            AppError::ConfigNotFound {
-                ..
-            }
-            | AppError::ModelNotFound {
-                ..
-            }
-            | AppError::WeightsDirMissing {
-                ..
-            }
-            | AppError::ImageNotFound {
-                ..
-            }
-            | AppError::NpuDeviceMissing {
-                ..
-            }
+            AppError::ConfigNotFound { .. }
+            | AppError::ModelNotFound { .. }
+            | AppError::WeightsDirMissing { .. }
+            | AppError::ImageNotFound { .. }
+            | AppError::NpuDeviceMissing { .. }
             | AppError::ServerNotRunning => AppErrorKind::NotFound,
-            AppError::ConfigInvalid {
-                ..
+            AppError::ConfigInvalid { .. }
+            | AppError::UnknownKey { .. }
+            | AppError::VersionParseError { .. }
+            | AppError::InvalidArgument { .. } => AppErrorKind::Validation,
+            AppError::PodmanError { .. } => AppErrorKind::Service,
+            AppError::NetworkError { .. } | AppError::DownloadFailed { .. } => {
+                AppErrorKind::Network
             }
-            | AppError::UnknownKey {
-                ..
-            }
-            | AppError::VersionParseError {
-                ..
-            }
-            | AppError::InvalidArgument {
-                ..
-            } => AppErrorKind::Validation,
-            AppError::PodmanError {
-                ..
-            } => AppErrorKind::Service,
-            AppError::NetworkError {
-                ..
-            }
-            | AppError::DownloadFailed {
-                ..
-            } => AppErrorKind::Network,
-            AppError::PermissionDenied {
-                ..
-            } => AppErrorKind::Forbidden,
-            AppError::InsufficientResources {
-                ..
-            } => AppErrorKind::BadRequest,
-            AppError::Generic {
-                ..
-            }
-            | AppError::IoError {
-                ..
-            } => AppErrorKind::Internal,
-            AppError::SearchNotSupported {
-                ..
-            } => AppErrorKind::NotImplemented,
-            AppError::ParseError {
-                ..
-            } => AppErrorKind::Deserialization
+            AppError::PermissionDenied { .. } => AppErrorKind::Forbidden,
+            AppError::InsufficientResources { .. } => AppErrorKind::BadRequest,
+            AppError::Generic { .. } | AppError::IoError { .. } => AppErrorKind::Internal,
+            AppError::SearchNotSupported { .. } => AppErrorKind::NotImplemented,
+            AppError::ParseError { .. } => AppErrorKind::Deserialization,
         };
         Self::new(kind, source.to_string())
     }

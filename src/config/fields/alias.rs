@@ -6,9 +6,9 @@
 use crate::{
     config::{
         Config,
-        fields::{get_number, get_pathbuf, get_string, set_number, set_pathbuf, set_string}
+        fields::{get_number, get_pathbuf, get_string, set_number, set_pathbuf, set_string},
     },
-    error::AppResult
+    error::AppResult,
 };
 
 pub struct AliasFields;
@@ -30,7 +30,7 @@ impl AliasFields {
             "BIND_HOST" => Ok(set_string(&mut config.bind_host, value)),
             "PORT" => set_number(&mut config.port, path, value, "PORT", "u16"),
             "MODELS_DIR" => Ok(set_pathbuf(&mut config.models_dir, value)),
-            _ => Ok(false)
+            _ => Ok(false),
         }
     }
 
@@ -41,7 +41,7 @@ impl AliasFields {
             "BIND_HOST" => get_string(&config.bind_host),
             "PORT" => get_number(&config.port),
             "MODELS_DIR" => get_pathbuf(&config.models_dir),
-            _ => None
+            _ => None,
         }
     }
 }

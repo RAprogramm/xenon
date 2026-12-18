@@ -12,27 +12,27 @@ pub enum State {
     /// The machine does not meet it, and the engine will not work without it.
     Missing,
     /// The engine works, but the machine is not set the way it should be.
-    Warning
+    Warning,
 }
 
 /// One requirement of the machine.
 #[derive(Debug, Clone)]
 pub struct Requirement {
     /// What the requirement is.
-    pub name:  &'static str,
+    pub name: &'static str,
     /// What the machine offers.
     pub found: String,
     /// The state of the requirement.
     pub state: State,
     /// What to do when the requirement is not met.
-    pub fix:   Option<String>
+    pub fix: Option<String>,
 }
 
 /// The result of the check.
 #[derive(Debug, Clone)]
 pub struct MachineCheck {
     /// Every requirement, in the order they were checked.
-    pub requirements: Vec<Requirement>
+    pub requirements: Vec<Requirement>,
 }
 
 impl MachineCheck {

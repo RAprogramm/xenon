@@ -18,32 +18,32 @@ pub const IMAGE_REPO_PATH: &str = "peonist-ai/halogen-flash-server";
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct UpstreamFile {
     /// Path inside the repository.
-    pub path:   String,
+    pub path: String,
     /// Size in bytes.
-    pub size:   u64,
+    pub size: u64,
     /// SHA256 of the file, when the repository publishes one.
-    pub sha256: Option<String>
+    pub sha256: Option<String>,
 }
 
 /// What the upstream publishes about one model.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct UpstreamModel {
     /// Registry key of the model.
-    pub key:         String,
+    pub key: String,
     /// Human-readable name.
-    pub label:       String,
+    pub label: String,
     /// Weights repository on Hugging Face.
-    pub hf_repo:     String,
+    pub hf_repo: String,
     /// Image tag the model runs in, when it has one of its own.
-    pub image_tag:   Option<String>,
+    pub image_tag: Option<String>,
     /// Checkpoint file the model runs.
-    pub checkpoint:  Option<String>,
+    pub checkpoint: Option<String>,
     /// Context length in tokens.
-    pub context:     Option<u64>,
+    pub context: Option<u64>,
     /// Model name the engine serves when the model runs alone.
     pub serve_model: Option<String>,
     /// Files the weights repository carries.
-    pub files:       Vec<UpstreamFile>
+    pub files: Vec<UpstreamFile>,
 }
 
 impl UpstreamModel {
@@ -91,7 +91,7 @@ pub struct UpstreamImage {
     /// Repository the images live in.
     pub repository: String,
     /// Every tag the repository publishes.
-    pub tags:       Vec<String>
+    pub tags: Vec<String>,
 }
 
 /// Everything the upstream publishes, gathered in one place.
@@ -100,9 +100,9 @@ pub struct UpstreamRegistry {
     /// When the answer was gathered, in seconds since the Unix epoch.
     pub fetched_at: u64,
     /// Image facts.
-    pub image:      UpstreamImage,
+    pub image: UpstreamImage,
     /// Model facts, keyed by registry key.
-    pub models:     BTreeMap<String, UpstreamModel>
+    pub models: BTreeMap<String, UpstreamModel>,
 }
 
 impl UpstreamRegistry {
@@ -197,7 +197,7 @@ mod tests {
     fn test_version_key_reads_preview_tags() {
         let mut tags = [
             "0.18.14-flint-preview".to_string(),
-            "0.21.0-flint-preview".to_string()
+            "0.21.0-flint-preview".to_string(),
         ];
         tags.sort_by_key(|tag| version_key(tag));
         assert_eq!(tags[1], "0.21.0-flint-preview");
@@ -212,25 +212,25 @@ mod tests {
 
     fn two_file_model() -> UpstreamModel {
         UpstreamModel {
-            key:         "test-model".to_string(),
-            label:       "Test".to_string(),
-            hf_repo:     "owner/test".to_string(),
-            image_tag:   None,
-            checkpoint:  None,
-            context:     None,
+            key: "test-model".to_string(),
+            label: "Test".to_string(),
+            hf_repo: "owner/test".to_string(),
+            image_tag: None,
+            checkpoint: None,
+            context: None,
             serve_model: None,
-            files:       vec![
+            files: vec![
                 UpstreamFile {
-                    path:   "checkpoint.hgn".to_string(),
-                    size:   4,
-                    sha256: None
+                    path: "checkpoint.hgn".to_string(),
+                    size: 4,
+                    sha256: None,
                 },
                 UpstreamFile {
-                    path:   "tokenizer/tok.json".to_string(),
-                    size:   2,
-                    sha256: None
+                    path: "tokenizer/tok.json".to_string(),
+                    size: 2,
+                    sha256: None,
                 },
-            ]
+            ],
         }
     }
 

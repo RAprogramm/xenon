@@ -34,13 +34,13 @@ pub const TOKENIZER_FILES: &[&str] = &[
     "tokenizer/merges.txt",
     "tokenizer/tokenizer.json",
     "tokenizer/tokenizer_config.json",
-    "tokenizer/vocab.json"
+    "tokenizer/vocab.json",
 ];
 
 /// Required tokenizer files (server won't start without these).
 pub const TOKENIZER_REQUIRED: &[&str] = &[
     "tokenizer/tokenizer.json",
-    "tokenizer/tokenizer_config.json"
+    "tokenizer/tokenizer_config.json",
 ];
 
 /// Weights repository ID on Hugging Face.

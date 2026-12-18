@@ -9,7 +9,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::{
     config::{fields, loader},
-    error::{AppError, AppResult}
+    error::{AppError, AppResult},
 };
 
 /// Configuration loaded from config.env with environment variable overrides.
@@ -22,145 +22,145 @@ use crate::{
 pub struct Config {
     /// Server binding (shorthand for `HALOGEN_API_PORT` / `HALOGEN_BIND`)
     pub bind_host: Option<String>,
-    pub port:      Option<u16>,
+    pub port: Option<u16>,
 
     /// Weights directory
     pub models_dir: Option<PathBuf>,
 
     /// Checkpoint integrity
     pub checkpoint_sha256: Option<String>,
-    pub vision_sha256:     Option<String>,
+    pub vision_sha256: Option<String>,
 
     /// Engine configuration — core flags
-    pub halogen_image:              Option<String>,
-    pub halogen_model_id:           Option<String>,
-    pub halogen_checkpoint:         Option<String>,
-    pub halogen_api_key:            Option<String>,
-    pub halogen_ctx:                Option<u64>,
-    pub halogen_kv_slots:           Option<u32>,
-    pub halogen_kv_pool_positions:  Option<u64>,
-    pub halogen_kv8:                Option<bool>,
-    pub halogen_vision_tower:       Option<bool>,
-    pub halogen_reasoning_effort:   Option<String>,
-    pub halogen_npu_models:         Option<String>,
-    pub halogen_npu_device:         Option<String>,
+    pub halogen_image: Option<String>,
+    pub halogen_model_id: Option<String>,
+    pub halogen_checkpoint: Option<String>,
+    pub halogen_api_key: Option<String>,
+    pub halogen_ctx: Option<u64>,
+    pub halogen_kv_slots: Option<u32>,
+    pub halogen_kv_pool_positions: Option<u64>,
+    pub halogen_kv8: Option<bool>,
+    pub halogen_vision_tower: Option<bool>,
+    pub halogen_reasoning_effort: Option<String>,
+    pub halogen_npu_models: Option<String>,
+    pub halogen_npu_device: Option<String>,
     pub halogen_npu_host_floor_gib: Option<u64>,
-    pub halogen_extra_env:          Option<String>,
-    pub halogen_inkling_image:      Option<String>,
-    pub halogen_flint_image:        Option<String>,
-    pub halogen_qwen_hf_url:        Option<String>,
+    pub halogen_extra_env: Option<String>,
+    pub halogen_inkling_image: Option<String>,
+    pub halogen_flint_image: Option<String>,
+    pub halogen_qwen_hf_url: Option<String>,
 
     /// Machine behaviour — autoload the model, start at boot, desktop notices
     pub halogen_autoload_model: Option<bool>,
-    pub halogen_start_at_boot:  Option<bool>,
-    pub halogen_notify:         Option<bool>,
+    pub halogen_start_at_boot: Option<bool>,
+    pub halogen_notify: Option<bool>,
 
     /// Hugging Face token
     pub hf_token: Option<String>,
 
-    pub halogen_api_port:       Option<u16>,
+    pub halogen_api_port: Option<u16>,
     pub halogen_web_search_url: Option<String>,
-    pub halogen_api_key_file:   Option<String>,
-    pub halogen_port:           Option<u16>,
-    pub halogen_bind:           Option<String>,
-    pub halogen_engine:         Option<String>,
-    pub halogen_access_log:     Option<String>,
+    pub halogen_api_key_file: Option<String>,
+    pub halogen_port: Option<u16>,
+    pub halogen_bind: Option<String>,
+    pub halogen_engine: Option<String>,
+    pub halogen_access_log: Option<String>,
 
-    pub halogen_download:           Option<String>,
-    pub halogen_mtp_depth:          Option<u32>,
-    pub halogen_mtp_gate_p:         Option<f64>,
-    pub halogen_sampled_depth:      Option<u32>,
-    pub halogen_sampled_gate:       Option<String>,
-    pub halogen_mtp_head:           Option<String>,
-    pub halogen_gguf_cache:         Option<String>,
-    pub halogen_gguf_threads:       Option<u32>,
-    pub halogen_ck_overlay:         Option<String>,
-    pub halogen_tokenizer:          Option<String>,
-    pub halogen_eos_guard:          Option<bool>,
-    pub halogen_answer_guard:       Option<bool>,
+    pub halogen_download: Option<String>,
+    pub halogen_mtp_depth: Option<u32>,
+    pub halogen_mtp_gate_p: Option<f64>,
+    pub halogen_sampled_depth: Option<u32>,
+    pub halogen_sampled_gate: Option<String>,
+    pub halogen_mtp_head: Option<String>,
+    pub halogen_gguf_cache: Option<String>,
+    pub halogen_gguf_threads: Option<u32>,
+    pub halogen_ck_overlay: Option<String>,
+    pub halogen_tokenizer: Option<String>,
+    pub halogen_eos_guard: Option<bool>,
+    pub halogen_answer_guard: Option<bool>,
     pub halogen_template_unchecked: Option<bool>,
 
-    pub halogen_max_tokens_cap:          Option<u32>,
-    pub halogen_keepalive_timeout:       Option<u64>,
-    pub halogen_sse_keepalive_s:         Option<u64>,
-    pub halogen_retry_grace_s:           Option<u64>,
-    pub halogen_queue_timeout:           Option<u64>,
-    pub halogen_max_tokens_default:      Option<u32>,
-    pub halogen_temperature:             Option<f64>,
-    pub halogen_top_p:                   Option<f64>,
-    pub halogen_top_k:                   Option<u32>,
-    pub halogen_min_p:                   Option<f64>,
-    pub halogen_presence_penalty:        Option<f64>,
-    pub halogen_frequency_penalty:       Option<f64>,
-    pub halogen_repetition_penalty:      Option<f64>,
-    pub halogen_enable_thinking:         Option<bool>,
-    pub halogen_max_thinking_tokens:     Option<u64>,
+    pub halogen_max_tokens_cap: Option<u32>,
+    pub halogen_keepalive_timeout: Option<u64>,
+    pub halogen_sse_keepalive_s: Option<u64>,
+    pub halogen_retry_grace_s: Option<u64>,
+    pub halogen_queue_timeout: Option<u64>,
+    pub halogen_max_tokens_default: Option<u32>,
+    pub halogen_temperature: Option<f64>,
+    pub halogen_top_p: Option<f64>,
+    pub halogen_top_k: Option<u32>,
+    pub halogen_min_p: Option<f64>,
+    pub halogen_presence_penalty: Option<f64>,
+    pub halogen_frequency_penalty: Option<f64>,
+    pub halogen_repetition_penalty: Option<f64>,
+    pub halogen_enable_thinking: Option<bool>,
+    pub halogen_max_thinking_tokens: Option<u64>,
     pub halogen_thinking_budget_message: Option<String>,
-    pub halogen_thinking_answer_room:    Option<u64>,
-    pub halogen_drafter_default:         Option<u8>,
-    pub halogen_spec_group:              Option<u32>,
-    pub halogen_pld:                     Option<String>,
-    pub halogen_spec_adapt:              Option<String>,
-    pub halogen_grammar:                 Option<bool>,
-    pub halogen_strict_tools:            Option<bool>,
-    pub halogen_tokenizer_native:        Option<bool>,
-    pub halogen_chat_template:           Option<String>,
-    pub halogen_template_check:          Option<String>,
-    pub halogen_client_markers:          Option<String>,
+    pub halogen_thinking_answer_room: Option<u64>,
+    pub halogen_drafter_default: Option<u8>,
+    pub halogen_spec_group: Option<u32>,
+    pub halogen_pld: Option<String>,
+    pub halogen_spec_adapt: Option<String>,
+    pub halogen_grammar: Option<bool>,
+    pub halogen_strict_tools: Option<bool>,
+    pub halogen_tokenizer_native: Option<bool>,
+    pub halogen_chat_template: Option<String>,
+    pub halogen_template_check: Option<String>,
+    pub halogen_client_markers: Option<String>,
 
     pub halogen_vision_max_pixels: Option<u64>,
 
-    pub halogen_kv_pool_fit:      Option<bool>,
-    pub halogen_pool_grow:        Option<u8>,
-    pub halogen_dn_state:         Option<String>,
-    pub halogen_oom_score_adj:    Option<i32>,
+    pub halogen_kv_pool_fit: Option<bool>,
+    pub halogen_pool_grow: Option<u8>,
+    pub halogen_dn_state: Option<String>,
+    pub halogen_oom_score_adj: Option<i32>,
     pub halogen_host_reserve_gib: Option<u64>,
-    pub halogen_admit_chunk:      Option<i64>,
-    pub halogen_admit_ticks:      Option<u32>,
-    pub halogen_admit_splice_ms:  Option<u64>,
+    pub halogen_admit_chunk: Option<i64>,
+    pub halogen_admit_ticks: Option<u32>,
+    pub halogen_admit_splice_ms: Option<u64>,
     pub halogen_admit_splice_for: Option<String>,
-    pub halogen_admit_nest:       Option<bool>,
-    pub halogen_admit_nest_max:   Option<u32>,
-    pub halogen_cache_entries:    Option<u32>,
-    pub halogen_cache_evict:      Option<u8>,
-    pub halogen_cache_lead:       Option<bool>,
-    pub halogen_cache_branches:   Option<u32>,
-    pub halogen_cache_snap3:      Option<bool>,
-    pub halogen_cache_full:       Option<bool>,
-    pub halogen_max_tok:          Option<u32>,
-    pub halogen_cache_inplace:    Option<bool>,
-    pub halogen_cache_file:       Option<String>,
-    pub halogen_cache_stage:      Option<u8>,
-    pub halogen_rope_yarn:        Option<u32>,
-    pub halogen_indexer_budget:   Option<u32>,
+    pub halogen_admit_nest: Option<bool>,
+    pub halogen_admit_nest_max: Option<u32>,
+    pub halogen_cache_entries: Option<u32>,
+    pub halogen_cache_evict: Option<u8>,
+    pub halogen_cache_lead: Option<bool>,
+    pub halogen_cache_branches: Option<u32>,
+    pub halogen_cache_snap3: Option<bool>,
+    pub halogen_cache_full: Option<bool>,
+    pub halogen_max_tok: Option<u32>,
+    pub halogen_cache_inplace: Option<bool>,
+    pub halogen_cache_file: Option<String>,
+    pub halogen_cache_stage: Option<u8>,
+    pub halogen_rope_yarn: Option<u32>,
+    pub halogen_indexer_budget: Option<u32>,
 
-    pub halogen_conc_mode:                Option<String>,
-    pub halogen_matmul_tuning_file:       Option<String>,
-    pub halogen_composable_context:       Option<bool>,
+    pub halogen_conc_mode: Option<String>,
+    pub halogen_matmul_tuning_file: Option<String>,
+    pub halogen_composable_context: Option<bool>,
     pub halogen_composable_context_floor: Option<u64>,
     pub halogen_composable_context_bytes: Option<u64>,
 
-    pub halogen_npu_dec_resume:  Option<u8>,
+    pub halogen_npu_dec_resume: Option<u8>,
     pub halogen_npu_dec_entries: Option<u32>,
-    pub halogen_npu_splice:      Option<bool>,
-    pub halogen_guard_streams:   Option<u32>,
-    pub halogen_guard_lag:       Option<u64>,
-    pub halogen_guard_final_s:   Option<u64>,
-    pub halogen_guard_flag:      Option<f64>,
+    pub halogen_npu_splice: Option<bool>,
+    pub halogen_guard_streams: Option<u32>,
+    pub halogen_guard_lag: Option<u64>,
+    pub halogen_guard_final_s: Option<u64>,
+    pub halogen_guard_flag: Option<f64>,
 
-    pub halogen_cache_dir:       Option<String>,
-    pub halogen_cache_disk_gib:  Option<u64>,
+    pub halogen_cache_dir: Option<String>,
+    pub halogen_cache_disk_gib: Option<u64>,
     pub halogen_cache_prune_old: Option<bool>,
 
-    pub halogen_record_dir:  Option<String>,
-    pub halogen_record_gib:  Option<u64>,
+    pub halogen_record_dir: Option<String>,
+    pub halogen_record_gib: Option<u64>,
     pub halogen_record_days: Option<u64>,
     pub halogen_record_text: Option<String>,
     pub halogen_record_apis: Option<String>,
 
     /// Source file path (for debugging)
     #[serde(skip)]
-    pub source_path: Option<PathBuf>
+    pub source_path: Option<PathBuf>,
 }
 
 impl Config {
@@ -240,7 +240,7 @@ impl Config {
     pub fn client_host(&self) -> String {
         match self.bind_host.as_deref() {
             None | Some("" | "0.0.0.0" | "::") => "127.0.0.1".to_string(),
-            Some(host) => host.to_string()
+            Some(host) => host.to_string(),
         }
     }
 
@@ -266,7 +266,7 @@ impl Config {
             let parsed = match val.as_str() {
                 "1" | "true" | "yes" | "on" => Some(true),
                 "0" | "false" | "no" | "off" => Some(false),
-                _ => None
+                _ => None,
             };
             if let Some(parsed) = parsed {
                 return parsed;
@@ -283,11 +283,11 @@ impl Config {
 
     fn config_invalid(&self, reason: &str) -> AppError {
         AppError::ConfigInvalid {
-            path:   self
+            path: self
                 .source_path
                 .as_ref()
                 .map_or_default(|p| p.display().to_string()),
-            reason: reason.to_string()
+            reason: reason.to_string(),
         }
     }
 
@@ -322,8 +322,8 @@ impl Config {
         self.source_path
             .as_deref()
             .ok_or_else(|| AppError::ConfigInvalid {
-                path:   "unknown".to_string(),
-                reason: "the configuration has no source path".to_string()
+                path: "unknown".to_string(),
+                reason: "the configuration has no source path".to_string(),
             })
     }
 

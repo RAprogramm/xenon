@@ -7,9 +7,9 @@
 use crate::{
     config::{
         Config,
-        fields::{get_number, get_string, set_number, set_string}
+        fields::{get_number, get_string, set_number, set_string},
     },
-    error::AppResult
+    error::AppResult,
 };
 
 pub struct NetworkFields;
@@ -25,7 +25,7 @@ impl NetworkFields {
             "HALOGEN_PORT",
             "HALOGEN_BIND",
             "HALOGEN_ENGINE",
-            "HALOGEN_ACCESS_LOG"
+            "HALOGEN_ACCESS_LOG",
         ]
     }
 
@@ -41,14 +41,14 @@ impl NetworkFields {
                 path,
                 value,
                 "HALOGEN_API_PORT/HALOGEN_PORT",
-                "u16"
+                "u16",
             ),
             "HALOGEN_WEB_SEARCH_URL" => Ok(set_string(&mut config.halogen_web_search_url, value)),
             "HALOGEN_API_KEY_FILE" => Ok(set_string(&mut config.halogen_api_key_file, value)),
             "HALOGEN_BIND" => Ok(set_string(&mut config.bind_host, value)),
             "HALOGEN_ENGINE" => Ok(set_string(&mut config.halogen_engine, value)),
             "HALOGEN_ACCESS_LOG" => Ok(set_string(&mut config.halogen_access_log, value)),
-            _ => Ok(false)
+            _ => Ok(false),
         }
     }
 
@@ -62,7 +62,7 @@ impl NetworkFields {
             "HALOGEN_BIND" => get_string(&config.bind_host),
             "HALOGEN_ENGINE" => get_string(&config.halogen_engine),
             "HALOGEN_ACCESS_LOG" => get_string(&config.halogen_access_log),
-            _ => None
+            _ => None,
         }
     }
 }

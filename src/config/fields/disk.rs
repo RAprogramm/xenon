@@ -7,9 +7,9 @@
 use crate::{
     config::{
         Config,
-        fields::{get_bool, get_number, get_string, set_bool, set_number, set_string}
+        fields::{get_bool, get_number, get_string, set_bool, set_number, set_string},
     },
-    error::AppResult
+    error::AppResult,
 };
 
 pub struct DiskFields;
@@ -26,7 +26,7 @@ impl DiskFields {
             "HALOGEN_RECORD_GIB",
             "HALOGEN_RECORD_DAYS",
             "HALOGEN_RECORD_TEXT",
-            "HALOGEN_RECORD_APIS"
+            "HALOGEN_RECORD_APIS",
         ]
     }
 
@@ -43,13 +43,13 @@ impl DiskFields {
                 path,
                 value,
                 "HALOGEN_CACHE_DISK_GIB",
-                "u64"
+                "u64",
             ),
             "HALOGEN_CACHE_PRUNE_OLD" => set_bool(
                 &mut config.halogen_cache_prune_old,
                 path,
                 value,
-                "HALOGEN_CACHE_PRUNE_OLD"
+                "HALOGEN_CACHE_PRUNE_OLD",
             ),
             "HALOGEN_RECORD_DIR" => Ok(set_string(&mut config.halogen_record_dir, value)),
             "HALOGEN_RECORD_GIB" => set_number(
@@ -57,18 +57,18 @@ impl DiskFields {
                 path,
                 value,
                 "HALOGEN_RECORD_GIB",
-                "u64"
+                "u64",
             ),
             "HALOGEN_RECORD_DAYS" => set_number(
                 &mut config.halogen_record_days,
                 path,
                 value,
                 "HALOGEN_RECORD_DAYS",
-                "u64"
+                "u64",
             ),
             "HALOGEN_RECORD_TEXT" => Ok(set_string(&mut config.halogen_record_text, value)),
             "HALOGEN_RECORD_APIS" => Ok(set_string(&mut config.halogen_record_apis, value)),
-            _ => Ok(false)
+            _ => Ok(false),
         }
     }
 
@@ -84,7 +84,7 @@ impl DiskFields {
             "HALOGEN_RECORD_DAYS" => get_number(&config.halogen_record_days),
             "HALOGEN_RECORD_TEXT" => get_string(&config.halogen_record_text),
             "HALOGEN_RECORD_APIS" => get_string(&config.halogen_record_apis),
-            _ => None
+            _ => None,
         }
     }
 }

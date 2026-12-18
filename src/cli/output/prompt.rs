@@ -88,7 +88,7 @@ pub fn ask_yes_no(prompt: &str, default_yes: bool) -> AppResult<bool> {
         match input.as_str() {
             "y" | "yes" => return Ok(true),
             "n" | "no" => return Ok(false),
-            _ => eprintln!("  Please enter y/n")
+            _ => eprintln!("  Please enter y/n"),
         }
     }
 }

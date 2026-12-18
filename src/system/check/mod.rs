@@ -19,16 +19,16 @@ pub use model::{MachineCheck, Requirement, State};
 pub use params::{
     KERNEL_PARAMETERS, MINIMUM_KERNEL, PARAM_GTT_SIZE, PARAM_IOMMU, PARAM_IOMMU_OFF, PARAM_TTM,
     cmdline_has_gtt, cmdline_has_passthrough, cmdline_has_ttm, cmdline_hides_npu, is_passthrough,
-    kernel_ok, kernel_version
+    kernel_ok, kernel_version,
 };
 use requirements::{
     accelerator_requirement, graphics_requirement, kernel_requirement, memory_requirement,
-    parameters_requirement, processor_requirement, runtime_requirement
+    parameters_requirement, processor_requirement, runtime_requirement,
 };
 
 use crate::{
     error::{AppError, AppResult},
-    system::machine::MachineInfo
+    system::machine::MachineInfo,
 };
 
 /// Check the machine against what the engine needs.
@@ -53,9 +53,7 @@ pub fn check(info: &MachineInfo) -> MachineCheck {
         runtime_requirement(info),
     ];
 
-    MachineCheck {
-        requirements
-    }
+    MachineCheck { requirements }
 }
 
 /// Check the machine and stop when it cannot run the engine.
@@ -96,7 +94,7 @@ pub fn enforce(info: &MachineInfo) -> AppResult<()> {
         message: format!(
             "{} requirement(s) are missing — run `xenon system`",
             missing.len()
-        )
+        ),
     })
 }
 
@@ -104,47 +102,47 @@ pub fn enforce(info: &MachineInfo) -> AppResult<()> {
 mod tests {
     use super::*;
     use crate::system::machine::{
-        CpuInfo, DiskInfo, GpuInfo, KernelInfo, MemoryInfo, NpuInfo, RuntimeInfo
+        CpuInfo, DiskInfo, GpuInfo, KernelInfo, MemoryInfo, NpuInfo, RuntimeInfo,
     };
 
     fn machine() -> MachineInfo {
         MachineInfo {
-            cpu:     CpuInfo {
-                model:   "AMD Ryzen AI Max+ 395 w/ Radeon 8060S".to_string(),
-                threads: 16
+            cpu: CpuInfo {
+                model: "AMD Ryzen AI Max+ 395 w/ Radeon 8060S".to_string(),
+                threads: 16,
             },
-            memory:  MemoryInfo {
-                total:     128 * 1024 * 1024 * 1024,
+            memory: MemoryInfo {
+                total: 128 * 1024 * 1024 * 1024,
                 available: 100 * 1024 * 1024 * 1024,
-                swap:      0
+                swap: 0,
             },
-            gpu:     Some(GpuInfo {
-                name:       "Radeon 8060S".to_string(),
+            gpu: Some(GpuInfo {
+                name: "Radeon 8060S".to_string(),
                 vram_total: 2 * 1024 * 1024 * 1024,
-                vram_used:  0,
-                gtt_total:  120 * 1024 * 1024 * 1024,
-                driver:     "amdgpu".to_string()
+                vram_used: 0,
+                gtt_total: 120 * 1024 * 1024 * 1024,
+                driver: "amdgpu".to_string(),
             }),
-            npu:     Some(NpuInfo {
+            npu: Some(NpuInfo {
                 device: "/dev/accel/accel0".to_string(),
-                driver: "xdna".to_string()
+                driver: "xdna".to_string(),
             }),
-            disk:    Some(DiskInfo {
-                path:  "/models".to_string(),
-                free:  1024 * 1024 * 1024 * 1024,
-                total: 2048 * 1024 * 1024 * 1024
+            disk: Some(DiskInfo {
+                path: "/models".to_string(),
+                free: 1024 * 1024 * 1024 * 1024,
+                total: 2048 * 1024 * 1024 * 1024,
             }),
-            kernel:  KernelInfo {
-                release:    "7.0.0-rc5".to_string(),
+            kernel: KernelInfo {
+                release: "7.0.0-rc5".to_string(),
                 parameters: vec![
                     "iommu.passthrough=1".to_string(),
                     "ttm.pages_limit=31457280".to_string(),
                     "amdgpu.gttsize=122880".to_string(),
-                ]
+                ],
             },
             runtime: Some(RuntimeInfo {
-                name: "podman version 5.4.0".to_string()
-            })
+                name: "podman version 5.4.0".to_string(),
+            }),
         }
     }
 

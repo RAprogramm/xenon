@@ -48,7 +48,7 @@ fn extract_token(payload: &serde_json::Value) -> AppResult<String> {
         .and_then(|value| value.as_str())
         .map(String::from)
         .ok_or_else(|| AppError::NetworkError {
-            message: "the registry handed out no token".to_string()
+            message: "the registry handed out no token".to_string(),
         })
 }
 

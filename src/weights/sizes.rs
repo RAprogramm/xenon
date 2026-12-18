@@ -8,10 +8,10 @@ use std::path::Path;
 use super::{
     constants::{
         CHECKPOINT_FILE_HT43, CHECKPOINT_FILE_LEGACY, CHECKPOINT_FILE_V2, LEGACY_OVERLAY_FILE,
-        NGRAM_FILE, VISION_FILE
+        NGRAM_FILE, VISION_FILE,
     },
     hf_api::RemoteFileInfo,
-    quant::quant_files_for_checkpoint
+    quant::quant_files_for_checkpoint,
 };
 
 /// The size in gibibytes of a size in bytes, as a fraction.
@@ -47,7 +47,7 @@ pub fn quant_floor_gib(file: &str) -> u64 {
         NGRAM_FILE => 42,
         LEGACY_OVERLAY_FILE => 2,
         VISION_FILE => 1,
-        _ => 0
+        _ => 0,
     }
 }
 
@@ -57,7 +57,7 @@ pub fn quant_download_gib(checkpoint: &str) -> u64 {
     match checkpoint {
         CHECKPOINT_FILE_LEGACY => 118,
         CHECKPOINT_FILE_HT43 => 102,
-        _ => 110
+        _ => 110,
     }
 }
 
@@ -71,7 +71,7 @@ pub fn quant_expected_gib(file: &str) -> u64 {
         NGRAM_FILE => 48,
         LEGACY_OVERLAY_FILE => 3,
         VISION_FILE => 1,
-        _ => 0
+        _ => 0,
     }
 }
 
@@ -81,7 +81,7 @@ pub fn weights_remaining_gib(
     dir: &Path,
     vision: bool,
     checkpoint: &str,
-    remote_table: Option<&Vec<RemoteFileInfo>>
+    remote_table: Option<&Vec<RemoteFileInfo>>,
 ) -> u64 {
     let mut remaining = 0u64;
     let files = quant_files_for_checkpoint(checkpoint);
@@ -114,7 +114,7 @@ fn missing_bytes(dir: &Path, file: &str, expected: u64) -> u64 {
     match dir.join(file).metadata() {
         Ok(meta) if meta.len() < expected => expected - meta.len(),
         Ok(_) => 0,
-        Err(_) => expected
+        Err(_) => expected,
     }
 }
 

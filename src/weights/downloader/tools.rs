@@ -8,14 +8,14 @@ use std::{
     process::Stdio,
     sync::{
         Arc,
-        atomic::{AtomicU64, Ordering}
+        atomic::{AtomicU64, Ordering},
     },
-    time::{Duration, Instant}
+    time::{Duration, Instant},
 };
 
 use tokio::{
     io::{AsyncBufReadExt, AsyncReadExt, BufReader},
-    process::Command
+    process::Command,
 };
 
 use super::ladder::{DownloadResult, ProgressCallback};
@@ -39,7 +39,7 @@ const STALL_POLL: Duration = Duration::from_secs(10);
 async fn run_hf_child(
     mut cmd: Command,
     progress: Option<ProgressCallback>,
-    tool: &'static str
+    tool: &'static str,
 ) -> AppResult<DownloadResult> {
     let mut child = cmd.stdout(Stdio::piped()).stderr(Stdio::piped()).spawn()?;
 
@@ -47,7 +47,7 @@ async fn run_hf_child(
     let beat = Arc::new(AtomicU64::new(0));
 
     let mut stderr = child.stderr.take().ok_or_else(|| AppError::Generic {
-        message: "the download process has no error stream".to_string()
+        message: "the download process has no error stream".to_string(),
     })?;
     let stderr_progress = progress.clone();
     let stderr_beat = Arc::clone(&beat);
@@ -69,7 +69,7 @@ async fn run_hf_child(
     });
 
     let stdout = child.stdout.take().ok_or_else(|| AppError::Generic {
-        message: "the download process has no output stream".to_string()
+        message: "the download process has no output stream".to_string(),
     })?;
     let stdout_beat = Arc::clone(&beat);
     tokio::spawn(async move {
@@ -112,7 +112,7 @@ pub async fn download_with_hf_cli(
     repo: &str,
     dir: &Path,
     excludes: &[String],
-    progress: Option<ProgressCallback>
+    progress: Option<ProgressCallback>,
 ) -> AppResult<DownloadResult> {
     run_hf_download("hf", &[], repo, dir, excludes, progress).await
 }
@@ -121,7 +121,7 @@ pub async fn download_with_uvx_hf(
     repo: &str,
     dir: &Path,
     excludes: &[String],
-    progress: Option<ProgressCallback>
+    progress: Option<ProgressCallback>,
 ) -> AppResult<DownloadResult> {
     run_hf_download("uvx", &["hf"], repo, dir, excludes, progress).await
 }
@@ -138,7 +138,7 @@ async fn run_hf_download(
     repo: &str,
     dir: &Path,
     excludes: &[String],
-    progress: Option<ProgressCallback>
+    progress: Option<ProgressCallback>,
 ) -> AppResult<DownloadResult> {
     let mut cmd = Command::new(tool);
     cmd.args(prefix);
@@ -158,7 +158,7 @@ pub async fn download_with_podman_hf(
     dir: &Path,
     image: &str,
     excludes: &[String],
-    progress: Option<ProgressCallback>
+    progress: Option<ProgressCallback>,
 ) -> AppResult<DownloadResult> {
     let mut cmd = Command::new("podman");
     cmd.args(["run", "--rm", "--entrypoint", "/usr/local/bin/hf"]);

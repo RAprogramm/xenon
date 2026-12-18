@@ -22,14 +22,14 @@ pub fn init_colors() -> ColorScheme {
 /// Color scheme for output.
 #[derive(Debug, Clone)]
 pub struct ColorScheme {
-    pub bold:   String,
-    pub dim:    String,
+    pub bold: String,
+    pub dim: String,
     pub italic: String,
-    pub green:  String,
+    pub green: String,
     pub yellow: String,
-    pub red:    String,
-    pub cyan:   String,
-    pub off:    String
+    pub red: String,
+    pub cyan: String,
+    pub off: String,
 }
 
 impl ColorScheme {
@@ -41,14 +41,14 @@ impl ColorScheme {
     #[must_use]
     pub fn colored() -> Self {
         Self {
-            bold:   "\x1b[1m".to_string(),
-            dim:    "\x1b[2m".to_string(),
+            bold: "\x1b[1m".to_string(),
+            dim: "\x1b[2m".to_string(),
             italic: "\x1b[3m".to_string(),
-            green:  "\x1b[32m".to_string(),
+            green: "\x1b[32m".to_string(),
             yellow: "\x1b[33m".to_string(),
-            red:    "\x1b[31m".to_string(),
-            cyan:   "\x1b[36m".to_string(),
-            off:    "\x1b[0m".to_string()
+            red: "\x1b[31m".to_string(),
+            cyan: "\x1b[36m".to_string(),
+            off: "\x1b[0m".to_string(),
         }
     }
 
@@ -60,14 +60,14 @@ impl ColorScheme {
     #[must_use]
     pub const fn plain() -> Self {
         Self {
-            bold:   String::new(),
-            dim:    String::new(),
+            bold: String::new(),
+            dim: String::new(),
             italic: String::new(),
-            green:  String::new(),
+            green: String::new(),
             yellow: String::new(),
-            red:    String::new(),
-            cyan:   String::new(),
-            off:    String::new()
+            red: String::new(),
+            cyan: String::new(),
+            off: String::new(),
         }
     }
 
@@ -94,7 +94,7 @@ impl ColorScheme {
             "yellow" => format!("{}{}{}", self.yellow, text, self.off),
             "red" => format!("{}{}{}", self.red, text, self.off),
             "cyan" => format!("{}{}{}", self.cyan, text, self.off),
-            _ => text.to_string()
+            _ => text.to_string(),
         }
     }
 }
