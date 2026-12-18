@@ -99,7 +99,13 @@ async fn bootstrap(config: &Config, lowvram: bool, yes: bool) -> AppResult<()> {
     }
 
     let mut owned = config.clone();
-    crate::setup::run_setup(&mut owned, crate::setup::SetupOptions { lowvram }).await
+    crate::setup::run_setup(
+        &mut owned,
+        crate::setup::SetupOptions {
+            lowvram
+        }
+    )
+    .await
 }
 
 /// Check the CLI itself, the engine, the models, and the NPU sidecars for
@@ -131,7 +137,7 @@ pub async fn update(config: &Config) -> AppResult<()> {
 
     let cli_cell = crate::dev::install::staleness().map_or_else(
         || Cell::new("up to date").fg(Color::Green),
-        |reason| Cell::new(reason).fg(Color::Yellow),
+        |reason| Cell::new(reason).fg(Color::Yellow)
     );
     table.add_row(vec![Cell::new("CLI"), cli_cell]);
 
@@ -155,7 +161,7 @@ pub async fn update(config: &Config) -> AppResult<()> {
             (crate::registry::ModelState::Missing, true) => {
                 format!("available — run `xenon model install {key}`")
             }
-            (crate::registry::ModelState::Missing, false) => "not in the catalog".to_string(),
+            (crate::registry::ModelState::Missing, false) => "not in the catalog".to_string()
         };
         let cell = if on_disk == crate::registry::ModelState::Complete {
             Cell::new(state).fg(Color::Green)
@@ -170,7 +176,7 @@ pub async fn update(config: &Config) -> AppResult<()> {
     let freshness = crate::weights::freshness_for(
         config,
         crate::registry::models::ModelKey::Qwen,
-        crate::registry::model_dir(crate::registry::models::ModelKey::Qwen, config).as_path(),
+        crate::registry::model_dir(crate::registry::models::ModelKey::Qwen, config).as_path()
     )?;
     let files_cell = match freshness.as_deref() {
         Some("current") => {
@@ -179,7 +185,7 @@ pub async fn update(config: &Config) -> AppResult<()> {
         Some("changed") => {
             Cell::new("changed upstream — run `xenon upgrade --models`").fg(Color::Yellow)
         }
-        _ => Cell::new("—").fg(Color::DarkGrey),
+        _ => Cell::new("—").fg(Color::DarkGrey)
     };
     table.add_row(vec![Cell::new("Model files"), files_cell]);
     println!("{table}");
@@ -190,13 +196,13 @@ pub async fn update(config: &Config) -> AppResult<()> {
             "NPU models",
             &format!(
                 "{named} — check them: `xenon npu check`, fetch the missing: `xenon upgrade --npu`"
-            ),
+            )
         );
     }
 
     ok("The registry cache is fresh.");
     crate::cli::output::hint(
-        "Next: apply what is new — `xenon upgrade`, or a scope — `xenon upgrade --engine --yes`",
+        "Next: apply what is new — `xenon upgrade`, or a scope — `xenon upgrade --engine --yes`"
     );
     Ok(())
 }
@@ -213,11 +219,11 @@ pub async fn update(config: &Config) -> AppResult<()> {
 /// Returns an error when an update step fails.
 pub async fn upgrade(
     config: &mut Config,
-    options: crate::refresh::UpgradeOptions,
+    options: crate::refresh::UpgradeOptions
 ) -> AppResult<()> {
     use crate::{
         cli::output::{ok, scheme},
-        refresh::UpgradeScope,
+        refresh::UpgradeScope
     };
 
     let everything = options.scopes.is_empty();
@@ -263,7 +269,7 @@ pub async fn upgrade(
 
     ok("The upgrade is done.");
     crate::cli::output::hint(
-        "Next: start the server — `xenon start`, or load a model — `xenon model use <model>`",
+        "Next: start the server — `xenon start`, or load a model — `xenon model use <model>`"
     );
     Ok(())
 }

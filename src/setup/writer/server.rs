@@ -33,12 +33,12 @@ pub fn write_weights_section(content: &mut String, config: &Config) {
         config
             .models_dir
             .as_ref()
-            .map(|p| p.to_string_lossy().to_string()),
+            .map(|p| p.to_string_lossy().to_string())
     );
     write_if_some(
         content,
         "CHECKPOINT_SHA256",
-        config.checkpoint_sha256.as_deref(),
+        config.checkpoint_sha256.as_deref()
     );
     write_if_some(content, "VISION_SHA256", config.vision_sha256.as_deref());
     write_if_some(content, "HF_TOKEN", config.hf_token.as_deref());
@@ -56,12 +56,12 @@ pub fn write_behavior_section(content: &mut String, config: &Config) {
     write_bool(
         content,
         "HALOGEN_AUTOLOAD_MODEL",
-        config.halogen_autoload_model,
+        config.halogen_autoload_model
     );
     write_bool(
         content,
         "HALOGEN_START_AT_BOOT",
-        config.halogen_start_at_boot,
+        config.halogen_start_at_boot
     );
     write_bool(content, "HALOGEN_NOTIFY", config.halogen_notify);
     content.push('\n');
@@ -79,61 +79,61 @@ pub fn write_engine_section(content: &mut String, config: &Config) {
     write_if_some(
         content,
         "HALOGEN_MODEL_ID",
-        config.halogen_model_id.as_deref(),
+        config.halogen_model_id.as_deref()
     );
     write_if_some(
         content,
         "HALOGEN_CHECKPOINT",
-        config.halogen_checkpoint.as_deref(),
+        config.halogen_checkpoint.as_deref()
     );
     write_if_some(
         content,
         "HALOGEN_API_KEY",
-        config.halogen_api_key.as_deref(),
+        config.halogen_api_key.as_deref()
     );
     write_if_some(content, "HALOGEN_CTX", config.halogen_ctx);
     write_if_some(content, "HALOGEN_KV_SLOTS", config.halogen_kv_slots);
     write_if_some(
         content,
         "HALOGEN_KV_POOL_POSITIONS",
-        config.halogen_kv_pool_positions,
+        config.halogen_kv_pool_positions
     );
     write_bool(content, "HALOGEN_KV8", config.halogen_kv8);
     write_bool(content, "HALOGEN_VISION_TOWER", config.halogen_vision_tower);
     write_if_some(
         content,
         "HALOGEN_REASONING_EFFORT",
-        config.halogen_reasoning_effort.as_deref(),
+        config.halogen_reasoning_effort.as_deref()
     );
     write_if_some(
         content,
         "HALOGEN_NPU_MODELS",
-        config.halogen_npu_models.as_deref(),
+        config.halogen_npu_models.as_deref()
     );
     write_if_some(
         content,
         "HALOGEN_NPU_DEVICE",
-        config.halogen_npu_device.as_deref(),
+        config.halogen_npu_device.as_deref()
     );
     write_if_some(
         content,
         "HALOGEN_NPU_HOST_FLOOR_GIB",
-        config.halogen_npu_host_floor_gib,
+        config.halogen_npu_host_floor_gib
     );
     write_if_some(
         content,
         "HALOGEN_EXTRA_ENV",
-        config.halogen_extra_env.as_deref(),
+        config.halogen_extra_env.as_deref()
     );
     write_if_some(
         content,
         "HALOGEN_INKLING_IMAGE",
-        config.halogen_inkling_image.as_deref(),
+        config.halogen_inkling_image.as_deref()
     );
     write_if_some(
         content,
         "HALOGEN_FLINT_IMAGE",
-        config.halogen_flint_image.as_deref(),
+        config.halogen_flint_image.as_deref()
     );
     content.push('\n');
 }
@@ -148,47 +148,47 @@ pub fn write_model_section(content: &mut String, config: &Config) {
     write_commented_if_some(
         content,
         "HALOGEN_DOWNLOAD",
-        config.halogen_download.as_deref(),
+        config.halogen_download.as_deref()
     );
     write_commented_if_some(content, "HALOGEN_MTP_DEPTH", config.halogen_mtp_depth);
     write_commented_if_some(content, "HALOGEN_MTP_GATE_P", config.halogen_mtp_gate_p);
     write_commented_if_some(
         content,
         "HALOGEN_SAMPLED_DEPTH",
-        config.halogen_sampled_depth,
+        config.halogen_sampled_depth
     );
     write_commented_if_some(
         content,
         "HALOGEN_SAMPLED_GATE",
-        config.halogen_sampled_gate.as_deref(),
+        config.halogen_sampled_gate.as_deref()
     );
     write_commented_if_some(
         content,
         "HALOGEN_MTP_HEAD",
-        config.halogen_mtp_head.as_deref(),
+        config.halogen_mtp_head.as_deref()
     );
     write_commented_if_some(
         content,
         "HALOGEN_GGUF_CACHE",
-        config.halogen_gguf_cache.as_deref(),
+        config.halogen_gguf_cache.as_deref()
     );
     write_commented_if_some(content, "HALOGEN_GGUF_THREADS", config.halogen_gguf_threads);
     write_commented_if_some(
         content,
         "HALOGEN_CK_OVERLAY",
-        config.halogen_ck_overlay.as_deref(),
+        config.halogen_ck_overlay.as_deref()
     );
     write_commented_if_some(
         content,
         "HALOGEN_TOKENIZER",
-        config.halogen_tokenizer.as_deref(),
+        config.halogen_tokenizer.as_deref()
     );
     write_commented_bool(content, "HALOGEN_EOS_GUARD", config.halogen_eos_guard);
     write_commented_bool(content, "HALOGEN_ANSWER_GUARD", config.halogen_answer_guard);
     write_commented_bool(
         content,
         "HALOGEN_TEMPLATE_UNCHECKED",
-        config.halogen_template_unchecked,
+        config.halogen_template_unchecked
     );
     content.push('\n');
 }

@@ -44,7 +44,7 @@ pub fn spawn_search_when_up(config: &Config, container_name: &str) -> tokio::tas
 
         if !crate::config::search::search_dir().exists() {
             crate::cli::output::info(
-                "Web search is configured but not installed. Run `xenon search install`.",
+                "Web search is configured but not installed. Run `xenon search install`."
             );
             return;
         }

@@ -13,7 +13,7 @@ pub enum EngineUpdate {
     /// The registry publishes a newer image; the text names it and the command.
     Available(String),
     /// The registry was not asked recently enough to tell.
-    NotChecked,
+    NotChecked
 }
 
 impl EngineUpdate {
@@ -22,7 +22,7 @@ impl EngineUpdate {
     pub fn available(self) -> Option<String> {
         match self {
             Self::Available(text) => Some(text),
-            Self::Current | Self::NotChecked => None,
+            Self::Current | Self::NotChecked => None
         }
     }
 }

@@ -38,7 +38,7 @@ pub async fn pull_image(image: &str) -> AppResult<()> {
     if !status.success() {
         return Err(AppError::PodmanError {
             command: "podman pull".to_string(),
-            message: "the Halogen Flash download did not finish".to_string(),
+            message: "the Halogen Flash download did not finish".to_string()
         });
     }
 

@@ -6,9 +6,9 @@
 use crate::{
     config::{
         Config,
-        fields::{get_bool, get_number, set_bool, set_number},
+        fields::{get_bool, get_number, set_bool, set_number}
     },
-    error::AppResult,
+    error::AppResult
 };
 
 pub struct NpuFields;
@@ -24,7 +24,7 @@ impl NpuFields {
             "HALOGEN_GUARD_STREAMS",
             "HALOGEN_GUARD_LAG",
             "HALOGEN_GUARD_FINAL_S",
-            "HALOGEN_GUARD_FLAG",
+            "HALOGEN_GUARD_FLAG"
         ]
     }
 
@@ -40,50 +40,50 @@ impl NpuFields {
                 path,
                 value,
                 "HALOGEN_NPU_DEC_RESUME",
-                "u8",
+                "u8"
             ),
             "HALOGEN_NPU_DEC_ENTRIES" => set_number(
                 &mut config.halogen_npu_dec_entries,
                 path,
                 value,
                 "HALOGEN_NPU_DEC_ENTRIES",
-                "u32",
+                "u32"
             ),
             "HALOGEN_NPU_SPLICE" => set_bool(
                 &mut config.halogen_npu_splice,
                 path,
                 value,
-                "HALOGEN_NPU_SPLICE",
+                "HALOGEN_NPU_SPLICE"
             ),
             "HALOGEN_GUARD_STREAMS" => set_number(
                 &mut config.halogen_guard_streams,
                 path,
                 value,
                 "HALOGEN_GUARD_STREAMS",
-                "u32",
+                "u32"
             ),
             "HALOGEN_GUARD_LAG" => set_number(
                 &mut config.halogen_guard_lag,
                 path,
                 value,
                 "HALOGEN_GUARD_LAG",
-                "u64",
+                "u64"
             ),
             "HALOGEN_GUARD_FINAL_S" => set_number(
                 &mut config.halogen_guard_final_s,
                 path,
                 value,
                 "HALOGEN_GUARD_FINAL_S",
-                "u64",
+                "u64"
             ),
             "HALOGEN_GUARD_FLAG" => set_number(
                 &mut config.halogen_guard_flag,
                 path,
                 value,
                 "HALOGEN_GUARD_FLAG",
-                "number",
+                "number"
             ),
-            _ => Ok(false),
+            _ => Ok(false)
         }
     }
 
@@ -98,7 +98,7 @@ impl NpuFields {
             "HALOGEN_GUARD_LAG" => get_number(&config.halogen_guard_lag),
             "HALOGEN_GUARD_FINAL_S" => get_number(&config.halogen_guard_final_s),
             "HALOGEN_GUARD_FLAG" => get_number(&config.halogen_guard_flag),
-            _ => None,
+            _ => None
         }
     }
 }

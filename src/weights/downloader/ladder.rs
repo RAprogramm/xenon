@@ -7,11 +7,11 @@ use std::{path::Path, sync::Arc};
 
 use super::{
     curl::{download_repo_with_curl, download_with_curl},
-    tools::{download_with_hf_cli, download_with_podman_hf, download_with_uvx_hf},
+    tools::{download_with_hf_cli, download_with_podman_hf, download_with_uvx_hf}
 };
 use crate::{
     error::{AppError, AppResult},
-    weights::{HF_REPO_ID, hf_download_excludes},
+    weights::{HF_REPO_ID, hf_download_excludes}
 };
 
 pub type ProgressCallback = Arc<dyn Fn(u64, u64) + Send + Sync>;
@@ -23,7 +23,7 @@ pub enum DownloadResult {
     /// A method ran and failed; the message names the tool.
     Failed(String),
     /// No download method is installed.
-    NoTool,
+    NoTool
 }
 
 /// Report a download result the way the commands report their outcome.
@@ -45,11 +45,11 @@ pub fn report_download(label: &str, result: DownloadResult) -> AppResult<()> {
         }
         DownloadResult::Failed(reason) => Err(AppError::DownloadFailed {
             file: label.to_string(),
-            reason,
+            reason
         }),
         DownloadResult::NoTool => Err(AppError::Generic {
-            message: "No download tool found. Install hf, uvx, podman, or curl.".to_string(),
-        }),
+            message: "No download tool found. Install hf, uvx, podman, or curl.".to_string()
+        })
     }
 }
 
@@ -60,12 +60,15 @@ pub fn report_download(label: &str, result: DownloadResult) -> AppResult<()> {
 /// and the repository itself.
 enum CurlPlan<'a> {
     /// The main model: quant files, the vision sidecar, the tokenizer.
-    Main { vision: bool, checkpoint: &'a str },
+    Main {
+        vision:     bool,
+        checkpoint: &'a str
+    },
     /// A catalog model: the files the repository publishes.
     Catalog {
-        repo: &'a str,
-        files: &'a [crate::registry::upstream::UpstreamFile],
-    },
+        repo:  &'a str,
+        files: &'a [crate::registry::upstream::UpstreamFile]
+    }
 }
 
 /// Run one rung of the ladder, recording its answer as the failure so far.
@@ -79,7 +82,7 @@ enum CurlPlan<'a> {
 /// Returns an error when the rung itself fails.
 async fn run_rung(
     failure: &mut DownloadResult,
-    run: impl std::future::Future<Output = AppResult<DownloadResult>>,
+    run: impl std::future::Future<Output = AppResult<DownloadResult>>
 ) -> AppResult<bool> {
     *failure = run.await?;
     Ok(matches!(failure, DownloadResult::Success))
@@ -98,20 +101,24 @@ async fn download_with_ladder(
     excludes: &[String],
     image: Option<&str>,
     plan: CurlPlan<'_>,
-    progress: Option<ProgressCallback>,
+    progress: Option<ProgressCallback>
 ) -> AppResult<DownloadResult> {
     std::fs::create_dir_all(dir)?;
     let mut failure = DownloadResult::NoTool;
 
     let repo = match &plan {
-        CurlPlan::Main { .. } => HF_REPO_ID,
-        CurlPlan::Catalog { repo, .. } => repo,
+        CurlPlan::Main {
+            ..
+        } => HF_REPO_ID,
+        CurlPlan::Catalog {
+            repo, ..
+        } => repo
     };
 
     if which::which("hf").is_ok()
         && run_rung(
             &mut failure,
-            download_with_hf_cli(repo, dir, excludes, progress.clone()),
+            download_with_hf_cli(repo, dir, excludes, progress.clone())
         )
         .await?
     {
@@ -121,7 +128,7 @@ async fn download_with_ladder(
     if which::which("uvx").is_ok()
         && run_rung(
             &mut failure,
-            download_with_uvx_hf(repo, dir, excludes, progress.clone()),
+            download_with_uvx_hf(repo, dir, excludes, progress.clone())
         )
         .await?
     {
@@ -133,7 +140,7 @@ async fn download_with_ladder(
         && crate::podman::image_exists_async(img).await?
         && run_rung(
             &mut failure,
-            download_with_podman_hf(repo, dir, img, excludes, progress.clone()),
+            download_with_podman_hf(repo, dir, img, excludes, progress.clone())
         )
         .await?
     {
@@ -142,18 +149,20 @@ async fn download_with_ladder(
 
     if which::which("curl").is_ok() {
         return match plan {
-            CurlPlan::Main { vision, checkpoint } => {
-                download_with_curl(dir, vision, checkpoint, progress).await
-            }
-            CurlPlan::Catalog { repo, files } => {
-                download_repo_with_curl(dir, repo, files, progress).await
-            }
+            CurlPlan::Main {
+                vision,
+                checkpoint
+            } => download_with_curl(dir, vision, checkpoint, progress).await,
+            CurlPlan::Catalog {
+                repo,
+                files
+            } => download_repo_with_curl(dir, repo, files, progress).await
         };
     }
 
     if matches!(failure, DownloadResult::NoTool) {
         return Err(AppError::Generic {
-            message: "No download tool found. Install hf, uvx, podman, or curl.".to_string(),
+            message: "No download tool found. Install hf, uvx, podman, or curl.".to_string()
         });
     }
     Ok(failure)
@@ -184,15 +193,18 @@ pub async fn download_weights(
     image: Option<&str>,
     vision: bool,
     checkpoint: &str,
-    progress: Option<ProgressCallback>,
+    progress: Option<ProgressCallback>
 ) -> AppResult<DownloadResult> {
     let excludes = hf_download_excludes(vision, checkpoint);
     download_with_ladder(
         dir,
         &excludes,
         image,
-        CurlPlan::Main { vision, checkpoint },
-        progress,
+        CurlPlan::Main {
+            vision,
+            checkpoint
+        },
+        progress
     )
     .await
 }
@@ -221,9 +233,19 @@ pub async fn download_repo(
     repo: &str,
     files: &[crate::registry::upstream::UpstreamFile],
     image: Option<&str>,
-    progress: Option<ProgressCallback>,
+    progress: Option<ProgressCallback>
 ) -> AppResult<DownloadResult> {
-    download_with_ladder(dir, &[], image, CurlPlan::Catalog { repo, files }, progress).await
+    download_with_ladder(
+        dir,
+        &[],
+        image,
+        CurlPlan::Catalog {
+            repo,
+            files
+        },
+        progress
+    )
+    .await
 }
 
 #[cfg(test)]
@@ -239,7 +261,7 @@ mod tests {
     fn failed_download_is_an_error() {
         let result = report_download(
             "model files",
-            DownloadResult::Failed("curl failed".to_string()),
+            DownloadResult::Failed("curl failed".to_string())
         );
         assert!(matches!(result, Err(AppError::DownloadFailed { .. })));
     }

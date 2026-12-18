@@ -6,9 +6,9 @@
 use crate::{
     config::{
         Config,
-        fields::{get_bool, get_number, get_string, set_bool, set_number, set_string},
+        fields::{get_bool, get_number, get_string, set_bool, set_number, set_string}
     },
-    error::AppResult,
+    error::AppResult
 };
 
 pub struct ContextFields;
@@ -28,7 +28,7 @@ impl ContextFields {
             "HALOGEN_ADMIT_SPLICE_MS",
             "HALOGEN_ADMIT_SPLICE_FOR",
             "HALOGEN_ADMIT_NEST",
-            "HALOGEN_ADMIT_NEST_MAX",
+            "HALOGEN_ADMIT_NEST_MAX"
         ]
     }
 
@@ -43,14 +43,14 @@ impl ContextFields {
                 &mut config.halogen_kv_pool_fit,
                 path,
                 value,
-                "HALOGEN_KV_POOL_FIT",
+                "HALOGEN_KV_POOL_FIT"
             ),
             "HALOGEN_POOL_GROW" => set_number(
                 &mut config.halogen_pool_grow,
                 path,
                 value,
                 "HALOGEN_POOL_GROW",
-                "u8",
+                "u8"
             ),
             "HALOGEN_DN_STATE" => Ok(set_string(&mut config.halogen_dn_state, value)),
             "HALOGEN_OOM_SCORE_ADJ" => set_number(
@@ -58,35 +58,35 @@ impl ContextFields {
                 path,
                 value,
                 "HALOGEN_OOM_SCORE_ADJ",
-                "i32",
+                "i32"
             ),
             "HALOGEN_HOST_RESERVE_GIB" => set_number(
                 &mut config.halogen_host_reserve_gib,
                 path,
                 value,
                 "HALOGEN_HOST_RESERVE_GIB",
-                "u64",
+                "u64"
             ),
             "HALOGEN_ADMIT_CHUNK" => set_number(
                 &mut config.halogen_admit_chunk,
                 path,
                 value,
                 "HALOGEN_ADMIT_CHUNK",
-                "i64",
+                "i64"
             ),
             "HALOGEN_ADMIT_TICKS" => set_number(
                 &mut config.halogen_admit_ticks,
                 path,
                 value,
                 "HALOGEN_ADMIT_TICKS",
-                "u32",
+                "u32"
             ),
             "HALOGEN_ADMIT_SPLICE_MS" => set_number(
                 &mut config.halogen_admit_splice_ms,
                 path,
                 value,
                 "HALOGEN_ADMIT_SPLICE_MS",
-                "u64",
+                "u64"
             ),
             "HALOGEN_ADMIT_SPLICE_FOR" => {
                 Ok(set_string(&mut config.halogen_admit_splice_for, value))
@@ -95,16 +95,16 @@ impl ContextFields {
                 &mut config.halogen_admit_nest,
                 path,
                 value,
-                "HALOGEN_ADMIT_NEST",
+                "HALOGEN_ADMIT_NEST"
             ),
             "HALOGEN_ADMIT_NEST_MAX" => set_number(
                 &mut config.halogen_admit_nest_max,
                 path,
                 value,
                 "HALOGEN_ADMIT_NEST_MAX",
-                "u32",
+                "u32"
             ),
-            _ => Ok(false),
+            _ => Ok(false)
         }
     }
 
@@ -123,7 +123,7 @@ impl ContextFields {
             "HALOGEN_ADMIT_SPLICE_FOR" => get_string(&config.halogen_admit_splice_for),
             "HALOGEN_ADMIT_NEST" => get_bool(&config.halogen_admit_nest),
             "HALOGEN_ADMIT_NEST_MAX" => get_number(&config.halogen_admit_nest_max),
-            _ => None,
+            _ => None
         }
     }
 }

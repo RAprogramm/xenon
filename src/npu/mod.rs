@@ -22,7 +22,7 @@ use crate::{
     cli::args::{AutostartAction, NpuCommand},
     config::Config,
     error::AppResult,
-    registry::npu::{npu_dir, npu_models},
+    registry::npu::{npu_dir, npu_models}
 };
 
 /// The model ids `HALOGEN_NPU_MODELS` names, trimmed and without blanks.
@@ -46,7 +46,7 @@ pub fn configured_npu_ids(config: &Config) -> Vec<String> {
 pub(crate) fn print_model_check_results(
     results: &[crate::registry::npu::ModelCheckResult],
     colors: &crate::cli::output::ColorScheme,
-    indent: usize,
+    indent: usize
 ) {
     for result in results {
         let state = if result.missing == 0 && result.wrong == 0 {
@@ -75,18 +75,26 @@ pub async fn execute_npu(config: &Config, cmd: NpuCommand) -> AppResult<()> {
     match cmd {
         NpuCommand::Status => npu_status(config).await,
         NpuCommand::List => list_npu_models(config).await,
-        NpuCommand::Check { ids } => check_npu_models(config, &ids).await,
-        NpuCommand::Update { ids } => fetch_npu_models(config, &ids).await,
+        NpuCommand::Check {
+            ids
+        } => check_npu_models(config, &ids).await,
+        NpuCommand::Update {
+            ids
+        } => fetch_npu_models(config, &ids).await,
         NpuCommand::Probe => probe_npu_models(config).await,
         NpuCommand::HostCheck => host_check(config).await,
         NpuCommand::HostInstall => host_install().await,
         NpuCommand::Serve => crate::server::npu_serve::serve_npu(config).await,
-        NpuCommand::Stop { model } => stop_model(config, &model).await,
-        NpuCommand::Autostart { action } => match action {
+        NpuCommand::Stop {
+            model
+        } => stop_model(config, &model).await,
+        NpuCommand::Autostart {
+            action
+        } => match action {
             AutostartAction::On => autostart_enable(config).await,
             AutostartAction::Off => autostart_disable().await,
-            AutostartAction::Status => autostart_status(config).await,
-        },
+            AutostartAction::Status => autostart_status(config).await
+        }
     }
 }
 
@@ -106,13 +114,13 @@ async fn npu_status(config: &Config) -> AppResult<()> {
             (Some(found), _) => colors.colorize("green", &found.path.to_string_lossy()),
             (None, true) => colors.colorize(
                 "dim",
-                "none on the machine, and HALOGEN_NPU_MODELS names none",
+                "none on the machine, and HALOGEN_NPU_MODELS names none"
             ),
             (None, false) => colors.colorize(
                 "yellow",
-                "none found — `xenon npu host-check` shows the gates that block it",
-            ),
-        },
+                "none found — `xenon npu host-check` shows the gates that block it"
+            )
+        }
     );
     field(
         "Named",
@@ -120,7 +128,7 @@ async fn npu_status(config: &Config) -> AppResult<()> {
             colors.colorize("yellow", "HALOGEN_NPU_MODELS names none")
         } else {
             model_ids.join(", ")
-        },
+        }
     );
 
     if !model_ids.is_empty() {
@@ -141,7 +149,7 @@ async fn npu_status(config: &Config) -> AppResult<()> {
             loaded if loaded.is_empty() => {
                 colors.colorize("yellow", "none resident yet — they load on first use")
             }
-            loaded => loaded.join(", "),
+            loaded => loaded.join(", ")
         }
     } else {
         colors.colorize("yellow", "the server is not running")

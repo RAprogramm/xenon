@@ -7,11 +7,11 @@ use crate::{
     cli::{
         args::{Cli, Commands, ConfigCmd, IntegrationsCmd, ModelsCmd, NpuCommand, SearchCommand},
         handlers,
-        output::init_colors,
+        output::init_colors
     },
     config::{Config, config_fallback_path, source_path},
     error::{AppError, AppResult},
-    registry::models::ModelKey,
+    registry::models::ModelKey
 };
 
 /// Run the CLI.
@@ -33,7 +33,10 @@ pub async fn run(cli: Cli) -> AppResult<()> {
         Commands::Npu(npu_cmd) => crate::npu::execute_npu(&config, npu_cmd).await,
         Commands::Search(search_cmd) => handlers::search::run(&config, search_cmd).await,
         Commands::System => handlers::system::system(&config),
-        Commands::Init { lowvram, yes } => handlers::setup::init(&config, lowvram, yes).await,
+        Commands::Init {
+            lowvram,
+            yes
+        } => handlers::setup::init(&config, lowvram, yes).await,
         Commands::Update => handlers::setup::update(&config).await,
         Commands::Upgrade {
             engine,
@@ -41,7 +44,7 @@ pub async fn run(cli: Cli) -> AppResult<()> {
             npu,
             cli,
             image,
-            yes,
+            yes
         } => {
             let mut scopes = Vec::new();
             if engine {
@@ -61,35 +64,43 @@ pub async fn run(cli: Cli) -> AppResult<()> {
                 crate::refresh::UpgradeOptions {
                     scopes,
                     image_override: image,
-                    yes,
-                },
+                    yes
+                }
             )
             .await
         }
-        Commands::Log { pretty } => handlers::log::show(pretty).await,
-        Commands::Widget { timer, no_timer } => {
-            handlers::widget::run(&config, timer, no_timer).await
-        }
+        Commands::Log {
+            pretty
+        } => handlers::log::show(pretty).await,
+        Commands::Widget {
+            timer,
+            no_timer
+        } => handlers::widget::run(&config, timer, no_timer).await,
         Commands::Completions(action) => match action {
-            crate::cli::args::CompletionsAction::Install { shell } => {
+            crate::cli::args::CompletionsAction::Install {
+                shell
+            } => {
                 let Some(kind) = shell.or_else(crate::cli::args::ShellKind::detect) else {
                     return Err(AppError::InvalidArgument {
                         details: format!(
                             "cannot detect the shell. Name one: {}",
                             crate::completions::shell_names().join(", ")
-                        ),
+                        )
                     });
                 };
                 crate::completions::install(kind)
             }
-            other => other.shell().map_or(Ok(()), crate::completions::print),
+            other => other.shell().map_or(Ok(()), crate::completions::print)
         },
         Commands::Config(config_cmd) => match config_cmd {
             crate::cli::args::ConfigCmd::List => handlers::config::list(&config),
-            crate::cli::args::ConfigCmd::Get { key } => handlers::config::get(&config, &key),
-            crate::cli::args::ConfigCmd::Set { key, value } => {
-                handlers::config::set(&mut config, &key, &value).await
-            }
+            crate::cli::args::ConfigCmd::Get {
+                key
+            } => handlers::config::get(&config, &key),
+            crate::cli::args::ConfigCmd::Set {
+                key,
+                value
+            } => handlers::config::set(&mut config, &key, &value).await,
             crate::cli::args::ConfigCmd::RotateKey => {
                 handlers::config::rotate_key(&mut config).await
             }
@@ -101,8 +112,10 @@ pub async fn run(cli: Cli) -> AppResult<()> {
         Commands::Integrations(integrations_cmd) => {
             handlers::integrations::run(&config, integrations_cmd).await
         }
-        Commands::Hook { kind } => handlers::integrations::hook(&kind),
-        Commands::Dev(dev_cmd) => handlers::dev::run(dev_cmd),
+        Commands::Hook {
+            kind
+        } => handlers::integrations::hook(&kind),
+        Commands::Dev(dev_cmd) => handlers::dev::run(dev_cmd)
     }
 }
 

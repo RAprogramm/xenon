@@ -6,7 +6,7 @@
 use crate::{
     cli::output::{field, field_w, hint, info, ok, scheme, warn},
     config::{Config, fields, source_path},
-    error::{AppError, AppResult},
+    error::{AppError, AppResult}
 };
 
 /// The keys whose values print masked.
@@ -35,13 +35,13 @@ pub fn list(config: &Config) -> AppResult<()> {
     for key in fields::all_keys() {
         let value = masked(
             key,
-            &fields::try_get_all(config, key).unwrap_or_else(|| "—".to_string()),
+            &fields::try_get_all(config, key).unwrap_or_else(|| "—".to_string())
         );
         field_w(key, &value, 28);
     }
 
     hint(
-        "Next: change one — `xenon config set <KEY> <VALUE>`, one value — `xenon config get <KEY>`",
+        "Next: change one — `xenon config set <KEY> <VALUE>`, one value — `xenon config get <KEY>`"
     );
     Ok(())
 }
@@ -55,13 +55,13 @@ pub fn get(config: &Config, key: &str) -> AppResult<()> {
     fields::try_get_all(config, key).map_or_else(
         || {
             Err(AppError::Generic {
-                message: format!("`{key}` names no setting. The keys: `xenon config list`"),
+                message: format!("`{key}` names no setting. The keys: `xenon config list`")
             })
         },
         |value| {
             println!("{}", masked(key, &value));
             Ok(())
-        },
+        }
     )
 }
 
@@ -74,7 +74,7 @@ pub async fn set(config: &mut Config, key: &str, value: &str) -> AppResult<()> {
     let path = source_path();
     if !fields::try_set_all(config, key, value, &path.display().to_string())? {
         return Err(AppError::Generic {
-            message: format!("`{key}` names no setting. The keys: `xenon config list`"),
+            message: format!("`{key}` names no setting. The keys: `xenon config list`")
         });
     }
     config.source_path = Some(path);
@@ -129,7 +129,7 @@ pub async fn rotate_key(config: &mut Config) -> AppResult<()> {
     if crate::integrations::claude::settings_point_at_server() {
         let synced = match crate::integrations::claude::sync_claude_config(config).await {
             Ok(_) => true,
-            Err(_) => crate::integrations::claude::update_api_key(&key).unwrap_or(false),
+            Err(_) => crate::integrations::claude::update_api_key(&key).unwrap_or(false)
         };
         if !synced {
             warn("xenon could not update Claude Code settings. Run `xenon integrations claude`.");
@@ -146,7 +146,7 @@ pub async fn rotate_key(config: &mut Config) -> AppResult<()> {
         }
         Err(e) => warn(&format!(
             "xenon could not write the shell startup file: {e}"
-        )),
+        ))
     }
 
     match crate::cli::handlers::models::restart(config).await {

@@ -9,40 +9,40 @@ use super::args::{GpuArgs, PublishArgs};
 use crate::{
     config::Config,
     error::{AppError, AppResult},
-    registry::{MAIN_CONTAINER, models::ModelKey},
+    registry::{MAIN_CONTAINER, models::ModelKey}
 };
 
 pub struct NpuMount {
     /// The NPU model ids the server serves.
-    pub ids: String,
+    pub ids:    String,
     /// The NPU device the container uses.
     pub device: String,
     /// The folder that holds the NPU weights.
-    pub dir: PathBuf,
+    pub dir:    PathBuf
 }
 
 /// Container specification for a model.
 #[derive(Debug, Clone)]
 pub struct ContainerSpec {
-    pub name: String,
-    pub image: String,
-    pub gpu_args: GpuArgs,
+    pub name:         String,
+    pub image:        String,
+    pub gpu_args:     GpuArgs,
     pub publish_args: PublishArgs,
-    pub env: Vec<(String, String)>,
-    pub volumes: Vec<VolumeSpec>,
-    pub devices: Vec<String>,
-    pub extra_args: Vec<String>,
-    pub rm: bool,
-    pub detach: bool,
-    pub log_driver: Option<String>,
-    pub log_path: Option<PathBuf>,
+    pub env:          Vec<(String, String)>,
+    pub volumes:      Vec<VolumeSpec>,
+    pub devices:      Vec<String>,
+    pub extra_args:   Vec<String>,
+    pub rm:           bool,
+    pub detach:       bool,
+    pub log_driver:   Option<String>,
+    pub log_path:     Option<PathBuf>
 }
 
 #[derive(Debug, Clone)]
 pub struct VolumeSpec {
-    pub source: PathBuf,
-    pub target: String,
-    pub readonly: bool,
+    pub source:   PathBuf,
+    pub target:   String,
+    pub readonly: bool
 }
 
 impl ContainerSpec {
@@ -51,13 +51,13 @@ impl ContainerSpec {
         let mut env = vec![
             (
                 "HALOGEN_DOWNLOAD".to_string(),
-                crate::weights::HF_REPO_ID.to_string(),
+                crate::weights::HF_REPO_ID.to_string()
             ),
             (
                 "HALOGEN_KV_SLOTS".to_string(),
                 config
                     .get::<u32>("HALOGEN_KV_SLOTS", "HALOGEN_KV_SLOTS", 4)
-                    .to_string(),
+                    .to_string()
             ),
         ];
 
@@ -88,13 +88,13 @@ impl ContainerSpec {
             if let Some(value) = config.halogen_composable_context_floor {
                 env.push((
                     "HALOGEN_COMPOSABLE_CONTEXT_FLOOR".to_string(),
-                    value.to_string(),
+                    value.to_string()
                 ));
             }
             if let Some(value) = config.halogen_composable_context_bytes {
                 env.push((
                     "HALOGEN_COMPOSABLE_CONTEXT_BYTES".to_string(),
-                    value.to_string(),
+                    value.to_string()
                 ));
             }
         }
@@ -211,7 +211,7 @@ impl ContainerSpec {
     fn collect_file_inventory(
         root: &Path,
         prefix: &Path,
-        out: &mut Vec<(PathBuf, u64)>,
+        out: &mut Vec<(PathBuf, u64)>
     ) -> AppResult<()> {
         for entry in std::fs::read_dir(root)? {
             let entry = entry?;
@@ -250,7 +250,7 @@ impl ContainerSpec {
         {
             return Err(AppError::InvalidArgument {
                 details: "8-bit KV cache and HALOGEN_COMPOSABLE_CONTEXT=1 cannot be combined"
-                    .to_string(),
+                    .to_string()
             });
         }
         Ok(())
@@ -277,7 +277,7 @@ impl ContainerSpec {
         config: &Config,
         kv8: bool,
         npu_models: Option<&str>,
-        npu_device: Option<&str>,
+        npu_device: Option<&str>
     ) -> AppResult<Self> {
         let publish = PublishArgs::from_config(config)?;
         let gpu = GpuArgs::engine_defaults();
@@ -296,9 +296,9 @@ impl ContainerSpec {
         }
 
         let volumes = vec![VolumeSpec {
-            source: models_dir,
-            target: "/models".to_string(),
-            readonly: false,
+            source:   models_dir,
+            target:   "/models".to_string(),
+            readonly: false
         }];
 
         Self::check_kv8_composable_conflict(&env, kv8)?;
@@ -315,7 +315,7 @@ impl ContainerSpec {
             rm: true,
             detach: false,
             log_driver: None,
-            log_path: None,
+            log_path: None
         })
     }
 
@@ -342,7 +342,7 @@ impl ContainerSpec {
 
         if !model_dir.exists() && !registry.create_dir {
             return Err(AppError::WeightsDirMissing {
-                path: model_dir.display().to_string(),
+                path: model_dir.display().to_string()
             });
         }
 
@@ -351,7 +351,7 @@ impl ContainerSpec {
             .or(registry.image)
         {
             Some(image) => image,
-            None => config.configured_image()?,
+            None => config.configured_image()?
         };
 
         let mut env = Vec::new();
@@ -369,7 +369,7 @@ impl ContainerSpec {
         {
             env.push((
                 "HALOGEN_CHECKPOINT".to_string(),
-                format!("/models/{checkpoint}"),
+                format!("/models/{checkpoint}")
             ));
             if config.get_bool("HALOGEN_VISION_TOWER", "HALOGEN_VISION_TOWER", false)
                 && entry.file_by_suffix("vision.hgn").is_some()
@@ -398,9 +398,9 @@ impl ContainerSpec {
         }
 
         let volumes = vec![VolumeSpec {
-            source: model_dir,
-            target: "/models".to_string(),
-            readonly: registry.mount_readonly,
+            source:   model_dir,
+            target:   "/models".to_string(),
+            readonly: registry.mount_readonly
         }];
 
         Ok(Self {
@@ -415,7 +415,7 @@ impl ContainerSpec {
             rm: true,
             detach: false,
             log_driver: None,
-            log_path: None,
+            log_path: None
         })
     }
 
@@ -438,7 +438,7 @@ impl ContainerSpec {
     pub fn for_checkpointless(
         config: &Config,
         npu: Option<&NpuMount>,
-        log_path: PathBuf,
+        log_path: PathBuf
     ) -> AppResult<Self> {
         let publish = PublishArgs::from_config(config)?;
         let gpu = GpuArgs::engine_defaults();
@@ -458,9 +458,9 @@ impl ContainerSpec {
         }
         if models_dir.exists() {
             volumes.push(VolumeSpec {
-                source: models_dir,
-                target: "/models".to_string(),
-                readonly: true,
+                source:   models_dir,
+                target:   "/models".to_string(),
+                readonly: true
             });
         }
 
@@ -476,7 +476,7 @@ impl ContainerSpec {
             rm: true,
             detach: true,
             log_driver: Some("k8s-file".to_string()),
-            log_path: Some(log_path),
+            log_path: Some(log_path)
         })
     }
 

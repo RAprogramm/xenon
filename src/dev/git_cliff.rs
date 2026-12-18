@@ -9,7 +9,7 @@
 
 use std::{
     io::Read,
-    path::{Path, PathBuf},
+    path::{Path, PathBuf}
 };
 
 use sha2::{Digest, Sha512};
@@ -29,7 +29,7 @@ fn unsupported(platform: &str) -> AppError {
     AppError::Generic {
         message: format!(
             "git-cliff is not fetched automatically on {platform} — install it and put it on the path"
-        ),
+        )
     }
 }
 
@@ -78,21 +78,21 @@ fn published_checksum(archive: &str) -> AppResult<String> {
         .get(release_url(&format!("{archive}.sha512")))
         .call()
         .map_err(|error| AppError::Generic {
-            message: format!("cannot fetch the checksum of {archive}: {error}"),
+            message: format!("cannot fetch the checksum of {archive}: {error}")
         })?;
 
     let text = response
         .body_mut()
         .read_to_string()
         .map_err(|error| AppError::Generic {
-            message: format!("cannot read the checksum of {archive}: {error}"),
+            message: format!("cannot read the checksum of {archive}: {error}")
         })?;
 
     text.split_whitespace()
         .next()
         .map(str::to_string)
         .ok_or_else(|| AppError::Generic {
-            message: format!("the release publishes no checksum for {archive}"),
+            message: format!("the release publishes no checksum for {archive}")
         })
 }
 
@@ -122,13 +122,13 @@ fn download(archive: &str, target: &Path) -> AppResult<()> {
             .get(release_url(archive))
             .call()
             .map_err(|error| AppError::Generic {
-                message: format!("cannot fetch {archive}: {error}"),
+                message: format!("cannot fetch {archive}: {error}")
             })?;
 
     let mut reader = response.body_mut().as_reader();
     let mut file = std::fs::File::create(target)?;
     std::io::copy(&mut reader, &mut file).map_err(|error| AppError::Generic {
-        message: format!("cannot write {archive}: {error}"),
+        message: format!("cannot write {archive}: {error}")
     })?;
     drop(file);
 
@@ -136,7 +136,7 @@ fn download(archive: &str, target: &Path) -> AppResult<()> {
     if actual != expected {
         let _ = std::fs::remove_file(target);
         return Err(AppError::Generic {
-            message: format!("{archive} does not match the published checksum"),
+            message: format!("{archive} does not match the published checksum")
         });
     }
 
@@ -158,7 +158,7 @@ fn unpack(archive: &Path, directory: &Path) -> AppResult<PathBuf> {
         .join("git-cliff");
     if !binary.is_file() {
         return Err(AppError::Generic {
-            message: "the release holds no git-cliff binary".to_string(),
+            message: "the release holds no git-cliff binary".to_string()
         });
     }
 

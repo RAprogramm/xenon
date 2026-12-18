@@ -7,8 +7,8 @@ use crate::{
     config::Config,
     error::{AppError, AppResult},
     weights::{
-        downloader::download_weights, selected_checkpoint, weights_check_auto, weights_fresh,
-    },
+        downloader::download_weights, selected_checkpoint, weights_check_auto, weights_fresh
+    }
 };
 
 /// Re-check weights after refresh.
@@ -29,11 +29,11 @@ pub async fn recheck_weights(config: &Config, yes: bool) -> AppResult<()> {
         .models_dir
         .as_ref()
         .ok_or_else(|| AppError::ConfigInvalid {
-            path: config
+            path:   config
                 .source_path
                 .as_ref()
                 .map_or_default(|p| p.display().to_string()),
-            reason: "MODELS_DIR not set".to_string(),
+            reason: "MODELS_DIR not set".to_string()
         })?;
 
     let vision = config.get_bool("HALOGEN_VISION_TOWER", "HALOGEN_VISION_TOWER", false);
@@ -60,7 +60,7 @@ pub async fn recheck_weights(config: &Config, yes: bool) -> AppResult<()> {
             let progress = Some(crate::weights::progress::reporter(&checkpoint));
             crate::weights::report_download(
                 "model files",
-                download_weights(models_dir, image, vision, &checkpoint, progress).await?,
+                download_weights(models_dir, image, vision, &checkpoint, progress).await?
             )?;
         }
     } else {

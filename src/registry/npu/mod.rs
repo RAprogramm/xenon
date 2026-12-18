@@ -12,5 +12,5 @@ pub use manifest::NpuManifest;
 pub use model::{FetchTask, ModelCheckResult, NpuDevice, NpuModel, NpuModelFile};
 pub use queries::{
     host_memory_gib, model_size_bytes, model_size_gib, npu_device_for_container, npu_dir,
-    npu_models, npu_wanted,
+    npu_models, npu_wanted
 };

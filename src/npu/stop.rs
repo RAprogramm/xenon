@@ -6,7 +6,7 @@
 use crate::{
     config::Config,
     error::{AppError, AppResult},
-    npu::configured_npu_ids,
+    npu::configured_npu_ids
 };
 
 /// The named ids without one of them.
@@ -39,7 +39,7 @@ pub async fn stop_model(config: &Config, id: &str) -> AppResult<()> {
             named.join(", ")
         };
         return Err(AppError::Generic {
-            message: format!("{id} is not in HALOGEN_NPU_MODELS. The named models: {known}"),
+            message: format!("{id} is not in HALOGEN_NPU_MODELS. The named models: {known}")
         });
     }
 

@@ -11,7 +11,7 @@ use crate::{
     config::Config,
     error::{AppError, AppResult},
     paths::cache_dir,
-    registry::npu::NpuManifest,
+    registry::npu::NpuManifest
 };
 
 /// The file the cached manifest text lives in.
@@ -37,7 +37,7 @@ fn image_digest(image: &str) -> AppResult<String> {
 
     if !output.status.success() {
         return Err(AppError::ImageNotFound {
-            reference: image.to_string(),
+            reference: image.to_string()
         });
     }
 
@@ -64,13 +64,13 @@ fn manifest_text(image: &str) -> AppResult<String> {
             "--entrypoint",
             "/bin/cat",
             image,
-            "/opt/halogen/npu/models.txt",
+            "/opt/halogen/npu/models.txt"
         ])
         .output()?;
 
     if !output.status.success() {
         return Err(AppError::Generic {
-            message: format!("the image {image} carries no NPU manifest"),
+            message: format!("the image {image} carries no NPU manifest")
         });
     }
 
@@ -138,27 +138,27 @@ fn load_manifest_sync_with(image: &str, digest: &str) -> AppResult<NpuManifest> 
 ///
 /// Returns an error when the blocking task could not run.
 async fn run_blocking<T: Send + 'static>(
-    call: impl FnOnce() -> AppResult<T> + Send + 'static,
+    call: impl FnOnce() -> AppResult<T> + Send + 'static
 ) -> AppResult<T> {
     tokio::task::spawn_blocking(call)
         .await
         .map_err(|error| AppError::Generic {
-            message: format!("the manifest read could not run: {error}"),
+            message: format!("the manifest read could not run: {error}")
         })?
 }
 
 /// Manifest cache with image digest tracking.
 pub struct ManifestCache {
-    manifest: Arc<Mutex<Option<NpuManifest>>>,
-    current_image_digest: Arc<Mutex<Option<String>>>,
+    manifest:             Arc<Mutex<Option<NpuManifest>>>,
+    current_image_digest: Arc<Mutex<Option<String>>>
 }
 
 impl ManifestCache {
     #[must_use]
     pub fn new() -> Self {
         Self {
-            manifest: Arc::new(Mutex::new(None)),
-            current_image_digest: Arc::new(Mutex::new(None)),
+            manifest:             Arc::new(Mutex::new(None)),
+            current_image_digest: Arc::new(Mutex::new(None))
         }
     }
 

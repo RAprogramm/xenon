@@ -6,7 +6,7 @@
 use super::{
     launch::{spawn_start, wait_for_answer},
     options::UseOptions,
-    selection::{print_start_update_hints, resolve_model},
+    selection::{print_start_update_hints, resolve_model}
 };
 use crate::{
     cli::output::{info, scheme},
@@ -16,8 +16,8 @@ use crate::{
     server::{
         RunOptions, container_running, model_stop_name, new_log_file, run_model,
         running_model_key, server_answers, server_without_checkpoint, set_last_used_model,
-        stop_model,
-    },
+        stop_model
+    }
 };
 
 /// Use a model: choose it and load it into the server.
@@ -87,10 +87,10 @@ async fn start_target(config: &Config, target: ModelKey, options: &UseOptions) -
         return run_model(
             config,
             RunOptions {
-                model: target,
-                log: options.engine.log,
-                lowvram: options.engine.lowvram,
-            },
+                model:   target,
+                log:     options.engine.log,
+                lowvram: options.engine.lowvram
+            }
         )
         .await;
     }
@@ -109,7 +109,7 @@ async fn start_target(config: &Config, target: ModelKey, options: &UseOptions) -
     let _ = crate::integrations::opencode::sync_opencode_config(
         config,
         crate::integrations::opencode::SyncAction::Sync,
-        Some(&target.to_string()),
+        Some(&target.to_string())
     );
 
     print_start_update_hints(config, target);
@@ -135,7 +135,7 @@ async fn start_target(config: &Config, target: ModelKey, options: &UseOptions) -
 fn ensure_installed(
     registry: &crate::registry::models::ModelRegistry,
     target: ModelKey,
-    config: &Config,
+    config: &Config
 ) -> AppResult<()> {
     let dir = crate::registry::model_dir(target, config);
     if dir.exists() || registry.create_dir {
@@ -146,7 +146,7 @@ fn ensure_installed(
         .strip_prefix(dirs::home_dir().unwrap_or_default())
         .unwrap_or(&dir);
     Err(AppError::Generic {
-        message: format!("{} is not installed in {}", registry.label, shown.display()),
+        message: format!("{} is not installed in {}", registry.label, shown.display())
     })
 }
 
@@ -159,11 +159,11 @@ fn server_port(config: &Config) -> AppResult<u16> {
     let port = config.server_port();
     if port == 0 {
         return Err(AppError::ConfigInvalid {
-            path: config
+            path:   config
                 .source_path
                 .as_ref()
                 .map_or_default(|source| source.display().to_string()),
-            reason: "PORT not set".to_string(),
+            reason: "PORT not set".to_string()
         });
     }
     Ok(port)
@@ -183,7 +183,7 @@ async fn prepare_switch(
     target: ModelKey,
     port: u16,
     api_key: &str,
-    force: bool,
+    force: bool
 ) -> AppResult<bool> {
     let container = registry.container.clone();
 

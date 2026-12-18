@@ -5,7 +5,7 @@
 
 use crate::{
     error::{AppError, AppResult},
-    registry::models::ModelKey,
+    registry::models::ModelKey
 };
 
 /// Pre-flight check before starting a model.
@@ -26,8 +26,8 @@ pub fn check_start_preflight(model: ModelKey) -> AppResult<()> {
     {
         return Err(AppError::InsufficientResources {
             resource: "host memory".to_string(),
-            have: free_gib,
-            need: min_mem,
+            have:     free_gib,
+            need:     min_mem
         });
     }
 
@@ -38,7 +38,7 @@ const fn min_free_mem_gib_for_model(model: ModelKey) -> u64 {
     match model {
         ModelKey::Inkling | ModelKey::Flint => 8,
         ModelKey::Qwen | ModelKey::Qwen27B => 16,
-        ModelKey::Qwen4_35B => 32,
+        ModelKey::Qwen4_35B => 32
     }
 }
 

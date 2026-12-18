@@ -17,7 +17,7 @@ pub fn system(config: &Config) -> AppResult<()> {
     crate::system::report::print_system(&info, &result, colors);
 
     crate::cli::output::hint(
-        "Next: set the machine up — `xenon init --yes`, the server — `xenon status`",
+        "Next: set the machine up — `xenon init --yes`, the server — `xenon status`"
     );
     Ok(())
 }

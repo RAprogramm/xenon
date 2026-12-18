@@ -10,7 +10,7 @@ use crate::{
     config::Config,
     error::{AppError, AppResult},
     server,
-    system::systemd::{remove_units, systemctl, unit_dir, user_systemd_reachable},
+    system::systemd::{remove_units, systemctl, unit_dir, user_systemd_reachable}
 };
 
 /// The unit the refresh runs under.
@@ -57,7 +57,7 @@ async fn install_timer() -> AppResult<()> {
     if !user_systemd_reachable().await {
         return Err(AppError::Generic {
             message: "This machine has no user systemd, so the widget timer cannot be set up."
-                .to_string(),
+                .to_string()
         });
     }
 

@@ -31,7 +31,7 @@ pub fn client_with_timeout(timeout: Duration) -> AppResult<Client> {
         .timeout(timeout)
         .build()
         .map_err(|e| AppError::Generic {
-            message: format!("failed to create HTTP client: {e}"),
+            message: format!("failed to create HTTP client: {e}")
         })
 }
 
@@ -67,11 +67,11 @@ pub async fn get_ok(client: &Client, url: &str, api_key: &str) -> AppResult<bool
 pub async fn get_json<T: serde::de::DeserializeOwned>(
     client: &Client,
     url: &str,
-    api_key: &str,
+    api_key: &str
 ) -> AppResult<T> {
     let response = get(client, url, api_key).await?;
     response.json().await.map_err(|e| AppError::Generic {
-        message: format!("failed to parse JSON: {e}"),
+        message: format!("failed to parse JSON: {e}")
     })
 }
 

@@ -5,12 +5,12 @@
 
 use std::{
     fs,
-    path::{Path, PathBuf},
+    path::{Path, PathBuf}
 };
 
 use crate::{
     config::{Config, fields::try_set_all},
-    error::{AppError, AppResult},
+    error::{AppError, AppResult}
 };
 
 /// Put one value of the file into the configuration.
@@ -35,7 +35,7 @@ pub fn set_config_field(config: &mut Config, key: &str, value: &str, path: &str)
     }
 
     Err(AppError::UnknownKey {
-        key: key.to_string(),
+        key: key.to_string()
     })
 }
 
@@ -49,7 +49,7 @@ pub fn rewrite_config_key(path: &Path, key: &str, value: &str) -> AppResult<Path
     let content = fs::read_to_string(path).map_err(|e| {
         if e.kind() == std::io::ErrorKind::NotFound {
             AppError::ConfigNotFound {
-                path: path.display().to_string(),
+                path: path.display().to_string()
             }
         } else {
             AppError::from(e)
@@ -89,7 +89,7 @@ pub fn rewrite_config_key(path: &Path, key: &str, value: &str) -> AppResult<Path
 pub fn generate_api_key() -> AppResult<String> {
     let mut bytes = [0u8; 12];
     getrandom::fill(&mut bytes).map_err(|e| AppError::Generic {
-        message: format!("failed to generate API key: {e}"),
+        message: format!("failed to generate API key: {e}")
     })?;
     Ok(format!("hl-gn-{}", hex::encode(bytes)))
 }

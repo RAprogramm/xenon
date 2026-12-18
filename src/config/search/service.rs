@@ -7,13 +7,13 @@ use tokio::process::Command;
 
 use super::{
     paths::{search_container_name, search_dir, searxng_image},
-    settings::search_port_for,
+    settings::search_port_for
 };
 use crate::{
     error::{AppError, AppResult},
     podman::{
-        HFS_SEARCH_CONTAINER, container_running, container_states, running_engine_container,
-    },
+        HFS_SEARCH_CONTAINER, container_running, container_states, running_engine_container
+    }
 };
 
 /// Stop and remove the search container.
@@ -30,7 +30,7 @@ pub async fn stop_search_container() -> AppResult<()> {
     if !output.status.success() && !podman_lacked_container(&output) {
         return Err(AppError::PodmanError {
             command: "podman stop".to_string(),
-            message: String::from_utf8_lossy(&output.stderr).to_string(),
+            message: String::from_utf8_lossy(&output.stderr).to_string()
         });
     }
 
@@ -42,7 +42,7 @@ pub async fn stop_search_container() -> AppResult<()> {
     if !output.status.success() && !podman_lacked_container(&output) {
         return Err(AppError::PodmanError {
             command: "podman rm".to_string(),
-            message: String::from_utf8_lossy(&output.stderr).to_string(),
+            message: String::from_utf8_lossy(&output.stderr).to_string()
         });
     }
 
@@ -66,7 +66,7 @@ fn podman_lacked_container(output: &std::process::Output) -> bool {
 pub async fn start_service(config: &crate::config::Config) -> AppResult<()> {
     let Some(container) = get_running_model_container()? else {
         crate::cli::output::info(
-            "Halogen Flash is not running. Run `xenon model use`, then `xenon search start`.",
+            "Halogen Flash is not running. Run `xenon model use`, then `xenon search start`."
         );
         return Ok(());
     };
@@ -99,7 +99,7 @@ pub async fn start_service(config: &crate::config::Config) -> AppResult<()> {
             "FORCE_OWNERSHIP=false",
             "-v",
             &format!("{}:{}", search_dir().display(), "/etc/searxng:z"),
-            searxng_image(),
+            searxng_image()
         ])
         .output()
         .await?;
@@ -107,7 +107,7 @@ pub async fn start_service(config: &crate::config::Config) -> AppResult<()> {
     if !output.status.success() {
         return Err(AppError::PodmanError {
             command: "podman run".to_string(),
-            message: String::from_utf8_lossy(&output.stderr).to_string(),
+            message: String::from_utf8_lossy(&output.stderr).to_string()
         });
     }
 
@@ -128,14 +128,14 @@ mod tests {
         let output = std::process::Output {
             status: std::process::ExitStatus::default(),
             stdout: Vec::new(),
-            stderr: b"Error: no container with name or ID \"x\" found: no such container".to_vec(),
+            stderr: b"Error: no container with name or ID \"x\" found: no such container".to_vec()
         };
         assert!(super::podman_lacked_container(&output));
 
         let other = std::process::Output {
             status: std::process::ExitStatus::default(),
             stdout: Vec::new(),
-            stderr: b"Error: permission denied".to_vec(),
+            stderr: b"Error: permission denied".to_vec()
         };
         assert!(!super::podman_lacked_container(&other));
     }

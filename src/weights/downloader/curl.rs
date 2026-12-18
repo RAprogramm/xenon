@@ -10,14 +10,14 @@ use tokio::process::Command;
 use super::ladder::{DownloadResult, ProgressCallback};
 use crate::{
     error::{AppError, AppResult},
-    weights::{HF_RESOLVE_URL, VISION_FILE, quant_files_for_checkpoint, resolve_url},
+    weights::{HF_RESOLVE_URL, VISION_FILE, quant_files_for_checkpoint, resolve_url}
 };
 
 pub async fn download_with_curl(
     dir: &Path,
     vision: bool,
     checkpoint: &str,
-    progress: Option<ProgressCallback>,
+    progress: Option<ProgressCallback>
 ) -> AppResult<DownloadResult> {
     let api = crate::weights::hf_api::HfApi::new();
     let remote_table = api.fetch_tree().ok();
@@ -106,7 +106,7 @@ pub async fn download_repo_with_curl(
     dir: &Path,
     repo: &str,
     files: &[crate::registry::upstream::UpstreamFile],
-    progress: Option<ProgressCallback>,
+    progress: Option<ProgressCallback>
 ) -> AppResult<DownloadResult> {
     for file in files {
         let dest = dir.join(&file.path);
@@ -140,7 +140,7 @@ pub async fn download_repo_with_curl(
                 tokio::task::spawn_blocking(move || crate::hash::verify_file_sha256(&dest))
                     .await
                     .map_err(|_| AppError::Generic {
-                        message: "the checksum read was interrupted".to_string(),
+                        message: "the checksum read was interrupted".to_string()
                     })??;
             if actual != *expected {
                 return Ok(DownloadResult::Failed(format!(
@@ -184,7 +184,7 @@ async fn curl_download(dest: &Path, url: &str) -> AppResult<bool> {
             "5",
             "-o",
             &dest.to_string_lossy(),
-            url,
+            url
         ])
         .status()
         .await?;

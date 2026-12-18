@@ -25,12 +25,12 @@ pub fn run() -> AppResult<bool> {
         .current_dir(repo_root())
         .status()
         .map_err(|error| crate::error::AppError::Generic {
-            message: format!("cannot run git-cliff: {error}"),
+            message: format!("cannot run git-cliff: {error}")
         })?;
 
     if !status.success() {
         return Err(crate::error::AppError::Generic {
-            message: "git-cliff did not finish".to_string(),
+            message: "git-cliff did not finish".to_string()
         });
     }
 
@@ -58,7 +58,7 @@ pub fn matches_history() -> AppResult<bool> {
     let (tracked, _) = crate::dev::git_output(&["ls-files", "--error-unmatch", "CHANGELOG.md"])?;
     if !tracked {
         return Err(crate::error::AppError::Generic {
-            message: "CHANGELOG.md is not in the repository — add it to git.".to_string(),
+            message: "CHANGELOG.md is not in the repository — add it to git.".to_string()
         });
     }
 

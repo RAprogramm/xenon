@@ -10,7 +10,7 @@ use crate::{
     cli::output::info,
     error::{AppError, AppResult},
     registry::models::ModelKey,
-    server::{WaitEnded, ready_timeout, wait_until_answers},
+    server::{WaitEnded, ready_timeout, wait_until_answers}
 };
 
 /// Start the model in the background.
@@ -32,7 +32,7 @@ use crate::{
 pub fn spawn_start(
     target: ModelKey,
     engine: EngineOptions,
-    log_file: &Path,
+    log_file: &Path
 ) -> AppResult<std::process::Child> {
     let log_file_out = std::fs::File::create(log_file)?;
     let log_file_err = log_file_out.try_clone()?;
@@ -76,7 +76,7 @@ pub async fn wait_for_answer(
     port: u16,
     api_key: &str,
     child: &mut std::process::Child,
-    log_file: &Path,
+    log_file: &Path
 ) -> AppResult<()> {
     let timeout = ready_timeout();
 
@@ -99,7 +99,7 @@ pub async fn wait_for_answer(
                 "The start stopped before the model answered. Last lines:\n{}\nFull log: {}",
                 read_log_tail(log_file, 12),
                 log_file.display()
-            ),
+            )
         }),
         WaitEnded::TimedOut => Err(AppError::Generic {
             message: format!(
@@ -108,8 +108,8 @@ pub async fn wait_for_answer(
                 timeout.as_secs(),
                 read_log_tail(log_file, 12),
                 log_file.display()
-            ),
-        }),
+            )
+        })
     }
 }
 
@@ -120,7 +120,7 @@ pub async fn wait_for_answer(
 fn read_log_tail(path: &Path, lines: usize) -> String {
     use std::{
         collections::VecDeque,
-        io::{BufRead, BufReader},
+        io::{BufRead, BufReader}
     };
     let Some(file) = std::fs::File::open(path).ok() else {
         return String::new();

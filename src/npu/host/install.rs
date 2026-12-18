@@ -9,8 +9,8 @@ use crate::{
     error::{AppError, AppResult},
     system::{
         bootloader::{CmdlineRepair, backup_and_write, grub_rebuild_cmd, repair_kernel_cmdline},
-        check::PARAM_IOMMU_OFF,
-    },
+        check::PARAM_IOMMU_OFF
+    }
 };
 
 const UPSTREAM: &str =
@@ -64,7 +64,7 @@ fn ensure_root() -> AppResult<()> {
         return Err(AppError::PermissionDenied {
             details:
                 "Run it as root: sudo xenon npu host-install (or pkexec xenon npu host-install)."
-                    .to_string(),
+                    .to_string()
         });
     }
     Ok(())
@@ -96,7 +96,9 @@ fn install_iommu_fix() -> AppResult<bool> {
     );
 
     match repaired {
-        CmdlineRepair::Grub { rebuilt } => {
+        CmdlineRepair::Grub {
+            rebuilt
+        } => {
             println!("  {IOMMU_ARGUMENT} added to /etc/default/grub");
             if rebuilt {
                 println!("  grub.cfg rebuilt");
@@ -107,7 +109,9 @@ fn install_iommu_fix() -> AppResult<bool> {
                 );
             }
         }
-        CmdlineRepair::CmdlineFile { entries } => {
+        CmdlineRepair::CmdlineFile {
+            entries
+        } => {
             println!("  {PARAM_IOMMU_OFF} replaced with {IOMMU_ARGUMENT} in /etc/kernel/cmdline");
             for name in entries {
                 println!("  patched {name}");
@@ -285,7 +289,7 @@ fn install_fabric_clock_unit() -> AppResult<()> {
             .status()?;
         if !status.success() {
             return Err(AppError::Generic {
-                message: format!("Could not fetch {file} from upstream"),
+                message: format!("Could not fetch {file} from upstream")
             });
         }
     }
@@ -293,17 +297,17 @@ fn install_fabric_clock_unit() -> AppResult<()> {
     let script_content = std::fs::read_to_string(tmp_dir.path().join("halogen-fabric-clock"))?;
     if !script_content.starts_with("#!") {
         return Err(AppError::Generic {
-            message: "The fetched clock script is not a script.".to_string(),
+            message: "The fetched clock script is not a script.".to_string()
         });
     }
 
     std::fs::copy(
         tmp_dir.path().join("halogen-fabric-clock"),
-        "/usr/local/sbin/halogen-fabric-clock",
+        "/usr/local/sbin/halogen-fabric-clock"
     )?;
     std::fs::copy(
         tmp_dir.path().join("halogen-fabric-clock.service"),
-        "/etc/systemd/system/halogen-fabric-clock.service",
+        "/etc/systemd/system/halogen-fabric-clock.service"
     )?;
 
     let mut perms = std::fs::metadata("/usr/local/sbin/halogen-fabric-clock")?.permissions();

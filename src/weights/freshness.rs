@@ -32,13 +32,13 @@ use crate::{config::Config, registry::models::ModelKey};
 pub fn freshness_for(
     config: &Config,
     model: ModelKey,
-    dir: &Path,
+    dir: &Path
 ) -> crate::error::AppResult<Option<String>> {
     if model == ModelKey::Qwen {
         return super::checker::weights_fresh(
             dir,
             config.get_bool("HALOGEN_VISION_TOWER", "HALOGEN_VISION_TOWER", false),
-            &selected_checkpoint(config),
+            &selected_checkpoint(config)
         );
     }
 
@@ -61,6 +61,6 @@ pub fn freshness_for(
     });
 
     Ok(Some(
-        if changed { "changed" } else { "current" }.to_string(),
+        if changed { "changed" } else { "current" }.to_string()
     ))
 }

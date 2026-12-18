@@ -11,7 +11,7 @@ use crate::{
     hash::verify_file_sha256,
     npu::{manifest::load_manifest, print_model_check_results},
     registry::npu::npu_dir,
-    weights::resolve_url,
+    weights::resolve_url
 };
 
 /// Whether a resumed request returned the whole file instead of the requested
@@ -36,7 +36,7 @@ fn target_ids(config: &Config, ids: &[String]) -> AppResult<Vec<String>> {
     if resolved.is_empty() {
         return Err(AppError::Generic {
             message: "Nothing named: put HALOGEN_NPU_MODELS in config.env or pass the ids."
-                .to_string(),
+                .to_string()
         });
     }
 
@@ -74,7 +74,7 @@ pub async fn check_npu_models(config: &Config, ids: &[String]) -> AppResult<()> 
             names.join(", ")
         );
         return Err(AppError::Generic {
-            message: "NPU models incomplete".to_string(),
+            message: "NPU models incomplete".to_string()
         });
     }
 
@@ -201,7 +201,7 @@ async fn fetch_one(task: &crate::registry::npu::FetchTask) -> AppResult<bool> {
         let chunk = tokio::time::timeout(std::time::Duration::from_secs(120), response.chunk())
             .await
             .map_err(|_| AppError::Generic {
-                message: format!("the download of {} stalled", task.path),
+                message: format!("the download of {} stalled", task.path)
             })??;
         let Some(chunk) = chunk else {
             break;
@@ -227,7 +227,7 @@ async fn fetch_one(task: &crate::registry::npu::FetchTask) -> AppResult<bool> {
     let actual_sha = tokio::task::spawn_blocking(move || verify_file_sha256(&part_for_sha))
         .await
         .map_err(|_| AppError::Generic {
-            message: "the checksum read was interrupted".to_string(),
+            message: "the checksum read was interrupted".to_string()
         })??;
     if actual_sha != task.sha256 {
         eprintln!("  wrong checksum {}/{}", task.model_id, task.path);

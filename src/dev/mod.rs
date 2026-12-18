@@ -75,7 +75,7 @@ pub fn git(arguments: &[&str]) -> AppResult<bool> {
         .current_dir(repo_root())
         .status()
         .map_err(|error| AppError::Generic {
-            message: format!("cannot run git {}: {error}", arguments.join(" ")),
+            message: format!("cannot run git {}: {error}", arguments.join(" "))
         })?;
 
     Ok(status.success())
@@ -95,12 +95,12 @@ pub fn git_output(arguments: &[&str]) -> AppResult<(bool, String)> {
         .current_dir(repo_root())
         .output()
         .map_err(|error| AppError::Generic {
-            message: format!("cannot run git {}: {error}", arguments.join(" ")),
+            message: format!("cannot run git {}: {error}", arguments.join(" "))
         })?;
 
     Ok((
         output.status.success(),
-        String::from_utf8_lossy(&output.stdout).to_string(),
+        String::from_utf8_lossy(&output.stdout).to_string()
     ))
 }
 
@@ -116,7 +116,7 @@ pub fn run_command(program: &str, arguments: &[&str]) -> AppResult<bool> {
         .current_dir(repo_root())
         .status()
         .map_err(|error| AppError::Generic {
-            message: format!("cannot run {program}: {error}"),
+            message: format!("cannot run {program}: {error}")
         })?;
 
     Ok(status.success())

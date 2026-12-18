@@ -10,7 +10,7 @@ use serde::{Deserialize, Serialize};
 /// NPU device path.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct NpuDevice {
-    pub path: PathBuf,
+    pub path: PathBuf
 }
 
 impl NpuDevice {
@@ -19,7 +19,9 @@ impl NpuDevice {
     pub fn detect() -> Option<Self> {
         let path = PathBuf::from("/dev/accel/accel0");
         if path.exists() {
-            Some(Self { path })
+            Some(Self {
+                path
+            })
         } else {
             None
         }
@@ -32,7 +34,9 @@ impl NpuDevice {
             .ok()
             .map(PathBuf::from)
             .filter(|p| p.exists())
-            .map(|path| Self { path })
+            .map(|path| Self {
+                path
+            })
     }
 
     /// The device the environment names, or the one the machine has.
@@ -45,19 +49,19 @@ impl NpuDevice {
 /// NPU model entry from the image manifest.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct NpuModel {
-    pub id: String,
-    pub repo: String,
+    pub id:       String,
+    pub repo:     String,
     pub revision: String,
-    pub task: String,
-    pub devices: String,
-    pub files: Vec<NpuModelFile>,
+    pub task:     String,
+    pub devices:  String,
+    pub files:    Vec<NpuModelFile>
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct NpuModelFile {
-    pub path: String,
-    pub size: u64,
-    pub sha256: String,
+    pub path:   String,
+    pub size:   u64,
+    pub sha256: String
 }
 
 impl NpuModel {
@@ -74,24 +78,24 @@ impl NpuModel {
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ModelCheckResult {
-    pub id: String,
-    pub state: String,
-    pub good: usize,
-    pub total: usize,
+    pub id:       String,
+    pub state:    String,
+    pub good:     usize,
+    pub total:    usize,
     pub size_gib: f64,
-    pub missing: usize,
-    pub wrong: usize,
+    pub missing:  usize,
+    pub wrong:    usize
 }
 
 #[derive(Debug, Clone)]
 pub struct FetchTask {
     pub model_id: String,
-    pub repo: String,
+    pub repo:     String,
     pub revision: String,
-    pub path: String,
-    pub size: u64,
-    pub sha256: String,
-    pub dest: PathBuf,
+    pub path:     String,
+    pub size:     u64,
+    pub sha256:   String,
+    pub dest:     PathBuf
 }
 
 #[cfg(test)]

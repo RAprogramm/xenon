@@ -31,6 +31,6 @@ pub fn cpu() -> CpuInfo {
 
     CpuInfo {
         model,
-        threads: threads.max(1),
+        threads: threads.max(1)
     }
 }

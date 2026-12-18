@@ -5,17 +5,17 @@
 
 use crate::{
     config::Config,
-    error::{AppError, AppResult},
+    error::{AppError, AppResult}
 };
 
 /// GPU device and isolation arguments for engine containers.
 #[derive(Debug, Clone, Default)]
 pub struct GpuArgs {
-    pub devices: Vec<String>,
-    pub group_add: Vec<String>,
-    pub security_opt: Vec<String>,
-    pub ipc: String,
-    pub ulimit_memlock: String,
+    pub devices:        Vec<String>,
+    pub group_add:      Vec<String>,
+    pub security_opt:   Vec<String>,
+    pub ipc:            String,
+    pub ulimit_memlock: String
 }
 
 impl GpuArgs {
@@ -23,11 +23,11 @@ impl GpuArgs {
     #[must_use]
     pub fn engine_defaults() -> Self {
         Self {
-            devices: vec!["/dev/kfd".to_string(), "/dev/dri".to_string()],
-            group_add: vec!["keep-groups".to_string()],
-            security_opt: vec!["seccomp=unconfined".to_string()],
-            ipc: "host".to_string(),
-            ulimit_memlock: "-1:-1".to_string(),
+            devices:        vec!["/dev/kfd".to_string(), "/dev/dri".to_string()],
+            group_add:      vec!["keep-groups".to_string()],
+            security_opt:   vec!["seccomp=unconfined".to_string()],
+            ipc:            "host".to_string(),
+            ulimit_memlock: "-1:-1".to_string()
         }
     }
 
@@ -58,11 +58,11 @@ impl GpuArgs {
 #[derive(Debug, Clone)]
 pub struct PublishArgs {
     /// The address the port is published on.
-    pub bind_host: String,
+    pub bind_host:      String,
     /// The port on the host.
-    pub host_port: u16,
+    pub host_port:      u16,
     /// The port inside the container, which is always 8731 for Halogen Flash.
-    pub container_port: u16,
+    pub container_port: u16
 }
 
 /// The names that always mean this machine.
@@ -92,14 +92,14 @@ impl PublishArgs {
             && !is_local_ipv4(&bind_host)?
         {
             return Err(AppError::InvalidArgument {
-                details: format!("BIND_HOST '{bind_host}' is not an address on this machine"),
+                details: format!("BIND_HOST '{bind_host}' is not an address on this machine")
             });
         }
 
         Ok(Self {
             bind_host,
             host_port,
-            container_port: 8731,
+            container_port: 8731
         })
     }
 
@@ -157,9 +157,9 @@ mod tests {
     /// The publishing arguments for one bind address.
     fn publish(bind_host: &str) -> PublishArgs {
         PublishArgs {
-            bind_host: bind_host.to_string(),
-            host_port: 8731,
-            container_port: 8731,
+            bind_host:      bind_host.to_string(),
+            host_port:      8731,
+            container_port: 8731
         }
     }
 

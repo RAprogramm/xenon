@@ -7,16 +7,16 @@ use super::{
     policy::{write_image_section, write_policy_section, write_thinking_section},
     runtime::{
         write_cache_section, write_context_section, write_disk_section, write_npu_section,
-        write_speed_section,
+        write_speed_section
     },
     server::{
         write_behavior_section, write_engine_section, write_model_section, write_server_section,
-        write_weights_section,
-    },
+        write_weights_section
+    }
 };
 use crate::{
     config::Config,
-    error::{AppError, AppResult},
+    error::{AppError, AppResult}
 };
 
 /// Write config to file with backup.
@@ -32,8 +32,8 @@ pub fn write_config(config: &Config) -> AppResult<()> {
         .source_path
         .as_ref()
         .ok_or_else(|| AppError::ConfigInvalid {
-            path: "unknown".to_string(),
-            reason: "No source path set".to_string(),
+            path:   "unknown".to_string(),
+            reason: "No source path set".to_string()
         })?;
 
     if path.exists() {
@@ -77,7 +77,7 @@ pub fn write_bool(content: &mut String, key: &str, value: Option<bool>) {
 pub fn write_commented_if_some<V: std::fmt::Display>(
     content: &mut String,
     key: &str,
-    value: Option<V>,
+    value: Option<V>
 ) {
     if let Some(value) = value {
         let line = format!("# {key}={value}\n");

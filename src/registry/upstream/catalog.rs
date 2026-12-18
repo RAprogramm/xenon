@@ -10,13 +10,13 @@ use super::{
     cache::{fresh_cache, load_cache, now_secs, save_cache, store},
     docs::{
         DOCS_ROOT, MODEL_PAGES, find_checkpoint, find_context, find_hf_repo, find_image_tag,
-        find_preview_suffix, find_serve_model,
+        find_preview_suffix, find_serve_model
     },
     http_client,
     image::fetch_image_tags,
     model::{
-        IMAGE_REPOSITORY, UpstreamFile, UpstreamImage, UpstreamModel, UpstreamRegistry, newest_tag,
-    },
+        IMAGE_REPOSITORY, UpstreamFile, UpstreamImage, UpstreamModel, UpstreamRegistry, newest_tag
+    }
 };
 use crate::error::{AppError, AppResult};
 
@@ -62,7 +62,7 @@ pub async fn refresh() -> AppResult<UpstreamRegistry> {
     let mut outcomes = Vec::with_capacity(MODEL_PAGES.len());
     while let Some(joined) = set.join_next().await {
         outcomes.push(joined.map_err(|error| AppError::NetworkError {
-            message: format!("the catalog fetch failed: {error}"),
+            message: format!("the catalog fetch failed: {error}")
         })?);
     }
     outcomes.sort_by_key(|(index, _, _)| *index);
@@ -100,9 +100,9 @@ pub async fn refresh() -> AppResult<UpstreamRegistry> {
         fetched_at,
         image: UpstreamImage {
             repository: IMAGE_REPOSITORY.to_string(),
-            tags,
+            tags
         },
-        models,
+        models
     };
 
     if !failed_and_uncached {
@@ -158,13 +158,13 @@ async fn fetch_model(
     key: &str,
     label: &str,
     page: &str,
-    tags: &[String],
+    tags: &[String]
 ) -> AppResult<UpstreamModel> {
     let url = format!("{DOCS_ROOT}/{page}.md");
     let text = client.get(&url).send().await?.text().await?;
 
     let hf_repo = find_hf_repo(&text).ok_or_else(|| AppError::NetworkError {
-        message: format!("no weights repository in {page}.md"),
+        message: format!("no weights repository in {page}.md")
     })?;
 
     let files = fetch_hf_files(client, &hf_repo).await?;
@@ -188,7 +188,7 @@ async fn fetch_model(
         checkpoint: find_checkpoint(&text),
         context: find_context(&text),
         serve_model: find_serve_model(&text),
-        files,
+        files
     })
 }
 
@@ -210,7 +210,7 @@ async fn fetch_hf_files(client: &reqwest::Client, repo: &str) -> AppResult<Vec<U
         .get("siblings")
         .and_then(|value| value.as_array())
         .ok_or_else(|| AppError::ParseError {
-            message: format!("no file list for {repo}"),
+            message: format!("no file list for {repo}")
         })?;
 
     let mut files = Vec::with_capacity(siblings.len());
@@ -235,7 +235,7 @@ async fn fetch_hf_files(client: &reqwest::Client, repo: &str) -> AppResult<Vec<U
         files.push(UpstreamFile {
             path: path.to_string(),
             size,
-            sha256,
+            sha256
         });
     }
 

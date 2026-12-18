@@ -10,8 +10,8 @@ use crate::{
     registry::{MAIN_CONTAINER, MODEL_KEYS, models::ModelKey},
     server::{
         HFS_SEARCH_CONTAINER, container_exists, container_running, model_stop_name, stop_model,
-        stop_search_service,
-    },
+        stop_search_service
+    }
 };
 
 /// The name the stop messages use for one model key.

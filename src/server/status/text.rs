@@ -16,7 +16,7 @@ fn checked_ago(minutes: u64) -> String {
         60..=119 => "checked 1 hour ago".to_string(),
         120..=1439 => format!("checked {} hours ago", minutes / 60),
         1440..=2879 => "checked 1 day ago".to_string(),
-        _ => format!("checked {} days ago", minutes / 1440),
+        _ => format!("checked {} days ago", minutes / 1440)
     }
 }
 

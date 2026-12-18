@@ -7,8 +7,8 @@ use super::{
     paths::{MIN_SEARCH_VERSION, search_container_name, search_dir},
     service::start_service,
     settings::{
-        build_search_url, enable_search_in_config, is_search_configured, write_search_settings,
-    },
+        build_search_url, enable_search_in_config, is_search_configured, write_search_settings
+    }
 };
 use crate::error::{AppError, AppResult};
 
@@ -29,9 +29,9 @@ pub fn cmd_status(config: &crate::config::Config) -> AppResult<()> {
         match &ver {
             Some(version) => field(
                 "Halogen Flash",
-                &format!("v{version} does not know about search yet"),
+                &format!("v{version} does not know about search yet")
             ),
-            None => field("Halogen Flash", "not running"),
+            None => field("Halogen Flash", "not running")
         }
         crate::cli::output::info("Update it: `xenon upgrade --engine --yes`");
         return Ok(());
@@ -61,9 +61,9 @@ pub fn cmd_status(config: &crate::config::Config) -> AppResult<()> {
     match &ver {
         Some(version) => field(
             "Halogen Flash",
-            &format!("v{version} — check it answers: `xenon search test`"),
+            &format!("v{version} — check it answers: `xenon search test`")
         ),
-        None => field("Halogen Flash", "not running"),
+        None => field("Halogen Flash", "not running")
     }
 
     Ok(())
@@ -78,7 +78,7 @@ pub async fn cmd_install(config: &crate::config::Config) -> AppResult<()> {
     let path = crate::config::source_path();
     if !path.exists() {
         return Err(AppError::ConfigNotFound {
-            path: "config.env (run `xenon init` first)".to_string(),
+            path: "config.env (run `xenon init` first)".to_string()
         });
     }
 
@@ -89,7 +89,7 @@ pub async fn cmd_install(config: &crate::config::Config) -> AppResult<()> {
         return Err(AppError::SearchNotSupported {
             reason: format!(
                 "Halogen Flash v{shown} doesn't know about search yet. Update: `xenon upgrade --engine --yes`"
-            ),
+            )
         });
     }
 
@@ -103,11 +103,11 @@ pub async fn cmd_install(config: &crate::config::Config) -> AppResult<()> {
     if ver.is_some() {
         start_service(config).await?;
         crate::cli::output::info(
-            "Restart Halogen Flash to apply: `xenon stop`, then `xenon model use`.",
+            "Restart Halogen Flash to apply: `xenon stop`, then `xenon model use`."
         );
     } else {
         crate::cli::output::info(
-            "Start the server: `xenon model use`, then `xenon search start`.",
+            "Start the server: `xenon model use`, then `xenon search start`."
         );
     }
 
@@ -127,14 +127,14 @@ pub async fn cmd_test(config: &crate::config::Config) -> AppResult<()> {
 
     if !is_search_supported(Some(&version)) {
         return Err(AppError::SearchNotSupported {
-            reason: format!("Halogen Flash v{version} doesn't know about search yet"),
+            reason: format!("Halogen Flash v{version} doesn't know about search yet")
         });
     }
 
     if !is_search_configured(config) {
         return Err(AppError::SearchNotSupported {
             reason: "Halogen Flash is not pointed at the service yet. Run `xenon search install`"
-                .to_string(),
+                .to_string()
         });
     }
 
@@ -143,7 +143,7 @@ pub async fn cmd_test(config: &crate::config::Config) -> AppResult<()> {
         .any(|(name, up)| *up && name == search_container_name())
     {
         return Err(AppError::SearchNotSupported {
-            reason: "The search service is stopped. Run `xenon search start`.".to_string(),
+            reason: "The search service is stopped. Run `xenon search start`.".to_string()
         });
     }
 
@@ -169,7 +169,7 @@ pub async fn cmd_test(config: &crate::config::Config) -> AppResult<()> {
 
     if !response.status().is_success() {
         return Err(AppError::NetworkError {
-            message: format!("Search request failed: {}", response.status()),
+            message: format!("Search request failed: {}", response.status())
         });
     }
 
@@ -183,7 +183,7 @@ pub async fn cmd_test(config: &crate::config::Config) -> AppResult<()> {
                 if let Some(err) = c.get("error_code") {
                     if err.as_str() == Some("unavailable") {
                         crate::cli::output::warn(
-                            "The search service did not answer. Start it: `xenon search start` — the server queries it on every search, so no restart is needed.",
+                            "The search service did not answer. Start it: `xenon search start` — the server queries it on every search, so no restart is needed."
                         );
                         return Ok(());
                     }
@@ -232,6 +232,6 @@ async fn get_first_model(port: u16, api_key: &str) -> AppResult<String> {
     crate::http::first_model_id(port, api_key)
         .await?
         .ok_or_else(|| AppError::NetworkError {
-            message: "No model found".to_string(),
+            message: "No model found".to_string()
         })
 }

@@ -8,12 +8,12 @@ use comfy_table::{Attribute, Cell, ContentArrangement, Table, presets};
 
 use super::{
     cells::{format_details_cell, format_location_cell, format_size_cell, format_status_cell},
-    display::{ModelDisplay, ModelGroup, collect_model_displays, matches_filter, sort_models},
+    display::{ModelDisplay, ModelGroup, collect_model_displays, matches_filter, sort_models}
 };
 use crate::{
     cli::output::ColorScheme,
     config::Config,
-    error::{AppError, AppResult},
+    error::{AppError, AppResult}
 };
 
 /// Print professional models table.
@@ -29,7 +29,7 @@ pub async fn print_models_table(
     sort_by: crate::cli::args::SortBy,
     reverse: bool,
     names_only: bool,
-    colors: &ColorScheme,
+    colors: &ColorScheme
 ) -> AppResult<()> {
     if filter == crate::cli::args::ModelFilter::Remote {
         return print_remote_catalog().await;
@@ -63,11 +63,11 @@ pub async fn print_models_table(
         crate::cli::args::GroupBy::Size | crate::cli::args::GroupBy::Name => {
             print_single_table(&sorted_refs, None, colors);
         }
-        crate::cli::args::GroupBy::Status => print_grouped_by_status(&sorted, colors),
+        crate::cli::args::GroupBy::Status => print_grouped_by_status(&sorted, colors)
     }
 
     crate::cli::output::hint(
-        "Next: install a model — `xenon model install <model>`, the report — `xenon model status`",
+        "Next: install a model — `xenon model install <model>`, the report — `xenon model status`"
     );
 
     Ok(())
@@ -81,7 +81,7 @@ async fn print_remote_catalog() -> AppResult<()> {
             message: format!(
                 "Couldn't reach Hugging Face. Check your internet connection and run `xenon model \
                  list remote` again: {error}"
-            ),
+            )
         })?;
 
     println!("Models — the catalog of peonist-ai on Hugging Face");
@@ -101,7 +101,7 @@ fn print_grouped_by_type(models: &[ModelDisplay], colors: &ColorScheme) {
     let group_order = [
         (ModelGroup::GpuMain, "Models on the graphics processor"),
         (ModelGroup::GpuPreview, "Preview models"),
-        (ModelGroup::NpuSidecar, "Models on the accelerator"),
+        (ModelGroup::NpuSidecar, "Models on the accelerator")
     ];
 
     for (group, title) in group_order {

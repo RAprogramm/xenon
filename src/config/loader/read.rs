@@ -43,7 +43,7 @@ pub fn load_config(path: &Path) -> AppResult<Config> {
 /// Returns an error when the operation fails.
 pub fn load_config_with_env<F>(path: &Path, lookup: F) -> AppResult<Config>
 where
-    F: Fn(&str) -> Option<String>,
+    F: Fn(&str) -> Option<String>
 {
     parse_config_env(path, lookup, LinePolicy::Fail)
 }

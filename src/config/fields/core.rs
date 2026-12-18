@@ -7,9 +7,9 @@
 use crate::{
     config::{
         Config,
-        fields::{get_bool, get_number, get_string, set_bool, set_number, set_string},
+        fields::{get_bool, get_number, get_string, set_bool, set_number, set_string}
     },
-    error::AppResult,
+    error::AppResult
 };
 
 pub struct CoreFields;
@@ -37,7 +37,7 @@ impl CoreFields {
             "HALOGEN_EXTRA_ENV",
             "HALOGEN_INKLING_IMAGE",
             "HALOGEN_FLINT_IMAGE",
-            "HF_TOKEN",
+            "HF_TOKEN"
         ]
     }
 
@@ -62,21 +62,21 @@ impl CoreFields {
                 path,
                 value,
                 "HALOGEN_KV_SLOTS",
-                "u32",
+                "u32"
             ),
             "HALOGEN_KV_POOL_POSITIONS" => set_number(
                 &mut config.halogen_kv_pool_positions,
                 path,
                 value,
                 "HALOGEN_KV_POOL_POSITIONS",
-                "u64",
+                "u64"
             ),
             "HALOGEN_KV8" => set_bool(&mut config.halogen_kv8, path, value, "HALOGEN_KV8"),
             "HALOGEN_VISION_TOWER" => set_bool(
                 &mut config.halogen_vision_tower,
                 path,
                 value,
-                "HALOGEN_VISION_TOWER",
+                "HALOGEN_VISION_TOWER"
             ),
             "HALOGEN_REASONING_EFFORT" => {
                 Ok(set_string(&mut config.halogen_reasoning_effort, value))
@@ -88,13 +88,13 @@ impl CoreFields {
                 path,
                 value,
                 "HALOGEN_NPU_HOST_FLOOR_GIB",
-                "u64",
+                "u64"
             ),
             "HALOGEN_EXTRA_ENV" => Ok(set_string(&mut config.halogen_extra_env, value)),
             "HALOGEN_INKLING_IMAGE" => Ok(set_string(&mut config.halogen_inkling_image, value)),
             "HALOGEN_FLINT_IMAGE" => Ok(set_string(&mut config.halogen_flint_image, value)),
             "HF_TOKEN" => Ok(set_string(&mut config.hf_token, value)),
-            _ => Ok(false),
+            _ => Ok(false)
         }
     }
 
@@ -121,7 +121,7 @@ impl CoreFields {
             "HALOGEN_INKLING_IMAGE" => get_string(&config.halogen_inkling_image),
             "HALOGEN_FLINT_IMAGE" => get_string(&config.halogen_flint_image),
             "HF_TOKEN" => get_string(&config.hf_token),
-            _ => None,
+            _ => None
         }
     }
 }

@@ -32,7 +32,7 @@ pub use use_cmd::{EngineOptions, UseOptions, use_model};
 use crate::podman::{model_stop_name, stop_search_service};
 pub use crate::{
     podman::{
-        HFS_SEARCH_CONTAINER, container_exists, container_running, server_without_checkpoint,
+        HFS_SEARCH_CONTAINER, container_exists, container_running, server_without_checkpoint
     },
-    registry::{running_model_key, server_running},
+    registry::{running_model_key, server_running}
 };

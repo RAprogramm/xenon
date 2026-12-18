@@ -25,7 +25,7 @@ const REPEATED_PREFIXES: [&str; 6] = [
     "flash_serve: req",
     "flash_serve: grammar:",
     "kv pool: the region",
-    "kv pool: moved",
+    "kv pool: moved"
 ];
 
 /// The name of the newest log file and the widget's log text: the whole
@@ -92,7 +92,7 @@ fn read_head(file: &mut std::fs::File) -> AppResult<String> {
 /// so the widget log keeps only what happens between the requests.
 fn read_tail(file: &mut std::fs::File) -> AppResult<String> {
     file.seek(SeekFrom::End(
-        -i64::try_from(LOG_TAIL_BYTES).unwrap_or(i64::MAX),
+        -i64::try_from(LOG_TAIL_BYTES).unwrap_or(i64::MAX)
     ))?;
     let mut bytes = Vec::new();
     file.read_to_end(&mut bytes)?;

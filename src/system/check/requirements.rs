@@ -8,8 +8,8 @@ use super::{
     model::{Requirement, State},
     params::{
         MINIMUM_KERNEL, PARAM_GTT_SIZE, PARAM_IOMMU, PARAM_IOMMU_OFF, PARAM_TTM, cmdline_has_gtt,
-        cmdline_has_passthrough, cmdline_has_ttm, cmdline_hides_npu, kernel_ok, kernel_version,
-    },
+        cmdline_has_passthrough, cmdline_has_ttm, cmdline_hides_npu, kernel_ok, kernel_version
+    }
 };
 use crate::{registry::gibibytes, system::machine::MachineInfo};
 
@@ -30,7 +30,7 @@ pub fn processor_requirement(info: &MachineInfo) -> Requirement {
             name: "Processor",
             found,
             state: State::Met,
-            fix: None,
+            fix: None
         };
     }
 
@@ -57,7 +57,7 @@ pub fn memory_requirement(info: &MachineInfo) -> Requirement {
             state: State::Missing,
             fix: Some(format!(
                 "the engine needs at least {MINIMUM_MEMORY_GIB} GiB of memory; the big model wants {LARGE_MODEL_MEMORY_GIB} GiB"
-            )),
+            ))
         };
     }
 
@@ -78,7 +78,7 @@ pub fn memory_requirement(info: &MachineInfo) -> Requirement {
         name: "Memory",
         found,
         state,
-        fix,
+        fix
     }
 }
 
@@ -86,10 +86,10 @@ pub fn memory_requirement(info: &MachineInfo) -> Requirement {
 pub fn graphics_requirement(info: &MachineInfo) -> Requirement {
     let Some(gpu) = &info.gpu else {
         return Requirement {
-            name: "Graphics",
+            name:  "Graphics",
             found: "no card found".to_string(),
             state: State::Missing,
-            fix: Some("the engine needs an AMD card with the amdgpu driver".to_string()),
+            fix:   Some("the engine needs an AMD card with the amdgpu driver".to_string())
         };
     };
 
@@ -110,14 +110,14 @@ pub fn graphics_requirement(info: &MachineInfo) -> Requirement {
         )),
         State::Warning => Some(format!(
             "the engine maps the model into the unified memory; add {PARAM_GTT_SIZE} to the kernel command line for {LARGE_MODEL_MEMORY_GIB} GiB"
-        )),
+        ))
     };
 
     Requirement {
         name: "Graphics",
         found,
         state,
-        fix,
+        fix
     }
 }
 
@@ -162,7 +162,7 @@ pub fn kernel_requirement(info: &MachineInfo) -> Requirement {
             name: "Kernel",
             found,
             state: State::Met,
-            fix: None,
+            fix: None
         },
         Some(_) => Requirement {
             name: "Kernel",
@@ -171,14 +171,14 @@ pub fn kernel_requirement(info: &MachineInfo) -> Requirement {
             fix: Some(format!(
                 "the engine needs kernel {}.{}+ for the read-only checkpoint registration",
                 MINIMUM_KERNEL.0, MINIMUM_KERNEL.1
-            )),
+            ))
         },
         None => Requirement {
             name: "Kernel",
             found,
             state: State::Missing,
-            fix: Some("the kernel release could not be read".to_string()),
-        },
+            fix: Some("the kernel release could not be read".to_string())
+        }
     }
 }
 
@@ -208,7 +208,7 @@ pub fn parameters_requirement(info: &MachineInfo) -> Requirement {
             state: State::Warning,
             fix: Some(format!(
                 "{PARAM_IOMMU_OFF} hides the accelerator from its driver; remove it from the kernel command line and reboot"
-            )),
+            ))
         };
     }
 
@@ -217,7 +217,7 @@ pub fn parameters_requirement(info: &MachineInfo) -> Requirement {
             name: "Kernel parameters",
             found,
             state: State::Met,
-            fix: None,
+            fix: None
         };
     }
 
@@ -228,7 +228,7 @@ pub fn parameters_requirement(info: &MachineInfo) -> Requirement {
         fix: Some(format!(
             "add {} to the kernel command line and reboot",
             missing.join(" ")
-        )),
+        ))
     }
 }
 
@@ -236,16 +236,16 @@ pub fn parameters_requirement(info: &MachineInfo) -> Requirement {
 pub fn runtime_requirement(info: &MachineInfo) -> Requirement {
     info.runtime.as_ref().map_or_else(
         || Requirement {
-            name: "Runtime",
+            name:  "Runtime",
             found: "podman not found".to_string(),
             state: State::Missing,
-            fix: Some("the engine runs in a podman container; install podman".to_string()),
+            fix:   Some("the engine runs in a podman container; install podman".to_string())
         },
         |runtime| Requirement {
-            name: "Runtime",
+            name:  "Runtime",
             found: runtime.name.clone(),
             state: State::Met,
-            fix: None,
-        },
+            fix:   None
+        }
     )
 }

@@ -9,7 +9,7 @@ use serde::{Deserialize, Serialize};
 
 use super::{
     model::{FetchTask, ModelCheckResult, NpuModel, NpuModelFile},
-    queries::file_matches,
+    queries::file_matches
 };
 use crate::{error::AppResult, registry::size::dir_size_recursive};
 
@@ -17,7 +17,7 @@ use crate::{error::AppResult, registry::size::dir_size_recursive};
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct NpuManifest {
     pub models: HashMap<String, NpuModel>,
-    pub order: Vec<String>,
+    pub order:  Vec<String>
 }
 
 impl NpuManifest {
@@ -42,12 +42,12 @@ impl NpuManifest {
                 "model" if parts.len() >= 3 => {
                     let id = parts[1].to_string();
                     let mut model = NpuModel {
-                        id: id.clone(),
-                        repo: String::new(),
+                        id:       id.clone(),
+                        repo:     String::new(),
                         revision: String::new(),
-                        task: String::new(),
-                        devices: String::new(),
-                        files: Vec::new(),
+                        task:     String::new(),
+                        devices:  String::new(),
+                        files:    Vec::new()
                     };
 
                     for kv in &parts[2..] {
@@ -84,7 +84,7 @@ impl NpuManifest {
                         model.files.push(NpuModelFile {
                             path: parts[2].to_string(),
                             size,
-                            sha256: parts[4].to_string(),
+                            sha256: parts[4].to_string()
                         });
                     } else {
                         crate::cli::output::warn(&format!(
@@ -96,7 +96,10 @@ impl NpuManifest {
             }
         }
 
-        Ok(Self { models, order })
+        Ok(Self {
+            models,
+            order
+        })
     }
 
     /// List all models with task and size.
@@ -201,7 +204,7 @@ impl NpuManifest {
                     total: model.files.len(),
                     size_gib: model.total_size_gib(),
                     missing,
-                    wrong,
+                    wrong
                 });
             }
         }
@@ -226,7 +229,7 @@ impl NpuManifest {
                             path: file.path.clone(),
                             size: file.size,
                             sha256: file.sha256.clone(),
-                            dest,
+                            dest
                         });
                     }
                 }

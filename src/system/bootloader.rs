@@ -96,7 +96,7 @@ pub enum CmdlineRepair {
     /// configuration rebuild succeeded.
     Grub {
         /// Whether the grub configuration rebuild succeeded.
-        rebuilt: bool,
+        rebuilt: bool
     },
     /// The GRUB defaults carry no `GRUB_CMDLINE_LINUX_DEFAULT` line.
     NoGrubKey,
@@ -104,10 +104,10 @@ pub enum CmdlineRepair {
     /// entries the repair patched.
     CmdlineFile {
         /// The file names of the loader entries the repair patched.
-        entries: Vec<String>,
+        entries: Vec<String>
     },
     /// The machine holds no known boot loader configuration.
-    NotFound,
+    NotFound
 }
 
 /// Repair the kernel command line wherever the boot loader keeps it.
@@ -134,7 +134,9 @@ pub fn repair_kernel_cmdline(params: &[String]) -> AppResult<CmdlineRepair> {
 
     if Path::new(SDBOOT_CMDLINE).exists() {
         let entries = repair_cmdline_file(params)?;
-        return Ok(CmdlineRepair::CmdlineFile { entries });
+        return Ok(CmdlineRepair::CmdlineFile {
+            entries
+        });
     }
 
     Ok(CmdlineRepair::NotFound)
@@ -160,7 +162,9 @@ fn repair_grub(params: &[String]) -> AppResult<CmdlineRepair> {
         .output()
         .is_ok_and(|output| output.status.success());
 
-    Ok(CmdlineRepair::Grub { rebuilt: succeeded })
+    Ok(CmdlineRepair::Grub {
+        rebuilt: succeeded
+    })
 }
 
 /// The GRUB defaults content with the hiding argument dropped and the missing

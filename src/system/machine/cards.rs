@@ -126,7 +126,7 @@ pub fn gpu() -> Option<GpuInfo> {
             vram_total,
             vram_used,
             gtt_total,
-            driver,
+            driver
         });
     }
 
@@ -165,6 +165,6 @@ pub fn npu() -> Option<NpuInfo> {
 
     Some(NpuInfo {
         device: device.to_string_lossy().to_string(),
-        driver,
+        driver
     })
 }

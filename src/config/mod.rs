@@ -87,8 +87,8 @@ pub(crate) fn backup_config_file(path: &Path) -> AppResult<PathBuf> {
     let backup_dir = path
         .parent()
         .ok_or_else(|| AppError::ConfigInvalid {
-            path: path.display().to_string(),
-            reason: "no parent directory".to_string(),
+            path:   path.display().to_string(),
+            reason: "no parent directory".to_string()
         })?
         .join("backups");
     std::fs::create_dir_all(&backup_dir)?;

@@ -38,8 +38,8 @@ pub fn memory() -> MemoryInfo {
     }
 
     MemoryInfo {
-        total: total.saturating_mul(1024),
+        total:     total.saturating_mul(1024),
         available: available.saturating_mul(1024),
-        swap: swap.saturating_mul(1024),
+        swap:      swap.saturating_mul(1024)
     }
 }

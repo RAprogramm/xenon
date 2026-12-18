@@ -12,7 +12,7 @@ use std::path::{Path, PathBuf};
 
 use crate::{
     dev::{git_output, repo_root},
-    error::{AppError, AppResult},
+    error::{AppError, AppResult}
 };
 
 /// The hooks this binary serves.
@@ -61,7 +61,7 @@ fn hooks_dir() -> AppResult<PathBuf> {
 /// The binary the hooks point at.
 fn binary() -> AppResult<PathBuf> {
     std::env::current_exe().map_err(|error| AppError::Generic {
-        message: format!("cannot find this binary: {error}"),
+        message: format!("cannot find this binary: {error}")
     })
 }
 
@@ -89,7 +89,7 @@ pub fn install() -> AppResult<bool> {
     let root = repo_root();
     if !root.join(".git").exists() {
         crate::cli::output::info(
-            "This is not a git repository, so there are no hooks to install.",
+            "This is not a git repository, so there are no hooks to install."
         );
         return Ok(false);
     }
@@ -194,10 +194,12 @@ pub fn status() -> AppResult<bool> {
 pub fn run(hook: &str) -> AppResult<bool> {
     match hook {
         "pre-commit" => {
-            let passed = crate::dev::check::run(crate::dev::check::CheckOptions { full: false })?;
+            let passed = crate::dev::check::run(crate::dev::check::CheckOptions {
+                full: false
+            })?;
             if !passed {
                 return Err(AppError::Generic {
-                    message: "the checks failed — the commit was not made".to_string(),
+                    message: "the checks failed — the commit was not made".to_string()
                 });
             }
             Ok(true)
@@ -206,13 +208,13 @@ pub fn run(hook: &str) -> AppResult<bool> {
             let decision = crate::dev::prepush::Gate::run_from_stdin()?;
             if decision == crate::dev::prepush::Decision::Stop {
                 return Err(AppError::Generic {
-                    message: "the pre-push gate stopped this push".to_string(),
+                    message: "the pre-push gate stopped this push".to_string()
                 });
             }
             Ok(true)
         }
         other => Err(AppError::Generic {
-            message: format!("unknown hook: {other}"),
-        }),
+            message: format!("unknown hook: {other}")
+        })
     }
 }

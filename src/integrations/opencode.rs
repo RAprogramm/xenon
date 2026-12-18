@@ -14,7 +14,7 @@ use crate::{
     config::Config,
     error::{AppError, AppResult},
     integrations::settings::{backup_settings_announced, read_settings, write_settings},
-    registry::models::{ModelKey, ModelRegistry},
+    registry::models::{ModelKey, ModelRegistry}
 };
 
 /// The settings file `OpenCode` reads.
@@ -44,7 +44,7 @@ fn model_limits(key: ModelKey) -> (String, u64, u64) {
         ModelRegistry::from_key(key)
             .context
             .unwrap_or(DEFAULT_CONTEXT),
-        DEFAULT_OUTPUT,
+        DEFAULT_OUTPUT
     )
 }
 
@@ -54,7 +54,7 @@ pub enum SyncAction {
     /// Register the provider and, optionally, one model.
     Sync,
     /// Remove one model from the provider.
-    Remove,
+    Remove
 }
 
 /// The provider skeleton with the name, the package, and the server address.
@@ -63,7 +63,7 @@ fn provider_skeleton(base_url: &str) -> Map<String, Value> {
     provider.insert("name".to_string(), Value::String("Xenon".to_string()));
     provider.insert(
         "package".to_string(),
-        Value::String("@opencode/ai/providers/openai-compatible".to_string()),
+        Value::String("@opencode/ai/providers/openai-compatible".to_string())
     );
 
     let mut settings = Map::new();
@@ -88,7 +88,7 @@ fn provider_credentials(provider: &mut Map<String, Value>, api_key: &str) {
     } else {
         headers.insert(
             "Authorization".to_string(),
-            Value::String(format!("Bearer {{env:{API_KEY_ENV}}}")),
+            Value::String(format!("Bearer {{env:{API_KEY_ENV}}}"))
         );
     }
 
@@ -103,7 +103,7 @@ fn provider_credentials(provider: &mut Map<String, Value>, api_key: &str) {
     } else {
         provider.insert(
             "env".to_string(),
-            Value::Array(vec![Value::String(API_KEY_ENV.to_string())]),
+            Value::Array(vec![Value::String(API_KEY_ENV.to_string())])
         );
     }
 }
@@ -132,7 +132,7 @@ fn register_model(root: &mut Map<String, Value>, models: &mut Map<String, Value>
         serde_json::json!({
             "context": limit_context,
             "output": limit_output,
-        }),
+        })
     );
     models.insert(id.to_string(), Value::Object(entry));
 
@@ -145,7 +145,7 @@ fn register_model(root: &mut Map<String, Value>, models: &mut Map<String, Value>
 fn unregister_model(
     root: &mut Map<String, Value>,
     models: &mut Map<String, Value>,
-    key: ModelKey,
+    key: ModelKey
 ) -> bool {
     let id = key.as_str();
     let legacy = key.upstream_key();
@@ -194,7 +194,7 @@ fn unregister_model(
 pub fn sync_opencode_config(
     config: &Config,
     action: SyncAction,
-    model: Option<&str>,
+    model: Option<&str>
 ) -> AppResult<bool> {
     let key = model.map(str::parse::<ModelKey>).transpose()?;
 
@@ -203,7 +203,7 @@ pub fn sync_opencode_config(
     let port = config.get::<u16>("PORT", "PORT", 0);
     if port == 0 {
         return Err(AppError::Generic {
-            message: "Xenon is not configured yet. Run `xenon init` first.".to_string(),
+            message: "Xenon is not configured yet. Run `xenon init` first.".to_string()
         });
     }
 
@@ -212,13 +212,13 @@ pub fn sync_opencode_config(
 
     let data = read_settings(&path)?;
     let mut root = data.as_object().cloned().ok_or_else(|| AppError::Generic {
-        message: format!("{} is not a JSON object.", path.display()),
+        message: format!("{} is not a JSON object.", path.display())
     })?;
     let before = data;
 
     root.insert(
         "$schema".to_string(),
-        Value::String("https://opencode.ai/config.json".to_string()),
+        Value::String("https://opencode.ai/config.json".to_string())
     );
 
     let mut providers = root
@@ -254,7 +254,7 @@ pub fn sync_opencode_config(
         SyncAction::Remove => {
             let Some(key) = key else {
                 return Err(AppError::Generic {
-                    message: "Usage: xenon integrations opencode remove <model>".to_string(),
+                    message: "Usage: xenon integrations opencode remove <model>".to_string()
                 });
             };
 

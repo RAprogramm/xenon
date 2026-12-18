@@ -8,7 +8,7 @@ use std::process::Command;
 use crate::{
     cli::output::{have, heading, ok, scheme},
     error::{AppError, AppResult},
-    system::check::{PARAM_GTT_SIZE, PARAM_IOMMU, PARAM_IOMMU_OFF, PARAM_TTM},
+    system::check::{PARAM_GTT_SIZE, PARAM_IOMMU, PARAM_IOMMU_OFF, PARAM_TTM}
 };
 
 /// Run all preflight checks.
@@ -37,7 +37,7 @@ fn check_tools() -> AppResult<()> {
     let tools = [
         ("git", "cloning and updates"),
         ("curl", "downloads and API calls"),
-        ("podman", "container runtime"),
+        ("podman", "container runtime")
     ];
 
     for (tool, purpose) in tools {
@@ -47,7 +47,7 @@ fn check_tools() -> AppResult<()> {
             return Err(AppError::Generic {
                 message: format!(
                     "Missing required tool: {tool} ({purpose}). Install it and run `xenon init` again."
-                ),
+                )
             });
         }
     }
@@ -72,7 +72,7 @@ fn check_sudo() -> AppResult<()> {
         return Err(AppError::Generic {
             message:
                 "sudo requires a password. Run `sudo -v` first, then run `xenon setup` again."
-                    .to_string(),
+                    .to_string()
         });
     }
 
@@ -99,13 +99,13 @@ fn check_gpu_access() -> AppResult<()> {
 
     if !access.complete() {
         warn(
-            "The graphics device is out of reach. Your user is probably not in the 'render' and 'video' groups.",
+            "The graphics device is out of reach. Your user is probably not in the 'render' and 'video' groups."
         );
         warn("Fix it with: sudo usermod -aG render,video $USER");
         warn("Then log out and log back in.");
         return Err(AppError::Generic {
             message: "Graphics access is not set up. Fix the groups and run `xenon setup` again."
-                .to_string(),
+                .to_string()
         });
     }
 
@@ -121,7 +121,7 @@ fn check_kernel_version() -> AppResult<()> {
 
     let (major, minor) =
         crate::system::check::kernel_version(&version_str).ok_or_else(|| AppError::Generic {
-            message: format!("Could not parse kernel version: {version_str}"),
+            message: format!("Could not parse kernel version: {version_str}")
         })?;
 
     let minimum = crate::system::check::MINIMUM_KERNEL;
@@ -145,7 +145,7 @@ fn check_kernel_version() -> AppResult<()> {
             message: format!(
                 "The kernel is too old. Upgrade to {minimum_text} or newer and run `xenon setup` \
                  again."
-            ),
+            )
         });
     }
 

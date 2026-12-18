@@ -6,7 +6,7 @@
 use crate::{
     cli::output::{ask_yes_no, info, ok, warn},
     config::Config,
-    error::{AppError, AppResult},
+    error::{AppError, AppResult}
 };
 
 /// Upgrade the engine: pull the image, rewrite the configuration, prune the
@@ -25,22 +25,22 @@ use crate::{
 pub async fn upgrade_engine(
     config: &mut Config,
     image_override: Option<String>,
-    yes: bool,
+    yes: bool
 ) -> AppResult<()> {
     let current_image = config
         .halogen_image
         .clone()
         .ok_or_else(|| AppError::ConfigInvalid {
-            path: config.source_path.as_ref().map_or_else(
+            path:   config.source_path.as_ref().map_or_else(
                 || "unknown".to_string(),
-                |source| source.display().to_string(),
+                |source| source.display().to_string()
             ),
-            reason: "HALOGEN_IMAGE not set".to_string(),
+            reason: "HALOGEN_IMAGE not set".to_string()
         })?;
 
     let new_image = image_override.as_deref().map_or_else(
         || current_image.clone(),
-        crate::config::images::normalize_image,
+        crate::config::images::normalize_image
     );
 
     let changed = engine_changed(&current_image, &new_image);
@@ -58,7 +58,7 @@ pub async fn upgrade_engine(
     crate::config::loader::rewrite_config_key(
         config.configured_source_path()?,
         "HALOGEN_IMAGE",
-        &new_image,
+        &new_image
     )?;
 
     let tag = crate::config::images::tag_of(&new_image);
@@ -109,7 +109,7 @@ fn stop_server_if_running(yes: bool) -> AppResult<()> {
 
     if !yes && !ask_yes_no("Halogen Flash is running. Stop it to upgrade?", true)? {
         return Err(AppError::Generic {
-            message: "The upgrade needs the server stopped. Run `xenon stop` first.".to_string(),
+            message: "The upgrade needs the server stopped. Run `xenon stop` first.".to_string()
         });
     }
 

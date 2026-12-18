@@ -9,7 +9,7 @@ use crate::{
     error::AppResult,
     npu::load_manifest,
     registry::npu::npu_dir,
-    system::check::{PARAM_IOMMU_OFF, cmdline_hides_npu, is_passthrough},
+    system::check::{PARAM_IOMMU_OFF, cmdline_hides_npu, is_passthrough}
 };
 
 /// Check host gates for NPU.
@@ -38,8 +38,8 @@ pub async fn host_check(config: &Config) -> AppResult<()> {
         }
         None => field(
             "Device",
-            &colors.colorize("red", "/dev/accel/accel0 is missing"),
-        ),
+            &colors.colorize("red", "/dev/accel/accel0 is missing")
+        )
     }
 
     print_firmware();
@@ -82,7 +82,7 @@ enum IommuState {
     /// The IOMMU runs in translated mode.
     Translated,
     /// The machine reports no IOMMU groups at all.
-    Absent,
+    Absent
 }
 
 impl IommuState {

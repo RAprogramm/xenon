@@ -15,7 +15,7 @@ pub const MODEL_PAGES: &[(&str, &str, &str)] = &[
     ("qwen27b", "Qwen3.8-27B", "qwen3.8-27b"),
     ("qwen4-35b", "Qwen4-35B-A3B", "qwen4-35b-a3b"),
     ("inkling", "Inkling-2-Mini", "inkling-preview"),
-    ("flint", "Flint", "flint-preview"),
+    ("flint", "Flint", "flint-preview")
 ];
 
 /// Find the weights repository the upstream names.
@@ -41,7 +41,7 @@ pub fn find_hf_repo(text: &str) -> Option<String> {
     for marker in [
         "hf download ",
         "huggingface-cli download ",
-        "HALOGEN_DOWNLOAD=",
+        "HALOGEN_DOWNLOAD="
     ] {
         let mut search = text;
         while let Some(position) = search.find(marker) {

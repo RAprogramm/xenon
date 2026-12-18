@@ -8,11 +8,11 @@ use comfy_table::{Cell, Color, ContentArrangement, Table, presets};
 use super::{
     output::{ModelRowState, SearchStatus, StatusOutput},
     report::config_exists,
-    text::update_checked_text,
+    text::update_checked_text
 };
 use crate::{
     cli::output::{ColorScheme, MARKER_OK, MARKER_WARN, field, fmt_count, fmt_num},
-    registry::models::ModelKey,
+    registry::models::ModelKey
 };
 
 /// Print the section about the CLI itself: the version and the install.
@@ -31,7 +31,7 @@ pub fn print_cli(colors: &ColorScheme) {
     };
     let value = stale.map_or_else(
         || format!("{install} · up to date"),
-        |reason| format!("{install} · {reason}"),
+        |reason| format!("{install} · {reason}")
     );
     crate::cli::output::field("Install", &format!("{mark} {value}"));
 }
@@ -39,7 +39,7 @@ pub fn print_cli(colors: &ColorScheme) {
 fn size_cell(gib: Option<f64>) -> Cell {
     gib.map_or_else(
         || Cell::new("—").fg(Color::DarkGrey),
-        |gib| Cell::new(format!("{gib:.1} GiB")).fg(Color::Green),
+        |gib| Cell::new(format!("{gib:.1} GiB")).fg(Color::Green)
     )
 }
 
@@ -121,7 +121,7 @@ impl StatusOutput {
         for row in rows {
             let state = match row.state {
                 ModelRowState::Ready => "ready · answers",
-                ModelRowState::Served => "served",
+                ModelRowState::Served => "served"
             };
             table.add_row(vec![
                 Cell::new(row.label),
@@ -145,7 +145,7 @@ impl StatusOutput {
         if self.version.is_none() && !self.is_running() {
             return colors.colorize(
                 "yellow",
-                &format!("{MARKER_WARN} not installed — run `xenon init`"),
+                &format!("{MARKER_WARN} not installed — run `xenon init`")
             );
         }
         if self.is_running() {
@@ -213,7 +213,7 @@ impl StatusOutput {
         let (prompt_tok_s, prompt_total, gen_total) = (
             self.prompt_tok_s?,
             self.prompt_tokens_total?,
-            self.generated_tokens_total?,
+            self.generated_tokens_total?
         );
         Some(format!(
             "{} {} prompt at {:.0} tok/s · {} generated",
@@ -242,7 +242,7 @@ impl StatusOutput {
         Some(match percent {
             0..=69 => format!("{} {text}", colors.colorize("green", MARKER_OK)),
             70..=89 => format!("{} {text}", colors.colorize("yellow", MARKER_WARN)),
-            _ => format!("{} {text}", colors.colorize("red", MARKER_WARN)),
+            _ => format!("{} {text}", colors.colorize("red", MARKER_WARN))
         })
     }
 
@@ -278,7 +278,7 @@ impl StatusOutput {
                     "{} {hint} · {checked}",
                     colors.colorize("yellow", MARKER_WARN)
                 )
-            },
+            }
         )
     }
 
@@ -296,7 +296,7 @@ impl StatusOutput {
             SearchStatus::NotSetup => format!(
                 "{} off — not set up: xenon search install",
                 colors.colorize("yellow", MARKER_WARN)
-            ),
+            )
         }
     }
 
@@ -322,8 +322,8 @@ impl StatusOutput {
                 )),
                 None => crate::cli::output::hint(
                     "Next: load a model — `xenon model use <model>` · \
-                     the report — `xenon model status`, the table — `xenon model list`",
-                ),
+                     the report — `xenon model status`, the table — `xenon model list`"
+                )
             }
             return;
         }

@@ -7,13 +7,13 @@ use std::{
     collections::BTreeMap,
     path::PathBuf,
     sync::{OnceLock, RwLock},
-    time::{SystemTime, UNIX_EPOCH},
+    time::{SystemTime, UNIX_EPOCH}
 };
 
 use super::model::{IMAGE_REPOSITORY, UpstreamImage, UpstreamModel, UpstreamRegistry};
 use crate::{
     error::{AppError, AppResult},
-    paths::cache_dir,
+    paths::cache_dir
 };
 
 /// How long a cached answer stays fresh.
@@ -40,7 +40,7 @@ pub fn current() -> UpstreamRegistry {
 pub fn current_model(key: &str) -> Option<UpstreamModel> {
     holder().read().map_or_else(
         |_| initial_registry().models.get(key).cloned(),
-        |registry| registry.models.get(key).cloned(),
+        |registry| registry.models.get(key).cloned()
     )
 }
 
@@ -76,7 +76,7 @@ fn initial_registry() -> UpstreamRegistry {
 /// Returns an error when the embedded snapshot does not parse.
 pub fn embedded() -> AppResult<UpstreamRegistry> {
     serde_json::from_str(EMBEDDED_SNAPSHOT).map_err(|error| AppError::Generic {
-        message: format!("the embedded upstream snapshot does not parse: {error}"),
+        message: format!("the embedded upstream snapshot does not parse: {error}")
     })
 }
 
@@ -84,11 +84,11 @@ pub fn embedded() -> AppResult<UpstreamRegistry> {
 fn empty_registry() -> UpstreamRegistry {
     UpstreamRegistry {
         fetched_at: 0,
-        image: UpstreamImage {
+        image:      UpstreamImage {
             repository: IMAGE_REPOSITORY.to_string(),
-            tags: Vec::new(),
+            tags:       Vec::new()
         },
-        models: BTreeMap::new(),
+        models:     BTreeMap::new()
     }
 }
 

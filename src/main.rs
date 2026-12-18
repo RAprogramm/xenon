@@ -23,7 +23,7 @@ async fn main() -> ExitCode {
     if let Some(hook) = xenon::dev::hooks::invoked_hook() {
         return match xenon::dev::hooks::run(&hook) {
             Ok(_) => ExitCode::SUCCESS,
-            Err(error) => fail(&error),
+            Err(error) => fail(&error)
         };
     }
 
