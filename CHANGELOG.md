@@ -5,6 +5,15 @@ All notable changes are generated from the commit history by `xenon dev changelo
 ## Unreleased
 
 ### Added
+- the model tab names the context window beside the positions held
+- the panel splits server runtime from model state and shows the compaction moment
+- the widget tracks requests, busy time, drafter acceptance and the compaction moment
+- the status report carries requests, busy time, drafter acceptance and KV compactions
+- expand the NPU sidecars and split the rates between panel and widget
+- widget rates are the current window speed, not the lifetime average
+- Mandara panel shows activity status first with icons
+- content-sized desktop widget and height-fitted Mandara panel
+- Mandara widget tabs, pretty log, and status refresh fix
 - add the widget command for the Mandara status plugin
 - machine-readable status output and the flat status report
 - unified status symbols and the shared report layer
@@ -64,6 +73,45 @@ All notable changes are generated from the commit history by `xenon dev changelo
 
 
 ### Changed
+- share the remaining repeated blocks
+- drop the dead refresh, dev and integrations code
+- share the setup and system logic
+- drop the dead setup and system code
+- share the npu and weights mechanics
+- drop the dead npu and weights code
+- share the config and image helpers
+- drop the dead config and models code
+- bound the log reads and share the atomic write
+- drop dead cli exports and share the repeated logic
+- tighten the server probe and status loops
+- reuse the shared server helpers and drop dead code
+- fetch the catalog pages concurrently and leaner in the registry
+- share the registry helpers instead of local copies
+- drop the dead registry code paths
+- share the user systemd helpers between the widget and the NPU autostart
+- share one async podman image check instead of three copies
+- split the upstream fetch module into catalog and image
+- split the registry module into dir, size and state submodules
+- split the config loader module into parse, read and edit submodules
+- split the use command module into switch, launch, selection and options
+- split the cli output module into colors, text, numbers, checks and prompt
+- split the machine module into info, cpu, memory, cards and host
+- split the server module into paths, probe, state, preflight, search and container
+- move the config type into its own module
+- split the registry npu module into model, manifest and queries
+- split the server run module into startup, signals and connection
+- split the model table module into cells, display and print
+- split the machine check module into model, params, requirements and device
+- split the widget handler into env, log and systemd modules
+- split the weights downloader into ladder, tools and curl modules
+- split the search module into cmd, paths, service and settings
+- split the config writer into core, server, policy and runtime sections
+- split the npu host module into check, firmware and install
+- split the container module into args and spec
+- split the status module into output, query, text, print and report
+- split the upstream module into model, cache, engine, docs and fetch
+- share the cache folder, the grub command and the permission helper
+- remove every clippy allow by fixing the types behind them
 - move the state and cache dirs to xenon
 - rename the project to xenon
 - split the weights module by job
@@ -260,9 +308,32 @@ All notable changes are generated from the commit history by `xenon dev changelo
 - say Halogen up front and name the hardware it is validated on
 - show argument levels and grouping in the help listing
 - describe the search service and the plugin commands
+- setup no longer hashes the checkpoint
+- bring how-it-works in line with the setup changes
+- list kernel params last; changelog 1.1.0-rc.2
+- bring the docs in line with the preflight
 
 
 ### Fixed
+- announce the OpenCode change only when the settings change
+- autoload the last used model at start and report a stopped server as stopped
+- tell resident NPU models from registered and sync Claude Code on switch
+- make the upgrade and switch paths safe and honest
+- make the setup and system checks correct
+- make the npu fetch and progress paths self-healing
+- make the config and image size paths correct
+- create the private temporary with owner-only permissions from the first byte
+- make the log view correct and the completions load lenient
+- make the server status and startup paths honest
+- the bar shows the window speed and the widget shows current and average rates
+- the bar shows the lifetime decode average, not the window speed
+- the model tab shows the live context over the window, not the KV pool
+- the state roundtrip test targets a path instead of moving the environment
+- the widget log keeps the events between requests, not the per-request metric line
+- the widget prefill rate carries the last prefill through decode-only windows
+- widget log carries the whole server startup block
+- cut Mandara log entries to one line each in panel and widget
+- Mandara widget status no longer refreshing after first load
 - clean the options config that re-appends the hiding parameter after a kernel update
 - keep the status detail columns aligned and the watch clear off a pipe
 - name the model the shared container actually runs when stopping
@@ -436,6 +507,9 @@ All notable changes are generated from the commit history by `xenon dev changelo
 
 
 ### Maintenance
+- restore the nightly formatting
+- anchor the search ignore rule to the repo root and add the search module files
+- remove a stray blank line the formatter flagged
 - format with the nightly rustfmt
 - format the lines the rename touched
 - bump the hfs plugin to 1.1.5 [skip ci]
@@ -456,27 +530,14 @@ All notable changes are generated from the commit history by `xenon dev changelo
 
 
 ### Other
+- RAGE
 - Merge branch 'main' of github.com:RAprogramm/halogen-flash-helper
 - Merge remote-tracking branch 'origin/main'
 - format the engine update verdict signature
 - Merge branch 'main' of github.com:RAprogramm/fork-Qwen3.8-Halogen-Flash-Strix-Halo
-
-
-### Tests
-- cover the hf CLI ladder, all four outcomes
-- cover the start, stop, switch, and settings paths with stand-ins
-- add a read-only test suite
-
-## 1.4.2 - 2026-11-24
-
-### Other
 - Pin the default Halogen Flash version to 0.20.7
 
 Update the recommended image and the version examples in docs and refresh.sh.
-
-## 1.4.1 - 2026-11-24
-
-### Other
 - Document the any-IPv4 BIND_HOST and add the 1.4.1 changelog
 - Accept any IPv4 address in BIND_HOST
 
@@ -513,10 +574,6 @@ the selected model.
 
 Update the recommended image and the version examples in docs and
 refresh.sh.
-
-## 1.3.1 - 2026-10-28
-
-### Other
 - Pin the default Halogen Flash version to 0.18.17
 
 Update the recommended image and the version examples in the README,
@@ -553,10 +610,6 @@ refresh.sh now lists the older versions left on disk, says how much space they h
 - Swap in the 68 tok/s performance screenshot
 
 docs/assets/performance-68-tok-s.png replaces the 55 tok/s capture; the img size matches the new 850x331 aspect.
-
-## 1.2.2 - 2026-10-26
-
-### Other
 - Add the 1.2.2 changelog and refresh the version examples
 
 README documents updating to a specific version. Docs and script hints now show 0.18.16 instead of the older examples.
@@ -578,20 +631,8 @@ Every message that printed `…:latest` now names the version.
   of being offered a downgrade, and --image with an older version asks
   "Downgrade to vX?" first, defaulting to no.
 - run.sh: the start banner shows the version.
-
-## 1.2.1 - 2026-10-15
-
-### Other
 - Release v1.2.1
 - README.md - new banner image
-
-## 1.2.0-rc.1 - 2026-10-13
-
-### Documentation
-- setup no longer hashes the checkpoint
-
-
-### Other
 - Release v1.2.0-rc.1
 - Add message style guide for user-facing text; link it from AGENTS.md
 - Back up config before setup overwrites it; say when the model is not downloaded
@@ -841,56 +882,20 @@ the v2 download needs.
 - Added banner image
 - Improve, clean up README.md
 - drop the checkpoint sha256 checks; clarify the kernel-param prompt
-
-## 1.1.0-rc.3 - 2026-09-29
-
-### Documentation
-- bring how-it-works in line with the setup changes
-
-
-### Other
 - bullet the setup questions and note the kernel-param prompt
 - report weights sizes in GiB
 - default the kernel-param prompt to yes
 - offer to add the kernel params
 - honour a computed checkpoint hash mismatch
 - show the kernel-param commands where the check runs
-
-## 1.1.0-rc.2 - 2026-09-29
-
-### Documentation
-- list kernel params last; changelog 1.1.0-rc.2
-
-
-### Other
 - require python3 to read the repo's file listing
-
-## 1.1.0-rc.1 - 2026-09-28
-
-### Documentation
-- bring the docs in line with the preflight
-
-
-### Other
 - drop the inert --ulimit memlock flag
 - preflight phase — universal tool check, sudo gate, Ubuntu HWE kernel
 - offer to install curl
 - try 'uvx hf' as a downloader when the host hf CLI is absent
 - offer to install tuned; make the GRUB rebuild command family-aware
-
-## 1.0.0-rc.4 - 2026-09-24
-
-### Other
 - stay quiet when up to date; add --image and --verify
-
-## 1.0.0-rc.3 - 2026-09-23
-
-### Other
 - trim the prompts and apply the chosen version directly
-
-## 1.0.0-rc.2 - 2026-09-23
-
-### Other
 - fix the Ubuntu 24.04 list item
 - note the kernel 7.0 install for Ubuntu 24.04
 - Pin engine 0.13.5; refresh.sh upgrades to it
@@ -948,4 +953,10 @@ Test actual device access (/dev/kfd, /dev/dri/render*) rather than group members
 - Default reasoning effort to medium instead of the template's xhigh
 - Use ~/halogen-models for weights, matching the upstream quickstart
 - Initial commit: Qwen3.8-Flash-Next on Strix Halo via halogen-flash-server
+
+
+### Tests
+- cover the hf CLI ladder, all four outcomes
+- cover the start, stop, switch, and settings paths with stand-ins
+- add a read-only test suite
 

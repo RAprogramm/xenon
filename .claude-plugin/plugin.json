@@ -7,5 +7,5 @@
   "description": "Run and manage the Halogen Flash server from Claude Code: status, start, stop, restart, model table, model switching, install, delete, setup, and NPU controls",
   "hooks": "./.claude/hooks/hooks.json",
   "name": "xenon",
-  "version": "1.1.5"
+  "version": "1.1.6"
 }
