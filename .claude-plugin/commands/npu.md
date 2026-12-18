@@ -1,6 +1,6 @@
 ---
 category: Server
-description: Manage the NPU sidecar models
+description: The NPU sidecar models: status, list, check, update, probe, serve, stop, autostart
 argument-hint: [status|list|check|update|probe|host-check|host-install|serve|autostart ...]
 order: 25
 ---

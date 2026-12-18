@@ -1,5 +1,7 @@
 <div align="center">
 
+<img width="160" height="160" alt="Xenon" src="docs/assets/logo-neon.png" />
+
 # Xenon on AMD Strix Halo
 
 **Complete, tested management for [Halogen Flash Server](https://github.com/peonist-ai/halogen-flash-server) and its models — Qwen3.8-Flash-Next and the NPU sidecars — from one CLI.**
@@ -133,7 +135,7 @@ The `/xenon` surface, generated from the plugin's command files (`xenon dev read
 | Server | `/xenon:stop` | Stop the server and all models on it |
 | Server | `/xenon:restart (reload)` | Restart the running or last used model |
 | Server | `/xenon:serve` | Serve the NPU models only — image generation, embeddings, speech — without the big model |
-| Server | `/xenon:npu [status\|list\|check\|update\|probe\|host-check\|host-install\|serve\|autostart ...]` | Manage the NPU sidecar models |
+| Server | `/xenon:npu [status\|list\|check\|update\|probe\|host-check\|host-install\|serve\|autostart ...]` | The NPU sidecar models: status, list, check, update, probe, serve, stop, autostart |
 | Models | `/xenon:install <model>` | Install a model: download the weights and pull the image |
 | Models | `/xenon:use [model] [--force] [--log] [--lowvram]` | Switch to a model: stop the current one and wait for the new one |
 | Models | `/xenon:models [filter] [--group] [--sort] [--reverse] [--names-only]` | List the main and NPU models in a grouped table |

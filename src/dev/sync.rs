@@ -52,7 +52,7 @@ const SOURCES: &[Source] = &[
     },
     Source {
         file:  "npu",
-        path:  &["npu"],
+        path:  &["model", "npu"],
         fixed: None
     },
     Source {
@@ -87,7 +87,7 @@ const SOURCES: &[Source] = &[
     },
     Source {
         file:  "serve",
-        path:  &["npu", "serve"],
+        path:  &["model", "npu", "serve"],
         fixed: None
     },
     Source {
