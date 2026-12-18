@@ -75,6 +75,26 @@ pub async fn get_json<T: serde::de::DeserializeOwned>(
     })
 }
 
+/// Make a POST request with a JSON body and check if the response is
+/// successful.
+///
+/// # Errors
+///
+/// Returns an error when the request fails.
+pub async fn post_json_ok(
+    client: &Client,
+    url: &str,
+    api_key: &str,
+    body: &serde_json::Value
+) -> AppResult<bool> {
+    let mut req = client.post(url);
+    if !api_key.is_empty() {
+        req = req.header("Authorization", format!("Bearer {api_key}"));
+    }
+    let response = req.json(body).send().await?;
+    Ok(response.status().is_success())
+}
+
 /// The id of the first model the server reports on `/v1/models`.
 ///
 /// The answer is `None` when the server does not answer successfully or names

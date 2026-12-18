@@ -12,6 +12,12 @@ use crate::error::AppResult;
 /// How long a single probe waits for the server to answer.
 const PROBE_TIMEOUT: Duration = Duration::from_secs(3);
 
+/// How long the generation probe waits for one completion.
+///
+/// A cold checkpoint can take tens of seconds for the first tokens, so this
+/// is far longer than the transport probe.
+const GENERATION_TIMEOUT: Duration = Duration::from_secs(60);
+
 /// Check if server answers on the given port.
 ///
 /// A server that is not listening answers `false` instead of an error, so a
@@ -36,6 +42,25 @@ async fn server_answers_with(client: &Client, port: u16, api_key: &str) -> bool 
         .unwrap_or(false)
 }
 
+/// Check that the server completes a request, not just answers one.
+///
+/// A port that answers is transport-proof; a model that produces a completion
+/// is output-proof. The probe asks the small completion with the stable
+/// client model name, so a server that passes it serves the name the clients
+/// use. A server that fails or times out answers `false`, and the wait loop
+/// keeps polling.
+async fn server_generates(client: &Client, port: u16, api_key: &str) -> bool {
+    let url = format!("http://127.0.0.1:{port}/v1/chat/completions");
+    let body = serde_json::json!({
+        "model": crate::integrations::CLIENT_MODEL_ALIAS,
+        "messages": [{"role": "user", "content": "ping"}],
+        "max_tokens": 1
+    });
+    crate::http::post_json_ok(client, &url, api_key, &body)
+        .await
+        .unwrap_or(false)
+}
+
 /// How long a start waits for the server to answer.
 ///
 /// `READY_TIMEOUT` sets the wait in seconds, so a slow disk or a big
@@ -51,7 +76,7 @@ pub fn ready_timeout() -> Duration {
 /// Why the wait for the server ended.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum WaitEnded {
-    /// The server answers.
+    /// The server answers and completes a request.
     Answered,
     /// The process that starts the server stopped before the answer.
     StarterStopped,
@@ -61,8 +86,10 @@ pub enum WaitEnded {
 
 /// Poll the server until it answers, its starter stops, or time runs out.
 ///
-/// One HTTP client serves the whole loop, so every poll reuses the same
-/// connections.
+/// Answering the port is not enough: a server that answers but cannot
+/// complete a request is not ready, so every poll that gets a transport
+/// answer also asks for one small completion. One HTTP client serves the
+/// whole loop, so every poll reuses the same connections.
 ///
 /// # Arguments
 ///
@@ -81,10 +108,13 @@ pub async fn wait_until_answers(
     mut alive: impl FnMut() -> bool
 ) -> AppResult<WaitEnded> {
     let client = crate::http::client_with_timeout(PROBE_TIMEOUT)?;
+    let generation = crate::http::client_with_timeout(GENERATION_TIMEOUT)?;
     let started = Instant::now();
 
     loop {
-        if server_answers_with(&client, port, api_key).await {
+        if server_answers_with(&client, port, api_key).await
+            && server_generates(&generation, port, api_key).await
+        {
             return Ok(WaitEnded::Answered);
         }
         if !alive() {
@@ -160,5 +190,27 @@ mod tests {
             .await
             .unwrap();
         assert_eq!(outcome, WaitEnded::Answered);
+    }
+
+    #[tokio::test]
+    async fn a_wait_does_not_end_while_the_server_cannot_generate() {
+        use tokio::io::AsyncWriteExt;
+
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let port = listener.local_addr().unwrap().port();
+        tokio::spawn(async move {
+            while let Ok((mut socket, _)) = listener.accept().await {
+                let _ = socket
+                    .write_all(
+                        b"HTTP/1.1 500 Internal Server Error\r\ncontent-length: 2\r\n\r\n{}"
+                    )
+                    .await;
+            }
+        });
+
+        let outcome = wait_until_answers(port, "", Duration::from_millis(50), || true)
+            .await
+            .unwrap();
+        assert_eq!(outcome, WaitEnded::TimedOut);
     }
 }
