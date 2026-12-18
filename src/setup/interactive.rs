@@ -262,7 +262,7 @@ fn prompt_npu_models(config: &mut Config) -> AppResult<()> {
     let device = npu_device_for_container(config);
     if device.is_none() {
         info("No NPU device here (/dev/accel/accel0), so no NPU model is named.");
-        info("Run `xenon npu host-check` to see what it takes.");
+        info("Run `xenon model npu host-check` to see what it takes.");
         return Ok(());
     }
 

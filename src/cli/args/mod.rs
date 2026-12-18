@@ -61,13 +61,9 @@ pub enum Commands {
     /// Manage the models: list, install, remove, switch, and the NPU sidecars.
     ///
     /// The NPU sidecars carry the small jobs: image generation, embeddings,
-    /// and speech. They live under `xenon model npu` and `xenon npu`.
+    /// and speech. They live under `xenon model npu`.
     #[command(subcommand, name = "model", alias = "models")]
     Model(ModelsCmd),
-
-    /// Manage the NPU sidecar models.
-    #[command(subcommand)]
-    Npu(NpuCommand),
 
     /// Manage the web search service.
     #[command(subcommand)]

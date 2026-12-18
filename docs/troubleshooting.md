@@ -16,7 +16,7 @@ every requirement the machine does not meet, each with the way to fix it.
 The usual ones:
 
 - **No accelerator** — the machine has no XDNA device. `amd_iommu=off` in the
-  kernel command line hides it from its driver. `xenon npu host-install` removes
+  kernel command line hides it from its driver. `xenon model npu host-install` removes
   it from every boot config the machine keeps — including the CachyOS options
   config that a kernel update appends to the boot entries — then reboot.
 - **No unified memory** — the card maps less than 96 GiB. Add

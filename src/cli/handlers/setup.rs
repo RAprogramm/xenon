@@ -195,7 +195,7 @@ pub async fn update(config: &Config) -> AppResult<()> {
         field(
             "NPU models",
             &format!(
-                "{named} — check them: `xenon npu check`, fetch the missing: `xenon upgrade --npu`"
+                "{named} — check them: `xenon model npu check`, fetch the missing: `xenon upgrade --npu`"
             )
         );
     }

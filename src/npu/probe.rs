@@ -30,7 +30,7 @@ pub async fn probe_npu_models(config: &Config) -> AppResult<()> {
     let sides = resident_sidecars(config).await?;
     if sides.is_empty() {
         println!("The server holds no NPU model, so the accelerator is not loaded.");
-        println!("`xenon npu host-check` says what holds it back.");
+        println!("`xenon model npu host-check` says what holds it back.");
         return Ok(());
     }
 

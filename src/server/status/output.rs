@@ -146,7 +146,7 @@ impl StatusOutput {
             let stop = if self.npu_sidecars.is_empty() {
                 "xenon start"
             } else {
-                "xenon npu serve"
+                "xenon model npu serve"
             };
             rows.push(ModelRow {
                 id:           key.to_string(),
@@ -162,7 +162,7 @@ impl StatusOutput {
                 label:        id.clone(),
                 state:        ModelRowState::Served,
                 memory_bytes: crate::registry::npu::model_size_bytes(id),
-                stop_command: format!("xenon npu stop {id}")
+                stop_command: format!("xenon model npu stop {id}")
             });
         }
         rows

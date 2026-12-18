@@ -54,7 +54,7 @@ pub async fn autostart_status(_config: &Config) -> AppResult<()> {
             "Autostart",
             &format!("on, but it starts {target}, which is not there anymore")
         );
-        crate::cli::output::info("Rewrite it: `xenon npu autostart on`");
+        crate::cli::output::info("Rewrite it: `xenon model npu autostart on`");
         return Ok(());
     }
 
@@ -70,7 +70,7 @@ pub async fn autostart_status(_config: &Config) -> AppResult<()> {
         field("Autostart", "on — the server starts at login");
     } else {
         field("Autostart", "the unit is there but not enabled");
-        crate::cli::output::info("Enable it: `xenon npu autostart on`");
+        crate::cli::output::info("Enable it: `xenon model npu autostart on`");
     }
 
     Ok(())
@@ -123,11 +123,11 @@ WantedBy=default.target
     systemctl(&["enable", SERVICE_NAME]).await?;
 
     if crate::server::running_model_key()?.is_some() {
-        info("The server starts at login now. Undo: `xenon npu autostart off`");
+        info("The server starts at login now. Undo: `xenon model npu autostart off`");
         info("A full model runs now, so nothing changes until the next boot.");
     } else {
         systemctl(&["start", SERVICE_NAME]).await?;
-        ok("The server is up now and at every login. Undo: `xenon npu autostart off`");
+        ok("The server is up now and at every login. Undo: `xenon model npu autostart off`");
     }
 
     Ok(())

@@ -335,7 +335,7 @@ impl StatusOutput {
         }
         if self.model.is_none() {
             crate::cli::output::hint("Next: load a model — `xenon model use <model>`");
-            crate::cli::output::hint("Or serve the NPU models alone — `xenon npu serve`");
+            crate::cli::output::hint("Or serve the NPU models alone — `xenon model npu serve`");
         }
     }
 }

@@ -68,8 +68,8 @@ The upstream [claudejaune/Qwen3.8-Halogen-Flash-Strix-Halo](https://github.com/c
 
 | Area | What was added |
 |---|---|
-| **NPU sidecar** | `xenon npu`: serve the small NPU models **alone** (the server answers with no big model, the coder model moves in later), `host-check`/`host-install` for the IOMMU + fabric-clock gates, `autostart` at login, `probe` for live timings, `list`/`check`/`fetch`/`update` against the server's own manifest, and NPU manifest checks during `xenon upgrade` |
-| **One server, one port, one name** | the model is a *slot* in one server: `xenon npu serve` fills it with the small models, `xenon model use` takes the port back for the big model — no more port wars |
+| **NPU sidecar** | `xenon model npu`: serve the small NPU models **alone** (the server answers with no big model, the coder model moves in later), `host-check`/`host-install` for the IOMMU + fabric-clock gates, `autostart` at login, `probe` for live timings, `list`/`check`/`fetch`/`update` against the server's own manifest, and NPU manifest checks during `xenon upgrade` |
+| **One server, one port, one name** | the model is a *slot* in one server: `xenon model npu serve` fills it with the small models, `xenon model use` takes the port back for the big model — no more port wars |
 | **Model registry** | several models (`qwen`, `inkling`, `flint`) from one registry: `xenon model use`, `install`, `remove`, `list` share one source and last-used model state |
 | **Plugin + integrations** | `/xenon` commands for Claude Code and OpenCode run the local binary (no model request needed), with setup-time integration checks/config sync |
 | **Web search** | a local SearXNG service your Claude Code searches go through; settings survive plugin updates (machine-level folder) |
@@ -117,7 +117,7 @@ and the changelog from the history.
 
 The server needs **no terminal of its own**:
 
-1. **At login the server comes up by itself** — `xenon npu autostart on` writes a user unit that runs `xenon start` at login, so the machine answers with the last-used model the moment it boots.
+1. **At login the server comes up by itself** — `xenon model npu autostart on` writes a user unit that runs `xenon start` at login, so the machine answers with the last-used model the moment it boots.
 2. **For coding, start the last-used model** with `/xenon:start` in Claude Code/OpenCode (or `xenon start` in CLI) — the server comes up with the last-used model loaded. `/xenon:use` switches to a model you name. If no model was selected before, the command shows the model table so you can pick one.
 3. **Switch and manage everything from the same chat/CLI**: `/xenon:models`, `/xenon:use <model>`, `/xenon:install <model>`, `/xenon:stop`, `/xenon:restart`, `/xenon:serve` (NPU-only sidecars), `/xenon:npu status`, and `/xenon:status`.
 
@@ -269,7 +269,7 @@ Need raw numbers anyway? Look at the [official stats](https://github.com/peonist
 - [Performance, measured](https://github.com/peonist-ai/halogen-flash-server/blob/main/docs/performance.md): the engine's own numbers
 - [Troubleshooting](docs/troubleshooting.md): if you get stuck
 - [How it works](docs/how-it-works.md): the details, for the curious
-- `xenon npu host-check`: the two host gates the NPU needs, and how to clear them
+- `xenon model npu host-check`: the two host gates the NPU needs, and how to clear them
 
 ---
 

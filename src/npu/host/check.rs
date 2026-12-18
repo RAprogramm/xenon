@@ -65,8 +65,8 @@ pub async fn host_check(config: &Config) -> AppResult<()> {
     let gates_clear = iommu.cleared() && clock.is_some_and(|top| top.held);
     if !gates_clear {
         println!();
-        println!("To clear the gates: sudo xenon npu host-install");
-        println!("Without sudo: pkexec xenon npu host-install");
+        println!("To clear the gates: sudo xenon model npu host-install");
+        println!("Without sudo: pkexec xenon model npu host-install");
     }
 
     Ok(())

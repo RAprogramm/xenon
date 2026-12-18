@@ -70,7 +70,7 @@ pub async fn check_npu_models(config: &Config, ids: &[String]) -> AppResult<()> 
         let names: Vec<_> = bad.iter().map(|r| r.id.clone()).collect();
         println!();
         println!(
-            "Not on disk as the image demands: {}. Run: `xenon npu fetch`",
+            "Not on disk as the image demands: {}. Run: `xenon model npu fetch`",
             names.join(", ")
         );
         return Err(AppError::Generic {

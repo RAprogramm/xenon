@@ -46,8 +46,11 @@ pub async fn host_install() -> AppResult<()> {
     install_fabric_clock_unit()?;
 
     println!();
-    println!("The gates are set. Restart the machine, then run `xenon npu host-check`.");
-    field("Next", "`xenon npu probe` measures what the NPU answers");
+    println!("The gates are set. Restart the machine, then run `xenon model npu host-check`.");
+    field(
+        "Next",
+        "`xenon model npu probe` measures what the NPU answers"
+    );
 
     Ok(())
 }
@@ -63,7 +66,7 @@ fn ensure_root() -> AppResult<()> {
     if uid.trim() != "0" {
         return Err(AppError::PermissionDenied {
             details:
-                "Run it as root: sudo xenon npu host-install (or pkexec xenon npu host-install)."
+                "Run it as root: sudo xenon model npu host-install (or pkexec xenon model npu host-install)."
                     .to_string()
         });
     }

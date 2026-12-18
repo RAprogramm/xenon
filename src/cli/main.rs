@@ -30,7 +30,6 @@ pub async fn run(cli: Cli) -> AppResult<()> {
         Commands::Start => handlers::server::start(&config).await,
         Commands::Stop => handlers::server::stop(&config).await,
         Commands::Model(models_cmd) => handlers::models::run(&config, models_cmd, &colors).await,
-        Commands::Npu(npu_cmd) => crate::npu::execute_npu(&config, npu_cmd).await,
         Commands::Search(search_cmd) => handlers::search::run(&config, search_cmd).await,
         Commands::System => handlers::system::system(&config),
         Commands::Init {
@@ -156,7 +155,6 @@ fn load_config_for_cmd(cmd: &Commands) -> AppResult<Config> {
                         NpuCommand::List | NpuCommand::HostCheck | NpuCommand::HostInstall
                     )
             )
-            | Commands::Npu(NpuCommand::List | NpuCommand::HostCheck | NpuCommand::HostInstall)
     );
 
     let source = source_path();
