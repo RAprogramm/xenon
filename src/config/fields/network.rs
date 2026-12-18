@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: MIT
 
 //! Network config fields — server address, web search, API key file, engine,
-//! access log.
+//! access log, CORS.
 
 use crate::{
     config::{
@@ -25,7 +25,9 @@ impl NetworkFields {
             "HALOGEN_PORT",
             "HALOGEN_BIND",
             "HALOGEN_ENGINE",
-            "HALOGEN_ACCESS_LOG"
+            "HALOGEN_ACCESS_LOG",
+            "HALOGEN_CORS_ALLOW_ORIGINS",
+            "HALOGEN_CORS_ALLOW_HEADERS"
         ]
     }
 
@@ -51,6 +53,12 @@ impl NetworkFields {
             "HALOGEN_BIND" => Ok(set_string(&mut config.halogen_bind, value)),
             "HALOGEN_ENGINE" => Ok(set_string(&mut config.halogen_engine, value)),
             "HALOGEN_ACCESS_LOG" => Ok(set_string(&mut config.halogen_access_log, value)),
+            "HALOGEN_CORS_ALLOW_ORIGINS" => {
+                Ok(set_string(&mut config.halogen_cors_allow_origins, value))
+            }
+            "HALOGEN_CORS_ALLOW_HEADERS" => {
+                Ok(set_string(&mut config.halogen_cors_allow_headers, value))
+            }
             _ => Ok(false)
         }
     }
@@ -66,6 +74,8 @@ impl NetworkFields {
             "HALOGEN_BIND" => get_string(&config.halogen_bind),
             "HALOGEN_ENGINE" => get_string(&config.halogen_engine),
             "HALOGEN_ACCESS_LOG" => get_string(&config.halogen_access_log),
+            "HALOGEN_CORS_ALLOW_ORIGINS" => get_string(&config.halogen_cors_allow_origins),
+            "HALOGEN_CORS_ALLOW_HEADERS" => get_string(&config.halogen_cors_allow_headers),
             _ => None
         }
     }

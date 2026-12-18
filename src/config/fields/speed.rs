@@ -1,7 +1,8 @@
 // SPDX-FileCopyrightText: 2026 RAprogramm <andrey.rozanov.vl@gmail.com>
 // SPDX-License-Identifier: MIT
 
-//! Speed config fields — concurrency mode, matmul tuning, composable context.
+//! Speed config fields — concurrency mode, matmul tuning, composable context,
+//! prompt cache, prefill, ngram lookup.
 
 use crate::{
     config::{
@@ -22,7 +23,12 @@ impl SpeedFields {
             "HALOGEN_MATMUL_TUNING_FILE",
             "HALOGEN_COMPOSABLE_CONTEXT",
             "HALOGEN_COMPOSABLE_CONTEXT_FLOOR",
-            "HALOGEN_COMPOSABLE_CONTEXT_BYTES"
+            "HALOGEN_COMPOSABLE_CONTEXT_BYTES",
+            "HALOGEN_PROMPT_CACHE",
+            "HALOGEN_PREFILL_CHUNK",
+            "HALOGEN_PREFILL_KEEP_TRUNK",
+            "HALOGEN_NGRAM_PREWARM",
+            "HALOGEN_NGRAM_GATHER_THREADS"
         ]
     }
 
@@ -57,6 +63,39 @@ impl SpeedFields {
                 "HALOGEN_COMPOSABLE_CONTEXT_BYTES",
                 "u64"
             ),
+            "HALOGEN_PROMPT_CACHE" => set_number(
+                &mut config.halogen_prompt_cache,
+                path,
+                value,
+                "HALOGEN_PROMPT_CACHE",
+                "u32"
+            ),
+            "HALOGEN_PREFILL_CHUNK" => set_number(
+                &mut config.halogen_prefill_chunk,
+                path,
+                value,
+                "HALOGEN_PREFILL_CHUNK",
+                "u32"
+            ),
+            "HALOGEN_PREFILL_KEEP_TRUNK" => set_bool(
+                &mut config.halogen_prefill_keep_trunk,
+                path,
+                value,
+                "HALOGEN_PREFILL_KEEP_TRUNK"
+            ),
+            "HALOGEN_NGRAM_PREWARM" => set_bool(
+                &mut config.halogen_ngram_prewarm,
+                path,
+                value,
+                "HALOGEN_NGRAM_PREWARM"
+            ),
+            "HALOGEN_NGRAM_GATHER_THREADS" => set_number(
+                &mut config.halogen_ngram_gather_threads,
+                path,
+                value,
+                "HALOGEN_NGRAM_GATHER_THREADS",
+                "u32"
+            ),
             _ => Ok(false)
         }
     }
@@ -74,6 +113,11 @@ impl SpeedFields {
             "HALOGEN_COMPOSABLE_CONTEXT_BYTES" => {
                 get_number(&config.halogen_composable_context_bytes)
             }
+            "HALOGEN_PROMPT_CACHE" => get_number(&config.halogen_prompt_cache),
+            "HALOGEN_PREFILL_CHUNK" => get_number(&config.halogen_prefill_chunk),
+            "HALOGEN_PREFILL_KEEP_TRUNK" => get_bool(&config.halogen_prefill_keep_trunk),
+            "HALOGEN_NGRAM_PREWARM" => get_bool(&config.halogen_ngram_prewarm),
+            "HALOGEN_NGRAM_GATHER_THREADS" => get_number(&config.halogen_ngram_gather_threads),
             _ => None
         }
     }

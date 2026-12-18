@@ -14,7 +14,9 @@ pub mod model;
 pub mod network;
 pub mod npu;
 pub mod policy;
+pub mod session;
 pub mod speed;
+pub mod stability;
 pub mod thinking;
 
 use std::path::PathBuf;
@@ -139,7 +141,7 @@ struct Group {
 /// Every group of settings, in the order the settings are read.
 ///
 /// A key belongs to exactly one group; the test over the groups keeps it so.
-const GROUPS: [Group; 13] = [
+const GROUPS: [Group; 15] = [
     Group {
         keys: core::CoreFields::keys,
         set:  core::CoreFields::set,
@@ -204,6 +206,16 @@ const GROUPS: [Group; 13] = [
         keys: disk::DiskFields::keys,
         set:  disk::DiskFields::set,
         get:  disk::DiskFields::get
+    },
+    Group {
+        keys: stability::StabilityFields::keys,
+        set:  stability::StabilityFields::set,
+        get:  stability::StabilityFields::get
+    },
+    Group {
+        keys: session::SessionFields::keys,
+        set:  session::SessionFields::set,
+        get:  session::SessionFields::get
     }
 ];
 
@@ -293,7 +305,7 @@ pub fn engine_env(config: &Config) -> Vec<(String, String)> {
 
 #[cfg(test)]
 mod tests {
-    use super::{Config, GROUPS, engine_env};
+    use super::{Config, GROUPS, engine_env, try_get_all, try_set_all};
 
     #[test]
     fn every_key_has_one_owner() {
@@ -399,5 +411,72 @@ mod tests {
         let env = engine_env(&config);
         assert!(!has(&env, "PORT"));
         assert!(!has(&env, "BIND_HOST"));
+    }
+
+    #[test]
+    fn every_new_flag_round_trips_to_the_container_env() {
+        let cases = [
+            (
+                "HALOGEN_CORS_ALLOW_ORIGINS",
+                "https://example.com",
+                "https://example.com"
+            ),
+            ("HALOGEN_CORS_ALLOW_HEADERS", "X-Test", "X-Test"),
+            ("HALOGEN_SCHEMA_LENIENT", "1", "1"),
+            ("HALOGEN_SCHEMA_INT_BOUNDS", "true", "1"),
+            ("HALOGEN_TOOL_DEFER", "0", "0"),
+            ("HALOGEN_THINK_PRESENCE_PENALTY", "0.5", "0.5"),
+            ("HALOGEN_PROMPT_CACHE", "1", "1"),
+            ("HALOGEN_PREFILL_CHUNK", "8192", "8192"),
+            ("HALOGEN_PREFILL_KEEP_TRUNK", "on", "1"),
+            ("HALOGEN_NGRAM_PREWARM", "1", "1"),
+            ("HALOGEN_NGRAM_GATHER_THREADS", "32", "32"),
+            ("HALOGEN_NPU_WITH_GPU", "0", "0"),
+            ("HALOGEN_NPU_VERIFY", "1", "1"),
+            ("HALOGEN_NPU_EMB_BATCH", "off", "0"),
+            ("HALOGEN_AGENT_GUARD", "watch", "watch"),
+            ("HALOGEN_NPU_QUEUE", "32", "32"),
+            ("HALOGEN_NPU_RESTARTS", "5", "5"),
+            ("HALOGEN_NPU_KILL_S", "900", "900"),
+            ("HALOGEN_NPU_STALL_S", "120", "120"),
+            ("HALOGEN_GPU_DEVICE", "first", "first"),
+            ("HALOGEN_VERBOSE", "1", "1"),
+            ("HALOGEN_STARTUP_PROGRESS", "1", "1"),
+            ("HALOGEN_ENGINE_WAIT_S", "600", "600"),
+            ("HALOGEN_ENGINE_WATCHDOG_S", "120", "120"),
+            ("HALOGEN_ENGINE_WATCHDOG_DEFER_S", "300", "300"),
+            ("HALOGEN_NEXT_TOKEN_S", "600", "600"),
+            ("HALOGEN_WEIGHTS_LOCK", "1", "1"),
+            ("HALOGEN_FLASH_PIN_TRUNK", "0", "0"),
+            ("HALOGEN_FRAG_WARN_BLOCKS", "256", "256"),
+            ("HALOGEN_FRAG_WARN_STALLS", "-1", "-1"),
+            ("HALOGEN_DMALLOC_LOG", "2", "2"),
+            ("HALOGEN_PREFILL_CANCEL", "0", "0"),
+            ("HALOGEN_QSA_FORCE_SEL", "1", "1"),
+            ("HALOGEN_FORK", "0", "0"),
+            ("HALOGEN_FORK_HANDLES", "16", "16"),
+            ("HALOGEN_FORK_TTL_S", "300", "300"),
+            ("HALOGEN_FORK_GIB", "4", "4"),
+            ("HALOGEN_FORK_MAP", "claude-code", "claude-code")
+        ];
+
+        for (key, raw, expected) in cases {
+            let mut config = Config::default();
+            assert!(
+                try_set_all(&mut config, key, raw, "test").unwrap(),
+                "{key} has no owner"
+            );
+            let got = try_get_all(&config, key).unwrap_or_default();
+            let got = match got.as_str() {
+                "true" => "1",
+                "false" => "0",
+                other => other
+            };
+            assert_eq!(got, expected, "{key} did not round-trip");
+            assert!(
+                engine_env(&config).contains(&(key.to_string(), expected.to_string())),
+                "{key} did not reach the container env"
+            );
+        }
     }
 }

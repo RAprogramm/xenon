@@ -2,12 +2,12 @@
 // SPDX-License-Identifier: MIT
 
 //! Policy config fields — max tokens, keepalive, retry, queue, temperature,
-//! top-p/k, penalties.
+//! top-p/k, penalties, schema, tool defer.
 
 use crate::{
     config::{
         Config,
-        fields::{get_number, set_number}
+        fields::{get_bool, get_number, set_bool, set_number}
     },
     error::AppResult
 };
@@ -31,7 +31,10 @@ impl PolicyFields {
             "HALOGEN_MIN_P",
             "HALOGEN_PRESENCE_PENALTY",
             "HALOGEN_FREQUENCY_PENALTY",
-            "HALOGEN_REPETITION_PENALTY"
+            "HALOGEN_REPETITION_PENALTY",
+            "HALOGEN_SCHEMA_LENIENT",
+            "HALOGEN_SCHEMA_INT_BOUNDS",
+            "HALOGEN_TOOL_DEFER"
         ]
     }
 
@@ -41,6 +44,9 @@ impl PolicyFields {
     ///
     /// Returns an error when the value does not fit the key.
     pub fn set(config: &mut Config, key: &str, value: &str, path: &str) -> AppResult<bool> {
+        if let Some(result) = Self::set_response_policy(config, key, value, path) {
+            return result;
+        }
         match key {
             "HALOGEN_MAX_TOKENS_CAP" => set_number(
                 &mut config.halogen_max_tokens_cap,
@@ -137,6 +143,36 @@ impl PolicyFields {
         }
     }
 
+    /// The response-policy booleans: schema handling and tool definitions.
+    fn set_response_policy(
+        config: &mut Config,
+        key: &str,
+        value: &str,
+        path: &str
+    ) -> Option<AppResult<bool>> {
+        match key {
+            "HALOGEN_SCHEMA_LENIENT" => Some(set_bool(
+                &mut config.halogen_schema_lenient,
+                path,
+                value,
+                "HALOGEN_SCHEMA_LENIENT"
+            )),
+            "HALOGEN_SCHEMA_INT_BOUNDS" => Some(set_bool(
+                &mut config.halogen_schema_int_bounds,
+                path,
+                value,
+                "HALOGEN_SCHEMA_INT_BOUNDS"
+            )),
+            "HALOGEN_TOOL_DEFER" => Some(set_bool(
+                &mut config.halogen_tool_defer,
+                path,
+                value,
+                "HALOGEN_TOOL_DEFER"
+            )),
+            _ => None
+        }
+    }
+
     /// Get a field from this group.
     #[must_use]
     pub fn get(config: &Config, key: &str) -> Option<String> {
@@ -154,6 +190,9 @@ impl PolicyFields {
             "HALOGEN_PRESENCE_PENALTY" => get_number(&config.halogen_presence_penalty),
             "HALOGEN_FREQUENCY_PENALTY" => get_number(&config.halogen_frequency_penalty),
             "HALOGEN_REPETITION_PENALTY" => get_number(&config.halogen_repetition_penalty),
+            "HALOGEN_SCHEMA_LENIENT" => get_bool(&config.halogen_schema_lenient),
+            "HALOGEN_SCHEMA_INT_BOUNDS" => get_bool(&config.halogen_schema_int_bounds),
+            "HALOGEN_TOOL_DEFER" => get_bool(&config.halogen_tool_defer),
             _ => None
         }
     }

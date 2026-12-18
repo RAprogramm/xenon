@@ -21,6 +21,7 @@ impl ThinkingFields {
         &[
             "HALOGEN_ENABLE_THINKING",
             "HALOGEN_MAX_THINKING_TOKENS",
+            "HALOGEN_THINK_PRESENCE_PENALTY",
             "HALOGEN_THINKING_BUDGET_MESSAGE",
             "HALOGEN_THINKING_ANSWER_ROOM",
             "HALOGEN_DRAFTER_DEFAULT",
@@ -55,6 +56,13 @@ impl ThinkingFields {
                 value,
                 "HALOGEN_MAX_THINKING_TOKENS",
                 "u64"
+            ),
+            "HALOGEN_THINK_PRESENCE_PENALTY" => set_number(
+                &mut config.halogen_think_presence_penalty,
+                path,
+                value,
+                "HALOGEN_THINK_PRESENCE_PENALTY",
+                "number"
             ),
             "HALOGEN_THINKING_BUDGET_MESSAGE" => Ok(set_string(
                 &mut config.halogen_thinking_budget_message,
@@ -111,6 +119,7 @@ impl ThinkingFields {
         match key {
             "HALOGEN_ENABLE_THINKING" => get_bool(&config.halogen_enable_thinking),
             "HALOGEN_MAX_THINKING_TOKENS" => get_number(&config.halogen_max_thinking_tokens),
+            "HALOGEN_THINK_PRESENCE_PENALTY" => get_number(&config.halogen_think_presence_penalty),
             "HALOGEN_THINKING_BUDGET_MESSAGE" => {
                 get_string(&config.halogen_thinking_budget_message)
             }
