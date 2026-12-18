@@ -242,31 +242,32 @@ pub fn sync_opencode_config(
         .and_then(|value| value.as_object().cloned())
         .unwrap_or_default();
 
+    let mut outcome: Option<String> = None;
     match action {
         SyncAction::Sync => {
             if let Some(key) = key {
                 register_model(&mut root, &mut models, key);
-                crate::cli::output::ok(&format!("OpenCode now uses xenon/{}.", key.as_str()));
+                outcome = Some(format!("OpenCode now uses xenon/{}.", key.as_str()));
             } else {
-                crate::cli::output::ok("The xenon provider is in the OpenCode settings.");
+                outcome = Some("The xenon provider is in the OpenCode settings.".to_string());
             }
         }
         SyncAction::Remove => {
-            let Some(key) = key else {
+            let Some(remove_key) = key else {
                 return Err(AppError::Generic {
                     message: "Usage: xenon integrations opencode remove <model>".to_string()
                 });
             };
 
-            if unregister_model(&mut root, &mut models, key) {
-                crate::cli::output::ok(&format!(
+            if unregister_model(&mut root, &mut models, remove_key) {
+                outcome = Some(format!(
                     "OpenCode no longer uses xenon/{}.",
-                    key.as_str()
+                    remove_key.as_str()
                 ));
             } else {
                 crate::cli::output::info(&format!(
                     "xenon/{} is not in the OpenCode settings.",
-                    key.as_str()
+                    remove_key.as_str()
                 ));
             }
         }
@@ -287,6 +288,10 @@ pub fn sync_opencode_config(
     }
 
     write_settings(&path, &data)?;
+
+    if let Some(message) = outcome {
+        crate::cli::output::ok(&message);
+    }
     crate::cli::output::info(&format!("The settings are in {}.", path.display()));
 
     Ok(true)
