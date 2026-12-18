@@ -100,11 +100,11 @@ async fn start_target(config: &Config, target: ModelKey, options: &UseOptions) -
     let port = server_port(config)?;
     let api_key = config.api_key_or_empty();
 
+    set_last_used_model(target)?;
+
     if prepare_switch(&registry, target, port, &api_key, options.force).await? {
         return Ok(());
     }
-
-    set_last_used_model(target)?;
 
     let _ = crate::integrations::opencode::sync_opencode_config(
         config,
