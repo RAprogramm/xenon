@@ -26,6 +26,8 @@ pub enum WarningCode {
     EngineUpdateAvailable,
     /// The KV cache is nearly full.
     KvCacheHigh,
+    /// The model the server runs differs from the selected one.
+    ModelMismatch,
     /// One machine requirement the engine needs is not met.
     RequirementUnmet
 }

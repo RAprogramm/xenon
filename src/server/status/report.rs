@@ -57,6 +57,15 @@ pub fn collect_warnings(
             Some("xenon model restart".to_string())
         ));
     }
+    if let (Some(running), Some(selected)) = (status.model, status.last_used)
+        && running != selected
+    {
+        warnings.push(Warning::new(
+            WarningCode::ModelMismatch,
+            format!("The server runs {running} — {selected} is selected"),
+            Some(format!("xenon model use {selected}"))
+        ));
+    }
     for requirement in &check.requirements {
         if requirement.state != State::Met {
             warnings.push(Warning::new(
@@ -368,4 +377,53 @@ fn model_reports(status: &StatusOutput) -> Vec<ModelReport> {
 /// own `config.env` beside it.
 pub fn config_exists() -> bool {
     std::path::Path::new("config.env").is_file() || crate::config::config_fallback_path().is_file()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{StatusOutput, collect_warnings};
+    use crate::{registry::models::ModelKey, system::check::MachineCheck};
+
+    #[test]
+    fn a_server_that_runs_another_model_warns() {
+        let mut status = StatusOutput::idle(8731);
+        status.model = Some(ModelKey::Qwen);
+        status.last_used = Some(ModelKey::Qwen4_35B);
+
+        let warnings = collect_warnings(
+            &status,
+            &MachineCheck {
+                requirements: vec![]
+            },
+            None
+        );
+
+        let mismatch = warnings
+            .iter()
+            .find(|warning| warning.code == crate::cli::report::WarningCode::ModelMismatch)
+            .expect("the mismatch warning");
+        assert!(mismatch.message.contains("qwen4-35b"));
+        assert_eq!(mismatch.hint.as_deref(), Some("xenon model use qwen4-35b"));
+    }
+
+    #[test]
+    fn a_server_that_runs_the_selected_model_stays_quiet() {
+        let mut status = StatusOutput::idle(8731);
+        status.model = Some(ModelKey::Qwen4_35B);
+        status.last_used = Some(ModelKey::Qwen4_35B);
+
+        let warnings = collect_warnings(
+            &status,
+            &MachineCheck {
+                requirements: vec![]
+            },
+            None
+        );
+
+        assert!(
+            !warnings
+                .iter()
+                .any(|warning| warning.code == crate::cli::report::WarningCode::ModelMismatch)
+        );
+    }
 }
