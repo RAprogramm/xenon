@@ -20,7 +20,8 @@ use crate::{
 /// aliases `config.env` uses.
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct Config {
-    /// Server binding (shorthand for `HALOGEN_API_PORT` / `HALOGEN_BIND`)
+    /// The host address and port the published server binds (`BIND_HOST` and
+    /// `PORT`, distinct from the engine's own `HALOGEN_BIND` and ports).
     pub bind_host: Option<String>,
     pub port:      Option<u16>,
 

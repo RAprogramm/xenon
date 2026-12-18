@@ -158,7 +158,8 @@ HALOGEN_VISION_TOWER=1
 | Variable | Default | Meaning |
 |---|---|---|
 | `BIND_HOST` | `127.0.0.1` | The host address the API port is published on. `127.0.0.1` publishes on loopback only; `0.0.0.0` publishes on every interface; any other address this machine holds — a Tailscale address, for example — publishes on that address alone. Anything past loopback is reachable by others on that network, which is what the API key is for — setup offers one on every binding. Any IPv4 address is accepted; a host name or an IPv6 address is not. `xenon init` writes only `127.0.0.1` or `0.0.0.0`, so a re-run replaces a hand-written address. |
-| `PORT` | `8731` | Host port; mapped to the container's fixed API port 8731 (`-p 127.0.0.1:$PORT:8731`). The default matches the image's own API port, so host and container agree on one number. |
+| `PORT` | `8731` | Host port; the host end of the published mapping (`-p $BIND_HOST:$PORT:$HALOGEN_API_PORT`). The default matches the image's own API port, so host and container agree on one number. |
+| `HALOGEN_API_PORT` | `8731` | The port the API listens on inside the container. Changing it changes the published mapping together with `PORT` — xenon applies both from the configuration. |
 | `MODELS_DIR` | `~/models/halogen-models` | Where the weights (~110 GiB) live and download into; mounted at `/models` in the container. xenon init preserves it across re-runs. |
 | `CHECKPOINT_SHA256` | *(written by setup)* | The sha256 the HF repo currently lists for the checkpoint, queried live at every setup run. xenon upgrade --models re-queries and compares — a difference means upstream shipped a new version (or your file is damaged). Offline setups leave it commented. |
 | `VISION_SHA256` | *(written by setup, vision only)* | Same idea for the vision sidecar. |
@@ -177,6 +178,13 @@ HALOGEN_VISION_TOWER=1
 | `HALOGEN_MODEL_ID` | *(unset)* | Advanced: the model id at `/v1/models`. A label; useful to run two stacks on one host. |
 | `HALOGEN_EXTRA_ENV` | *(unset)* | Advanced: space-separated `KEY=value` pairs passed as extra `-e` arguments, for any `HALOGEN_*` variable this repo does not name (e.g. `HALOGEN_TEMPERATURE=1.0 HALOGEN_TOP_P=0.95 HALOGEN_TOP_K=20` for the model card's sampling settings). |
 | `HF_TOKEN` | *(unset)* | Optional Hugging Face access token for the weights download, which raises rate limits. Set it in the environment or in config.env. |
+
+Beyond the table, every `HALOGEN_*` key the configuration knows about and holds a
+value for reaches the container, so a flag with no dedicated handling still applies —
+`HALOGEN_MAX_TOK`, `HALOGEN_TEMPERATURE`, and the rest of the engine's flag set. Keys
+that name host folders (`HALOGEN_CACHE_DIR`, `HALOGEN_RECORD_DIR`, `HALOGEN_CHAT_TEMPLATE`)
+wait for mount support and stay out until then; xenon-only keys such as `HALOGEN_IMAGE`
+never leak into the container environment.
 
 ## What a model start runs
 

@@ -107,6 +107,15 @@ impl ContainerSpec {
         env
     }
 
+    /// Push every configured engine flag the environment does not hold yet.
+    fn push_configured_env(env: &mut Vec<(String, String)>, config: &Config) {
+        for (key, value) in crate::config::fields::engine_env(config) {
+            if !env.iter().any(|(existing, _)| existing == &key) {
+                env.push((key, value));
+            }
+        }
+    }
+
     /// Push API key and extra env to the environment vector.
     fn push_common_env(env: &mut Vec<(String, String)>, config: &Config) {
         if let Some(key) = &config.halogen_api_key
@@ -295,6 +304,8 @@ impl ContainerSpec {
             Self::copy_npu_weights_into_model_dir(&npu_dir, &models_dir)?;
         }
 
+        Self::push_configured_env(&mut env, config);
+
         let volumes = vec![VolumeSpec {
             source:   models_dir,
             target:   "/models".to_string(),
@@ -356,7 +367,8 @@ impl ContainerSpec {
 
         let mut env = Vec::new();
 
-        if let Some(ctx) = registry.context {
+        let ctx = config.halogen_ctx.or(registry.context);
+        if let Some(ctx) = ctx {
             env.push(("HALOGEN_CTX".to_string(), ctx.to_string()));
         }
         if let Some(serve) = registry.serve_model {
@@ -396,6 +408,8 @@ impl ContainerSpec {
             let npu_dir = crate::registry::npu::npu_dir();
             Self::copy_npu_weights_into_model_dir(&npu_dir, &model_dir)?;
         }
+
+        Self::push_configured_env(&mut env, config);
 
         let volumes = vec![VolumeSpec {
             source:   model_dir,
@@ -456,6 +470,9 @@ impl ContainerSpec {
             devices.push(mount.device.clone());
             Self::copy_npu_weights_into_model_dir(&mount.dir, &models_dir)?;
         }
+
+        Self::push_configured_env(&mut env, config);
+
         if models_dir.exists() {
             volumes.push(VolumeSpec {
                 source:   models_dir,
@@ -566,6 +583,67 @@ mod tests {
         let env = ContainerSpec::main_model_env(&config, false);
         assert!(!env.iter().any(|(k, _)| k == "HALOGEN_COMPOSABLE_CONTEXT"));
     }
+
+    #[test]
+    fn configured_flags_join_the_env_without_overwriting_the_specials() {
+        let config = Config {
+            halogen_max_tok: Some(16384),
+            halogen_ctx: Some(131_072),
+            ..Config::default()
+        };
+        let mut env = vec![("HALOGEN_CTX".to_string(), "262144".to_string())];
+
+        ContainerSpec::push_configured_env(&mut env, &config);
+
+        assert!(
+            env.iter()
+                .any(|(k, v)| k == "HALOGEN_MAX_TOK" && v == "16384")
+        );
+        let ctx: Vec<&(String, String)> = env.iter().filter(|(k, _)| k == "HALOGEN_CTX").collect();
+        assert_eq!(ctx.len(), 1, "the special push wins over the generic pass");
+        assert_eq!(ctx[0].1, "262144");
+    }
+
+    #[test]
+    fn the_configured_context_wins_over_the_model_default() {
+        let config = Config {
+            halogen_ctx: Some(131_072),
+            ..Config::default()
+        };
+
+        let spec = ContainerSpec::for_registry_model(ModelKey::Flint, &config).unwrap();
+
+        assert!(
+            spec.env
+                .iter()
+                .any(|(k, v)| k == "HALOGEN_CTX" && v == "131072")
+        );
+        assert!(
+            !spec
+                .env
+                .iter()
+                .any(|(k, v)| k == "HALOGEN_CTX" && v != "131072")
+        );
+    }
+
+    #[test]
+    fn a_registry_model_env_carries_the_configured_flags() {
+        let config = Config {
+            halogen_max_tok: Some(16384),
+            halogen_api_port: Some(9000),
+            ..Config::default()
+        };
+
+        let spec = ContainerSpec::for_registry_model(ModelKey::Flint, &config).unwrap();
+
+        assert!(
+            spec.env
+                .iter()
+                .any(|(k, v)| k == "HALOGEN_MAX_TOK" && v == "16384")
+        );
+        assert_eq!(spec.publish_args.container_port, 9000);
+    }
+
     #[test]
     fn test_copy_npu_weights_adds_missing_models_only() {
         let root = tempfile::TempDir::new().unwrap();

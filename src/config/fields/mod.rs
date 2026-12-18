@@ -238,9 +238,62 @@ pub fn try_get_all(config: &Config, key: &str) -> Option<String> {
     GROUPS.iter().find_map(|group| (group.get)(config, key))
 }
 
+/// Keys that belong to xenon itself and never reach the container.
+const XENON_ONLY_KEYS: [&str; 12] = [
+    "HALOGEN_AUTOLOAD_MODEL",
+    "HALOGEN_EXTRA_ENV",
+    "HALOGEN_FLINT_IMAGE",
+    "HALOGEN_IMAGE",
+    "HALOGEN_INKLING_IMAGE",
+    "HALOGEN_NOTIFY",
+    "HALOGEN_NPU_DEC_ENTRIES",
+    "HALOGEN_NPU_DEC_RESUME",
+    "HALOGEN_NPU_DEVICE",
+    "HALOGEN_QWEN_HF_URL",
+    "HALOGEN_RECORD_APIS",
+    "HALOGEN_START_AT_BOOT"
+];
+
+/// Keys whose value names a host path the container cannot see without a
+/// volume mount; they stay out of the container env until xenon mounts them.
+const HOST_PATH_KEYS: [&str; 3] = [
+    "HALOGEN_CACHE_DIR",
+    "HALOGEN_RECORD_DIR",
+    "HALOGEN_CHAT_TEMPLATE"
+];
+
+/// Keys the engine reads as a path or `1`, where `0` is not a value it
+/// defines; a false boolean stays unset instead of becoming one.
+const SKIP_FALSE_KEYS: [&str; 1] = ["HALOGEN_VISION_TOWER"];
+
+/// Every configured engine flag as a container environment pair.
+///
+/// Xenon-only keys, host-path keys, and empty values stay out. Boolean
+/// values normalize to `1` and `0`, the way the engine reads them.
+#[must_use]
+pub fn engine_env(config: &Config) -> Vec<(String, String)> {
+    all_keys()
+        .into_iter()
+        .filter(|key| key.starts_with("HALOGEN_"))
+        .filter(|key| !XENON_ONLY_KEYS.contains(key))
+        .filter(|key| !HOST_PATH_KEYS.contains(key))
+        .filter_map(|key| try_get_all(config, key).map(|value| (key, value)))
+        .filter(|(_, value)| !value.is_empty())
+        .filter(|(key, value)| !(value == "false" && SKIP_FALSE_KEYS.contains(key)))
+        .map(|(key, value)| {
+            let value = match value.as_str() {
+                "true" => "1".to_string(),
+                "false" => "0".to_string(),
+                other => other.to_string()
+            };
+            (key.to_string(), value)
+        })
+        .collect()
+}
+
 #[cfg(test)]
 mod tests {
-    use super::GROUPS;
+    use super::{Config, GROUPS, engine_env};
 
     #[test]
     fn every_key_has_one_owner() {
@@ -261,5 +314,90 @@ mod tests {
             "keys handled by two groups: {}",
             shared.join(", ")
         );
+    }
+
+    fn has(env: &[(String, String)], key: &str) -> bool {
+        env.iter().any(|(k, _)| k == key)
+    }
+
+    #[test]
+    fn a_configured_flag_reaches_the_container_env() {
+        let config = Config {
+            halogen_max_tok: Some(16384),
+            ..Config::default()
+        };
+        assert!(
+            engine_env(&config).contains(&("HALOGEN_MAX_TOK".to_string(), "16384".to_string()))
+        );
+    }
+
+    #[test]
+    fn booleans_normalize_to_engine_digits() {
+        let config = Config {
+            halogen_cache_lead: Some(true),
+            halogen_cache_snap3: Some(false),
+            halogen_enable_thinking: Some(false),
+            ..Config::default()
+        };
+        let env = engine_env(&config);
+        assert!(env.contains(&("HALOGEN_CACHE_LEAD".to_string(), "1".to_string())));
+        assert!(env.contains(&("HALOGEN_CACHE_SNAP3".to_string(), "0".to_string())));
+        assert!(env.contains(&("HALOGEN_ENABLE_THINKING".to_string(), "0".to_string())));
+    }
+
+    #[test]
+    fn xenon_only_keys_stay_out() {
+        let config = Config {
+            halogen_image: Some("ghcr.io/example:1".to_string()),
+            halogen_notify: Some(false),
+            ..Config::default()
+        };
+        let env = engine_env(&config);
+        assert!(!has(&env, "HALOGEN_IMAGE"));
+        assert!(!has(&env, "HALOGEN_NOTIFY"));
+    }
+
+    #[test]
+    fn host_path_keys_wait_for_mount_support() {
+        let config = Config {
+            halogen_cache_dir: Some("/cache".to_string()),
+            halogen_record_dir: Some("/records".to_string()),
+            ..Config::default()
+        };
+        let env = engine_env(&config);
+        assert!(!has(&env, "HALOGEN_CACHE_DIR"));
+        assert!(!has(&env, "HALOGEN_RECORD_DIR"));
+    }
+
+    #[test]
+    fn empty_and_unset_values_stay_out() {
+        let config = Config {
+            halogen_api_key: Some(String::new()),
+            ..Config::default()
+        };
+        let env = engine_env(&config);
+        assert!(!has(&env, "HALOGEN_API_KEY"));
+        assert!(!has(&env, "HALOGEN_MAX_TOK"));
+    }
+
+    #[test]
+    fn a_false_vision_tower_stays_unset() {
+        let config = Config {
+            halogen_vision_tower: Some(false),
+            ..Config::default()
+        };
+        assert!(!has(&engine_env(&config), "HALOGEN_VISION_TOWER"));
+    }
+
+    #[test]
+    fn non_engine_keys_stay_out() {
+        let config = Config {
+            port: Some(9000),
+            bind_host: Some("0.0.0.0".to_string()),
+            ..Config::default()
+        };
+        let env = engine_env(&config);
+        assert!(!has(&env, "PORT"));
+        assert!(!has(&env, "BIND_HOST"));
     }
 }

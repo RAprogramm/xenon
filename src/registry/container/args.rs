@@ -61,7 +61,7 @@ pub struct PublishArgs {
     pub bind_host:      String,
     /// The port on the host.
     pub host_port:      u16,
-    /// The port inside the container, which is always 8731 for Halogen Flash.
+    /// The port the API listens on inside the container.
     pub container_port: u16
 }
 
@@ -96,10 +96,13 @@ impl PublishArgs {
             });
         }
 
+        let container_port =
+            config.get::<u16>("HALOGEN_API_PORT", "HALOGEN_API_PORT", Config::DEFAULT_PORT);
+
         Ok(Self {
             bind_host,
             host_port,
-            container_port: 8731
+            container_port
         })
     }
 
@@ -227,5 +230,31 @@ mod tests {
         assert!(args.iter().any(|i| i == "/dev/dri"));
         assert!(args.iter().any(|i| i == "--ipc"));
         assert!(args.iter().any(|i| i == "host"));
+    }
+
+    #[test]
+    fn the_container_port_follows_the_api_port() {
+        let config = Config {
+            halogen_api_port: Some(9000),
+            port: Some(8731),
+            ..Config::default()
+        };
+
+        let pub_args = PublishArgs::from_config(&config).unwrap();
+
+        assert_eq!(pub_args.host_port, 8731);
+        assert_eq!(pub_args.container_port, 9000);
+    }
+
+    #[test]
+    fn the_container_port_keeps_the_default_when_no_api_port_is_set() {
+        let config = Config {
+            port: Some(8731),
+            ..Config::default()
+        };
+
+        let pub_args = PublishArgs::from_config(&config).unwrap();
+
+        assert_eq!(pub_args.container_port, Config::DEFAULT_PORT);
     }
 }
