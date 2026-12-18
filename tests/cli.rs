@@ -149,7 +149,8 @@ fn status_reports_a_stopped_server() {
     let sandbox = Sandbox::new("status");
     let output = sandbox.run(&["status"]);
 
-    assert!(holds(&output, "ready · idle"), "{}", text(&output));
+    assert!(holds(&output, "not running"), "{}", text(&output));
+    assert!(lacks(&output, "ready · idle"), "{}", text(&output));
     assert!(lacks(&output, "Podman"), "{}", text(&output));
 }
 
@@ -255,7 +256,7 @@ fn the_hook_answers_a_command_prompt() {
     let answer = String::from_utf8_lossy(&output.stdout);
 
     assert!(answer.contains("\"decision\":\"block\""), "{answer}");
-    assert!(answer.contains("ready · idle"), "{answer}");
+    assert!(answer.contains("not running"), "{answer}");
 }
 
 #[test]

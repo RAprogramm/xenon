@@ -46,9 +46,10 @@ pub enum Commands {
     /// loaded models with the memory each takes.
     Status(StatusArgs),
 
-    /// Start the server without a model.
+    /// Start the server with the last used model.
     ///
-    /// The server comes up empty. Load a model with `xenon model use <model>`.
+    /// The last used model loads with the server. With no model used yet the
+    /// server comes up empty; load one with `xenon model use <model>`.
     Start,
 
     /// Stop the server and all models on it.

@@ -6,7 +6,7 @@ argument-hint: [status|start|stop|serve|restart|reload|use|install|models|instal
 Act on "$ARGUMENTS":
 
 - empty: run `xenon status`. Present its output as the server status: whether Halogen Flash is running, which model it serves, context, version, port. If it reports the server is not running, say so and give the start commands. Never switch or start anything from this form.
-- `start`: run `xenon start` with a 600000 ms timeout. It starts the server alone — no model, no checkpoint — detached, waits until it answers, and says a model loads later with `xenon model use <model>`. Report that line.
+- `start`: run `xenon start` with a 600000 ms timeout. It starts the server with the last used model loaded — detached, waits until it answers. With no model used yet the server comes up empty; load one with `xenon model use <model>`. Report that line.
 - `stop`: run `xenon stop` with a 120000 ms timeout. Report its output, then tell the user to bring the server back with `/xenon use`.
 - `serve`: run `xenon npu serve` with a 600000 ms timeout. It starts the server with only the NPU's small models — no big checkpoint — on the same port, and prints "Served: ...". A full model already running keeps the port and the command says so instead of stopping it; only `xenon model use` takes it back. Report the line.
 - `restart` or `reload`: run `xenon model restart` with a 600000 ms timeout. It stops the running (or last used) model, starts it again detached, and waits until it answers. Report the line it prints and remind the user that `xenon status` shows when the model is back.

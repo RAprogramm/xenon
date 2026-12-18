@@ -138,9 +138,10 @@ impl StatusOutput {
 
     /// The state of the server itself, with its status symbol.
     ///
-    /// The server is the engine: installed and configured, it is ready even
-    /// when nothing serves yet — a model that is not loaded is not a server
-    /// that is gone.
+    /// The state tells the truth of the moment: a server that does not run
+    /// says so, and one that runs without a model carries the warning mark.
+    /// Only a server that answers with a model, or that serves the NPU
+    /// models, carries the green mark.
     fn server_state(&self, colors: &ColorScheme) -> String {
         if self.version.is_none() && !self.is_running() {
             return colors.colorize(
@@ -149,13 +150,15 @@ impl StatusOutput {
             );
         }
         if self.is_running() {
-            return format!(
-                "{} {}",
-                colors.colorize("green", MARKER_OK),
-                self.container_status
-            );
+            let serving = self.model.is_some() || !self.npu_sidecars.is_empty();
+            let marker = if serving {
+                colors.colorize("green", MARKER_OK)
+            } else {
+                colors.colorize("yellow", MARKER_WARN)
+            };
+            return format!("{marker} {}", self.container_status);
         }
-        colors.colorize("dim", "ready · idle")
+        colors.colorize("yellow", &format!("{MARKER_WARN} not running"))
     }
 
     /// The engine version and the port it answers on.
@@ -317,12 +320,11 @@ impl StatusOutput {
             }
             match self.last_used {
                 Some(last) => crate::cli::output::hint(&format!(
-                    "Next: load the last-used model — `xenon model use {last}` · \
-                     the report — `xenon model status`, the table — `xenon model list`"
+                    "Next: start the server with the last used model ({last}) — `xenon start`"
                 )),
                 None => crate::cli::output::hint(
-                    "Next: load a model — `xenon model use <model>` · \
-                     the report — `xenon model status`, the table — `xenon model list`"
+                    "Next: start the server — `xenon start`, then load a model — \
+                     `xenon model use <model>`"
                 )
             }
             return;
@@ -362,5 +364,58 @@ mod tests {
         assert!(!output.is_running());
         output.container_status = "Up 3 hours".to_string();
         assert!(output.is_running());
+    }
+
+    #[test]
+    fn a_stopped_server_says_it_is_not_running() {
+        let mut output = StatusOutput::idle(8731);
+        output.version = Some("0.23.5".to_string());
+        output.container_status = "not running".to_string();
+        let state = output.server_state(&ColorScheme::plain());
+        assert!(state.contains("not running"));
+        assert!(!state.contains("ready"));
+    }
+
+    #[test]
+    fn a_machine_without_the_server_names_init() {
+        let output = StatusOutput::idle(8731);
+        let state = output.server_state(&ColorScheme::plain());
+        assert!(state.contains("not installed"));
+    }
+
+    #[test]
+    fn a_running_server_without_a_model_carries_the_warning_mark() {
+        let mut output = StatusOutput::idle(8731);
+        output.version = Some("0.23.5".to_string());
+        output.container_status = "running without a model (Up 3 hours)".to_string();
+        let state = output.server_state(&ColorScheme::plain());
+        assert!(state.contains("running without a model"));
+        assert!(state.contains(MARKER_WARN));
+        assert!(!state.contains(MARKER_OK));
+    }
+
+    #[test]
+    fn a_running_server_with_a_model_carries_the_ok_mark() {
+        let mut output = StatusOutput::idle(8731);
+        output.version = Some("0.23.5".to_string());
+        output.container_status = "Up 3 hours".to_string();
+        output.model = Some(ModelKey::Qwen4_35B);
+        let state = output.server_state(&ColorScheme::plain());
+        assert!(state.contains("Up 3 hours"));
+        assert!(state.contains(MARKER_OK));
+        assert!(!state.contains(MARKER_WARN));
+    }
+
+    #[test]
+    fn an_npu_only_server_keeps_the_ok_mark() {
+        let mut output = StatusOutput::idle(8731);
+        output.version = Some("0.23.5".to_string());
+        output.model = Some(ModelKey::Qwen4_35B);
+        output.container_status = "NPU-only (Up 3 hours)".to_string();
+        output.npu_sidecars = vec!["flux2-klein-4b".to_string()];
+        let state = output.server_state(&ColorScheme::plain());
+        assert!(state.contains("NPU-only"));
+        assert!(state.contains(MARKER_OK));
+        assert!(!state.contains(MARKER_WARN));
     }
 }

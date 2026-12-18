@@ -91,16 +91,14 @@ async fn status_human(config: &Config, args: StatusArgs) -> AppResult<()> {
     }
 }
 
-/// Start the server, with the last used model when the settings autoload it.
+/// Start the server, with the last used model unless the settings turn the
+/// autoload off.
 ///
 /// # Errors
 ///
 /// Returns an error when the server cannot be started.
 pub async fn start(config: &Config) -> AppResult<()> {
-    let autoload = config.halogen_autoload_model.unwrap_or(false)
-        && crate::server::running_model_key()?.is_none();
-
-    if autoload && let Some(key) = crate::server::last_used_model() {
+    if let Some(key) = start_autoload_model(config)? {
         crate::cli::output::info(&format!(
             "Autoload: the server starts with {} — the last used model.",
             key.label()
@@ -121,6 +119,55 @@ pub async fn start(config: &Config) -> AppResult<()> {
     crate::server::start_server_only(config).await
 }
 
+/// The model `xenon start` loads with the server, when it loads one.
+///
+/// The last used model autoloads by default; `HALOGEN_AUTOLOAD_MODEL=0`
+/// turns it off. Nothing loads while a model already runs or while no model
+/// was used yet. A last used model that is not installed starts the server
+/// alone and names the model to install.
+///
+/// # Errors
+///
+/// Returns an error when the running model cannot be read.
+fn start_autoload_model(config: &Config) -> AppResult<Option<crate::registry::ModelKey>> {
+    let running = crate::server::running_model_key()?;
+    let last_used = crate::server::last_used_model();
+    let Some(key) = autoload_selected(config.halogen_autoload_model, running, last_used) else {
+        return Ok(None);
+    };
+
+    if crate::registry::model_state(key, config) != crate::registry::ModelState::Complete {
+        crate::cli::output::warn(&format!(
+            "The last used model ({}) is not installed, so the server starts without it.",
+            key.label()
+        ));
+        crate::cli::output::hint(&format!("Install it: `xenon model install {key}`"));
+        return Ok(None);
+    }
+
+    Ok(Some(key))
+}
+
+/// The autoload decision: the last used model when the setting leaves it on
+/// and no model runs yet.
+///
+/// # Arguments
+///
+/// * `setting` — the `HALOGEN_AUTOLOAD_MODEL` value; `None` means the default,
+///   which is on.
+/// * `running` — the model that runs now, when one runs.
+/// * `last_used` — the model used last, when one was used.
+fn autoload_selected(
+    setting: Option<bool>,
+    running: Option<crate::registry::ModelKey>,
+    last_used: Option<crate::registry::ModelKey>
+) -> Option<crate::registry::ModelKey> {
+    if !setting.unwrap_or(true) || running.is_some() {
+        return None;
+    }
+    last_used
+}
+
 /// Stop the running server.
 ///
 /// # Errors
@@ -128,8 +175,55 @@ pub async fn start(config: &Config) -> AppResult<()> {
 /// Returns an error when the server cannot be stopped.
 pub async fn stop(_config: &Config) -> AppResult<()> {
     crate::server::stop_server().await?;
-    crate::cli::output::hint(
-        "Next: start the server without a model — `xenon start`, or load a model — `xenon model use qwen4-35b`"
-    );
+    match crate::server::last_used_model() {
+        Some(key) => crate::cli::output::hint(&format!(
+            "Next: start the server with the last used model ({key}) — `xenon start`"
+        )),
+        None => crate::cli::output::hint("Next: start the server — `xenon start`")
+    }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::autoload_selected;
+    use crate::registry::ModelKey;
+
+    #[test]
+    fn the_default_autoloads_the_last_used_model() {
+        assert_eq!(
+            autoload_selected(None, None, Some(ModelKey::Qwen4_35B)),
+            Some(ModelKey::Qwen4_35B)
+        );
+    }
+
+    #[test]
+    fn an_explicit_on_autoloads_too() {
+        assert_eq!(
+            autoload_selected(Some(true), None, Some(ModelKey::Qwen)),
+            Some(ModelKey::Qwen)
+        );
+    }
+
+    #[test]
+    fn an_explicit_off_never_autoloads() {
+        assert_eq!(
+            autoload_selected(Some(false), None, Some(ModelKey::Qwen)),
+            None
+        );
+    }
+
+    #[test]
+    fn a_running_model_blocks_the_autoload() {
+        assert_eq!(
+            autoload_selected(Some(true), Some(ModelKey::Qwen), Some(ModelKey::Qwen4_35B)),
+            None
+        );
+    }
+
+    #[test]
+    fn no_last_used_model_autoloads_nothing() {
+        assert_eq!(autoload_selected(Some(true), None, None), None);
+        assert_eq!(autoload_selected(None, None, None), None);
+    }
 }

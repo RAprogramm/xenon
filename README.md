@@ -117,8 +117,8 @@ and the changelog from the history.
 
 The server needs **no terminal of its own**:
 
-1. **At login the NPU models come up by themselves** — `xenon npu autostart on` writes a user unit that serves the small models alone, so the machine answers the moment it boots.
-2. **For coding, start the last-used model** with `/xenon:use` in Claude Code/OpenCode (or `xenon model use` in CLI). If no model was selected before, the command shows the model table so you can pick one. `/xenon:start` boots the server alone, without a model; load one later with `/xenon:use`.
+1. **At login the server comes up by itself** — `xenon npu autostart on` writes a user unit that runs `xenon start` at login, so the machine answers with the last-used model the moment it boots.
+2. **For coding, start the last-used model** with `/xenon:start` in Claude Code/OpenCode (or `xenon start` in CLI) — the server comes up with the last-used model loaded. `/xenon:use` switches to a model you name. If no model was selected before, the command shows the model table so you can pick one.
 3. **Switch and manage everything from the same chat/CLI**: `/xenon:models`, `/xenon:use <model>`, `/xenon:install <model>`, `/xenon:stop`, `/xenon:restart`, `/xenon:serve` (NPU-only sidecars), `/xenon:npu status`, and `/xenon:status`.
 
 ## Command reference
@@ -129,7 +129,7 @@ The `/xenon` surface, generated from the plugin's command files (`xenon dev read
 | Category | Command | Description |
 |---|---|---|
 | Server | `/xenon:status` | Show the status: the CLI itself, the machine, the server, and the loaded models with the memory each takes |
-| Server | `/xenon:start (run)` | Start the server without a model |
+| Server | `/xenon:start (run)` | Start the server with the last used model |
 | Server | `/xenon:stop` | Stop the server and all models on it |
 | Server | `/xenon:restart (reload)` | Restart the running or last used model |
 | Server | `/xenon:serve` | Serve the NPU models only — image generation, embeddings, speech — without the big model |
@@ -144,7 +144,7 @@ The `/xenon` surface, generated from the plugin's command files (`xenon dev read
 
 <!-- commands:end -->
 
-Direct CLI beyond the commands above: `xenon init` (onboarding), `xenon update` (check what is new), `xenon upgrade` (apply it; `setup` and `refresh` still work as aliases), `xenon start` (the server without a model), `xenon model use --lowvram`, `xenon config rotate-key` (a new API key everywhere, then a restart), `xenon completions <shell>` (shell completion), `xenon dev check` (all repo checks), `xenon dev install` (build the release binary and install it into `~/.local/bin`).
+Direct CLI beyond the commands above: `xenon init` (onboarding), `xenon update` (check what is new), `xenon upgrade` (apply it; `setup` and `refresh` still work as aliases), `xenon start` (the server with the last used model), `xenon model use --lowvram`, `xenon config rotate-key` (a new API key everywhere, then a restart), `xenon completions <shell>` (shell completion), `xenon dev check` (all repo checks), `xenon dev install` (build the release binary and install it into `~/.local/bin`).
 
 ### JSON output
 
@@ -201,7 +201,7 @@ To use the commands from any folder, install the integration as a plugin from yo
 
 Then the commands are `/xenon:status`, `/xenon:start`, `/xenon:stop`, `/xenon:use <model>`, `/xenon:serve`, `/xenon:npu status`, `/xenon:models`, `/xenon:installed`, `/xenon:install <model>`, `/xenon:delete <model>`, `/xenon:restart`, `/xenon:init`, and `/xenon:help`.
 
-No clone needed: on a machine without Halogen Flash, `/xenon` says so, `/xenon init` starts setup in the background, `/xenon status` shows progress, and `/xenon start` boots the server without a model once it is ready; the model loads with `/xenon use`. Use `/xenon models` to see installed/running models and pick one.
+No clone needed: on a machine without Halogen Flash, `/xenon` says so, `/xenon init` starts setup in the background, `/xenon status` shows progress, and `/xenon start` boots the server once it is ready, with the last used model when one was used before. Use `/xenon models` to see installed/running models and pick one.
 
 ### Web search for Claude Code
 

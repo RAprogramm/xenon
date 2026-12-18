@@ -169,7 +169,7 @@ HALOGEN_VISION_TOWER=1
 | `HALOGEN_KV8` | *(unset = off)* | The 8-bit KV cache: the attention cache's keys and values are kept in 8 bits instead of 16, which nearly halves its memory for a decode cost of about 1–2%. `xenon init --lowvram` writes `1`; `xenon model use --lowvram` forces it on for one start whatever the config says. Needs Halogen Flash 0.18.9 or newer. |
 | `HALOGEN_KV_POOL_POSITIONS` | *(unset = the image's default)* | Advanced: the KV pool's size in positions — one pool shared by all slots. Unset uses the image's own sizing. |
 | `HALOGEN_VISION_TOWER` | *(unset = off)* | `1` loads the vision sidecar beside the checkpoint and enables image input on `/v1/chat/completions` and `/v1/responses`. |
-| `HALOGEN_AUTOLOAD_MODEL` | *(unset = off)* | `1` loads the last used model when the server starts, so `xenon start` brings the model up with it. |
+| `HALOGEN_AUTOLOAD_MODEL` | *(unset = on)* | `1` loads the last used model when the server starts, so `xenon start` brings the model up with it. `0` starts the server without a model. |
 | `HALOGEN_START_AT_BOOT` | *(unset = off)* | `1` starts the server at login; `0` disables the boot unit. `xenon config set` applies the unit right away. |
 | `HALOGEN_NOTIFY` | *(unset = on)* | `0` silences the desktop notices for errors and the server lifecycle. |
 | `HALOGEN_REASONING_EFFORT` | *(unset = the model's own `xhigh`, recommended by the model card)* | Reasoning effort for a request that names none: `minimal`, `low`, `medium`, `high` or `xhigh`. xenon init leaves it commented in config.env; uncomment it (e.g. `medium` to think less) or override per start (`HALOGEN_REASONING_EFFORT=medium xenon model use`). A request that sends `reasoning_effort` wins; `/health` reports the effective default. |
