@@ -130,11 +130,20 @@ Claude Code's haiku-tier calls (topic titles, compaction summaries) named the
 same big model as the main chat, so every side call generated beside it and
 roughly halved its speed. The Claude integration now points the haiku tier at
 `qwen3.5-2b` when the machine serves it on the NPU: the NPU takes no GPU KV
-slot, so a side call costs the main chat nothing. The default NPU set gained
-`qwen3.5-2b`; `flux2-klein-4b` stays opt-in and is named only when the user
-asks for image generation. Verified against NPU.md: `qwen3.5-2b` takes a
-prompt of up to 16,384 tokens (prompt and answer share 18,432 positions), so
-short side calls fit with room to spare.
+slot, though the Flash model runs somewhat slower while the NPU works (the
+two share the memory bus and the chip's power budget), and the NPU runs one
+pass at a time. The default NPU set gained `qwen3.5-2b`; `flux2-klein-4b`
+stays opt-in and is named only when the user asks for image generation.
+Verified against main NPU.md: `qwen3.5-2b` reads text only, calls no tools,
+answers without thinking, defaults to `max_tokens` 2,048, and takes a prompt
+of up to 16,384 tokens (prompt and answer share 18,432 positions) — short
+side calls fit with room to spare, a prompt past that is refused with a 400.
+Xenon is not in the client's request path, so it can neither inject
+`prompt_cache_policy: "no_store"` nor fall back per call; an oversized
+haiku-tier call 400s and fails non-fatally (a title is skipped), and the
+fallback is repointing the tier at the alias — one settings change, no code.
+A compaction-sized prompt would be the case to watch for; titles and
+terminal labels are short by construction.
 
 ### D8 — the NPU catalog is data, and the profile owns a memory budget
 (2026-12-19)
@@ -147,10 +156,12 @@ set up at startup and warns, and a request that no longer fits answers 503
 `host_memory` past `HALOGEN_NPU_HOST_FLOOR_GIB` (4). A profile's NPU list
 must therefore fit as a whole, and the profile owns the arithmetic:
 sum(NPU model sizes) + Flash weights + KV pool + `HOST_RESERVE_GIB` ≤ host
-memory, with the per-model sizes from NPU.md as data. Exclusion comes from
-the budget, not hard rules — "one speech model" is not documented; what the
-docs say is that several large models (a speech model, `embeddinggemma-2`,
-images above 512x512, d3 pairs) take turns at the NPU's memory and a request
+memory, with the per-model sizes from NPU.md as data. Two hard exclusion
+groups stand beside the budget, straight from main NPU.md (they sit in the
+ASR and TTS sections): **one speech model is served at a time** — name
+`qwen3-asr-0.6b` or `qwen3-asr-1.7b`, not both — and **one text-to-speech
+model at a time**. A speech model, images above 512x512, `embeddinggemma-2`
+and `wemm-embedding-4b` pictures take turns at the NPU's memory; a request
 that cannot fit 503s. The NPU runs in the single-container topology only.
 Catalog facts worth keeping: `flux2-klein-4b` ≈ 8 GB (7.6 live), ASR 1.6/4
 GB, TTS 4/5 GB, `embeddinggemma-2` 1.1 GB, twelve models ≈ 43 GB;
@@ -176,11 +187,26 @@ set on the KFD node with `gfx_target_version` 110501, and
 `cwsr_size = ctl_stack_size + (simd_count / 2) * 479232` holds), the BIOS
 UMA carve-out is 2 GiB (the minimum, not the Auto-64 GiB trap), and
 `amd_iommu` is on — NPU works; turning it off would buy 13–16 % of prefill
-and take the NPU away. After any unclean exit, check
+and take the NPU away (`iommu=pt` keeps the NPU but has no measured prefill
+gain). After any unclean exit, check
 `mem_info_gtt_used` before the next start. Upgrades leave the previous
 build's prompt-cache subtree behind and the 64 GiB bound is per current
 subtree, so a cache policy (a whole-directory budget, a prune hint after a
-successful upgrade) is part of the cache-dir mount work.
+successful upgrade) is part of the cache-dir mount work. CachyOS host
+notes from NPU.md: the packages are `xrt` and `xrt-plugin-amdxdna` with the
+libraries in `/usr/lib`; only the image's own XRT (2.27) is needed unless
+the NPU driver refuses it — then each of the three libraries
+(`libxrt_coreutil.so.2`, `libxrt_core.so.2`, `libxrt_driver_xdna.so.2`) is
+mounted twice, at `/opt/xilinx/xrt/lib/` and at its own system path, and an
+`/opt/xilinx/xrt` holding only symlinks is never mounted (they dangle inside
+the container). Doctor items beyond the hardware checks: probe the client
+alias against the running server (the pass-through of unknown names is
+verified live but is not a contract; the server-side fallback is
+`HALOGEN_MODEL_ID`), keep the alias clear of NPU model ids and OpenAI names
+— on `/v1/moderations` an unknown or OpenAI name goes to the moderation
+model, which is that endpoint's contract, while chat passes unknown names to
+the Flash model — and keep the existing `ModelMismatch` status warning as
+the running check of the same drift.
 
 ---
 
@@ -417,3 +443,7 @@ model's settings.
   budget (startup loading, no lazy load, 503 host_memory, single-container
   only); D9 added: safe switching (60 s grace, engine-side GTT guard) and the
   verified host floor (kernel/SVM, UMA carve-out, amd_iommu trade).
+- 2026-12-19 — corrected against main NPU.md: one speech model and one
+  text-to-speech model at a time are hard exclusion groups (D8); `qwen3.5-2b`
+  is text-only, no tools, 16,384-token prompt cap and a 400 past it (D7);
+  CachyOS XRT mounts, `iommu=pt`, and the alias doctor items recorded (D9).
