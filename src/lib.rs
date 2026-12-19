@@ -12,6 +12,7 @@ pub mod completions;
 pub mod config;
 pub mod dev;
 pub mod error;
+pub mod fleet;
 pub mod hash;
 pub mod http;
 pub mod integrations;

@@ -462,3 +462,22 @@ fn an_unknown_version_bump_is_rejected() {
 
     assert!(result.is_err());
 }
+
+#[test]
+fn upgrade_pulls_the_image_before_it_stops_the_models() {
+    let sandbox = Sandbox::new("upgrade-order");
+    std::fs::write(sandbox.state_file(), "halogen-flash running -\n").expect("state");
+
+    let output = sandbox.run(&["upgrade", "--engine", "--image", "latest", "--yes"]);
+
+    assert!(holds(&output, "runs now"), "{}", text(&output));
+    let calls = sandbox.calls();
+    let pull = calls.iter().position(|call| call.contains(" pull "));
+    let stop = calls.iter().position(|call| call.contains(" stop "));
+    let pull = pull.unwrap_or_else(|| panic!("the image is pulled: {calls:?}"));
+    let stop = stop.unwrap_or_else(|| panic!("the models are stopped: {calls:?}"));
+    assert!(
+        pull < stop,
+        "the pull runs while the models serve: {calls:?}"
+    );
+}
