@@ -5,6 +5,10 @@ All notable changes are generated from the commit history by `xenon dev changelo
 ## Unreleased
 
 ### Added
+- journal the status metrics and show the decode trend
+- add the doctor command with the host preflight checks
+- guard against the crash loop of a failing model start
+- notify the desktop once per new engine version
 - add the version command and record the last upgrade
 - add the unified fleet view over the four model sources
 - pull the engine image before stopping the models
@@ -86,6 +90,7 @@ All notable changes are generated from the commit history by `xenon dev changelo
 
 
 ### Changed
+- dedupe the machine settings loader and the age text
 - declare the config field groups from tables
 - keep every model command under the model group
 - share the remaining repeated blocks
@@ -187,6 +192,7 @@ All notable changes are generated from the commit history by `xenon dev changelo
 
 
 ### Documentation
+- refresh the readme and float the logo
 - mark the unverified overflow and speech-group behaviors as open
 - record the npu type rules and dependency pairs for profiles
 - correct the npu exclusion groups and record the cachyos host notes
@@ -561,6 +567,7 @@ All notable changes are generated from the commit history by `xenon dev changelo
 
 
 ### Other
+- Merge branch 'main' of github.com:RAprogramm/xenon
 - Merge branch 'main' of github.com:RAprogramm/xenon
 - calm the clippy lints on the cache hints
 - RAGE
