@@ -132,7 +132,55 @@ roughly halved its speed. The Claude integration now points the haiku tier at
 `qwen3.5-2b` when the machine serves it on the NPU: the NPU takes no GPU KV
 slot, so a side call costs the main chat nothing. The default NPU set gained
 `qwen3.5-2b`; `flux2-klein-4b` stays opt-in and is named only when the user
-asks for image generation.
+asks for image generation. Verified against NPU.md: `qwen3.5-2b` takes a
+prompt of up to 16,384 tokens (prompt and answer share 18,432 positions), so
+short side calls fit with room to spare.
+
+### D8 — the NPU catalog is data, and the profile owns a memory budget
+(2026-12-19)
+
+Verified against NPU.md: every NPU model named in `HALOGEN_NPU_MODELS` is
+fetched and served **at startup** — there is no lazy per-request loading, and
+the models are not unloaded. Their files sit in unswappable host memory and
+fill "as used, up to about the size of the files"; the server adds the named
+set up at startup and warns, and a request that no longer fits answers 503
+`host_memory` past `HALOGEN_NPU_HOST_FLOOR_GIB` (4). A profile's NPU list
+must therefore fit as a whole, and the profile owns the arithmetic:
+sum(NPU model sizes) + Flash weights + KV pool + `HOST_RESERVE_GIB` ≤ host
+memory, with the per-model sizes from NPU.md as data. Exclusion comes from
+the budget, not hard rules — "one speech model" is not documented; what the
+docs say is that several large models (a speech model, `embeddinggemma-2`,
+images above 512x512, d3 pairs) take turns at the NPU's memory and a request
+that cannot fit 503s. The NPU runs in the single-container topology only.
+Catalog facts worth keeping: `flux2-klein-4b` ≈ 8 GB (7.6 live), ASR 1.6/4
+GB, TTS 4/5 GB, `embeddinggemma-2` 1.1 GB, twelve models ≈ 43 GB;
+`qwen3.5-2b` serves `/v1/chat/completions`; `halogen-spotter-0.6b` is the
+agent guard's tool-result reader; ASR takes a WAV up to 20 min or 25 MiB, TTS
+up to 4,096 characters, flux 256–1024 with edits at 512x512 (1024 with one
+picture). Preview big models (Flint 40B MoE with ~2.5B active, Inkling-2-Mini
+1M) ship as separate image tags picked by `HALOGEN_SERVE_MODEL` — the
+registry already carries this. `halogen quant` (0.22.1+) turns a fine-tune
+into a checkpoint.
+
+### D9 — safe switching and the host floor (2026-12-19)
+
+The switch stays stop + start (the engine reads its checkpoint once); the
+stop grace stays at 60 s — the engine flushes the last turn to the disk cache
+when it stops, and a shorter grace loses exactly what the cache is for. The
+GTT leak that strands a host until reboot (issues #34/#79) is guarded by the
+engine itself since 0.11.9: it reads the driver counters before the start and
+refuses or names the state; xenon adds no duplicate, it surfaces the log
+line. Host facts verified live on this machine (CachyOS kernel 7.3.9): the
+gfx1151 floor is Linux 6.18.4 with `CONFIG_HSA_AMD_SVM` (SVM bit `0x08000000`
+set on the KFD node with `gfx_target_version` 110501, and
+`cwsr_size = ctl_stack_size + (simd_count / 2) * 479232` holds), the BIOS
+UMA carve-out is 2 GiB (the minimum, not the Auto-64 GiB trap), and
+`amd_iommu` is on — NPU works; turning it off would buy 13–16 % of prefill
+and take the NPU away. After any unclean exit, check
+`mem_info_gtt_used` before the next start. Upgrades leave the previous
+build's prompt-cache subtree behind and the 64 GiB bound is per current
+subtree, so a cache policy (a whole-directory budget, a prune hint after a
+successful upgrade) is part of the cache-dir mount work.
 
 ---
 
@@ -330,11 +378,16 @@ model's settings.
 ### What a future function must respect
 
 1. Settings apply on restart, never live — the UI must say so.
-2. Answer-changing opt-ins (1M, indexer, KV8, composable) carry a warning.
+2. Answer-changing opt-ins (1M on Flash-Next/27B, indexer, KV8, composable)
+   carry a warning; on Qwen4-35B-A3B 1M is native and needs no YaRN.
 3. Context, memory, and concurrency are three knobs; a "context" change that
    also needs the pool resized must say so (`pool >= sessions × (prompt +
    max_tokens)`).
 4. Per-model profiles are the natural shape (hal0 has them; xenon does not).
+5. The profile owns a memory budget: NPU models load at startup and are not
+   unloaded, so sum(NPU sizes) + weights + pool + host reserve must fit
+   (D8); the pool auto-fit may lower what was asked — show what the server
+   actually chose.
 
 ---
 
@@ -360,3 +413,7 @@ model's settings.
   command; applying updates stays manual.
 - 2026-12-19 — D7 added: Claude Code haiku tier to the NPU generate model;
   the default NPU set gained `qwen3.5-2b`, `flux2-klein-4b` stays opt-in.
+- 2026-12-19 — D8 added: the NPU catalog as data and the profile's memory
+  budget (startup loading, no lazy load, 503 host_memory, single-container
+  only); D9 added: safe switching (60 s grace, engine-side GTT guard) and the
+  verified host floor (kernel/SVM, UMA carve-out, amd_iommu trade).
