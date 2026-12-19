@@ -41,6 +41,7 @@ pub async fn use_model(config: &Config, options: UseOptions) -> AppResult<()> {
     };
 
     let target = resolve_model(&spec)?;
+    crate::server::crash_guard::guard(target)?;
     start_target(config, target, &options).await
 }
 

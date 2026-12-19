@@ -86,6 +86,7 @@ pub async fn wait_for_answer(
     .await?
     {
         WaitEnded::Answered => {
+            crate::server::crash_guard::clear(target);
             let answer = crate::http::first_model_id(port, api_key).await?;
             info(&format!(
                 "Live: {} (switched to {})",
@@ -94,13 +95,16 @@ pub async fn wait_for_answer(
             ));
             Ok(())
         }
-        WaitEnded::StarterStopped => Err(AppError::Generic {
-            message: format!(
-                "The start stopped before the model answered. Last lines:\n{}\nFull log: {}",
-                read_log_tail(log_file, 12),
-                log_file.display()
-            )
-        }),
+        WaitEnded::StarterStopped => {
+            crate::server::crash_guard::record_failure(target);
+            Err(AppError::Generic {
+                message: format!(
+                    "The start stopped before the model answered. Last lines:\n{}\nFull log: {}",
+                    read_log_tail(log_file, 12),
+                    log_file.display()
+                )
+            })
+        }
         WaitEnded::TimedOut => Err(AppError::Generic {
             message: format!(
                 "{} did not answer within {}s. It is still coming up. Last lines:\n{}\nFull log: {}",
