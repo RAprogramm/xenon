@@ -325,12 +325,6 @@ pub fn pairs(profile: &Profile) -> Vec<(&'static str, String)> {
     pairs
 }
 
-/// The keys the profile would set, as the environment names them.
-#[must_use]
-pub fn keys(profile: &Profile) -> Vec<&'static str> {
-    pairs(profile).into_iter().map(|(key, _)| key).collect()
-}
-
 /// Apply the active profile for a model to the configuration.
 ///
 /// The environment wins over the profile: a key the session explicitly sets

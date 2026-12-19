@@ -5,8 +5,8 @@
 //! refreshed.
 
 use crate::{
-    cli::output::{field, heading, hint, ok, scheme, warn},
-    config::{Config, source_path},
+    cli::output::{ago_text, field, heading, hint, ok, scheme, warn},
+    config::Config,
     error::AppResult,
     registry::upstream
 };
@@ -27,7 +27,7 @@ pub async fn run() -> AppResult<()> {
     heading(colors, "Versions");
     println!();
 
-    let config = machine_settings();
+    let config = crate::config::load_machine_settings();
 
     let staleness = crate::dev::install::staleness();
     match staleness {
@@ -40,10 +40,10 @@ pub async fn run() -> AppResult<()> {
 
     let cached = upstream::current();
     let upstream_latest = cached.latest_stable_version();
-    let check_age = cached
-        .fetched_at
-        .gt(&0)
-        .then(|| age_text(upstream::now_secs().saturating_sub(cached.fetched_at)));
+    let check_age = upstream::load_cache().map(|cache| {
+        let minutes = upstream::now_secs().saturating_sub(cache.fetched_at) / 60;
+        ago_text(minutes)
+    });
 
     let pinned = config.as_ref().and_then(|config| {
         config
@@ -115,39 +115,4 @@ async fn running_engine_version(config: &Config) -> Option<String> {
         .and_then(|version| version.get("engine"))
         .and_then(serde_json::Value::as_str)
         .map(String::from)
-}
-
-/// The machine's settings, when they exist.
-fn machine_settings() -> Option<Config> {
-    let path = source_path();
-    path.exists()
-        .then(|| Config::load_ignoring_unknown_keys(&path).ok())
-        .flatten()
-}
-
-/// The human text for an age in seconds.
-fn age_text(seconds: u64) -> String {
-    if seconds < 60 {
-        format!("{seconds}s")
-    } else if seconds < 60 * 60 {
-        format!("{}m", seconds / 60)
-    } else if seconds < 24 * 60 * 60 {
-        format!("{}h", seconds / (60 * 60))
-    } else {
-        format!("{}d", seconds / (24 * 60 * 60))
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn the_age_reads_in_human_units() {
-        assert_eq!(age_text(30), "30s");
-        assert_eq!(age_text(60), "1m");
-        assert_eq!(age_text(45 * 60), "45m");
-        assert_eq!(age_text(3 * 60 * 60), "3h");
-        assert_eq!(age_text(2 * 24 * 60 * 60), "2d");
-    }
 }

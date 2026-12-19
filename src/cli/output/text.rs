@@ -97,3 +97,21 @@ pub fn bold_field(colors: &ColorScheme, label: &str, value: &str) {
     let padded = format!("{label:<LABEL_WIDTH$}");
     println!("  {}  {value}", colors.colorize("bold", &padded));
 }
+
+/// Say how long ago something happened, in the unit that reads best.
+///
+/// # Arguments
+///
+/// * `minutes` — the minutes since the moment.
+#[must_use]
+pub fn ago_text(minutes: u64) -> String {
+    match minutes {
+        0 => "just now".to_string(),
+        1 => "1 minute ago".to_string(),
+        2..=59 => format!("{minutes} minutes ago"),
+        60..=119 => "1 hour ago".to_string(),
+        120..=1439 => format!("{} hours ago", minutes / 60),
+        1440..=2879 => "1 day ago".to_string(),
+        _ => format!("{} days ago", minutes / 1440)
+    }
+}

@@ -9,15 +9,7 @@
 ///
 /// * `minutes` — the minutes since the check.
 fn checked_ago(minutes: u64) -> String {
-    match minutes {
-        0 => "checked just now".to_string(),
-        1 => "checked 1 minute ago".to_string(),
-        2..=59 => format!("checked {minutes} minutes ago"),
-        60..=119 => "checked 1 hour ago".to_string(),
-        120..=1439 => format!("checked {} hours ago", minutes / 60),
-        1440..=2879 => "checked 1 day ago".to_string(),
-        _ => format!("checked {} days ago", minutes / 1440)
-    }
+    format!("checked {}", crate::cli::output::ago_text(minutes))
 }
 
 /// The age of the last registry check, in the words the status uses.

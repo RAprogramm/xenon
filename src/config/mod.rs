@@ -34,6 +34,19 @@ pub fn config_fallback_path() -> PathBuf {
     base_config_dir().join("config.env")
 }
 
+/// The machine's settings, when they exist and parse.
+///
+/// The commands that work without a configured machine call this
+/// best-effort: `None` means there is nothing to read, and the caller stays
+/// silent.
+#[must_use]
+pub fn load_machine_settings() -> Option<Config> {
+    let path = source_path();
+    path.exists()
+        .then(|| Config::load_ignoring_unknown_keys(&path).ok())
+        .flatten()
+}
+
 /// The file the settings are read from and written to.
 ///
 /// The file in the working directory wins when one is kept there; the
