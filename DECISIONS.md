@@ -485,3 +485,7 @@ model's settings.
   undocumented, not verified (D7); LFM3-Audio/Omni membership in the speech
   groups is an open question, warn in `profile check` (D8). Live checks
   pending the next server restart.
+- 2026-12-19 — profiles landed: TOML storage under the machine config dir,
+  the task-keyed model catalog, `profile list/show/check/use/unset`, and the
+  overlay at start (environment beats profile, profile beats the settings
+  file; a profile written for another model carries only its NPU set).

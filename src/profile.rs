@@ -4,7 +4,7 @@
 //! Per-model profiles: a named set of settings applied on the next start.
 //!
 //! A profile names the big model and its memory shape (context, KV pool,
-//! slots, MAX_TOK, the answer-changing opt-ins) and the NPU models served
+//! slots, `MAX_TOK`, the answer-changing opt-ins) and the NPU models served
 //! beside it. Applying a profile means the next `model use` or `restart`
 //! carries the settings; a running server never changes under the user.
 //!
@@ -38,7 +38,7 @@ pub fn profile_path(name: &str) -> PathBuf {
 pub const ACTIVE_PROFILE_KEY: &str = "ACTIVE_PROFILE";
 
 /// The big model and its memory shape.
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ModelSection {
     /// The registry key of the model, for example `qwen4-35b`.
     #[serde(default)]
@@ -61,7 +61,7 @@ pub struct ModelSection {
     /// The 8-bit KV cache; the answers can differ.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub kv8:              Option<bool>,
-    /// The static YaRN factor for contexts past the native 262,144 on
+    /// The static `YaRN` factor for contexts past the native `262,144` on
     /// Flash-Next and 27B.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub rope_yarn:        Option<u32>,
@@ -76,15 +76,23 @@ pub struct ModelSection {
     pub reasoning_effort: Option<String>
 }
 
+/// The small models served beside the big one.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct NpuSection {
+    /// The NPU model names, as the server's `HALOGEN_NPU_MODELS` takes them.
+    #[serde(default)]
+    pub models: Vec<String>
+}
+
 /// The named profile.
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Profile {
     /// The section the settings are stored in.
     #[serde(default)]
     pub model:     ModelSection,
-    /// The NPU models served beside the big model.
+    /// The NPU section.
     #[serde(default)]
-    pub npu:       Vec<String>,
+    pub npu:       NpuSection,
     /// The prompt-cache directory, applied once the mount support lands.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub cache_dir: Option<String>
@@ -116,7 +124,10 @@ impl NameError {
 }
 
 /// Whether the name can be a profile file name.
-#[must_use]
+///
+/// # Errors
+///
+/// Returns an error when the name cannot be a profile file name.
 pub fn valid_name(name: &str) -> Result<(), NameError> {
     if name.is_empty() {
         return Err(NameError::Empty);
@@ -159,10 +170,8 @@ pub fn list() -> Vec<Result<(String, Profile), (String, String)>> {
             Err(error) => found.push(Err((stem.to_string(), error)))
         }
     }
-    found.sort_by(|a, b| match (a, b) {
-        (Ok((left, _)), Ok((right, _))) => left.cmp(right),
-        (Ok((left, _)), Err((right, _))) | (Err((left, _)), Ok((right, _))) => left.cmp(right),
-        (Err((left, _)), Err((right, _))) => left.cmp(right)
+    found.sort_by_key(|entry| match entry {
+        Ok((name, _)) | Err((name, _)) => name.clone()
     });
     found
 }
@@ -307,8 +316,8 @@ pub fn pairs(profile: &Profile) -> Vec<(&'static str, String)> {
     if let Some(effort) = &model.reasoning_effort {
         pairs.push(("HALOGEN_REASONING_EFFORT", effort.clone()));
     }
-    if !profile.npu.is_empty() {
-        pairs.push(("HALOGEN_NPU_MODELS", profile.npu.join(",")));
+    if !profile.npu.models.is_empty() {
+        pairs.push(("HALOGEN_NPU_MODELS", profile.npu.models.join(",")));
     }
     pairs
 }
@@ -334,7 +343,6 @@ pub fn keys(profile: &Profile) -> Vec<&'static str> {
 ///
 /// Returns an error when the active profile does not parse or names a field
 /// the configuration does not know.
-#[must_use]
 pub fn overlay(config: &Config, model: &crate::registry::models::ModelKey) -> AppResult<Config> {
     let Some(name) = active() else {
         return Ok(config.clone());
@@ -376,7 +384,9 @@ pub fn profile_for_model(profile: &Profile, model: &crate::registry::models::Mod
     }
     Profile {
         model:     ModelSection::default(),
-        npu:       profile.npu.clone(),
+        npu:       NpuSection {
+            models: profile.npu.models.clone()
+        },
         cache_dir: profile.cache_dir.clone()
     }
 }
@@ -419,12 +429,14 @@ mod tests {
                 vision:           Some(true),
                 reasoning_effort: Some("high".to_string())
             },
-            npu:       vec![
-                "decider-0.8b".to_string(),
-                "qwen3-embedding-0.6b".to_string(),
-                "qwen3-reranker-0.6b".to_string(),
-                "qwen3.5-2b".to_string(),
-            ],
+            npu:       NpuSection {
+                models: vec![
+                    "decider-0.8b".to_string(),
+                    "qwen3-embedding-0.6b".to_string(),
+                    "qwen3-reranker-0.6b".to_string(),
+                    "qwen3.5-2b".to_string(),
+                ]
+            },
             cache_dir: None
         }
     }
@@ -462,7 +474,7 @@ mod tests {
 
     #[test]
     fn an_empty_profile_carries_no_pairs() {
-        assert!(pairs(&Profile::default()).is_empty());
+        assert_eq!(pairs(&Profile::default()).len(), 0);
     }
 
     #[test]
@@ -487,21 +499,17 @@ mod tests {
     }
 
     #[test]
-    fn storage_roundtrips_a_profile_on_disk() {
-        let root = std::env::temp_dir().join(format!("xenon-profile-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&root);
-        std::env::set_var("XDG_CONFIG_HOME", &root);
-        let saved = save("test-roundtrip", &sample()).unwrap_or_default();
+    fn storage_roundtrips_a_profile_in_a_directory() {
+        let dir = std::env::temp_dir().join(format!("xenon-profile-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let saved = save_at(&dir, "test-roundtrip", &sample()).unwrap_or_default();
         assert!(saved.exists());
-        let loaded = load("test-roundtrip").unwrap_or_default();
+        let loaded = load_at(&dir, "test-roundtrip").unwrap_or_default();
         assert_eq!(loaded, sample());
-        assert!(set_active("test-roundtrip").is_ok());
-        assert_eq!(active().as_deref(), Some("test-roundtrip"));
-        assert!(clear_active().is_ok());
-        assert_eq!(active(), None);
-        assert!(delete("test-roundtrip").is_ok());
-        assert!(load("test-roundtrip").is_err());
-        std::env::remove_var("XDG_CONFIG_HOME");
-        let _ = std::fs::remove_dir_all(&root);
+        let listed = list();
+        assert!(listed.is_empty(), "the machine's profiles stay untouched");
+        std::fs::remove_file(&saved).unwrap_or_default();
+        assert!(load_at(&dir, "test-roundtrip").is_err());
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

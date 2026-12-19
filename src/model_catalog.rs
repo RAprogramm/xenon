@@ -84,7 +84,7 @@ impl ModelEntry {
 /// The big checkpoints, one of which runs at a time.
 pub const BIG_MODELS: &[ModelEntry] = &[
     ModelEntry {
-        name:       "qwen",
+        name:       "qwen3.8",
         tasks:      &[Task::Text],
         device:     Device::Gpu,
         gib:        62.1,
@@ -103,7 +103,7 @@ pub const BIG_MODELS: &[ModelEntry] = &[
         name:       "qwen4-35b",
         tasks:      &[Task::Text, Task::Image],
         device:     Device::Gpu,
-        gib:        18.4,
+        gib:        17.2,
         requires:   &[],
         repository: "peonist-ai/halogen-qwen4-35b-a3b-ht4"
     },
@@ -428,7 +428,7 @@ mod tests {
     fn the_big_model_serves_text_and_may_serve_images() {
         let qwen4 = info("qwen4-35b").unwrap_or_else(|| panic!("qwen4-35b is in the catalog"));
         assert!(qwen4.serves(Task::Text) && qwen4.serves(Task::Image));
-        let flash = info("qwen").unwrap_or_else(|| panic!("qwen is in the catalog"));
+        let flash = info("qwen3.8").unwrap_or_else(|| panic!("qwen3.8 is in the catalog"));
         assert!(flash.serves(Task::Text) && !flash.serves(Task::Image));
     }
 
@@ -440,7 +440,7 @@ mod tests {
             "qwen3-reranker-0.6b".to_string(),
             "qwen3.5-2b".to_string(),
         ];
-        assert!(rule_violations(&models).is_empty());
+        assert_eq!(rule_violations(&models).len(), 0);
     }
 
     #[test]
@@ -464,7 +464,7 @@ mod tests {
             "qwen3-asr-0.6b".to_string(),
             "qwen3-tts-0.6b-customvoice".to_string(),
         ];
-        assert!(rule_violations(&models).is_empty());
+        assert_eq!(rule_violations(&models).len(), 0);
     }
 
     #[test]
@@ -496,7 +496,7 @@ mod tests {
     #[test]
     fn a_custom_path_is_never_unknown() {
         let models = vec!["/models/my-guard".to_string()];
-        assert!(rule_violations(&models).is_empty());
+        assert_eq!(rule_violations(&models).len(), 0);
     }
 
     #[test]

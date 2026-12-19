@@ -88,6 +88,11 @@ pub enum Commands {
         yes: bool
     },
 
+    /// Work with the named profiles: a model, its memory shape, and the NPU
+    /// set that applies on the next start.
+    #[command(subcommand, name = "profile")]
+    Profile(ProfileCmd),
+
     /// Check the CLI itself, the engine, the models, and the NPU sidecars
     /// for updates.
     ///
@@ -330,6 +335,33 @@ impl CompletionsAction {
             None => None
         }
     }
+}
+
+/// The profile commands.
+///
+/// A profile is a TOML file in the machine's profiles directory; the files
+/// are written by hand and read by every command here.
+#[derive(Debug, Clone, Subcommand)]
+pub enum ProfileCmd {
+    /// List the profiles and name the active one.
+    List,
+    /// Show one profile's settings.
+    Show {
+        /// The profile to show.
+        name: String
+    },
+    /// Check a profile against this machine without starting anything.
+    Check {
+        /// The profile to check.
+        name: String
+    },
+    /// Point the next start at a profile.
+    Use {
+        /// The profile to apply.
+        name: String
+    },
+    /// Clear the active profile; the next start uses the settings file.
+    Unset
 }
 
 /// The settings commands.

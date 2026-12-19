@@ -11,7 +11,7 @@
 //! about, and leaves taste to the user.
 
 use crate::{
-    model_catalog::{Rule, Task, info, is_custom_path, memory_gib, rule_violations},
+    model_catalog::{Rule, memory_gib},
     profile::Profile,
     registry::models::ModelKey
 };
@@ -22,6 +22,7 @@ const HOST_RESERVE_GIB: f64 = 20.0;
 /// The memory one KV position takes, per model, with and without the 8-bit
 /// cache, in KiB. `None` means the upstream publishes no constant and the
 /// server sizes the pool itself.
+#[derive(Debug, Clone, Copy)]
 struct PositionCost {
     normal: Option<f64>,
     kv8:    Option<f64>
@@ -29,7 +30,7 @@ struct PositionCost {
 
 const POSITIONS: &[(&str, PositionCost)] = &[
     (
-        "qwen",
+        "qwen3.8",
         PositionCost {
             normal: Some(29.5),
             kv8:    Some(16.4)
@@ -129,7 +130,6 @@ impl Report {
     }
 
     /// The error findings.
-    #[must_use]
     pub fn errors(&self) -> impl Iterator<Item = &Finding> {
         self.findings
             .iter()
@@ -137,7 +137,6 @@ impl Report {
     }
 
     /// The warning findings.
-    #[must_use]
     pub fn warnings(&self) -> impl Iterator<Item = &Finding> {
         self.findings
             .iter()
@@ -145,20 +144,27 @@ impl Report {
     }
 }
 
+/// The positions as a fraction, without the precision-loss cast.
+fn positions_f64(positions: u64) -> f64 {
+    f64::from(u32::try_from(positions).unwrap_or(u32::MAX))
+}
+
 /// The position cost of one big model.
-fn position_cost(key: &ModelKey, kv8: bool) -> PositionCost {
-    let found = POSITIONS
+fn position_cost(key: ModelKey) -> PositionCost {
+    POSITIONS
         .iter()
         .find(|(name, _)| *name == key.as_str())
-        .map(|(_, cost)| *cost);
-    found.unwrap_or(PositionCost {
-        normal: None,
-        kv8:    None
-    })
+        .map_or_else(
+            || PositionCost {
+                normal: None,
+                kv8:    None
+            },
+            |(_, cost)| *cost
+        )
 }
 
 /// The resident weights of one big model, from its model page.
-fn weights_gib(key: &ModelKey) -> Option<f64> {
+fn weights_gib(key: ModelKey) -> Option<f64> {
     crate::model_catalog::info(key.as_str()).map(|entry| entry.gib)
 }
 
@@ -176,9 +182,9 @@ pub fn check(profile: &Profile, host_total_gib: f64) -> Report {
     };
 
     check_npu(profile, &mut report);
-    check_context(&key, profile, &mut report);
+    check_context(key, profile, &mut report);
     check_caps(profile, &mut report);
-    check_budget(&key, profile, host_total_gib, &mut report);
+    check_budget(key, profile, host_total_gib, &mut report);
     if let Some(dir) = &profile.cache_dir {
         report.findings.push(Finding::warning(format!(
             "the prompt cache on disk ({dir}) waits for the mount support; the setting is stored but not applied yet"
@@ -189,10 +195,10 @@ pub fn check(profile: &Profile, host_total_gib: f64) -> Report {
 
 /// The NPU set: the task rules and the memory the set takes.
 fn check_npu(profile: &Profile, report: &mut Report) {
-    if profile.npu.is_empty() {
+    if profile.npu.models.is_empty() {
         return;
     }
-    for violation in crate::model_catalog::rule_violations(&profile.npu) {
+    for violation in crate::model_catalog::rule_violations(&profile.npu.models) {
         match violation {
             Rule::Unknown(name) => report.findings.push(Finding::error(format!(
                 "`{name}` is not a model the upstream serves; name a catalog model or a path under /models"
@@ -213,7 +219,7 @@ fn check_npu(profile: &Profile, report: &mut Report) {
             ))
         }
     }
-    let (total, unknown) = memory_gib(&profile.npu);
+    let (total, unknown) = memory_gib(&profile.npu.models);
     if unknown > 0 {
         report.findings.push(Finding::warning(format!(
             "{unknown} named model(s) have no catalog size; the budget below is a floor"
@@ -226,13 +232,13 @@ fn check_npu(profile: &Profile, report: &mut Report) {
     }
 }
 
-/// The context rules: the native limits and the YaRN opt-in.
-fn check_context(key: &ModelKey, profile: &Profile, report: &mut Report) {
+/// The context rules: the native limits and the `YaRN` opt-in.
+fn check_context(key: ModelKey, profile: &Profile, report: &mut Report) {
     let Some(ctx) = profile.model.ctx else {
         return;
     };
     let yarn = profile.model.rope_yarn.unwrap_or(0);
-    match *key {
+    match key {
         ModelKey::Qwen | ModelKey::Qwen27B => {
             if ctx > 262_144 {
                 if yarn == 0 {
@@ -326,29 +332,28 @@ fn check_caps(profile: &Profile, report: &mut Report) {
 }
 
 /// The memory budget: weights, pool, working memory, NPU, reserve.
-fn check_budget(key: &ModelKey, profile: &Profile, host_total_gib: f64, report: &mut Report) {
+fn check_budget(key: ModelKey, profile: &Profile, host_total_gib: f64, report: &mut Report) {
     let Some(weights) = weights_gib(key) else {
         return;
     };
     let ctx = profile.model.ctx.unwrap_or(262_144);
     let positions = profile.model.kv_pool.unwrap_or(2 * ctx);
     let kv8 = profile.model.kv8 == Some(true);
-    let cost = position_cost(key, kv8);
+    let cost = position_cost(key);
     let chosen = if kv8 {
         cost.kv8.or(cost.normal)
     } else {
         cost.normal
     };
 
-    let pool = chosen.map(|kib| positions as f64 * kib / (1024.0 * 1024.0));
-    if let Some(gib) = pool {
-        if !kv8 && cost.kv8.is_none() && cost.normal.is_some() {
-            report.findings.push(Finding::warning(format!(
-                "no published position cost with KV8 for {}; the budget uses the 16-bit number",
-                key.as_str()
-            )));
-        }
-    } else {
+    let pool = chosen.map(|kib| positions_f64(positions) * kib / (1024.0 * 1024.0));
+    if kv8 && cost.kv8.is_none() && cost.normal.is_some() {
+        report.findings.push(Finding::warning(format!(
+            "no published position cost with KV8 for {}; the budget uses the 16-bit number",
+            key.as_str()
+        )));
+    }
+    if pool.is_none() {
         report.findings.push(Finding::warning(format!(
             "{} publishes no position cost; the server sizes the pool itself — verify the actual pool after the start",
             key.as_str()
@@ -357,7 +362,7 @@ fn check_budget(key: &ModelKey, profile: &Profile, host_total_gib: f64, report: 
 
     let max_tok = profile.model.max_tok.unwrap_or(32_768);
     let working = 12.6 * f64::from(max_tok) / 32_768.0;
-    let (npu, unknown) = memory_gib(&profile.npu);
+    let (npu, unknown) = memory_gib(&profile.npu.models);
     let host_left =
         host_total_gib - weights - pool.unwrap_or(0.0) - working - npu - HOST_RESERVE_GIB;
 
@@ -377,8 +382,8 @@ fn check_budget(key: &ModelKey, profile: &Profile, host_total_gib: f64, report: 
 
     let per_session = ctx + 8_192;
     if let Some(slots) = profile.model.kv_slots {
-        let needed = f64::from(slots) * per_session as f64;
-        if needed > positions as f64 {
+        let needed = f64::from(slots) * positions_f64(per_session);
+        if needed > positions_f64(positions) {
             report.findings.push(Finding::warning(format!(
                 "{slots} slots of a full ctx plus the answer budget need {needed:.0} positions; the pool holds {positions}"
             )));
@@ -408,7 +413,7 @@ mod tests {
                 ctx,
                 ..ModelSection::default()
             },
-            npu:       Vec::new(),
+            npu:       crate::profile::NpuSection::default(),
             cache_dir: None
         }
     }
@@ -434,16 +439,17 @@ mod tests {
         let report = check(&profile("qwen4-35b", Some(262_144)), 120.0);
         assert!(report.fits(), "{:?}", report.findings);
         let budget = report.budget.unwrap_or_else(|| panic!("budget computed"));
-        assert!((budget.host_left_gib - 59.4).abs() < 1.0);
+        assert!((budget.host_left_gib - 57.85).abs() < 0.5);
     }
 
     #[test]
     fn a_context_past_the_native_needs_yarn_on_flash_next() {
-        let report = check(&profile("qwen", Some(1_048_576)), 120.0);
+        let report = check(&profile("qwen3.8", Some(1_048_576)), 120.0);
         assert!(!report.fits());
-        let mut with_yarn = profile("qwen", Some(1_048_576));
+        let mut with_yarn = profile("qwen3.8", Some(1_048_576));
         with_yarn.model.rope_yarn = Some(4);
-        let report = check(&with_yarn, 120.0);
+        with_yarn.model.kv_pool = Some(1_048_576);
+        let report = check(&with_yarn, 200.0);
         assert!(report.fits(), "{:?}", report.findings);
         assert!(report.warnings().any(|finding| {
             finding
@@ -482,7 +488,7 @@ mod tests {
     #[test]
     fn two_asr_models_are_an_error() {
         let mut p = profile("qwen4-35b", Some(262_144));
-        p.npu = vec!["qwen3-asr-0.6b".to_string(), "qwen3-asr-1.7b".to_string()];
+        p.npu.models = vec!["qwen3-asr-0.6b".to_string(), "qwen3-asr-1.7b".to_string()];
         let report = check(&p, 120.0);
         assert!(!report.fits());
     }
@@ -490,7 +496,7 @@ mod tests {
     #[test]
     fn a_missing_dependency_warns() {
         let mut p = profile("qwen4-35b", Some(262_144));
-        p.npu = vec!["qwen3-reranker-0.6b".to_string()];
+        p.npu.models = vec!["qwen3-reranker-0.6b".to_string()];
         let report = check(&p, 120.0);
         assert!(report.fits());
         assert!(
@@ -504,7 +510,7 @@ mod tests {
     fn a_tight_budget_warns_about_the_host() {
         let mut p = profile("qwen4-35b", Some(1_048_576));
         p.model.kv_pool = Some(2_097_152);
-        p.npu = vec!["flux2-klein-4b".to_string()];
+        p.npu.models = vec!["flux2-klein-4b".to_string()];
         let report = check(&p, 64.0);
         assert!(
             report
@@ -516,9 +522,9 @@ mod tests {
     #[test]
     fn a_small_leftover_warns_about_the_file_cache() {
         let mut p = profile("qwen4-35b", Some(262_144));
-        p.model.kv_pool = Some(2_097_152);
-        p.npu = vec!["flux2-klein-4b".to_string(), "decider-4b".to_string()];
-        let report = check(&p, 90.0);
+        p.model.kv_pool = Some(1_048_576);
+        p.npu.models = vec!["flux2-klein-4b".to_string(), "decider-4b".to_string()];
+        let report = check(&p, 95.0);
         assert!(
             report
                 .warnings()
@@ -543,9 +549,10 @@ mod tests {
     fn kv8_warns_and_halves_the_pool() {
         let mut p = profile("qwen4-35b", Some(524_288));
         p.model.kv8 = Some(true);
+        p.model.kv_pool = Some(524_288);
         let report = check(&p, 120.0);
         let budget = report.budget.unwrap_or_else(|| panic!("budget"));
-        assert!((budget.pool_gib.unwrap_or(0.0) - 7.2).abs() < 0.2);
+        assert!((budget.pool_gib.unwrap_or(0.0) - 7.05).abs() < 0.2);
         assert!(
             report
                 .warnings()

@@ -179,6 +179,8 @@ pub async fn run_model(config: &Config, options: RunOptions) -> AppResult<()> {
     check_machine(config)?;
     check_start_preflight(options.model)?;
 
+    let config = &crate::profile::overlay(config, &options.model)?;
+
     if options.model != ModelKey::Qwen {
         return run_registry_model(config, &options);
     }

@@ -53,6 +53,31 @@ xenon model use    # starts the server with the model
 
 Stop with `xenon stop`. `xenon model use` runs the server detached and waits until it answers.
 
+### Profiles
+
+A profile is a named set of settings that applies on the next start: the model, its memory shape (context, KV pool, slots, `MAX_TOK`, the answer-changing opt-ins), and the NPU models served beside it. Profiles live as TOML files in `~/.config/xenon/profiles/`:
+
+```toml
+[model]
+key = "qwen4-35b"
+ctx = 1048576          # native 1M on this model; no YaRN needed
+kv_pool = 2097152
+kv_slots = 32
+kv8 = true
+
+[npu]
+models = ["decider-0.8b", "qwen3-embedding-0.6b", "qwen3-reranker-0.6b", "qwen3.5-2b"]
+```
+
+```bash
+xenon profile list             # what is written, what is active
+xenon profile check agent-1m   # the memory budget and the rules, nothing starts
+xenon profile use agent-1m     # applies on the next model use / restart
+xenon profile unset            # back to the settings file alone
+```
+
+`profile check` shows the budget (weights, KV pool, working memory, NPU set, what stays for the host) and every rule the upstream enforces: one speech model and one text-to-speech model at a time, the YaRN requirement past the native context on Flash-Next and 27B, the `MAX_TOK` and slots caps, and warnings for the answer-changing opt-ins. The environment beats the profile, and the profile beats the settings file.
+
 ### Updating
 
 xenon checks the upstream by itself: every command refreshes the cached facts (image tags, model catalog, weight listings) in the background when they are older than a day, and the availability of a newer engine shows in `xenon status` and `xenon model use`. Applying an update is always your call:

@@ -30,6 +30,7 @@ pub async fn run(cli: Cli) -> AppResult<()> {
     }
 
     match cmd {
+        Commands::Profile(profile_cmd) => handlers::profile::run(profile_cmd),
         Commands::Status(args) => handlers::server::status(&config, args).await,
         Commands::Start => handlers::server::start(&config).await,
         Commands::Stop => handlers::server::stop(&config).await,
@@ -161,6 +162,7 @@ fn load_config_for_cmd(cmd: &Commands) -> AppResult<Config> {
         cmd,
         Commands::Hook { .. }
             | Commands::Dev(_)
+            | Commands::Profile(_)
             | Commands::System
             | Commands::Stop
             | Commands::Log { .. }
