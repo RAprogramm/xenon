@@ -124,27 +124,24 @@ The engine image is never pulled, never replaced, and the server never
 restarts on its own: a newer engine surfaces as a hint in status and model
 use, and `xenon upgrade` applies it when the user says so.
 
-### D7 — client side calls go to the NPU (2026-12-19)
+### D7 — the haiku tier stays on the big model (2026-12-19, revised)
 
-Claude Code's haiku-tier calls (topic titles, compaction summaries) named the
-same big model as the main chat, so every side call generated beside it and
-roughly halved its speed. The Claude integration now points the haiku tier at
-`qwen3.5-2b` when the machine serves it on the NPU: the NPU takes no GPU KV
-slot, though the Flash model runs somewhat slower while the NPU works (the
-two share the memory bus and the chip's power budget), and the NPU runs one
-pass at a time. The default NPU set gained `qwen3.5-2b`; `flux2-klein-4b`
-stays opt-in and is named only when the user asks for image generation.
-Verified against main NPU.md: `qwen3.5-2b` reads text only, calls no tools,
-answers without thinking, defaults to `max_tokens` 2,048, and takes a prompt
-of up to 16,384 tokens (prompt and answer share 18,432 positions) — short
-side calls fit with room to spare. Verified live against the running server:
-a 30,013-token prompt answers `400 context_length_exceeded` with the counts
-named ("this prompt is 30013 tokens; qwen3.5-2b takes at most 16385") — a
-clean, standard refusal, not a hang. How Claude Code treats a 400 on a
-haiku-tier call is the one link still untested; the fallback is repointing
-the tier at the alias — one settings change, no code. Xenon is not in the
-client's request path, so it can neither inject
-`prompt_cache_policy: "no_store"` nor fall back per call.
+The first attempt pointed the Claude Code haiku tier at `qwen3.5-2b` on the
+NPU to keep side calls (topic titles, compaction summaries) off the GPU
+slots. It failed its live test: Claude Code routes WebFetch and WebSearch
+summarisation through the haiku tier on `/v1/messages` — the official docs
+call the tier "background functionality" — and no shipped NPU model serves
+`/v1/messages`. The engine refuses with a capability error even on 0.23.8
+(`'qwen3.5-2b' is a generation model: it answers on /v1/chat/completions,
+not on /v1/messages`). The tier is back on [`CLIENT_MODEL_ALIAS`], and the
+lesson is recorded: verify the client's contract before rerouting a tier.
+The NPU path returns only when an `/v1/messages`-capable small model exists
+(an LFM3 checkpoint the user supplies — the engine converts and serves it)
+or when web tools move into xenon's MCP layer. The NPU set keeps
+`qwen3.5-2b` — it is still the fast lane for direct chat requests, it reads
+text only, calls no tools, takes a prompt of up to 16,384 tokens (verified
+live: a 30,013-token prompt refuses with `400 context_length_exceeded` and
+the counts named), and `flux2-klein-4b` stays opt-in for image generation.
 
 ### D8 — the NPU catalog is data, and the profile owns a memory budget
 (2026-12-19)
