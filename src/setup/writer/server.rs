@@ -169,6 +169,11 @@ pub fn write_model_section(content: &mut String, config: &Config) {
     );
     write_commented_if_some(
         content,
+        "HALOGEN_DF2_FILE",
+        config.halogen_df2_file.as_deref()
+    );
+    write_commented_if_some(
+        content,
         "HALOGEN_GGUF_CACHE",
         config.halogen_gguf_cache.as_deref()
     );

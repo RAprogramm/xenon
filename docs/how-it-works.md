@@ -181,10 +181,12 @@ HALOGEN_VISION_TOWER=1
 
 Beyond the table, every `HALOGEN_*` key the configuration knows about and holds a
 value for reaches the container, so a flag with no dedicated handling still applies —
-`HALOGEN_MAX_TOK`, `HALOGEN_TEMPERATURE`, and the rest of the engine's flag set. Keys
-that name host folders (`HALOGEN_CACHE_DIR`, `HALOGEN_RECORD_DIR`, `HALOGEN_CHAT_TEMPLATE`)
-wait for mount support and stay out until then; xenon-only keys such as `HALOGEN_IMAGE`
-never leak into the container environment.
+`HALOGEN_MAX_TOK`, `HALOGEN_TEMPERATURE`, `HALOGEN_DF2_FILE`, and the rest of the
+engine's flag set. The three keys that name host paths mount automatically instead of
+passing through: the prompt cache and the request records as read-write directories
+(`/cache`, `/records`, created when missing), a chat template as a read-only file at
+`/templates/chat-template.jinja` — and the environment names the container-side path.
+xenon-only keys such as `HALOGEN_IMAGE` never leak into the container environment.
 
 ## What a model start runs
 

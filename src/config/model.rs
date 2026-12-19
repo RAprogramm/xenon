@@ -76,6 +76,7 @@ pub struct Config {
     pub halogen_sampled_depth:      Option<u32>,
     pub halogen_sampled_gate:       Option<String>,
     pub halogen_mtp_head:           Option<String>,
+    pub halogen_df2_file:           Option<String>,
     pub halogen_gguf_cache:         Option<String>,
     pub halogen_gguf_threads:       Option<u32>,
     pub halogen_ck_overlay:         Option<String>,

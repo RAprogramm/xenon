@@ -38,6 +38,11 @@ pub struct ContainerSpec {
     pub log_path:     Option<PathBuf>
 }
 
+/// The value as a trimmed string, when it carries anything.
+fn non_empty(value: Option<&str>) -> Option<&str> {
+    value.map(str::trim).filter(|value| !value.is_empty())
+}
+
 #[derive(Debug, Clone)]
 pub struct VolumeSpec {
     pub source:   PathBuf,
@@ -46,38 +51,83 @@ pub struct VolumeSpec {
 }
 
 impl ContainerSpec {
-    /// The prompt-cache mount the configuration asks for, when it does.
+    /// The host-path mounts the configuration asks for, when it does.
     ///
-    /// The host directory is created when missing; a directory that cannot
-    /// be created skips the mount with a warning, because a cache that
-    /// silently stays in RAM is the failure the upstream warns about.
-    fn push_cache_mount(
+    /// Three settings name a host path the engine reads in the container:
+    /// the prompt cache, the request records, and a chat template. Each
+    /// mounts at its own container path and the env names that path. A
+    /// directory that cannot be created skips its mount with a warning,
+    /// because a cache that silently stays in RAM is the failure the
+    /// upstream warns about.
+    fn push_host_path_mounts(
         config: &Config,
         env: &mut Vec<(String, String)>,
         volumes: &mut Vec<VolumeSpec>
     ) {
-        let Some(dir) = config
-            .halogen_cache_dir
-            .as_deref()
-            .map(str::trim)
-            .filter(|dir| !dir.is_empty())
-        else {
-            return;
+        const CACHE_TARGET: &str = "/cache";
+        const RECORDS_TARGET: &str = "/records";
+        const TEMPLATE_TARGET: &str = "/templates/chat-template.jinja";
+
+        let mut push_dir = |env: &mut Vec<(String, String)>,
+                            volumes: &mut Vec<VolumeSpec>,
+                            key: &str,
+                            host: &str,
+                            target: &str,
+                            env_key: &str| {
+            let host = std::path::PathBuf::from(host);
+            if let Err(error) = std::fs::create_dir_all(&host) {
+                crate::cli::output::warn(&format!(
+                    "the directory for {key} stays unused: {error}"
+                ));
+                return;
+            }
+            env.push((env_key.to_string(), target.to_string()));
+            volumes.push(VolumeSpec {
+                source:   host,
+                target:   target.to_string(),
+                readonly: false
+            });
         };
-        let host = std::path::PathBuf::from(dir);
-        if let Err(error) = std::fs::create_dir_all(&host) {
-            crate::cli::output::warn(&format!(
-                "the prompt-cache directory {} stays unused: {error}",
-                host.display()
-            ));
-            return;
+
+        if let Some(dir) = non_empty(config.halogen_cache_dir.as_deref()) {
+            push_dir(
+                env,
+                volumes,
+                "the prompt cache",
+                dir,
+                CACHE_TARGET,
+                "HALOGEN_CACHE_DIR"
+            );
         }
-        env.push(("HALOGEN_CACHE_DIR".to_string(), "/cache".to_string()));
-        volumes.push(VolumeSpec {
-            source:   host,
-            target:   "/cache".to_string(),
-            readonly: false
-        });
+        if let Some(dir) = non_empty(config.halogen_record_dir.as_deref()) {
+            push_dir(
+                env,
+                volumes,
+                "the request records",
+                dir,
+                RECORDS_TARGET,
+                "HALOGEN_RECORD_DIR"
+            );
+        }
+        if let Some(file) = non_empty(config.halogen_chat_template.as_deref()) {
+            let host = std::path::PathBuf::from(file);
+            if host.is_file() {
+                env.push((
+                    "HALOGEN_CHAT_TEMPLATE".to_string(),
+                    TEMPLATE_TARGET.to_string()
+                ));
+                volumes.push(VolumeSpec {
+                    source:   host,
+                    target:   TEMPLATE_TARGET.to_string(),
+                    readonly: true
+                });
+            } else {
+                crate::cli::output::warn(&format!(
+                    "the chat template {} stays unused: it is not a file",
+                    host.display()
+                ));
+            }
+        }
     }
 
     /// The environment the main model runs with.
@@ -345,7 +395,7 @@ impl ContainerSpec {
             target:   "/models".to_string(),
             readonly: false
         }];
-        Self::push_cache_mount(config, &mut env, &mut volumes);
+        Self::push_host_path_mounts(config, &mut env, &mut volumes);
 
         Self::check_kv8_composable_conflict(&env, kv8)?;
 
@@ -451,7 +501,7 @@ impl ContainerSpec {
             target:   "/models".to_string(),
             readonly: registry.mount_readonly
         }];
-        Self::push_cache_mount(config, &mut env, &mut volumes);
+        Self::push_host_path_mounts(config, &mut env, &mut volumes);
 
         Ok(Self {
             name: registry.container,
@@ -516,7 +566,7 @@ impl ContainerSpec {
                 readonly: true
             });
         }
-        Self::push_cache_mount(config, &mut env, &mut volumes);
+        Self::push_host_path_mounts(config, &mut env, &mut volumes);
 
         Ok(Self {
             name: MAIN_CONTAINER.to_string(),
@@ -784,6 +834,63 @@ mod cache_mount_tests {
         assert!(cmd.contains("-e HALOGEN_CACHE_DIR=/cache"));
         assert!(cmd.contains(":/cache"));
         std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[test]
+    fn a_configured_record_dir_and_template_mount_too() {
+        let dir = std::env::temp_dir().join(format!("xenon-records-{}", std::process::id()));
+        let template = dir.join("t.jinja");
+        std::fs::create_dir_all(&dir).expect("records dir");
+        std::fs::write(&template, "template").expect("template file");
+        let config = Config {
+            halogen_record_dir: Some(dir.display().to_string()),
+            halogen_chat_template: Some(template.display().to_string()),
+            halogen_image: Some(crate::config::images::HALOGEN_RECOMMENDED_IMAGE.to_string()),
+            models_dir: Some(std::path::PathBuf::from("/tmp/xenon-spec-models")),
+            ..Config::default()
+        };
+
+        let spec =
+            ContainerSpec::for_main_model(&config, false, None, None).expect("the spec builds");
+        let cmd = spec.to_command().join(" ");
+
+        assert!(cmd.contains("-e HALOGEN_RECORD_DIR=/records"));
+        assert!(cmd.contains(":/records"));
+        assert!(cmd.contains("-e HALOGEN_CHAT_TEMPLATE=/templates/chat-template.jinja"));
+        assert!(cmd.contains("/templates/chat-template.jinja:ro"));
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[test]
+    fn a_chat_template_that_is_not_a_file_mounts_nothing() {
+        let config = Config {
+            halogen_chat_template: Some("/no/such/template.jinja".to_string()),
+            halogen_image: Some(crate::config::images::HALOGEN_RECOMMENDED_IMAGE.to_string()),
+            models_dir: Some(std::path::PathBuf::from("/tmp/xenon-spec-models")),
+            ..Config::default()
+        };
+
+        let spec =
+            ContainerSpec::for_main_model(&config, false, None, None).expect("the spec builds");
+        let cmd = spec.to_command().join(" ");
+
+        assert!(!cmd.contains("HALOGEN_CHAT_TEMPLATE"));
+    }
+
+    #[test]
+    fn a_df2_file_rides_the_generic_pass() {
+        let config = Config {
+            halogen_df2_file: Some("/models/qwen4-35b-a3b-dflash2-mixed.hgn".to_string()),
+            halogen_image: Some(crate::config::images::HALOGEN_RECOMMENDED_IMAGE.to_string()),
+            models_dir: Some(std::path::PathBuf::from("/tmp/xenon-spec-models")),
+            ..Config::default()
+        };
+
+        let spec =
+            ContainerSpec::for_main_model(&config, false, None, None).expect("the spec builds");
+        let cmd = spec.to_command().join(" ");
+
+        assert!(cmd.contains("-e HALOGEN_DF2_FILE=/models/qwen4-35b-a3b-dflash2-mixed.hgn"));
     }
 
     #[test]

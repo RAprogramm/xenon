@@ -25,6 +25,7 @@ impl ModelFields {
             "HALOGEN_SAMPLED_DEPTH",
             "HALOGEN_SAMPLED_GATE",
             "HALOGEN_MTP_HEAD",
+            "HALOGEN_DF2_FILE",
             "HALOGEN_GGUF_CACHE",
             "HALOGEN_GGUF_THREADS",
             "HALOGEN_CK_OVERLAY",
@@ -67,6 +68,7 @@ impl ModelFields {
             ),
             "HALOGEN_SAMPLED_GATE" => Ok(set_string(&mut config.halogen_sampled_gate, value)),
             "HALOGEN_MTP_HEAD" => Ok(set_string(&mut config.halogen_mtp_head, value)),
+            "HALOGEN_DF2_FILE" => Ok(set_string(&mut config.halogen_df2_file, value)),
             "HALOGEN_GGUF_CACHE" => Ok(set_string(&mut config.halogen_gguf_cache, value)),
             "HALOGEN_GGUF_THREADS" => set_number(
                 &mut config.halogen_gguf_threads,
@@ -110,6 +112,7 @@ impl ModelFields {
             "HALOGEN_SAMPLED_DEPTH" => get_number(&config.halogen_sampled_depth),
             "HALOGEN_SAMPLED_GATE" => get_string(&config.halogen_sampled_gate),
             "HALOGEN_MTP_HEAD" => get_string(&config.halogen_mtp_head),
+            "HALOGEN_DF2_FILE" => get_string(&config.halogen_df2_file),
             "HALOGEN_GGUF_CACHE" => get_string(&config.halogen_gguf_cache),
             "HALOGEN_GGUF_THREADS" => get_number(&config.halogen_gguf_threads),
             "HALOGEN_CK_OVERLAY" => get_string(&config.halogen_ck_overlay),

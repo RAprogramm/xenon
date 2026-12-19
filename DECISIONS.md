@@ -438,14 +438,17 @@ config layer owns — ride the generic pass. Changeable via `xenon config set` +
 restart; `--lowvram` is KV8 + ht43. `HALOGEN_API_PORT` now drives the
 container's listening port, separate from the host `PORT`.
 
-Still out: `RECORD_DIR` and `CHAT_TEMPLATE` wait for mount support;
-`HALOGEN_CACHE_DIR` mounts now (2026-12-19) and doubles as the
-conversations-survive-a-restart switch — set to enable, empty to remove.
-`HALOGEN_DF2_FILE` (0.23.6) has no config key yet. 1M YaRN,
-`INDEXER_BUDGET`, and `PROMPT_CACHE` became config keys after this paragraph
-was first written. There is no per-model profile (a named set of settings per
-model — hal0's "profile") and no single command to show or change the current
-model's settings.
+Every documented engine flag now has a config key (`HALOGEN_DF2_FILE` landed
+2026-12-19) and the three host-path keys mount automatically (`CACHE_DIR`,
+`RECORD_DIR`, `CHAT_TEMPLATE`) — the cache doubles as the
+conversations-survive-a-restart switch: set to enable, empty to remove.
+1M YaRN, `INDEXER_BUDGET`, and `PROMPT_CACHE` became config keys earlier.
+The per-model profile exists (TOML under the machine config dir,
+`xenon profile …`), and `profile check` is the command that shows and vets
+the current model's settings. Deliberately NOT in the profile: the sampling
+defaults — the engine already applies each model card's own defaults
+(qwen4-35b samples at 1.0/0.95/20 since 0.22.3), and a profile that repeats
+the engine's behavior is a knob that can drift out of date.
 
 ### What a future function must respect
 
