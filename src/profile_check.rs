@@ -237,10 +237,7 @@ fn filesystem_of(path: &str) -> Option<String> {
         .lines()
         .filter_map(|line| {
             let columns: Vec<&str> = line.split_whitespace().collect();
-            columns
-                .first()
-                .map(|_| ())
-                .and(columns.get(1).map(|mount| (mount.to_string(), line)))
+            columns.get(1).map(|mount| (mount.to_string(), line))
         })
         .filter(|(mount, _)| target.starts_with(mount.as_str()))
         .max_by_key(|(mount, _)| mount.len())

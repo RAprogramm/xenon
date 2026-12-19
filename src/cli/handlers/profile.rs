@@ -108,9 +108,11 @@ fn check(name: &str) -> AppResult<()> {
         &prof,
         current.as_ref().and_then(|config| config.halogen_ctx),
         current.as_ref().and_then(|config| config.halogen_kv8),
-        prof.cache_dir.as_deref().or(current
-            .as_ref()
-            .and_then(|config| config.halogen_cache_dir.as_deref()))
+        prof.cache_dir.as_deref().or_else(|| {
+            current
+                .as_ref()
+                .and_then(|config| config.halogen_cache_dir.as_deref())
+        })
     ) {
         warn(&hint);
     }
