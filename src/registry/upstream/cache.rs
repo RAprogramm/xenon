@@ -153,6 +153,7 @@ pub fn save_cache(registry: &UpstreamRegistry) -> AppResult<()> {
 }
 
 /// Current time in seconds since the Unix epoch.
+#[must_use]
 pub fn now_secs() -> u64 {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)

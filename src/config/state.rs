@@ -15,7 +15,7 @@ use crate::{
 };
 
 const STATE_FILE_NAME: &str = "state.env";
-const ALLOWED_STATE_KEYS: &[&str] = &["LAST_MODEL", "ACTIVE_PROFILE"];
+const ALLOWED_STATE_KEYS: &[&str] = &["LAST_MODEL", "ACTIVE_PROFILE", "LAST_UPGRADE"];
 
 /// Get the state file path.
 #[must_use]
@@ -127,6 +127,21 @@ fn write_state_at(path: &Path, key: &str, value: &str) -> AppResult<()> {
     let content = state_content(existing, key, value);
 
     crate::paths::write_private_atomic(path, &content)
+}
+
+/// The record of the last successful upgrade, when there was one.
+#[must_use]
+pub fn last_upgrade() -> Option<String> {
+    read_state("LAST_UPGRADE").filter(|record| !record.is_empty())
+}
+
+/// Record a successful upgrade: the stamp and the scopes that applied.
+///
+/// # Errors
+///
+/// Returns an error when the state cannot be written.
+pub fn set_last_upgrade(record: &str) -> AppResult<()> {
+    write_state("LAST_UPGRADE", record)
 }
 
 /// Get the last used model key.

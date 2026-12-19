@@ -90,6 +90,11 @@ pub enum Commands {
 
     /// Work with the named profiles: a model, its memory shape, and the NPU
     /// set that applies on the next start.
+    /// Show the versions and the last update dates.
+    Version,
+
+    /// Work with the named profiles: a model, its memory shape, and the NPU
+    /// set that applies on the next start.
     #[command(subcommand, name = "profile")]
     Profile(ProfileCmd),
 

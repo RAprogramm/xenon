@@ -95,6 +95,7 @@ xenon checks the upstream by itself: every command refreshes the cached facts (i
 
 ```bash
 git pull
+xenon version                # versions and the last update dates
 xenon update                 # what is new: Halogen Flash, models, NPU sidecars
 xenon upgrade                # apply it: download what changed
 xenon upgrade --engine --image 0.22.4 --yes   # one scope, exact version, no questions

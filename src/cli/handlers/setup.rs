@@ -281,7 +281,7 @@ pub async fn upgrade(
     let colors = scheme();
     println!("{}", colors.colorize("bold", "Upgrade"));
 
-    for scope in scopes {
+    for scope in &scopes {
         match scope {
             UpgradeScope::Engine => {
                 let image_override = options.image_override.clone();
@@ -307,6 +307,19 @@ pub async fn upgrade(
             }
         }
     }
+
+    let applied: Vec<&str> = scopes
+        .clone()
+        .iter()
+        .map(|scope| match scope {
+            crate::refresh::UpgradeScope::Engine => "engine",
+            crate::refresh::UpgradeScope::Models => "models",
+            crate::refresh::UpgradeScope::Npu => "npu",
+            crate::refresh::UpgradeScope::Cli => "cli"
+        })
+        .collect();
+    let stamp = chrono::Utc::now().format("%Y-%m-%d-%H%M");
+    crate::config::state::set_last_upgrade(&format!("{stamp}-{}", applied.join(".")))?;
 
     ok("The upgrade is done.");
     crate::cli::output::hint(

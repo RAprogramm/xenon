@@ -14,4 +14,5 @@ pub mod search;
 pub mod server;
 pub mod setup;
 pub mod system;
+pub mod version;
 pub mod widget;

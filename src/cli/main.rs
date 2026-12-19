@@ -30,6 +30,7 @@ pub async fn run(cli: Cli) -> AppResult<()> {
     }
 
     match cmd {
+        Commands::Version => handlers::version::run().await,
         Commands::Profile(profile_cmd) => handlers::profile::run(profile_cmd),
         Commands::Status(args) => handlers::server::status(&config, args).await,
         Commands::Start => handlers::server::start(&config).await,
@@ -50,23 +51,10 @@ pub async fn run(cli: Cli) -> AppResult<()> {
             image,
             yes
         } => {
-            let mut scopes = Vec::new();
-            if engine {
-                scopes.push(crate::refresh::UpgradeScope::Engine);
-            }
-            if models {
-                scopes.push(crate::refresh::UpgradeScope::Models);
-            }
-            if npu {
-                scopes.push(crate::refresh::UpgradeScope::Npu);
-            }
-            if cli {
-                scopes.push(crate::refresh::UpgradeScope::Cli);
-            }
             handlers::setup::upgrade(
                 &mut config,
                 crate::refresh::UpgradeOptions {
-                    scopes,
+                    scopes: upgrade_scopes(&[engine, models, npu, cli]),
                     image_override: image,
                     yes
                 }
@@ -123,6 +111,26 @@ pub async fn run(cli: Cli) -> AppResult<()> {
     }
 }
 
+/// The upgrade scopes the flags select; no flags means every scope.
+fn upgrade_scopes(flags: &[bool]) -> Vec<crate::refresh::UpgradeScope> {
+    use crate::refresh::UpgradeScope;
+    let all = [
+        UpgradeScope::Engine,
+        UpgradeScope::Models,
+        UpgradeScope::Npu,
+        UpgradeScope::Cli
+    ];
+    let wanted: Vec<&UpgradeScope> = all
+        .iter()
+        .zip(flags.iter())
+        .filter_map(|(scope, wanted)| wanted.then_some(scope))
+        .collect();
+    if wanted.is_empty() {
+        return all.to_vec();
+    }
+    wanted.into_iter().copied().collect()
+}
+
 /// Whether the command refreshes the upstream registry itself.
 ///
 /// The update and upgrade handlers read the upstream with a full refresh of
@@ -163,6 +171,7 @@ fn load_config_for_cmd(cmd: &Commands) -> AppResult<Config> {
         Commands::Hook { .. }
             | Commands::Dev(_)
             | Commands::Profile(_)
+            | Commands::Version
             | Commands::System
             | Commands::Stop
             | Commands::Log { .. }
