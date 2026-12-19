@@ -5,6 +5,19 @@ All notable changes are generated from the commit history by `xenon dev changelo
 ## Unreleased
 
 ### Added
+- add the version command and record the last upgrade
+- add the unified fleet view over the four model sources
+- pull the engine image before stopping the models
+- mount the record and template paths and add the df2 file key
+- warn when a context or KV change orphans the disk cache
+- mount the prompt cache directory and make persistence a switch
+- read the npu model catalog live in the update refresh
+- add per-model profiles with the task catalog and the profile check
+- add the task-keyed model catalog and the profile check engine
+- point the claude haiku tier at the npu generate model
+- refresh the upstream registry in the background from every command
+- add the remaining engine flags to the config layer
+- give clients one stable model name that follows the server
 - the model tab names the context window beside the positions held
 - the panel splits server runtime from model state and shows the compaction moment
 - the widget tracks requests, busy time, drafter acceptance and the compaction moment
@@ -73,6 +86,8 @@ All notable changes are generated from the commit history by `xenon dev changelo
 
 
 ### Changed
+- declare the config field groups from tables
+- keep every model command under the model group
 - share the remaining repeated blocks
 - drop the dead refresh, dev and integrations code
 - share the setup and system logic
@@ -172,6 +187,11 @@ All notable changes are generated from the commit history by `xenon dev changelo
 
 
 ### Documentation
+- mark the unverified overflow and speech-group behaviors as open
+- record the npu type rules and dependency pairs for profiles
+- correct the npu exclusion groups and record the cachyos host notes
+- record the npu catalog, memory budget, and safe-switch decisions
+- add the project logos and refresh the npu command description
 - align the start and stop wording with what the commands do
 - describe the NPU weights copy instead of a separate mount
 - align user-facing wording with the message style
@@ -315,6 +335,14 @@ All notable changes are generated from the commit history by `xenon dev changelo
 
 
 ### Fixed
+- keep the claude haiku tier on the server alias for web tools
+- config set rewrites one key and preserves the rest of the file
+- start the npu fleet with the empty server and tolerate a partial model
+- pass every configured engine flag to the container
+- drop the desktop notice on server stop
+- warn when the running model is not the selected one
+- call the server ready only when it completes a request
+- persist the model choice before the old container stops
 - announce the OpenCode change only when the settings change
 - autoload the last used model at start and report a stopped server as stopped
 - tell resident NPU models from registered and sync Claude Code on switch
@@ -508,6 +536,7 @@ All notable changes are generated from the commit history by `xenon dev changelo
 
 ### Maintenance
 - bump the xenon plugin to 1.1.6 [skip ci]
+- drop the legacy hfs names from code, docs, and links
 - restore the nightly formatting
 - anchor the search ignore rule to the repo root and add the search module files
 - remove a stray blank line the formatter flagged
@@ -531,6 +560,8 @@ All notable changes are generated from the commit history by `xenon dev changelo
 
 
 ### Other
+- Merge branch 'main' of github.com:RAprogramm/xenon
+- calm the clippy lints on the cache hints
 - RAGE
 - Merge branch 'main' of github.com:RAprogramm/halogen-flash-helper
 - Merge remote-tracking branch 'origin/main'
