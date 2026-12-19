@@ -2,6 +2,133 @@
 // SPDX-License-Identifier: MIT
 
 //! Unified config field handling — each field group provides static methods.
+//!
+//! A group is declared from one table by the [`config_group!`] macro: the
+//! key, the value kind, and the field it maps to. A group whose arms need
+//! logic beyond the standard helpers stays hand-written beside the generated
+//! ones.
+
+/// Declare one field group from a table of `key: kind => field` rows.
+///
+/// The generated group carries the same surface every group has always had —
+/// `keys`, `set`, `get` — so the `GROUPS` table and the callers do not
+/// change. The kinds are the value kinds the settings layer parses: `bool`,
+/// `string`, `path`, and the integer and float widths.
+macro_rules! config_group {
+    (
+        $(#[$meta:meta])*
+        $name:ident {
+            $( $key:literal : $kind:ident => $field:ident ),+ $(,)?
+        }
+    ) => {
+        $(#[$meta])*
+        pub struct $name;
+
+        impl $name {
+            /// The keys this group handles.
+            #[must_use]
+            pub const fn keys() -> &'static [&'static str] {
+                &[$($key),+]
+            }
+
+            /// Set a field in this group.
+            ///
+            /// # Errors
+            ///
+            /// Returns an error when the value does not fit the key.
+            pub fn set(
+                config: &mut Config,
+                key: &str,
+                value: &str,
+                path: &str
+            ) -> $crate::error::AppResult<bool> {
+                match key {
+                    $(
+                        $key => config_group!(@set $kind, config, $field, path, value, $key),
+                    )+
+                    _ => Ok(false)
+                }
+            }
+
+            /// Get a field from this group.
+            #[must_use]
+            pub fn get(config: &Config, key: &str) -> Option<String> {
+                match key {
+                    $(
+                        $key => config_group!(@get $kind, config, $field),
+                    )+
+                    _ => None
+                }
+            }
+        }
+    };
+    (@set bool, $config:ident, $field:ident, $path:ident, $value:ident, $key:literal) => {
+        set_bool(&mut $config.$field, $path, $value, $key)
+    };
+    (@set string, $config:ident, $field:ident, $path:ident, $value:ident, $key:literal) => {
+        Ok(set_string(&mut $config.$field, $value))
+    };
+    (@set path, $config:ident, $field:ident, $path:ident, $value:ident, $key:literal) => {
+        Ok(set_pathbuf(&mut $config.$field, $value))
+    };
+    (@set u8, $config:ident, $field:ident, $path:ident, $value:ident, $key:literal) => {
+        set_number(&mut $config.$field, $path, $value, $key, "u8")
+    };
+    (@set u16, $config:ident, $field:ident, $path:ident, $value:ident, $key:literal) => {
+        set_number(&mut $config.$field, $path, $value, $key, "u16")
+    };
+    (@set u32, $config:ident, $field:ident, $path:ident, $value:ident, $key:literal) => {
+        set_number(&mut $config.$field, $path, $value, $key, "u32")
+    };
+    (@set u64, $config:ident, $field:ident, $path:ident, $value:ident, $key:literal) => {
+        set_number(&mut $config.$field, $path, $value, $key, "u64")
+    };
+    (@set i32, $config:ident, $field:ident, $path:ident, $value:ident, $key:literal) => {
+        set_number(&mut $config.$field, $path, $value, $key, "i32")
+    };
+    (@set i64, $config:ident, $field:ident, $path:ident, $value:ident, $key:literal) => {
+        set_number(&mut $config.$field, $path, $value, $key, "i64")
+    };
+    (@set f64, $config:ident, $field:ident, $path:ident, $value:ident, $key:literal) => {
+        set_number(&mut $config.$field, $path, $value, $key, "f64")
+    };
+    (@set number, $config:ident, $field:ident, $path:ident, $value:ident, $key:literal) => {
+        set_number(&mut $config.$field, $path, $value, $key, "number")
+    };
+    (@get bool, $config:ident, $field:ident) => {
+        get_bool(&$config.$field)
+    };
+    (@get string, $config:ident, $field:ident) => {
+        get_string(&$config.$field)
+    };
+    (@get path, $config:ident, $field:ident) => {
+        get_pathbuf(&$config.$field)
+    };
+    (@get u8, $config:ident, $field:ident) => {
+        get_number(&$config.$field)
+    };
+    (@get u16, $config:ident, $field:ident) => {
+        get_number(&$config.$field)
+    };
+    (@get u32, $config:ident, $field:ident) => {
+        get_number(&$config.$field)
+    };
+    (@get u64, $config:ident, $field:ident) => {
+        get_number(&$config.$field)
+    };
+    (@get i32, $config:ident, $field:ident) => {
+        get_number(&$config.$field)
+    };
+    (@get i64, $config:ident, $field:ident) => {
+        get_number(&$config.$field)
+    };
+    (@get f64, $config:ident, $field:ident) => {
+        get_number(&$config.$field)
+    };
+    (@get number, $config:ident, $field:ident) => {
+        get_number(&$config.$field)
+    };
+}
 
 pub mod alias;
 pub mod behavior;

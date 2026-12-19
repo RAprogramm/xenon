@@ -109,7 +109,7 @@ pub fn view_in(
 }
 
 /// The big model's fleet state from the on-disk check.
-fn big_state(state: crate::registry::ModelState, running: bool) -> FleetState {
+const fn big_state(state: crate::registry::ModelState, running: bool) -> FleetState {
     match state {
         crate::registry::ModelState::Complete => {
             if running {
