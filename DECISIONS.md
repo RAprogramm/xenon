@@ -207,6 +207,16 @@ catalog entries, so a client (Claude Code) sees the fleet's abilities and
 the model calls the right endpoint by task. Until then a client has to name
 the `model` field itself.
 
+### D11 — lifecycle practices the manager still owes (2026-12-19)
+
+Comparing xenon with what mature local-inference managers treat as hygiene,
+the base is kept (atomic writes, backups, checksums, rootless isolation,
+standard contracts), and the gap is the lifecycle over time: blue-green
+engine upgrades (pull before stop), a metrics history with trends, a
+machine-readable journal of manager actions, proactive notifications from
+the background refresh, a crash-loop guard, and a dry-run mode for
+destructive operations. Recorded as the lifecycle checklist in TODO.md.
+
 ### D9 — safe switching and the host floor (2026-12-19)
 
 The switch stays stop + start (the engine reads its checkpoint once); the

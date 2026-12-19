@@ -72,20 +72,52 @@ pub fn get(config: &Config, key: &str) -> AppResult<()> {
 /// Returns an error when the key is unknown or the value does not fit.
 pub async fn set(config: &mut Config, key: &str, value: &str) -> AppResult<()> {
     let path = source_path();
+    apply_set(config, key, value, &path).await?;
+    ok(&format!("{key} = {}", masked(key, value)));
+    hint("Next: apply it — restart the model: `xenon model restart`");
+    Ok(())
+}
+
+/// Validate one setting and write it without touching the rest of the file.
+///
+/// The existing file keeps every line the writer does not own: the key is
+/// replaced in place, a new key is appended, and everything else — comments
+/// included — survives. A file that does not exist yet is written whole,
+/// because there is nothing to preserve.
+///
+/// # Arguments
+///
+/// * `config` — the configuration the setting is parsed into.
+/// * `key` — the setting to change.
+/// * `value` — the value to set.
+/// * `path` — the settings file the change lands in.
+///
+/// # Errors
+///
+/// Returns an error when the key names no setting or the file write fails.
+async fn apply_set(
+    config: &mut Config,
+    key: &str,
+    value: &str,
+    path: &std::path::Path
+) -> AppResult<()> {
     if !fields::try_set_all(config, key, value, &path.display().to_string())? {
         return Err(AppError::Generic {
             message: format!("`{key}` names no setting. The keys: `xenon config list`")
         });
     }
-    config.source_path = Some(path);
-    crate::setup::writer::write_config(config)?;
+    config.source_path = Some(path.to_path_buf());
+
+    if path.exists() {
+        crate::config::loader::rewrite_config_key(path, key, value)?;
+    } else {
+        crate::setup::writer::write_config(config)?;
+    }
 
     if key == "HALOGEN_START_AT_BOOT" {
         reconcile_boot(config).await;
     }
 
-    ok(&format!("{key} = {}", masked(key, value)));
-    hint("Next: apply it — restart the model: `xenon model restart`");
     Ok(())
 }
 
@@ -177,5 +209,85 @@ mod tests {
         assert_eq!(masked("HALOGEN_API_KEY", ""), "");
         assert_eq!(masked("HALOGEN_MODEL_ID", "visible-value"), "visible-value");
         assert_eq!(masked("HALOGEN_API_KEY", "short"), "*****");
+    }
+}
+
+#[cfg(test)]
+mod set_tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn a_set_preserves_the_lines_the_writer_does_not_own() {
+        let dir = std::env::temp_dir().join(format!("xenon-set-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).expect("temp dir");
+        let path = dir.join("config.env");
+        std::fs::write(
+            &path,
+            "# machine settings\n\
+             PORT=9999\n\
+             HALOGEN_NGRAM_PREWARM=1\n\
+             BIND_HOST=127.0.0.1\n"
+        )
+        .expect("seed file");
+
+        let mut config = Config::default();
+        apply_set(&mut config, "PORT", "8731", &path)
+            .await
+            .expect("set runs");
+
+        let after = std::fs::read_to_string(&path).expect("read back");
+        assert!(after.contains("# machine settings"), "the comment survives");
+        assert!(after.contains("PORT=8731"), "the key changes");
+        assert!(
+            after.contains("HALOGEN_NGRAM_PREWARM=1"),
+            "the writer-unknown key survives"
+        );
+        assert!(
+            after.contains("BIND_HOST=127.0.0.1"),
+            "the other keys survive"
+        );
+
+        std::fs::remove_dir_all(&dir).expect("cleanup");
+    }
+
+    #[tokio::test]
+    async fn a_new_key_is_appended_to_an_existing_file() {
+        let dir = std::env::temp_dir().join(format!("xenon-set-new-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).expect("temp dir");
+        let path = dir.join("config.env");
+        std::fs::write(&path, "PORT=9999\n").expect("seed file");
+
+        let mut config = Config::default();
+        apply_set(&mut config, "HALOGEN_KV8", "1", &path)
+            .await
+            .expect("set runs");
+
+        let after = std::fs::read_to_string(&path).expect("read back");
+        assert!(after.contains("PORT=9999"));
+        assert!(after.contains("HALOGEN_KV8=1"));
+
+        std::fs::remove_dir_all(&dir).expect("cleanup");
+    }
+
+    #[tokio::test]
+    async fn an_unknown_key_is_refused_without_writing() {
+        let dir = std::env::temp_dir().join(format!("xenon-set-bad-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).expect("temp dir");
+        let path = dir.join("config.env");
+        std::fs::write(&path, "PORT=9999\n").expect("seed file");
+
+        let mut config = Config::default();
+        let result = apply_set(&mut config, "NO_SUCH_KEY", "1", &path).await;
+        assert!(result.is_err());
+        assert_eq!(
+            std::fs::read_to_string(&path).expect("read back"),
+            "PORT=9999\n",
+            "the file stays untouched"
+        );
+
+        std::fs::remove_dir_all(&dir).expect("cleanup");
     }
 }
