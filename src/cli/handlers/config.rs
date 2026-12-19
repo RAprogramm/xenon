@@ -101,6 +101,7 @@ async fn apply_set(
     value: &str,
     path: &std::path::Path
 ) -> AppResult<()> {
+    let previous = fields::try_get_all(config, key);
     if !fields::try_set_all(config, key, value, &path.display().to_string())? {
         return Err(AppError::Generic {
             message: format!("`{key}` names no setting. The keys: `xenon config list`")
@@ -118,6 +119,20 @@ async fn apply_set(
 
     if key == "HALOGEN_START_AT_BOOT" {
         reconcile_boot(config).await;
+    }
+
+    if matches!(key, "HALOGEN_CTX" | "HALOGEN_KV8")
+        && previous.as_deref() != Some(value)
+        && config
+            .halogen_cache_dir
+            .as_deref()
+            .is_some_and(|dir| !dir.trim().is_empty())
+    {
+        warn(
+            "The context or the KV format changes: the disk cache of the previous configuration \
+             is not reused — conversations re-read on the next start, and the old state stays \
+             for a switch back."
+        );
     }
 
     Ok(())

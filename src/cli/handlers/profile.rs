@@ -103,6 +103,17 @@ fn check(name: &str) -> AppResult<()> {
     let host_total =
         crate::weights::gibibytes_f64(system::report::detect_and_check(None).0.memory.total);
     let report = profile_check::check(&prof, host_total);
+    let current = machine_settings();
+    if let Some(hint) = crate::profile_check::cache_reset_hint(
+        &prof,
+        current.as_ref().and_then(|config| config.halogen_ctx),
+        current.as_ref().and_then(|config| config.halogen_kv8),
+        prof.cache_dir.as_deref().or(current
+            .as_ref()
+            .and_then(|config| config.halogen_cache_dir.as_deref()))
+    ) {
+        warn(&hint);
+    }
 
     let colors = scheme();
     heading(
@@ -145,6 +156,18 @@ fn check(name: &str) -> AppResult<()> {
         ok("The profile fits with nothing to warn about.");
     }
     Ok(())
+}
+
+/// The machine's settings, when they exist.
+///
+/// The profile commands work without a configured machine; the cache hint is
+/// the one check that reads them, and it stays silent when there is nothing
+/// to read.
+fn machine_settings() -> Option<crate::config::Config> {
+    let path = crate::config::source_path();
+    path.exists()
+        .then(|| crate::config::Config::load_ignoring_unknown_keys(&path).ok())
+        .flatten()
 }
 
 /// Point the next start at a profile.

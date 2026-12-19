@@ -191,6 +191,44 @@ pub fn check(profile: &Profile, host_total_gib: f64) -> Report {
     report
 }
 
+/// The warning for a configuration change that orphans the disk cache.
+///
+/// The prompt cache keeps one subtree per configuration — the engine build,
+/// the weights file, the context size, and every setting that changes the
+/// saved bytes. A profile that moves `HALOGEN_CTX` or `HALOGEN_KV8` therefore
+/// starts a fresh subtree: conversations re-read on the next start, and the
+/// previous state stays on disk for a switch back.
+///
+/// # Arguments
+///
+/// * `profile` — the profile under check.
+/// * `current_ctx` — the context the machine's settings name, when any.
+/// * `current_kv8` — the KV8 switch the machine's settings name, when any.
+/// * `cache_dir` — the disk cache the profile or the settings enable.
+#[must_use]
+pub fn cache_reset_hint(
+    profile: &Profile,
+    current_ctx: Option<u64>,
+    current_kv8: Option<bool>,
+    cache_dir: Option<&str>
+) -> Option<String> {
+    let cache_on = cache_dir.is_some_and(|dir| !dir.trim().is_empty());
+    if !cache_on {
+        return None;
+    }
+    let ctx_moves = profile
+        .model
+        .ctx
+        .is_some_and(|ctx| current_ctx.is_none_or(|current| current != ctx));
+    let kv8_moves = profile
+        .model
+        .kv8
+        .is_some_and(|kv8| current_kv8.is_none_or(|current| current != kv8));
+    (ctx_moves || kv8_moves).then(|| {
+        "the context or the KV format changes: the disk cache of the previous configuration is not reused — conversations re-read on the next start, and the old state stays for a switch back".to_string()
+    })
+}
+
 /// The filesystem type a path sits on, from the kernel's mount table.
 fn filesystem_of(path: &str) -> Option<String> {
     let mounts = std::fs::read_to_string("/proc/mounts").ok()?;
@@ -597,6 +635,23 @@ mod tests {
         p.model.indexer_budget = Some(16_384);
         let report = check(&p, 120.0);
         assert!(!report.fits());
+    }
+
+    #[test]
+    fn a_context_change_with_a_disk_cache_warns() {
+        let mut p = profile("qwen4-35b", Some(1_048_576));
+        p.cache_dir = Some("/models/cache".to_string());
+        let hint = cache_reset_hint(&p, Some(262_144), None, p.cache_dir.as_deref());
+        assert!(hint.is_some_and(|text| text.contains("not reused")));
+
+        assert!(
+            cache_reset_hint(&p, Some(1_048_576), None, p.cache_dir.as_deref()).is_none(),
+            "the same context keeps the subtree"
+        );
+        assert!(
+            cache_reset_hint(&p, Some(262_144), None, None).is_none(),
+            "without a disk cache there is nothing to orphan"
+        );
     }
 
     #[test]
