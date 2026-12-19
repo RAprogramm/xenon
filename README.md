@@ -1,11 +1,10 @@
-<div align="center">
-
-<img width="160" height="160" alt="Xenon" src="docs/assets/logo-neon.png" />
+<img src="docs/assets/logo-neon.png" align="left" width="120" alt="Xenon" />
 
 # Xenon on AMD Strix Halo
 
-**Complete, tested management for [Halogen Flash Server](https://github.com/peonist-ai/halogen-flash-server) and its models — Qwen3.8-Flash-Next and the NPU sidecars — from one CLI.**
+**Complete, tested management for [Halogen Flash Server](https://github.com/peonist-ai/halogen-flash-server) and its models — the peonist registry on the GPU, the small-model fleet on the NPU — from one CLI.**
 
+One binary runs the server, switches models, serves profiles, checks updates, and watches the host. Validated daily on Ryzen AI Max+ 395 · 128 GB · GPU + NPU · CachyOS.
 
 [![Checks](https://github.com/RAprogramm/xenon/actions/workflows/ci.yml/badge.svg)](https://github.com/RAprogramm/xenon/actions/workflows/ci.yml)
 [![Validated on](https://img.shields.io/badge/validated%20on-Ryzen%20AI%20Max%2B%20395%20%C2%B7%20128%20GB%20%C2%B7%20GPU%20%2B%20NPU-8A2BE2)](https://www.amd.com/en/products/processors/laptop/ryzen/ai-300-series/amd-ryzen-ai-max-plus-395.html)
@@ -13,13 +12,13 @@
 [![Plugin](https://img.shields.io/badge/Claude%20Code-plugin%20%2Fxenon-00A67E)](https://github.com/RAprogramm/ccplugins)
 [![License](https://img.shields.io/badge/license-MIT-green)](https://github.com/RAprogramm/xenon/blob/main/LICENSE)
 
-</div>
+<br clear="left"/>
 
 ---
 
 Local inference can be intimidating at first. So many engines, so many models, each with a thousand different custom quants.
 
-This repo is a single Rust binary, `xenon`, for running **Qwen3.8-Flash-Next** — Halogen Flash's own model — on a Strix Halo machine. It works through [Halogen Flash Server](https://github.com/peonist-ai/halogen-flash-server), a [high-performance](#performance) server by [Peonist.ai](https://peonist.ai) built specifically for this model. The binary guides you through every step: setup, start, stop, model switching, NPU sidecars, web search, and updates.
+This repo is a single Rust binary, `xenon`, for running the **Halogen Flash** model registry on a Strix Halo machine — Qwen3.8-Flash-Next, Qwen3.8-27B, Qwen4-35B-A3B, and the previews (Inkling, Flint) — through [Halogen Flash Server](https://github.com/peonist-ai/halogen-flash-server), a [high-performance](#performance) server by [Peonist.ai](https://peonist.ai). The binary guides you through every step: setup, start, stop, model switching, NPU sidecars, profiles, web search, and updates — and checks the host before it starts (`xenon doctor`).
 
 **Validated on the maintainer's own hardware:** AMD Ryzen AI Max+ 395 (Strix Halo) with 128 GB unified memory — the big model loads on the Radeon 8060S GPU, the NPU sidecars run on the Ryzen AI NPU (`/dev/accel/accel0`), CachyOS with kernel 7.3. Every path in this binary is exercised daily on exactly this machine.
 
@@ -37,7 +36,7 @@ This repo is a single Rust binary, `xenon`, for running **Qwen3.8-Flash-Next** �
 | AMD Strix Halo, 128 GB RAM | 96 GB variant: see [README-96GB.md](README-96GB.md) |
 | 130 GiB free disk | ~110 GiB of model files, resumable download |
 | `podman`, a Rust toolchain | `xenon init` checks both and says what is missing |
-| Kernel 7.0+ | `xenon init` refuses to continue on an older running kernel |
+| Kernel 6.18.4+ with KFD SVM | `xenon doctor` verifies the kernel, the firmware, and the host before a start |
 
 `xenon system` reads the machine at the moment of the call: the processor, the memory, the graphics, the accelerator, the disk, the kernel and the runtime — then says whether the machine meets what Halogen Flash needs, and how to fix it when it does not. The same report opens `xenon status` and `xenon init`, and the start checks the machine before the server comes up.
 
@@ -48,6 +47,7 @@ git clone https://github.com/RAprogramm/xenon
 cd xenon
 cargo build --release
 xenon init         # checks the machine, asks a few questions, downloads the weights
+xenon doctor       # the host preflight: kernel, KFD SVM, firmware, GTT, memlock, NPU
 xenon model use    # starts the server with the model
 ```
 
@@ -111,8 +111,11 @@ The upstream [claudejaune/Qwen3.8-Halogen-Flash-Strix-Halo](https://github.com/c
 |---|---|
 | **NPU sidecar** | `xenon model npu`: serve the small NPU models **alone** (the server answers with no big model, the coder model moves in later), `host-check`/`host-install` for the IOMMU + fabric-clock gates, `autostart` at login, `probe` for live timings, `list`/`check`/`fetch`/`update` against the server's own manifest, and NPU manifest checks during `xenon upgrade` |
 | **One server, one port, one name** | the model is a *slot* in one server: `xenon model npu serve` fills it with the small models, `xenon model use` takes the port back for the big model — no more port wars |
-| **Model registry** | several models (`qwen`, `inkling`, `flint`) from one registry: `xenon model use`, `install`, `remove`, `list` share one source and last-used model state |
-| **Plugin + integrations** | `/xenon` commands for Claude Code and OpenCode run the local binary (no model request needed), with setup-time integration checks/config sync; Claude's haiku-tier calls (titles, compaction) go to an NPU generate model when the machine serves one, so a side call never slows the main chat |
+| **Model registry** | five models (`qwen3.8`, `qwen27b`, `qwen4-35b`, `inkling`, `flint`) from one registry backed by a live upstream catalog: `xenon model use`, `install`, `remove`, `list` share one source, and new peonist models appear without a xenon release |
+| **Profiles** | per-model settings as TOML: context, KV pool, slots, `MAX_TOK`, the answer-changing opt-ins, the NPU set; `xenon profile check` computes the memory budget and vets the rules before anything starts |
+| **Doctor** | `xenon doctor` verifies the host a start depends on: the kernel floor and KFD SVM, the GPU firmware, the BIOS carve-out, the GTT state, memlock, IOMMU, the NPU device and its fabric-clock unit, and the client alias |
+| **Lifecycle** | the upstream facts refresh in the background (≤ 24 h stale, offline-tolerant), `xenon version` shows what runs and when it updated, the engine upgrade pulls before it stops the models, `upgrade` records its date, and a crash-loop guard holds a model that keeps failing |
+| **Plugin + integrations** | `/xenon` commands for Claude Code and OpenCode run the local binary (no model request needed), with setup-time integration checks/config sync |
 | **Web search** | a local SearXNG service your Claude Code searches go through; settings survive plugin updates (machine-level folder) |
 | **Settings that outlive updates** | the configuration and the search settings live in a machine-level folder, so a plugin update never loses them; the first run writes the file there |
 | **Diagnostics** | `xenon status` with live metrics (tok/s, KV cache, slots), `xenon log` to follow the server log live (Ctrl-C to stop), start logs pruned to the newest ten |
@@ -127,16 +130,20 @@ The upstream [claudejaune/Qwen3.8-Halogen-Flash-Strix-Halo](https://github.com/c
 
 ```text
 ├── src/              the `xenon` binary, one module per concern
-│   ├── cli/          arguments and the dispatcher
-│   ├── config/       config.env as data, images, state, search settings
+│   ├── cli/          arguments, the dispatcher, the handlers
+│   ├── config/       config.env as data, fields, images, state, search settings
 │   ├── models/       the model registry commands
 │   ├── npu/          the NPU sidecar
-│   ├── registry/     models, containers, upstream catalog
-│   ├── server/       start, stop, status, switch
+│   ├── registry/     models, containers, the upstream catalog
+│   ├── server/       start, stop, status, switch, the crash guard
 │   ├── setup/        onboarding, preflight, config writer
-│   ├── system/       the machine report and the requirement check
+│   ├── system/       the machine report, the requirements, the doctor
 │   ├── weights/      Hugging Face weights: checks, sizes, downloads
 │   ├── integrations/ Claude Code, OpenCode, the prompt hook
+│   ├── fleet.rs      one view of every model and its state
+│   ├── model_catalog.rs  the task-keyed catalog and its rules
+│   ├── profile.rs    per-model profiles: storage, overlay
+│   ├── profile_check.rs  the memory budget and the rules a profile must pass
 │   └── dev/          repository checks, changelog, releases
 ├── tests/            the integration tests and their stand-ins
 ├── .claude/          the /xenon hook
@@ -185,7 +192,7 @@ The `/xenon` surface, generated from the plugin's command files (`xenon dev read
 
 <!-- commands:end -->
 
-Direct CLI beyond the commands above: `xenon init` (onboarding), `xenon update` (check what is new), `xenon upgrade` (apply it; `setup` and `refresh` still work as aliases), `xenon start` (the server with the last used model), `xenon model use --lowvram`, `xenon config rotate-key` (a new API key everywhere, then a restart), `xenon completions <shell>` (shell completion), `xenon dev check` (all repo checks), `xenon dev install` (build the release binary and install it into `~/.local/bin`).
+Direct CLI beyond the commands above: `xenon init` (onboarding), `xenon version` (versions and the last update dates), `xenon doctor` (the host preflight), `xenon update` (check what is new), `xenon upgrade` (apply it; `setup` and `refresh` still work as aliases), `xenon profile list|check|use|unset` (per-model settings), `xenon config list|get|set|rotate-key` (settings; a set rewrites one key and preserves the rest of the file), `xenon start` (the server with the last used model), `xenon model use --lowvram`, `xenon completions <shell>` (shell completion), `xenon dev check` (all repo checks), `xenon dev install` (build the release binary and install it into `~/.local/bin`).
 
 ### JSON output
 
@@ -296,7 +303,7 @@ xenon model use
 
 ## Performance
 
-Stable, sustained 65+ tok/s decode on multi-turn development on *real* codebases — daily-use numbers, no benchmark tricks.
+Stable, sustained decode on multi-turn development on *real* codebases — daily-use numbers, no benchmark tricks. Qwen4-35B-A3B decodes at 134–161 tok/s alone and serves eight streams at once; Qwen3.8-Flash-Next holds 65+ tok/s on the same workloads.
 
 <img width="784" height="305" alt="Halogen Flash performance at 68 tok/s" src="docs/assets/performance-68-tok-s.png" />
 
