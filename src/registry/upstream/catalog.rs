@@ -4,10 +4,14 @@
 //! Reading the model catalog at runtime: the weights repositories and the
 //! documentation pages.
 
-use std::collections::BTreeMap;
+use std::{
+    collections::BTreeMap,
+    sync::atomic::{AtomicBool, Ordering},
+    time::Duration
+};
 
 use super::{
-    cache::{fresh_cache, load_cache, now_secs, save_cache, store},
+    cache::{fresh_cache, has_cache, load_cache, needs_refresh, now_secs, save_cache, store},
     docs::{
         DOCS_ROOT, MODEL_PAGES, find_checkpoint, find_context, find_hf_repo, find_image_tag,
         find_preview_suffix, find_serve_model
@@ -22,6 +26,12 @@ use crate::error::{AppError, AppResult};
 
 /// Root of the Hugging Face model API.
 const HF_API: &str = "https://huggingface.co/api/models";
+
+/// How long a command without a cache holds for the first fetch.
+const FIRST_FETCH_WAIT: Duration = Duration::from_secs(5);
+
+/// Whether a background refresh runs in this process.
+static REFRESH_IN_FLIGHT: AtomicBool = AtomicBool::new(false);
 
 /// Gather everything the upstream publishes and keep it for later.
 ///
@@ -110,6 +120,64 @@ pub async fn refresh() -> AppResult<UpstreamRegistry> {
     }
     store(registry.clone());
     Ok(registry)
+}
+
+/// Reset the in-flight flag however the refresh task ends.
+struct InFlightGuard;
+
+impl Drop for InFlightGuard {
+    fn drop(&mut self) {
+        REFRESH_IN_FLIGHT.store(false, Ordering::SeqCst);
+    }
+}
+
+/// Start a background refresh when the cached answer is stale.
+///
+/// One refresh runs at a time per process. The task reports nothing: a
+/// failure keeps the previous answer, which is what an offline machine and a
+/// short command both expect, and the next command reads what it wrote.
+pub fn refresh_in_background() {
+    if !needs_refresh() {
+        return;
+    }
+    if REFRESH_IN_FLIGHT
+        .compare_exchange(false, true, Ordering::SeqCst, Ordering::SeqCst)
+        .is_err()
+    {
+        return;
+    }
+    tokio::spawn(async move {
+        let _guard = InFlightGuard;
+        let _ = refresh().await;
+    });
+}
+
+/// Make the answer fresh before the command reads it.
+///
+/// A cache inside the fresh window answers at once. A stale cache refreshes
+/// in the background, so the command never waits. A command without any cache
+/// holds for at most [`FIRST_FETCH_WAIT`] while the first fetch runs, then
+/// falls back to the background refresh — the command answers from the
+/// snapshot this once, and the next one reads the fetched answer.
+///
+/// # Arguments
+///
+/// * `wait_for_first` — hold briefly for the first fetch when no cache file
+///   exists yet; only a command that runs the first-time setup wants this.
+pub async fn ensure_fresh(wait_for_first: bool) {
+    if !needs_refresh() {
+        return;
+    }
+    if !wait_for_first || has_cache() {
+        refresh_in_background();
+        return;
+    }
+    if tokio::time::timeout(FIRST_FETCH_WAIT, refresh())
+        .await
+        .is_err()
+    {
+        refresh_in_background();
+    }
 }
 
 /// Fetch the model catalog the upstream account publishes.

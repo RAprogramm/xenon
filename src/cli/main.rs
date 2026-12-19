@@ -25,6 +25,10 @@ pub async fn run(cli: Cli) -> AppResult<()> {
 
     let mut config = load_config_for_cmd(&cmd)?;
 
+    if !refreshes_registry_itself(&cmd) {
+        crate::registry::upstream::ensure_fresh(waits_for_first_fetch(&cmd)).await;
+    }
+
     match cmd {
         Commands::Status(args) => handlers::server::status(&config, args).await,
         Commands::Start => handlers::server::start(&config).await,
@@ -116,6 +120,22 @@ pub async fn run(cli: Cli) -> AppResult<()> {
         } => handlers::integrations::hook(&kind),
         Commands::Dev(dev_cmd) => handlers::dev::run(dev_cmd)
     }
+}
+
+/// Whether the command refreshes the upstream registry itself.
+///
+/// The update and upgrade handlers read the upstream with a full refresh of
+/// their own; a background refresh beside them would fetch everything twice.
+const fn refreshes_registry_itself(cmd: &Commands) -> bool {
+    matches!(cmd, Commands::Update | Commands::Upgrade { .. })
+}
+
+/// Whether the command may hold for the first registry fetch.
+///
+/// Only the setup does: it expects the network anyway, and a machine without
+/// a cache answers from the embedded snapshot for one command otherwise.
+const fn waits_for_first_fetch(cmd: &Commands) -> bool {
+    matches!(cmd, Commands::Init { .. })
 }
 
 /// Load the configuration the command needs.

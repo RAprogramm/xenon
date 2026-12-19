@@ -104,15 +104,36 @@ pub fn load_cache() -> Option<UpstreamRegistry> {
     serde_json::from_str(&content).ok()
 }
 
+/// Whether the cached answer is older than the fresh window.
+const fn stale(fetched_at: u64, now: u64) -> bool {
+    now.saturating_sub(fetched_at) > CACHE_TTL_SECS
+}
+
 /// Whether the cached answer is still fresh, and the cached registry if it is.
 #[must_use]
 pub fn fresh_cache() -> Option<UpstreamRegistry> {
     let registry = load_cache()?;
-    if now_secs().saturating_sub(registry.fetched_at) <= CACHE_TTL_SECS {
-        Some(registry)
-    } else {
-        None
-    }
+    (!stale(now_secs(), registry.fetched_at)).then_some(registry)
+}
+
+/// Whether a refresh is needed, judged from two timestamps.
+///
+/// A missing cache needs one; so does a cache older than the fresh window.
+#[must_use]
+pub fn needs_refresh_at(fetched_at: Option<u64>, now: u64) -> bool {
+    fetched_at.is_none_or(|at| stale(at, now))
+}
+
+/// Whether the cached answer needs a refresh from the upstream.
+#[must_use]
+pub fn needs_refresh() -> bool {
+    needs_refresh_at(load_cache().map(|registry| registry.fetched_at), now_secs())
+}
+
+/// Whether a cache file exists at all.
+#[must_use]
+pub fn has_cache() -> bool {
+    load_cache().is_some()
 }
 
 /// Write the answer to the cache.
@@ -141,9 +162,32 @@ pub fn now_secs() -> u64 {
 mod tests {
     use super::*;
 
+    const DAY: u64 = 24 * 60 * 60;
+
     #[test]
     fn test_embedded_snapshot_reads() {
         let registry = embedded().expect("the embedded snapshot parses");
         assert_eq!(registry.image.repository, IMAGE_REPOSITORY);
+    }
+
+    #[test]
+    fn a_missing_cache_needs_a_refresh() {
+        assert!(needs_refresh_at(None, 1_000));
+    }
+
+    #[test]
+    fn a_cache_inside_the_window_stays_fresh() {
+        assert!(!needs_refresh_at(Some(1_000), 1_000));
+        assert!(!needs_refresh_at(Some(1_000), 1_000 + DAY));
+    }
+
+    #[test]
+    fn a_cache_past_the_window_needs_a_refresh() {
+        assert!(needs_refresh_at(Some(1_000), 1_000 + DAY + 1));
+    }
+
+    #[test]
+    fn a_fetched_at_ahead_of_the_clock_counts_as_fresh() {
+        assert!(!needs_refresh_at(Some(1_000), 0));
     }
 }

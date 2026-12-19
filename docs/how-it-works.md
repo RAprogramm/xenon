@@ -331,6 +331,18 @@ the checkpoint is hashed only when you ask for it (`xenon upgrade --models`).
 
 ## Container updates
 
+The upstream facts xenon works with — the image tags in GHCR, the model
+catalog read from the upstream documentation pages, the weight listings on
+Hugging Face — live in a cache file that stays fresh for a day. Every command
+checks that cache first and refreshes it in the background when it has aged
+out, so the numbers `xenon model list`, `xenon model use` and `xenon status`
+report come from the last day without anyone running anything. A machine
+without any cache answers from the snapshot built into the binary for one
+command while the first fetch runs (`xenon init` holds briefly for that
+fetch). Offline, the background refresh fails quietly and the previous
+answer stays. What never happens on its own: a download, an image pull, a
+server restart — the checks only inform; `xenon upgrade` applies.
+
 After `git pull`, run `xenon update`, then `xenon upgrade`:
 
 1. Turns a `latest` pin into the exact version it points at and writes that

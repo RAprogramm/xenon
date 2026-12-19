@@ -55,6 +55,8 @@ Stop with `xenon stop`. `xenon model use` runs the server detached and waits unt
 
 ### Updating
 
+xenon checks the upstream by itself: every command refreshes the cached facts (image tags, model catalog, weight listings) in the background when they are older than a day, and the availability of a newer engine shows in `xenon status` and `xenon model use`. Applying an update is always your call:
+
 ```bash
 git pull
 xenon update                 # what is new: Halogen Flash, models, NPU sidecars

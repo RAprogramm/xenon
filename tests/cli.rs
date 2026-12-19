@@ -43,9 +43,37 @@ impl Sandbox {
 
         std::fs::create_dir_all(root.join("models")).expect("models dir");
 
-        Self {
+        let sandbox = Self {
             root
-        }
+        };
+        sandbox.seed_registry_cache();
+        sandbox
+    }
+
+    /// Seed the upstream registry cache the binary reads.
+    ///
+    /// The cache carries the embedded snapshot marked as fetched now, so a
+    /// command answers from it and the background refresh that a stale cache
+    /// would start never reaches the network.
+    fn seed_registry_cache(&self) {
+        let mut registry: serde_json::Value = serde_json::from_str(include_str!(
+            "../src/registry/upstream/upstream_snapshot.json"
+        ))
+        .expect("the embedded snapshot parses");
+        registry["fetched_at"] = serde_json::Value::from(
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .expect("the clock is past the epoch")
+                .as_secs()
+        );
+        let path = self
+            .root
+            .join("cache")
+            .join("xenon")
+            .join("upstream-registry.json");
+        std::fs::create_dir_all(path.parent().expect("the cache path has a parent"))
+            .expect("cache dir");
+        std::fs::write(path, registry.to_string()).expect("registry cache");
     }
 
     /// Write the test configuration.
