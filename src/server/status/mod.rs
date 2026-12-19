@@ -4,12 +4,11 @@
 //! Status — the CLI itself, the machine, the server, and the loaded models
 //! with the memory each takes.
 
-mod output;
+pub mod output;
 mod print;
 mod query;
 mod report;
 mod text;
-
 pub use output::{SearchStatus, StatusOutput, server_status};
 pub use print::print_cli;
 pub use report::{build_status_report, collect_warnings};

@@ -39,7 +39,7 @@ pub struct ModelRow {
 }
 
 /// Status output structure.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Default)]
 pub struct StatusOutput {
     pub model:                  Option<ModelKey>,
     pub container_status:       String,
@@ -73,9 +73,10 @@ pub struct StatusOutput {
     pub search_status:          SearchStatus
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub enum SearchStatus {
     Running,
+    #[default]
     Stopped,
     NotSetup
 }
@@ -302,6 +303,7 @@ pub async fn server_status(config: &Config) -> AppResult<StatusOutput> {
 
     let mut output = running_status(config, key, status, port, &api_key).await?;
     output.update_hint = image_update_hint(config);
+    crate::server::metrics::record(&output);
     Ok(output)
 }
 

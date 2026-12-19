@@ -11,6 +11,7 @@ mod search;
 mod state;
 
 pub mod crash_guard;
+pub mod metrics;
 pub mod npu_serve;
 pub mod run;
 pub mod status;

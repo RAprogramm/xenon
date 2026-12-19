@@ -1,0 +1,206 @@
+// SPDX-FileCopyrightText: 2026 RAprogramm <andrey.rozanov.vl@gmail.com>
+// SPDX-License-Identifier: MIT
+
+//! The metrics journal: what the server did, over time.
+//!
+//! Every status build appends one sample — the speeds, the queue, the KV
+//! fill. The journal answers the question a live value cannot: is the
+//! machine slower today than it was. The samples older than a week are
+//! pruned on write.
+
+use std::path::Path;
+
+use serde::{Deserialize, Serialize};
+
+use super::status::output::StatusOutput;
+
+/// The samples the journal keeps, in seconds.
+const RETENTION_SECS: u64 = 7 * 24 * 60 * 60;
+
+/// One sampled moment of the server.
+#[derive(Debug, Clone, Copy, Serialize, Deserialize)]
+pub struct Sample {
+    /// The moment of the sample, in seconds since the Unix epoch.
+    pub ts:           u64,
+    /// The decode speed the engine reported, in tokens per second.
+    pub decode_tok_s: Option<f64>,
+    /// The prefill speed the engine reported, in tokens per second.
+    pub prompt_tok_s: Option<f64>,
+    /// The conversations generating at the moment.
+    pub in_flight:    Option<u32>,
+    /// The requests waiting for a slot.
+    pub queued:       Option<u32>,
+    /// The KV positions in use.
+    pub kv_used:      Option<u64>,
+    /// The KV positions the pool holds.
+    pub kv_total:     Option<u64>
+}
+
+/// Record a sample of the status into the journal.
+///
+/// A status without a decode speed (the server is down) is not recorded:
+/// the journal is about serving.
+pub fn record(output: &StatusOutput) {
+    let _ = record_at(&crate::server::paths::metrics_file(), output, now_secs());
+}
+
+/// The trend of the decode speed against the older samples, when there are
+/// enough to compare with.
+#[must_use]
+pub fn trend(output: &StatusOutput) -> Option<String> {
+    trend_at(&crate::server::paths::metrics_file(), output, now_secs())
+}
+
+/// Append one sample and prune the journal.
+///
+/// # Errors
+///
+/// Returns an error when the file cannot be written.
+pub fn record_at(path: &Path, output: &StatusOutput, now: u64) -> std::io::Result<()> {
+    if output.decode_tok_s.is_none() {
+        return Ok(());
+    }
+    let sample = Sample {
+        ts:           now,
+        decode_tok_s: output.decode_tok_s,
+        prompt_tok_s: output.prompt_tok_s,
+        in_flight:    output.in_flight,
+        queued:       output.queued,
+        kv_used:      output.context_used_positions,
+        kv_total:     output.kv_pool_positions
+    };
+    let mut kept: Vec<Sample> = read_samples(path)
+        .into_iter()
+        .filter(|old| now.saturating_sub(old.ts) <= RETENTION_SECS)
+        .collect();
+    kept.push(sample);
+    let mut body = String::new();
+    for old in &kept {
+        body.push_str(&serde_json::to_string(old)?);
+        body.push('\n');
+    }
+    std::fs::create_dir_all(path.parent().unwrap_or_else(|| Path::new(".")))?;
+    std::fs::write(path, body)
+}
+
+/// The trend sentence: the current decode speed against the typical of the
+/// previous days. `None` when either side is missing.
+#[must_use]
+pub fn trend_at(path: &Path, output: &StatusOutput, now: u64) -> Option<String> {
+    let current = output.decode_tok_s?;
+    let past: Vec<f64> = read_samples(path)
+        .into_iter()
+        .filter(|sample| {
+            let age = now.saturating_sub(sample.ts);
+            age >= 24 * 60 * 60
+        })
+        .filter_map(|sample| sample.decode_tok_s)
+        .collect();
+    if past.is_empty() {
+        return None;
+    }
+    let mut sorted = past;
+    sorted.sort_by(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal));
+    let baseline = sorted[sorted.len() / 2];
+    if baseline <= 0.0 {
+        return None;
+    }
+    let ratio = current / baseline;
+    let direction = if ratio >= 1.1 {
+        "above"
+    } else if ratio <= 0.9 {
+        "below"
+    } else {
+        "on par with"
+    };
+    Some(format!(
+        "decode {direction} yesterday's pace ({current:.1} vs {baseline:.1} tok/s)"
+    ))
+}
+
+/// The samples in the file.
+fn read_samples(path: &Path) -> Vec<Sample> {
+    let Ok(content) = std::fs::read_to_string(path) else {
+        return Vec::new();
+    };
+    content
+        .lines()
+        .filter_map(|line| serde_json::from_str(line).ok())
+        .collect()
+}
+
+/// The seconds since the Unix epoch.
+fn now_secs() -> u64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |moment| moment.as_secs())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn journal_path(tag: &str) -> std::path::PathBuf {
+        let dir = std::env::temp_dir().join(format!("xenon-metrics-{tag}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).expect("journal dir");
+        dir.join("metrics.jsonl")
+    }
+
+    fn output_with(decode: f64) -> StatusOutput {
+        StatusOutput {
+            decode_tok_s: Some(decode),
+            ..StatusOutput::default()
+        }
+    }
+
+    #[test]
+    fn a_status_without_decode_is_not_recorded() {
+        let path = journal_path("empty");
+        let output = StatusOutput {
+            decode_tok_s: None,
+            ..StatusOutput::default()
+        };
+        record_at(&path, &output, 1_000).expect("record");
+        assert!(!path.exists(), "nothing to journal");
+    }
+
+    #[test]
+    fn the_journal_prunes_past_the_week() {
+        let path = journal_path("prune");
+        let output = output_with(100.0);
+        record_at(&path, &output, 1).expect("record");
+        record_at(&path, &output, 8 * 24 * 60 * 60).expect("record");
+        let samples = read_samples(&path);
+        assert_eq!(samples.len(), 1, "the week-old sample is pruned");
+    }
+
+    #[test]
+    fn the_trend_reads_yesterday_only() {
+        let day = 24 * 60 * 60;
+        let now = 10 * day;
+
+        let path = journal_path("par");
+        record_at(&path, &output_with(100.0), now - 2 * day).expect("baseline");
+        record_at(&path, &output_with(100.0), now - 3600).expect("today");
+        let trend = trend_at(&path, &output_with(100.0), now);
+        assert!(trend.is_some_and(|text| text.contains("on par with")));
+
+        let path = journal_path("above");
+        record_at(&path, &output_with(100.0), now - 2 * day).expect("baseline");
+        let trend = trend_at(&path, &output_with(150.0), now);
+        assert!(trend.is_some_and(|text| text.contains("above")));
+
+        let path = journal_path("below");
+        record_at(&path, &output_with(100.0), now - 2 * day).expect("baseline");
+        let trend = trend_at(&path, &output_with(50.0), now);
+        assert!(trend.is_some_and(|text| text.contains("below")));
+    }
+
+    #[test]
+    fn no_history_no_trend() {
+        let path = journal_path("none");
+        let output = output_with(100.0);
+        assert!(trend_at(&path, &output, 100).is_none());
+    }
+}

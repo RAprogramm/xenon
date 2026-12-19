@@ -22,6 +22,12 @@ pub fn log_dir() -> std::path::PathBuf {
     state_root().join("xenon/logs")
 }
 
+/// The file the status samples are journaled into.
+#[must_use]
+pub fn metrics_file() -> std::path::PathBuf {
+    state_root().join("xenon/metrics.jsonl")
+}
+
 /// The folder the widget files land in.
 ///
 /// # Returns

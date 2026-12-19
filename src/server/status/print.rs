@@ -202,13 +202,16 @@ impl StatusOutput {
         })
     }
 
-    /// The decode speed the engine reports since its start.
+    /// The decode speed the engine reports since its start, with the trend
+    /// against the journal when the history has one.
     fn decode_line(&self, colors: &ColorScheme) -> Option<String> {
         let tok_s = self.decode_tok_s?;
-        Some(format!(
-            "{} {tok_s:.1} tok/s average",
-            colors.colorize("green", MARKER_OK)
-        ))
+        let mut text = format!("{tok_s:.1} tok/s average");
+        if let Some(trend) = crate::server::metrics::trend(self) {
+            text.push_str(" · ");
+            text.push_str(&trend);
+        }
+        Some(format!("{} {text}", colors.colorize("green", MARKER_OK)))
     }
 
     /// The prompt and generated counters with the prefill speed.
