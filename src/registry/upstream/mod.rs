@@ -27,7 +27,7 @@ mod npu;
 
 pub use cache::{current, current_model, embedded, fresh_cache, load_cache, now_secs, save_cache};
 pub use catalog::{ensure_fresh, fetch_catalog, refresh, refresh_in_background};
-pub use engine::{EngineUpdate, engine_update};
+pub use engine::{EngineUpdate, engine_update, notify_due, notify_engine_update_if_new};
 pub use model::{IMAGE_REPOSITORY, UpstreamFile, UpstreamImage, UpstreamModel, UpstreamRegistry};
 pub use npu::UpstreamNpu;
 

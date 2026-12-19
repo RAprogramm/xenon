@@ -15,7 +15,12 @@ use crate::{
 };
 
 const STATE_FILE_NAME: &str = "state.env";
-const ALLOWED_STATE_KEYS: &[&str] = &["LAST_MODEL", "ACTIVE_PROFILE", "LAST_UPGRADE"];
+const ALLOWED_STATE_KEYS: &[&str] = &[
+    "LAST_MODEL",
+    "ACTIVE_PROFILE",
+    "LAST_UPGRADE",
+    "NOTIFIED_ENGINE"
+];
 
 /// Get the state file path.
 #[must_use]
@@ -142,6 +147,21 @@ pub fn last_upgrade() -> Option<String> {
 /// Returns an error when the state cannot be written.
 pub fn set_last_upgrade(record: &str) -> AppResult<()> {
     write_state("LAST_UPGRADE", record)
+}
+
+/// The engine version the desktop was last notified about.
+#[must_use]
+pub fn notified_engine() -> Option<String> {
+    read_state("NOTIFIED_ENGINE").filter(|version| !version.is_empty())
+}
+
+/// Record the engine version the desktop was notified about.
+///
+/// # Errors
+///
+/// Returns an error when the state cannot be written.
+pub fn set_notified_engine(version: &str) -> AppResult<()> {
+    write_state("NOTIFIED_ENGINE", version)
 }
 
 /// Get the last used model key.

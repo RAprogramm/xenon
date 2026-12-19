@@ -16,6 +16,7 @@ use super::{
         DOCS_ROOT, MODEL_PAGES, find_checkpoint, find_context, find_hf_repo, find_image_tag,
         find_preview_suffix, find_serve_model
     },
+    engine::notify_engine_update_if_new,
     http_client,
     image::fetch_image_tags,
     model::{
@@ -182,7 +183,9 @@ pub fn refresh_in_background() {
     }
     tokio::spawn(async move {
         let _guard = InFlightGuard;
-        let _ = refresh().await;
+        if refresh().await.is_ok() {
+            notify_engine_update_if_new();
+        }
     });
 }
 

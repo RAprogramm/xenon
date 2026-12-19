@@ -62,9 +62,63 @@ pub fn engine_update(config: &crate::config::Config) -> EngineUpdate {
     }
 }
 
+/// Whether the desktop still needs the note about this version.
+#[must_use]
+pub fn notify_due(latest: Option<&str>, notified: Option<&str>) -> bool {
+    match (latest, notified) {
+        (Some(latest), Some(notified)) => latest != notified,
+        (Some(_), None) => true,
+        (None, _) => false
+    }
+}
+
+/// Notify the desktop when the upstream publishes a newer engine than the
+/// configuration pins.
+///
+/// Fires from the background refresh, once per version: the state remembers
+/// the version the desktop was last told about.
+pub fn notify_engine_update_if_new() {
+    let path = crate::config::source_path();
+    if !path.exists() {
+        return;
+    }
+    let Ok(config) = crate::config::Config::load_ignoring_unknown_keys(&path) else {
+        return;
+    };
+    let EngineUpdate::Available(text) = engine_update(&config) else {
+        return;
+    };
+    let latest = fresh_cache().and_then(|cache| cache.latest_stable_version());
+    if !notify_due(
+        latest.as_deref(),
+        crate::config::state::notified_engine().as_deref()
+    ) {
+        return;
+    }
+    crate::notify::notify("Xenon", &format!("Engine update: {text}"));
+    if let Some(latest) = latest {
+        let _ = crate::config::state::set_notified_engine(&latest);
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_note_fires_once_per_version() {
+        assert!(notify_due(Some("0.24.0"), None), "a first note is due");
+        assert!(!notify_due(Some("0.24.0"), Some("0.24.0")), "no repeat");
+        assert!(
+            notify_due(Some("0.25.0"), Some("0.24.0")),
+            "a new version notes again"
+        );
+        assert!(!notify_due(None, None), "no upstream answer, no note");
+        assert!(
+            !notify_due(None, Some("0.24.0")),
+            "no upstream answer, no note"
+        );
+    }
 
     #[test]
     fn only_an_available_update_carries_text() {
