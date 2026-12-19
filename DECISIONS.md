@@ -137,13 +137,14 @@ stays opt-in and is named only when the user asks for image generation.
 Verified against main NPU.md: `qwen3.5-2b` reads text only, calls no tools,
 answers without thinking, defaults to `max_tokens` 2,048, and takes a prompt
 of up to 16,384 tokens (prompt and answer share 18,432 positions) — short
-side calls fit with room to spare, a prompt past that is refused with a 400.
-Xenon is not in the client's request path, so it can neither inject
-`prompt_cache_policy: "no_store"` nor fall back per call; an oversized
-haiku-tier call 400s and fails non-fatally (a title is skipped), and the
-fallback is repointing the tier at the alias — one settings change, no code.
-A compaction-sized prompt would be the case to watch for; titles and
-terminal labels are short by construction.
+side calls fit with room to spare. What the server does past that cap is not
+documented (the explicit 400 refusal in Limits belongs to the generic 4,096
+rule), and how Claude Code behaves on such a refusal is unverified: after
+the next restart, send one oversized prompt by hand and watch, before
+relying on this tier for anything compaction-sized. Xenon is not in the
+client's request path, so it can neither inject
+`prompt_cache_policy: "no_store"` nor fall back per call; the fallback is
+repointing the tier at the alias — one settings change, no code.
 
 ### D8 — the NPU catalog is data, and the profile owns a memory budget
 (2026-12-19)
@@ -176,8 +177,13 @@ and the guards (`qwen3guard-gen-0.6b`, `qwen3guard-stream-0.6b`,
 `embeddinggemma-2` and `wemm`'s pictures take turns at the NPU's memory; a
 request that cannot fit 503s (256x256 and 512x512 always fit, the server
 closes idle parts and retries, and `amdxdna` "Failed to alloc dev bo
-memory" lines in dmesg are the driver turning down a first try). The NPU
-runs in the single-container topology only.
+memory" lines in dmesg are the driver turning down a first try). Open
+question, treat as a warning in `profile check` until verified live: the
+documented one-at-a-time rules are about the vendor pairs (the two ASR
+sizes, the two TTS sizes); whether the server counts a speech-capable custom
+path (`LFM3-Audio-2B`, `LFM3-Omni-2B`) in either group is undocumented, so
+naming one beside `qwen3-asr-*` or `qwen3-tts-*` warns rather than refuses.
+The NPU runs in the single-container topology only.
 Catalog facts worth keeping: `flux2-klein-4b` ≈ 8 GB (7.6 live), ASR 1.6/4
 GB, TTS 4/5 GB, `embeddinggemma-2` 1.1 GB, twelve models ≈ 43 GB;
 `qwen3.5-2b` serves `/v1/chat/completions`; `halogen-spotter-0.6b` is the
@@ -462,3 +468,7 @@ model's settings.
   text-to-speech model at a time are hard exclusion groups (D8); `qwen3.5-2b`
   is text-only, no tools, 16,384-token prompt cap and a 400 past it (D7);
   CachyOS XRT mounts, `iommu=pt`, and the alias doctor items recorded (D9).
+- 2026-12-19 — honesty pass: the 400-past-16k behavior of `qwen3.5-2b` is
+  undocumented, not verified (D7); LFM3-Audio/Omni membership in the speech
+  groups is an open question, warn in `profile check` (D8). Live checks
+  pending the next server restart.
