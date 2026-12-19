@@ -183,7 +183,11 @@ pub async fn serve_npu(config: &Config) -> AppResult<()> {
     serve(config, Some(ids)).await
 }
 
-/// Start the server without a model — no NPU models either.
+/// Start the server without a big model.
+///
+/// The NPU models the configuration names still serve — they are a
+/// standalone fleet, and a container that names them without the device is
+/// refused by the engine.
 ///
 /// # Errors
 ///
@@ -191,5 +195,8 @@ pub async fn serve_npu(config: &Config) -> AppResult<()> {
 pub async fn start_server_only(config: &Config) -> AppResult<()> {
     config.validate_for_start()?;
     crate::server::run::check_machine(config)?;
-    serve(config, None).await
+    match npu_models(config) {
+        Some(ids) => serve(config, Some(ids)).await,
+        None => serve(config, None).await
+    }
 }

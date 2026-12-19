@@ -136,13 +136,23 @@ fn start_autoload_model(config: &Config) -> AppResult<Option<crate::registry::Mo
         return Ok(None);
     };
 
-    if crate::registry::model_state(key, config) != crate::registry::ModelState::Complete {
+    let state = crate::registry::model_state(key, config);
+    if state == crate::registry::ModelState::Missing {
         crate::cli::output::warn(&format!(
             "The last used model ({}) is not installed, so the server starts without it.",
             key.label()
         ));
         crate::cli::output::hint(&format!("Install it: `xenon model install {key}`"));
         return Ok(None);
+    }
+    if state == crate::registry::ModelState::Partial {
+        crate::cli::output::warn(&format!(
+            "The last used model ({}) misses a file the upstream lists; it starts with what is on disk.",
+            key.label()
+        ));
+        crate::cli::output::hint(&format!(
+            "`xenon model install {key}` finishes the set when you want it complete."
+        ));
     }
 
     Ok(Some(key))
