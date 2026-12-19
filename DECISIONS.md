@@ -4,7 +4,7 @@ Working decision record. Captures the halogen / Strix Halo ecosystem research,
 the choices made, what was verified live, and the plan. A living document — edit
 freely, cross things out, add new decisions at the bottom.
 
-_Last updated: 2026-12-18._
+_Last updated: 2026-12-19._
 
 ---
 
@@ -113,6 +113,26 @@ halogen-ui / toptop, not their web stack.
   which pulls by tag; a pinned digest would silently block engine updates.
 
 Recorded so a later reader mistakes neither for an oversight.
+
+### D6 — updates check themselves, applying stays manual (2026-12-19)
+
+The upstream registry cache (GHCR tags, model catalog, weight listings, TTL
+one day) refreshes in the background from every command, so the facts the CLI
+reports are never older than a day without anyone running `xenon update`.
+`xenon init` alone holds briefly for a first fetch when no cache exists.
+The engine image is never pulled, never replaced, and the server never
+restarts on its own: a newer engine surfaces as a hint in status and model
+use, and `xenon upgrade` applies it when the user says so.
+
+### D7 — client side calls go to the NPU (2026-12-19)
+
+Claude Code's haiku-tier calls (topic titles, compaction summaries) named the
+same big model as the main chat, so every side call generated beside it and
+roughly halved its speed. The Claude integration now points the haiku tier at
+`qwen3.5-2b` when the machine serves it on the NPU: the NPU takes no GPU KV
+slot, so a side call costs the main chat nothing. The default NPU set gained
+`qwen3.5-2b`; `flux2-klein-4b` stays opt-in and is named only when the user
+asks for image generation.
 
 ---
 
@@ -252,8 +272,8 @@ change lands on the next start, not now.
 | flag | default | what it controls |
 |---|---|---|
 | `HALOGEN_CTX` | 262144 | the most context **one request** may use (the model's full native context); bounds a request, not an allocation |
-| `HALOGEN_KV_POOL_POSITIONS` | 2×CTX | **the memory knob** — attention positions resident across all conversations, ~28–29 KiB each; decides how many conversations fit |
-| `HALOGEN_KV_SLOTS` | 4 (8 on Qwen4-35B-A3B) | how many conversations generate **at once**; a latency policy, not memory (~115 MB a slot, half that since 0.20.5) |
+| `HALOGEN_KV_POOL_POSITIONS` | 2×CTX | **the memory knob** — attention positions resident across all conversations, ~29.5 KiB each (default checkpoint, scratch included; 24.7 on Qwen4-35B-A3B, 14.1 with KV8); decides how many conversations fit |
+| `HALOGEN_KV_SLOTS` | 4 (8 on Qwen4-35B-A3B, since 0.23.3) | how many conversations generate **at once**; a latency policy, not memory (~115 MB a slot, half that since 0.20.5) |
 
 Sizing rule: `pool >= sessions × (prompt + max_tokens)`; a request reserves its
 prompt plus `max_tokens` positions on admission. Companions: `HALOGEN_KV8`
@@ -263,21 +283,26 @@ prompt plus `max_tokens` positions on admission. Companions: `HALOGEN_KV8`
 
 ### Per-model defaults differ
 
-Qwen4-35B-A3B: id `halogen-qwen4-35b-a3b`, native context 262144 (to 1M via
-YaRN, opt-in), **8 slots** by default, sampling default = Qwen thinking-mode
+Qwen4-35B-A3B: id `halogen-qwen4-35b-a3b`, **native context 1M** (262144 is the
+shipped default `HALOGEN_CTX`, not a model limit; past 262k needs no YaRN on
+this model — YaRN is for Flash-Next and 27B), **8 slots** by default (since
+0.23.3; images 0.23.0–0.23.2 served 4), sampling default = Qwen thinking-mode
 (temperature 1.0, top_p 0.95, top_k 20; `HALOGEN_TEMPERATURE=0` → greedy),
 thinking levels `low / high / xhigh / off` (medium maps to high), vision
 optional (`vision.hgn` + `HALOGEN_VISION_TOWER=1`), draft head `drafter-v2.hgn`
-plus an optional block drafter. Memory at defaults ≈ 17 GiB weights + 25 GiB KV
-pool / working memory.
+plus an optional block drafter (`qwen4-35b-a3b-dflash2-mixed.hgn`, 0.23.6+,
+`HALOGEN_DF2_FILE=none` turns it off). Memory at defaults ≈ 17 GiB weights +
+25 GiB KV pool / working memory.
 
 ### Some opt-ins are a different model, not a faster model
 
 These change the arithmetic or the answers, so a settings function must warn,
 not silently set:
 
-- **1M context** — `HALOGEN_ROPE_YARN=4 HALOGEN_CTX=1048576`: rescales RoPE,
-  quality cost on short prompts.
+- **1M context on Flash-Next / 27B** — `HALOGEN_ROPE_YARN=4
+  HALOGEN_CTX=1048576`: rescales RoPE, quality cost on short prompts; past the
+  native 262k the server caps `HALOGEN_MAX_TOK` at 16384. On Qwen4-35B-A3B 1M
+  is native: set `HALOGEN_CTX` alone, no YaRN.
 - **`HALOGEN_INDEXER_BUDGET=4096/8192`** — attends more tokens, different
   answers on long prompts.
 - **`HALOGEN_KV8`** — 8-bit cache, NUMERIC.
@@ -296,10 +321,11 @@ restart; `--lowvram` is KV8 + ht43. `HALOGEN_API_PORT` now drives the
 container's listening port, separate from the host `PORT`.
 
 Still out: host-path keys (`CACHE_DIR`, `RECORD_DIR`, `CHAT_TEMPLATE`) wait
-for mount support; 1M YaRN, `INDEXER_BUDGET`, and `PROMPT_CACHE` are not yet
-config keys. There is no per-model profile (a named set of settings per model —
-hal0's "profile") and no single command to show or change the current model's
-settings.
+for mount support; `HALOGEN_DF2_FILE` (0.23.6) has no config key yet. 1M YaRN,
+`INDEXER_BUDGET`, and `PROMPT_CACHE` became config keys after this paragraph
+was first written. There is no per-model profile (a named set of settings per
+model — hal0's "profile") and no single command to show or change the current
+model's settings.
 
 ### What a future function must respect
 
@@ -325,3 +351,12 @@ settings.
 - 2026-12-18 — wave 1 (wiring) landed: every configured engine flag reaches the
   container; `HALOGEN_API_PORT` split from `PORT`; "Where xenon already stands"
   updated to match.
+- 2026-12-19 — study verified against upstream docs on main (FLAGS.md,
+  configuration.md, qwen4-35b-a3b.md): corrected Qwen4-35B-A3B native context
+  (1M, not 262144), per-model position costs, KV_SLOTS 8 since 0.23.3, the
+  block drafter and `HALOGEN_DF2_FILE`; marked YaRN / indexer / prompt-cache
+  keys as now present in code.
+- 2026-12-19 — D6 added: automatic background registry refresh from every
+  command; applying updates stays manual.
+- 2026-12-19 — D7 added: Claude Code haiku tier to the NPU generate model;
+  the default NPU set gained `qwen3.5-2b`, `flux2-klein-4b` stays opt-in.

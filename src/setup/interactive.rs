@@ -279,7 +279,7 @@ fn prompt_npu_models(config: &mut Config) -> AppResult<()> {
     if ask_yes_no("Name the NPU models to serve?", false)? {
         let models = ask(
             "Model names, separated by commas",
-            "decider-0.8b,qwen3-embedding-0.6b,qwen3-reranker-0.6b"
+            "decider-0.8b,qwen3-embedding-0.6b,qwen3-reranker-0.6b,qwen3.5-2b"
         )?;
         config.halogen_npu_models = Some(models.trim().to_string());
         ok(&format!("The NPU serves: {}", models.trim()));

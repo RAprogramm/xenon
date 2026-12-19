@@ -20,6 +20,14 @@ use crate::{
     }
 };
 
+/// The NPU generate model the haiku-tier client calls go to.
+///
+/// Claude Code sends its auxiliary calls (topic titles, compaction
+/// summaries) to the haiku tier. The NPU serves them without taking a GPU KV
+/// slot, so a side call never generates beside the main chat and never cuts
+/// its speed.
+const NPU_GENERATE_MODEL: &str = "qwen3.5-2b";
+
 /// The settings file Claude Code reads.
 pub(crate) fn settings_path() -> PathBuf {
     if let Ok(custom) = std::env::var("CLAUDE_SETTINGS") {
@@ -31,11 +39,34 @@ pub(crate) fn settings_path() -> PathBuf {
         .join("settings.json")
 }
 
+/// The model the haiku-tier client calls go to.
+///
+/// The generate model on the NPU serves them when the machine names it in
+/// `HALOGEN_NPU_MODELS`; otherwise the tier stays on [`CLIENT_MODEL_ALIAS`],
+/// which the server answers with the loaded checkpoint.
+///
+/// # Arguments
+///
+/// * `npu_models` — the comma-separated `HALOGEN_NPU_MODELS` value.
+#[must_use]
+fn haiku_model(npu_models: Option<&str>) -> String {
+    let served = npu_models.unwrap_or_default().split(',');
+    if served
+        .map(str::trim)
+        .any(|model| model == NPU_GENERATE_MODEL)
+    {
+        NPU_GENERATE_MODEL.to_string()
+    } else {
+        CLIENT_MODEL_ALIAS.to_string()
+    }
+}
+
 /// Point Claude Code at the server with the stable model name.
 ///
-/// The settings always name [`CLIENT_MODEL_ALIAS`]: the server passes that
+/// The main tiers always name [`CLIENT_MODEL_ALIAS`]: the server passes that
 /// name through to whichever checkpoint it loaded, so a model switch never
-/// invalidates the settings and never needs a rewrite.
+/// invalidates the settings and never needs a rewrite. The haiku tier goes to
+/// [`NPU_GENERATE_MODEL`] when the machine serves it.
 ///
 /// # Arguments
 ///
@@ -101,7 +132,7 @@ fn write_claude_config(config: &Config, repo_root: Option<&Path>, model: &str) -
     );
     environment.insert(
         "ANTHROPIC_DEFAULT_HAIKU_MODEL".to_string(),
-        Value::String(model.clone())
+        Value::String(haiku_model(config.halogen_npu_models.as_deref()))
     );
 
     if let Some(root) = repo_root {
@@ -231,4 +262,25 @@ pub fn update_api_key(api_key: &str) -> AppResult<bool> {
     write_settings(&path, &data)?;
     crate::cli::output::ok("Set ANTHROPIC_API_KEY = <the server key>");
     Ok(true)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_haiku_tier_goes_to_the_npu_when_it_serves_the_model() {
+        assert_eq!(haiku_model(Some("qwen3.5-2b")), NPU_GENERATE_MODEL);
+        assert_eq!(
+            haiku_model(Some("decider-0.8b, qwen3-embedding-0.6b, qwen3.5-2b")),
+            NPU_GENERATE_MODEL
+        );
+    }
+
+    #[test]
+    fn the_haiku_tier_stays_on_the_alias_without_the_model() {
+        assert_eq!(haiku_model(None), CLIENT_MODEL_ALIAS);
+        assert_eq!(haiku_model(Some("")), CLIENT_MODEL_ALIAS);
+        assert_eq!(haiku_model(Some("flux2-klein-4b")), CLIENT_MODEL_ALIAS);
+    }
 }
