@@ -156,13 +156,28 @@ set up at startup and warns, and a request that no longer fits answers 503
 `host_memory` past `HALOGEN_NPU_HOST_FLOOR_GIB` (4). A profile's NPU list
 must therefore fit as a whole, and the profile owns the arithmetic:
 sum(NPU model sizes) + Flash weights + KV pool + `HOST_RESERVE_GIB` ≤ host
-memory, with the per-model sizes from NPU.md as data. Two hard exclusion
-groups stand beside the budget, straight from main NPU.md (they sit in the
-ASR and TTS sections): **one speech model is served at a time** — name
-`qwen3-asr-0.6b` or `qwen3-asr-1.7b`, not both — and **one text-to-speech
-model at a time**. A speech model, images above 512x512, `embeddinggemma-2`
-and `wemm-embedding-4b` pictures take turns at the NPU's memory; a request
-that cannot fit 503s. The NPU runs in the single-container topology only.
+memory, with the per-model sizes from NPU.md as data. The type rules xenon
+validates, straight from main NPU.md: **one big model** is structural (one
+checkpoint per server process); **at most one speech model** ("One speech
+model is served at a time. Name `qwen3-asr-0.6b` or `qwen3-asr-1.7b` in
+`HALOGEN_NPU_MODELS`, not both") and **at most one text-to-speech model**
+("One text-to-speech model is served at a time") are documented exclusions;
+**one image model** is moot today — the catalog carries only
+`flux2-klein-4b`, and no one-image rule exists, so the budget governs until
+upstream ships a second. Decisions, embeddings and the rest coexist by
+design (the d3 pair is even measured together, with d3-nano's picture
+questions up to 25 % slower beside d3-lite), so the budget rules them, not
+a type count. Dependency rules to warn on and offer to fix (the docs say
+the partner's files are shared or "fetched with it"): `qwen3-reranker-0.6b`
+and the guards (`qwen3guard-gen-0.6b`, `qwen3guard-stream-0.6b`,
+`halogen-spotter-0.6b`) sit on `qwen3-embedding-0.6b`'s device files;
+`qwen3-reranker-4b` on `qwen3-embedding-4b`; `wemm-embedding-4b` on
+`decider-4b`'s programs. A speech model, images above 512x512,
+`embeddinggemma-2` and `wemm`'s pictures take turns at the NPU's memory; a
+request that cannot fit 503s (256x256 and 512x512 always fit, the server
+closes idle parts and retries, and `amdxdna` "Failed to alloc dev bo
+memory" lines in dmesg are the driver turning down a first try). The NPU
+runs in the single-container topology only.
 Catalog facts worth keeping: `flux2-klein-4b` ≈ 8 GB (7.6 live), ASR 1.6/4
 GB, TTS 4/5 GB, `embeddinggemma-2` 1.1 GB, twelve models ≈ 43 GB;
 `qwen3.5-2b` serves `/v1/chat/completions`; `halogen-spotter-0.6b` is the
