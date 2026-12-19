@@ -1,0 +1,202 @@
+// SPDX-FileCopyrightText: 2026 RAprogramm <andrey.rozanov.vl@gmail.com>
+// SPDX-License-Identifier: MIT
+
+//! The small models the upstream serves on the NPU, read live.
+//!
+//! The names and the repositories come from the NPU documentation page and
+//! the Hugging Face account, the sizes from the file listings. A model the
+//! static catalog does not know yet shows up here with its facts, so a new
+//! upstream model appears without a xenon release.
+
+use serde::{Deserialize, Serialize};
+
+use super::{docs::DOCS_ROOT, model::UpstreamFile};
+use crate::error::AppResult;
+
+/// The root of the Hugging Face model API.
+const HF_API: &str = "https://huggingface.co/api/models";
+
+/// The prefix the NPU repositories carry.
+const NPU_REPO_PREFIX: &str = "halogen-npu-";
+
+/// One NPU model the upstream serves, read at refresh time.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct UpstreamNpu {
+    /// The name a request's `model` field carries.
+    pub name:       String,
+    /// The weights repository, empty for a programs-only entry.
+    pub repository: String,
+    /// The disk size of the model's files, in GiB; the memory the model
+    /// takes grows up to this.
+    pub gib:        f64,
+    /// Whether the static catalog knows the model already.
+    pub known:      bool
+}
+
+/// Read the NPU catalog: the documented models first, the account's
+/// repositories beside them.
+///
+/// # Errors
+///
+/// Returns an error when the documentation page cannot be read; a
+/// repository that stays silent is skipped, and the caller falls back to
+/// the static catalog for what is missing.
+pub async fn fetch(client: &reqwest::Client) -> AppResult<Vec<UpstreamNpu>> {
+    let text = client
+        .get(format!("{DOCS_ROOT}/NPU.md"))
+        .send()
+        .await?
+        .text()
+        .await?;
+    let mut models = parse_doc(&text);
+
+    let account: Vec<serde_json::Value> = client
+        .get(format!("{HF_API}?author=peonist-ai&limit=100"))
+        .send()
+        .await?
+        .json()
+        .await?;
+    let repos: Vec<String> = account
+        .iter()
+        .filter_map(|entry| entry.get("modelId").and_then(|value| value.as_str()))
+        .filter(|repo| repo.starts_with(&format!("peonist-ai/{NPU_REPO_PREFIX}")))
+        .map(|repo| repo.trim_start_matches("peonist-ai/").to_string())
+        .collect();
+
+    for repo in repos {
+        let name = repo.trim_start_matches(NPU_REPO_PREFIX).to_string();
+        if models.iter().any(|model: &UpstreamNpu| model.name == name) {
+            continue;
+        }
+        let files = fetch_files(client, &format!("peonist-ai/{repo}")).await?;
+        models.push(UpstreamNpu {
+            name,
+            repository: repo,
+            gib: files_gib(&files),
+            known: false
+        });
+    }
+
+    models.sort_by(|a, b| a.name.cmp(&b.name));
+    Ok(models)
+}
+
+/// Parse the documented table: `| `name` | [repo](url) |`.
+fn parse_doc(text: &str) -> Vec<UpstreamNpu> {
+    let mut models = Vec::new();
+    for line in text.lines() {
+        let Some(row) = line.strip_prefix("| `") else {
+            continue;
+        };
+        let Some((name, rest)) = row.split_once("` |") else {
+            continue;
+        };
+        let name = name.trim().to_string();
+        if name.is_empty() || !rest.contains("/halogen-") {
+            continue;
+        }
+        let repository = rest
+            .split_once("](https://huggingface.co/")
+            .and_then(|(_, tail)| tail.split(')').next())
+            .and_then(|url| url.strip_prefix("peonist-ai/"))
+            .unwrap_or_default()
+            .to_string();
+        if models.iter().any(|model: &UpstreamNpu| model.name == name) {
+            continue;
+        }
+        models.push(UpstreamNpu {
+            name,
+            repository,
+            gib: 0.0,
+            known: true
+        });
+    }
+    models
+}
+
+/// The file listing of one repository.
+async fn fetch_files(client: &reqwest::Client, repo: &str) -> AppResult<Vec<UpstreamFile>> {
+    let payload: serde_json::Value = client
+        .get(format!("{HF_API}/{repo}?blobs=true"))
+        .send()
+        .await?
+        .json()
+        .await?;
+    let siblings = payload
+        .get("siblings")
+        .and_then(|value| value.as_array())
+        .cloned()
+        .unwrap_or_default();
+    let mut files = Vec::with_capacity(siblings.len());
+    for sibling in siblings {
+        let Some(path) = sibling.get("rfilename").and_then(|value| value.as_str()) else {
+            continue;
+        };
+        let size = sibling
+            .get("lfs")
+            .and_then(|lfs| lfs.get("size"))
+            .and_then(serde_json::Value::as_u64)
+            .or_else(|| sibling.get("size").and_then(serde_json::Value::as_u64))
+            .unwrap_or(0);
+        files.push(UpstreamFile {
+            path: path.to_string(),
+            size,
+            sha256: None
+        });
+    }
+    Ok(files)
+}
+
+/// The disk size of a file set, in GiB.
+fn files_gib(files: &[UpstreamFile]) -> f64 {
+    let bytes: u64 = files.iter().map(|file| file.size).sum();
+    crate::weights::gibibytes_f64(bytes)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_documented_table_parses_into_names_and_repos() {
+        let text = "| `decider-0.8b` | [peonist-ai/halogen-npu-decider-0.8b](https://huggingface.co/peonist-ai/halogen-npu-decider-0.8b) |\n\
+                    | `qwen3-asr-0.6b` | [peonist-ai/halogen-npu-qwen3-asr-0.6b](https://huggingface.co/peonist-ai/halogen-npu-qwen3-asr-0.6b) |\n";
+        let models = parse_doc(text);
+        assert_eq!(models.len(), 2);
+        assert_eq!(models[0].name, "decider-0.8b");
+        assert_eq!(models[0].repository, "halogen-npu-decider-0.8b");
+        assert!(models[0].known);
+        assert_eq!(models[1].name, "qwen3-asr-0.6b");
+    }
+
+    #[test]
+    fn a_spotter_row_without_the_npu_prefix_parses() {
+        let text = "| `halogen-spotter-0.6b` | [peonist-ai/halogen-spotter-0.6b](https://huggingface.co/peonist-ai/halogen-spotter-0.6b): reads tool results |\n";
+        let models = parse_doc(text);
+        assert_eq!(models[0].name, "halogen-spotter-0.6b");
+        assert_eq!(models[0].repository, "halogen-spotter-0.6b");
+    }
+
+    #[test]
+    fn rows_outside_the_catalog_table_do_not_parse() {
+        let text = "| model | repository |\n|---|---|\n| some | prose | row |\n";
+        assert_eq!(parse_doc(text).len(), 0);
+    }
+
+    #[test]
+    fn file_sizes_sum_into_gib() {
+        let files = vec![
+            UpstreamFile {
+                path:   "a.hgn".to_string(),
+                size:   536_870_912,
+                sha256: None
+            },
+            UpstreamFile {
+                path:   "b.bin".to_string(),
+                size:   536_870_912,
+                sha256: None
+            },
+        ];
+        assert!((files_gib(&files) - 1.0).abs() < f64::EPSILON);
+    }
+}

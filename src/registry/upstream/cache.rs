@@ -88,7 +88,8 @@ fn empty_registry() -> UpstreamRegistry {
             repository: IMAGE_REPOSITORY.to_string(),
             tags:       Vec::new()
         },
-        models:     BTreeMap::new()
+        models:     BTreeMap::new(),
+        npu:        Vec::new()
     }
 }
 

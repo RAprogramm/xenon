@@ -102,7 +102,10 @@ pub struct UpstreamRegistry {
     /// Image facts.
     pub image:      UpstreamImage,
     /// Model facts, keyed by registry key.
-    pub models:     BTreeMap<String, UpstreamModel>
+    pub models:     BTreeMap<String, UpstreamModel>,
+    /// The NPU models the upstream serves, read live.
+    #[serde(default)]
+    pub npu:        Vec<super::npu::UpstreamNpu>
 }
 
 impl UpstreamRegistry {

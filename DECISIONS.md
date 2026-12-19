@@ -137,14 +137,14 @@ stays opt-in and is named only when the user asks for image generation.
 Verified against main NPU.md: `qwen3.5-2b` reads text only, calls no tools,
 answers without thinking, defaults to `max_tokens` 2,048, and takes a prompt
 of up to 16,384 tokens (prompt and answer share 18,432 positions) — short
-side calls fit with room to spare. What the server does past that cap is not
-documented (the explicit 400 refusal in Limits belongs to the generic 4,096
-rule), and how Claude Code behaves on such a refusal is unverified: after
-the next restart, send one oversized prompt by hand and watch, before
-relying on this tier for anything compaction-sized. Xenon is not in the
+side calls fit with room to spare. Verified live against the running server:
+a 30,013-token prompt answers `400 context_length_exceeded` with the counts
+named ("this prompt is 30013 tokens; qwen3.5-2b takes at most 16385") — a
+clean, standard refusal, not a hang. How Claude Code treats a 400 on a
+haiku-tier call is the one link still untested; the fallback is repointing
+the tier at the alias — one settings change, no code. Xenon is not in the
 client's request path, so it can neither inject
-`prompt_cache_policy: "no_store"` nor fall back per call; the fallback is
-repointing the tier at the alias — one settings change, no code.
+`prompt_cache_policy: "no_store"` nor fall back per call.
 
 ### D8 — the NPU catalog is data, and the profile owns a memory budget
 (2026-12-19)
@@ -489,3 +489,7 @@ model's settings.
   the task-keyed model catalog, `profile list/show/check/use/unset`, and the
   overlay at start (environment beats profile, profile beats the settings
   file; a profile written for another model carries only its NPU set).
+- 2026-12-19 — live checks closed the open questions: the server restarts
+  with `qwen3.5-2b` in and `flux2-klein-4b` out; `qwen3.5-2b` answers chat;
+  a 30k-token prompt refuses with `400 context_length_exceeded` and the
+  counts named (D7).

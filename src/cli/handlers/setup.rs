@@ -173,6 +173,12 @@ pub async fn update(config: &Config) -> AppResult<()> {
         table.add_row(vec![Cell::new(key.to_string()), cell]);
     }
 
+    let (npu_text, npu_color) = npu_catalog_row(&registry.npu);
+    table.add_row(vec![
+        Cell::new("NPU catalog"),
+        Cell::new(&npu_text).fg(npu_color),
+    ]);
+
     let freshness = crate::weights::freshness_for(
         config,
         crate::registry::models::ModelKey::Qwen,
@@ -205,6 +211,41 @@ pub async fn update(config: &Config) -> AppResult<()> {
         "Next: apply what is new — `xenon upgrade`, or a scope — `xenon upgrade --engine --yes`"
     );
     Ok(())
+}
+
+/// The NPU catalog row: what the live read found beside the static list.
+fn npu_catalog_row(
+    entries: &[crate::registry::upstream::UpstreamNpu]
+) -> (String, comfy_table::Color) {
+    if entries.is_empty() {
+        return (
+            "the catalog was not read — the static list answers".to_string(),
+            comfy_table::Color::DarkGrey
+        );
+    }
+    let new_names: Vec<&str> = entries
+        .iter()
+        .filter(|entry| !entry.known)
+        .map(|entry| entry.name.as_str())
+        .collect();
+    if new_names.is_empty() {
+        (
+            format!(
+                "{} models, all known — `xenon model npu list` shows them",
+                entries.len()
+            ),
+            comfy_table::Color::Green
+        )
+    } else {
+        (
+            format!(
+                "{} models; new upstream: {}",
+                entries.len(),
+                new_names.join(", ")
+            ),
+            comfy_table::Color::Yellow
+        )
+    }
 }
 
 /// Apply the updates the update command found.

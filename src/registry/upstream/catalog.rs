@@ -33,6 +33,22 @@ const FIRST_FETCH_WAIT: Duration = Duration::from_secs(5);
 /// Whether a background refresh runs in this process.
 static REFRESH_IN_FLIGHT: AtomicBool = AtomicBool::new(false);
 
+/// Fill the NPU catalog of an answer that predates it, and re-store.
+///
+/// A cache written before the NPU catalog existed is otherwise fresh for a
+/// day with an empty list; one full fetch closes the gap.
+async fn refresh_npu(mut cached: UpstreamRegistry) -> AppResult<UpstreamRegistry> {
+    let client = http_client()?;
+    if let Ok(list) = super::npu::fetch(&client).await
+        && !list.is_empty()
+    {
+        cached.npu = list;
+        let _ = save_cache(&cached);
+    }
+    store(cached.clone());
+    Ok(cached)
+}
+
 /// Gather everything the upstream publishes and keep it for later.
 ///
 /// The cache answers first when it is fresh. Otherwise the upstream is read
@@ -48,6 +64,9 @@ static REFRESH_IN_FLIGHT: AtomicBool = AtomicBool::new(false);
 /// Returns an error when the operation fails.
 pub async fn refresh() -> AppResult<UpstreamRegistry> {
     if let Some(cached) = fresh_cache() {
+        if cached.npu.is_empty() {
+            return refresh_npu(cached).await;
+        }
         store(cached.clone());
         return Ok(cached);
     }
@@ -55,6 +74,9 @@ pub async fn refresh() -> AppResult<UpstreamRegistry> {
     let client = http_client()?;
 
     let tags = fetch_image_tags(&client).await?;
+
+    let npu_client = client.clone();
+    let npu_handle = tokio::spawn(async move { super::npu::fetch(&npu_client).await });
 
     let mut set = tokio::task::JoinSet::new();
     for (index, (key, label, page)) in MODEL_PAGES.iter().enumerate() {
@@ -101,10 +123,21 @@ pub async fn refresh() -> AppResult<UpstreamRegistry> {
         }
     }
     let fetched_at = if incomplete {
-        previous.map_or(0, |cached| cached.fetched_at)
+        previous.as_ref().map_or(0, |cached| cached.fetched_at)
     } else {
         now_secs()
     };
+
+    let fetched = npu_handle
+        .await
+        .ok()
+        .and_then(std::result::Result::ok)
+        .filter(|list| !list.is_empty());
+    let npu = fetched.unwrap_or_else(|| {
+        previous
+            .as_ref()
+            .map_or_else(Vec::new, |cached| cached.npu.clone())
+    });
 
     let registry = UpstreamRegistry {
         fetched_at,
@@ -112,7 +145,8 @@ pub async fn refresh() -> AppResult<UpstreamRegistry> {
             repository: IMAGE_REPOSITORY.to_string(),
             tags
         },
-        models
+        models,
+        npu
     };
 
     if !failed_and_uncached {
