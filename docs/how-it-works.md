@@ -347,7 +347,10 @@ server restart — the checks only inform; `xenon upgrade` applies.
 
 After `git pull`, run `xenon update`, then `xenon upgrade`:
 
-1. Turns a `latest` pin into the exact version it points at and writes that
+1. Pulls the image while the server still serves — the download costs no
+   downtime, and a failed pull leaves the models running. Then stops them
+   for the switch (the only gap).
+2. Turns a `latest` pin into the exact version it points at and writes that
    version to `config.env`, so every message names a number. Then compares the
    version in `config.env` with the one this repo ships: a newer one stays put,
    an equal one is confirmed, and an older one asks **Upgrade to v0.20.7?** —

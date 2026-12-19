@@ -68,12 +68,12 @@ impl ContainerSpec {
         const RECORDS_TARGET: &str = "/records";
         const TEMPLATE_TARGET: &str = "/templates/chat-template.jinja";
 
-        let mut push_dir = |env: &mut Vec<(String, String)>,
-                            volumes: &mut Vec<VolumeSpec>,
-                            key: &str,
-                            host: &str,
-                            target: &str,
-                            env_key: &str| {
+        let push_dir = |env: &mut Vec<(String, String)>,
+                        volumes: &mut Vec<VolumeSpec>,
+                        key: &str,
+                        host: &str,
+                        target: &str,
+                        env_key: &str| {
             let host = std::path::PathBuf::from(host);
             if let Err(error) = std::fs::create_dir_all(&host) {
                 crate::cli::output::warn(&format!(

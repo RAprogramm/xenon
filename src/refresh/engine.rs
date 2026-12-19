@@ -9,8 +9,12 @@ use crate::{
     error::{AppError, AppResult}
 };
 
-/// Upgrade the engine: pull the image, rewrite the configuration, prune the
-/// old versions.
+/// Upgrade the engine: pull the image, stop the models, rewrite the
+/// configuration, prune the old versions.
+///
+/// The pull runs while the models still serve: the download costs no
+/// downtime, a failed pull leaves the server untouched, and the stop that
+/// follows is the only gap.
 ///
 /// # Arguments
 ///
@@ -51,9 +55,10 @@ pub async fn upgrade_engine(
         return Ok(());
     }
 
+    crate::refresh::image::pull_image(&new_image).await?;
+
     stop_server_if_running(yes)?;
 
-    crate::refresh::image::pull_image(&new_image).await?;
     config.halogen_image = Some(new_image.clone());
     crate::config::loader::rewrite_config_key(
         config.configured_source_path()?,
