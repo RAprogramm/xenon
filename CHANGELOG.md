@@ -535,6 +535,7 @@ All notable changes are generated from the commit history by `xenon dev changelo
 
 
 ### Maintenance
+- bump the xenon plugin to 1.1.7 [skip ci]
 - bump the xenon plugin to 1.1.6 [skip ci]
 - drop the legacy hfs names from code, docs, and links
 - restore the nightly formatting
