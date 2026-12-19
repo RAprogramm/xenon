@@ -93,6 +93,10 @@ pub enum Commands {
     /// Show the versions and the last update dates.
     Version,
 
+    /// Run the host checks a start depends on: kernel, KFD SVM, firmware,
+    /// memory carve-out, GTT, memlock, IOMMU, NPU, the client alias.
+    Doctor,
+
     /// Work with the named profiles: a model, its memory shape, and the NPU
     /// set that applies on the next start.
     #[command(subcommand, name = "profile")]

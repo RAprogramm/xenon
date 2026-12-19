@@ -31,6 +31,7 @@ pub async fn run(cli: Cli) -> AppResult<()> {
 
     match cmd {
         Commands::Version => handlers::version::run().await,
+        Commands::Doctor => handlers::doctor::run(),
         Commands::Profile(profile_cmd) => handlers::profile::run(profile_cmd),
         Commands::Status(args) => handlers::server::status(&config, args).await,
         Commands::Start => handlers::server::start(&config).await,
@@ -172,6 +173,7 @@ fn load_config_for_cmd(cmd: &Commands) -> AppResult<Config> {
             | Commands::Dev(_)
             | Commands::Profile(_)
             | Commands::Version
+            | Commands::Doctor
             | Commands::System
             | Commands::Stop
             | Commands::Log { .. }

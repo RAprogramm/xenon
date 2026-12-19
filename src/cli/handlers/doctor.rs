@@ -1,0 +1,58 @@
+// SPDX-FileCopyrightText: 2026 RAprogramm <andrey.rozanov.vl@gmail.com>
+// SPDX-License-Identifier: MIT
+
+//! The doctor command: the host checks a start depends on.
+
+use crate::{
+    cli::output::{ok, scheme, warn},
+    error::AppResult,
+    system::doctor::{self, Level}
+};
+
+/// Run the host checks and print them.
+///
+/// The command is read-only: it touches no container, image, or file. The
+/// process exits non-zero when a check failed, so scripts can gate on it.
+///
+/// # Errors
+///
+/// Returns an error only when the report cannot be printed.
+pub fn run() -> AppResult<()> {
+    let config = crate::config::load_machine_settings();
+    let checks = doctor::run(config.as_ref());
+    let colors = scheme();
+
+    let failed = checks
+        .iter()
+        .filter(|check| check.level == Level::Fail)
+        .count();
+    let warned = checks
+        .iter()
+        .filter(|check| check.level == Level::Warn)
+        .count();
+
+    for check in &checks {
+        let mark = match check.level {
+            Level::Ok => colors.colorize("green", "✓"),
+            Level::Warn => colors.colorize("yellow", "▲"),
+            Level::Fail => colors.colorize("red", "✗")
+        };
+        println!("{mark} {:<14} {}", check.name, check.detail);
+    }
+
+    println!();
+    if failed > 0 {
+        warn(&format!(
+            "{failed} failed, {warned} warned — fix what is marked ✗ before starting."
+        ));
+        std::process::exit(1);
+    }
+    if warned > 0 {
+        warn(&format!(
+            "No failures; {warned} warned — read the caveats above."
+        ));
+    } else {
+        ok("All clear — the host is as a start expects it.");
+    }
+    Ok(())
+}

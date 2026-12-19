@@ -8,6 +8,7 @@
 
 pub mod bootloader;
 pub mod check;
+pub mod doctor;
 pub mod machine;
 pub mod report;
 pub mod systemd;
