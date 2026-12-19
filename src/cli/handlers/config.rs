@@ -108,7 +108,9 @@ async fn apply_set(
     }
     config.source_path = Some(path.to_path_buf());
 
-    if path.exists() {
+    if value.is_empty() && key == "HALOGEN_CACHE_DIR" && path.exists() {
+        crate::config::loader::remove_config_key(path, key)?;
+    } else if path.exists() {
         crate::config::loader::rewrite_config_key(path, key, value)?;
     } else {
         crate::setup::writer::write_config(config)?;

@@ -46,6 +46,40 @@ pub struct VolumeSpec {
 }
 
 impl ContainerSpec {
+    /// The prompt-cache mount the configuration asks for, when it does.
+    ///
+    /// The host directory is created when missing; a directory that cannot
+    /// be created skips the mount with a warning, because a cache that
+    /// silently stays in RAM is the failure the upstream warns about.
+    fn push_cache_mount(
+        config: &Config,
+        env: &mut Vec<(String, String)>,
+        volumes: &mut Vec<VolumeSpec>
+    ) {
+        let Some(dir) = config
+            .halogen_cache_dir
+            .as_deref()
+            .map(str::trim)
+            .filter(|dir| !dir.is_empty())
+        else {
+            return;
+        };
+        let host = std::path::PathBuf::from(dir);
+        if let Err(error) = std::fs::create_dir_all(&host) {
+            crate::cli::output::warn(&format!(
+                "the prompt-cache directory {} stays unused: {error}",
+                host.display()
+            ));
+            return;
+        }
+        env.push(("HALOGEN_CACHE_DIR".to_string(), "/cache".to_string()));
+        volumes.push(VolumeSpec {
+            source:   host,
+            target:   "/cache".to_string(),
+            readonly: false
+        });
+    }
+
     /// The environment the main model runs with.
     fn main_model_env(config: &Config, kv8: bool) -> Vec<(String, String)> {
         let mut env = vec![
@@ -306,11 +340,12 @@ impl ContainerSpec {
 
         Self::push_configured_env(&mut env, config);
 
-        let volumes = vec![VolumeSpec {
+        let mut volumes = vec![VolumeSpec {
             source:   models_dir,
             target:   "/models".to_string(),
             readonly: false
         }];
+        Self::push_cache_mount(config, &mut env, &mut volumes);
 
         Self::check_kv8_composable_conflict(&env, kv8)?;
 
@@ -411,11 +446,12 @@ impl ContainerSpec {
 
         Self::push_configured_env(&mut env, config);
 
-        let volumes = vec![VolumeSpec {
+        let mut volumes = vec![VolumeSpec {
             source:   model_dir,
             target:   "/models".to_string(),
             readonly: registry.mount_readonly
         }];
+        Self::push_cache_mount(config, &mut env, &mut volumes);
 
         Ok(Self {
             name: registry.container,
@@ -480,6 +516,7 @@ impl ContainerSpec {
                 readonly: true
             });
         }
+        Self::push_cache_mount(config, &mut env, &mut volumes);
 
         Ok(Self {
             name: MAIN_CONTAINER.to_string(),
@@ -723,5 +760,46 @@ mod tests {
 
         assert!(target.join("model-a/weights.hgn").exists());
         assert!(!target.join(".model-a-copying").exists());
+    }
+}
+
+#[cfg(test)]
+mod cache_mount_tests {
+    use super::*;
+
+    #[test]
+    fn a_configured_cache_dir_mounts_into_the_container() {
+        let dir = std::env::temp_dir().join(format!("xenon-cache-mount-{}", std::process::id()));
+        let config = Config {
+            halogen_cache_dir: Some(dir.display().to_string()),
+            halogen_image: Some(crate::config::images::HALOGEN_RECOMMENDED_IMAGE.to_string()),
+            models_dir: Some(std::path::PathBuf::from("/tmp/xenon-spec-models")),
+            ..Config::default()
+        };
+
+        let spec =
+            ContainerSpec::for_main_model(&config, false, None, None).expect("the spec builds");
+        let cmd = spec.to_command().join(" ");
+
+        assert!(cmd.contains("-e HALOGEN_CACHE_DIR=/cache"));
+        assert!(cmd.contains(":/cache"));
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[test]
+    fn an_empty_cache_dir_mounts_nothing() {
+        let config = Config {
+            halogen_cache_dir: Some(String::new()),
+            halogen_image: Some(crate::config::images::HALOGEN_RECOMMENDED_IMAGE.to_string()),
+            models_dir: Some(std::path::PathBuf::from("/tmp/xenon-spec-models")),
+            ..Config::default()
+        };
+
+        let spec =
+            ContainerSpec::for_main_model(&config, false, None, None).expect("the spec builds");
+        let cmd = spec.to_command().join(" ");
+
+        assert!(!cmd.contains("HALOGEN_CACHE_DIR"));
+        assert!(!cmd.contains(":/cache"));
     }
 }

@@ -93,7 +93,7 @@ pub struct Profile {
     /// The NPU section.
     #[serde(default)]
     pub npu:       NpuSection,
-    /// The prompt-cache directory, applied once the mount support lands.
+    /// The prompt-cache directory the server persists conversations into.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub cache_dir: Option<String>
 }
@@ -318,6 +318,9 @@ pub fn pairs(profile: &Profile) -> Vec<(&'static str, String)> {
     }
     if !profile.npu.models.is_empty() {
         pairs.push(("HALOGEN_NPU_MODELS", profile.npu.models.join(",")));
+    }
+    if let Some(dir) = &profile.cache_dir {
+        pairs.push(("HALOGEN_CACHE_DIR", dir.clone()));
     }
     pairs
 }

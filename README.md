@@ -78,6 +78,17 @@ xenon profile unset            # back to the settings file alone
 
 `profile check` shows the budget (weights, KV pool, working memory, NPU set, what stays for the host) and every rule the upstream enforces: one speech model and one text-to-speech model at a time, the YaRN requirement past the native context on Flash-Next and 27B, the `MAX_TOK` and slots caps, and warnings for the answer-changing opt-ins. The environment beats the profile, and the profile beats the settings file.
 
+### Conversations that survive a restart
+
+The prompt cache persists to disk when `HALOGEN_CACHE_DIR` is set — a follow-up turn after a restart or a model switch resumes in seconds instead of re-reading, byte for byte:
+
+```bash
+xenon config set HALOGEN_CACHE_DIR ~/models/halogen/cache   # on
+xenon config set HALOGEN_CACHE_DIR ""                       # off — RAM only
+```
+
+The directory mounts into the container (`/cache`); about 27 KiB per token of context (0.9 GB at 32k), bounded by `HALOGEN_CACHE_DISK_GIB` (64). It applies on the next start; the directory must sit on a real filesystem, not a tmpfs.
+
 ### Updating
 
 xenon checks the upstream by itself: every command refreshes the cached facts (image tags, model catalog, weight listings) in the background when they are older than a day, and the availability of a newer engine shows in `xenon status` and `xenon model use`. Applying an update is always your call:

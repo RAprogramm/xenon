@@ -235,8 +235,8 @@ and take the NPU away (`iommu=pt` keeps the NPU but has no measured prefill
 gain). After any unclean exit, check
 `mem_info_gtt_used` before the next start. Upgrades leave the previous
 build's prompt-cache subtree behind and the 64 GiB bound is per current
-subtree, so a cache policy (a whole-directory budget, a prune hint after a
-successful upgrade) is part of the cache-dir mount work. CachyOS host
+subtree; the mount landed, the whole-directory budget and the prune hint
+after a successful upgrade stay on the lifecycle list. CachyOS host
 notes from NPU.md: the packages are `xrt` and `xrt-plugin-amdxdna` with the
 libraries in `/usr/lib`; only the image's own XRT (2.27) is needed unless
 the NPU driver refuses it — then each of the three libraries
@@ -438,8 +438,10 @@ config layer owns — ride the generic pass. Changeable via `xenon config set` +
 restart; `--lowvram` is KV8 + ht43. `HALOGEN_API_PORT` now drives the
 container's listening port, separate from the host `PORT`.
 
-Still out: host-path keys (`CACHE_DIR`, `RECORD_DIR`, `CHAT_TEMPLATE`) wait
-for mount support; `HALOGEN_DF2_FILE` (0.23.6) has no config key yet. 1M YaRN,
+Still out: `RECORD_DIR` and `CHAT_TEMPLATE` wait for mount support;
+`HALOGEN_CACHE_DIR` mounts now (2026-12-19) and doubles as the
+conversations-survive-a-restart switch — set to enable, empty to remove.
+`HALOGEN_DF2_FILE` (0.23.6) has no config key yet. 1M YaRN,
 `INDEXER_BUDGET`, and `PROMPT_CACHE` became config keys after this paragraph
 was first written. There is no per-model profile (a named set of settings per
 model — hal0's "profile") and no single command to show or change the current

@@ -186,11 +186,42 @@ pub fn check(profile: &Profile, host_total_gib: f64) -> Report {
     check_caps(profile, &mut report);
     check_budget(key, profile, host_total_gib, &mut report);
     if let Some(dir) = &profile.cache_dir {
-        report.findings.push(Finding::warning(format!(
-            "the prompt cache on disk ({dir}) waits for the mount support; the setting is stored but not applied yet"
-        )));
+        warn_volatile_cache_dir(dir, filesystem_of(dir), &mut report);
     }
     report
+}
+
+/// The filesystem type a path sits on, from the kernel's mount table.
+fn filesystem_of(path: &str) -> Option<String> {
+    let mounts = std::fs::read_to_string("/proc/mounts").ok()?;
+    let target = std::path::Path::new(path);
+    mounts
+        .lines()
+        .filter_map(|line| {
+            let columns: Vec<&str> = line.split_whitespace().collect();
+            columns
+                .first()
+                .map(|_| ())
+                .and(columns.get(1).map(|mount| (mount.to_string(), line)))
+        })
+        .filter(|(mount, _)| target.starts_with(mount.as_str()))
+        .max_by_key(|(mount, _)| mount.len())
+        .and_then(|(_, line)| line.split_whitespace().nth(2).map(String::from))
+}
+
+/// The cache directory on a filesystem the upstream refuses.
+///
+/// The docs name the failure: a tmpfs or an overlay is refused and the cache
+/// stays in RAM only, silently.
+fn warn_volatile_cache_dir(dir: &str, filesystem: Option<String>, report: &mut Report) {
+    const VOLATILE: [&str; 4] = ["tmpfs", "ramfs", "overlay", "devtmpfs"];
+    if let Some(fstype) = filesystem
+        && VOLATILE.contains(&fstype.as_str())
+    {
+        report.findings.push(Finding::warning(format!(
+            "the prompt-cache directory {dir} sits on {fstype}: the upstream refuses direct I/O there and the cache stays in RAM only"
+        )));
+    }
 }
 
 /// The NPU set: the task rules and the memory the set takes.
@@ -569,15 +600,19 @@ mod tests {
     }
 
     #[test]
-    fn a_cache_dir_warns_while_mount_support_waits() {
-        let mut p = profile("qwen4-35b", Some(262_144));
-        p.cache_dir = Some("/models/cache".to_string());
-        let report = check(&p, 120.0);
-        assert!(
-            report
-                .warnings()
-                .any(|finding| finding.text.contains("mount support"))
-        );
+    fn a_cache_dir_on_a_volatile_filesystem_warns() {
+        let mut report = Report::default();
+        warn_volatile_cache_dir("/cache", Some("tmpfs".to_string()), &mut report);
+        assert_eq!(report.findings.len(), 1);
+        assert!(report.findings[0].text.contains("tmpfs"));
+
+        let mut report = Report::default();
+        warn_volatile_cache_dir("/cache", Some("ext4".to_string()), &mut report);
+        assert_eq!(report.findings.len(), 0);
+
+        let mut report = Report::default();
+        warn_volatile_cache_dir("/cache", None, &mut report);
+        assert_eq!(report.findings.len(), 0);
     }
 
     #[test]

@@ -81,6 +81,44 @@ pub fn rewrite_config_key(path: &Path, key: &str, value: &str) -> AppResult<Path
     Ok(backup_path)
 }
 
+/// Remove one key from the settings file, keeping every other line.
+///
+/// The file is backed up first, the rest of the lines — comments included —
+/// survive, and the write is atomic.
+///
+/// # Arguments
+///
+/// * `path` — the settings file.
+/// * `key` — the key to remove.
+///
+/// # Returns
+///
+/// The backup path.
+///
+/// # Errors
+///
+/// Returns an error when the file cannot be read or written.
+pub fn remove_config_key(path: &Path, key: &str) -> AppResult<PathBuf> {
+    let content = fs::read_to_string(path).map_err(|e| {
+        if e.kind() == std::io::ErrorKind::NotFound {
+            AppError::ConfigNotFound {
+                path: path.display().to_string()
+            }
+        } else {
+            AppError::from(e)
+        }
+    })?;
+
+    let backup_path = crate::config::backup_config_file(path)?;
+    let prefix = format!("{key}=");
+    let kept: Vec<&str> = content
+        .lines()
+        .filter(|line| !line.trim_start().starts_with(&prefix))
+        .collect();
+    crate::paths::write_private_atomic(path, &format!("{}\n", kept.join("\n")))?;
+    Ok(backup_path)
+}
+
 /// Generate a new API key: hl-gn- + 24 hex chars.
 ///
 /// # Errors
