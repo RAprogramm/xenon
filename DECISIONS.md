@@ -194,6 +194,19 @@ picture). Preview big models (Flint 40B MoE with ~2.5B active, Inkling-2-Mini
 registry already carries this. `halogen quant` (0.22.1+) turns a fine-tune
 into a checkpoint.
 
+### D10 — the manager knows the fleet, the tools route by task
+(2026-12-19)
+
+The program must know everything about every model: its tasks, parameters
+(context, architecture, quantization), and which one is active right now —
+the task catalog (D8's data) plus the live state `/health` reports. A chat
+model cannot route a "draw me a picture" request on its own: the routing is
+the tool layer. The deferred `xenon mcp` server is the shape — it exposes
+`generate_image`, `transcribe`, `speak` and the rest as tools bound to the
+catalog entries, so a client (Claude Code) sees the fleet's abilities and
+the model calls the right endpoint by task. Until then a client has to name
+the `model` field itself.
+
 ### D9 — safe switching and the host floor (2026-12-19)
 
 The switch stays stop + start (the engine reads its checkpoint once); the

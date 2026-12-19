@@ -15,7 +15,7 @@ use crate::{
 };
 
 const STATE_FILE_NAME: &str = "state.env";
-const ALLOWED_STATE_KEYS: &[&str] = &["LAST_MODEL"];
+const ALLOWED_STATE_KEYS: &[&str] = &["LAST_MODEL", "ACTIVE_PROFILE"];
 
 /// Get the state file path.
 #[must_use]

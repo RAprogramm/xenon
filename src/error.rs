@@ -181,6 +181,14 @@ impl From<serde_json::Error> for AppError {
     }
 }
 
+impl From<toml::ser::Error> for AppError {
+    fn from(source: toml::ser::Error) -> Self {
+        Self::ParseError {
+            message: source.to_string()
+        }
+    }
+}
+
 impl From<toml::de::Error> for AppError {
     fn from(source: toml::de::Error) -> Self {
         Self::ParseError {
