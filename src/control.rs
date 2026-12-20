@@ -48,10 +48,9 @@ impl Command {
     #[must_use]
     pub fn wire(&self) -> String {
         match self {
-            Self::Serve(model) => match model {
-                Some(model) => format!("serve:{model}"),
-                None => "serve:".to_string()
-            },
+            Self::Serve(model) => model
+                .clone()
+                .map_or_else(|| "serve:".to_string(), |model| format!("serve:{model}")),
             Self::Stop => "stop".to_string(),
             Self::Restart => "restart".to_string(),
             Self::SetField {
@@ -109,6 +108,10 @@ pub fn queue_path() -> Option<PathBuf> {
 
 /// Appends one command to the queue at `path`. A wire form carrying a line
 /// break is refused: the queue is line based and such a line would corrupt it.
+///
+/// # Errors
+///
+/// Returns an error when the queue file cannot be opened or written.
 pub fn enqueue_to(path: &Path, command: &Command) -> io::Result<()> {
     let wire = command.wire();
     if wire.is_empty() || wire.contains(['\n', '\r']) {
@@ -126,6 +129,10 @@ pub fn enqueue_to(path: &Path, command: &Command) -> io::Result<()> {
 
 /// Reads every queued command at `path` and clears the file. Unreadable lines
 /// are skipped; a missing queue reads as empty.
+///
+/// # Errors
+///
+/// Returns an error when the queue file cannot be read or truncated.
 pub fn drain_from(path: &Path) -> io::Result<Vec<Command>> {
     let Ok(content) = fs::read_to_string(path) else {
         return Ok(vec![]);
