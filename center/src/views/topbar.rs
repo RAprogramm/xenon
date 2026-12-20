@@ -164,11 +164,6 @@ fn version_column(value: &str, note: &str, note_color: Rgba, locale: Locale) -> 
         )
 }
 
-/// The window width under which the top bar drops its secondary facts
-/// and tightens its spacing: the subtitle, the version column, and the
-/// cache KPI go away, and the KPI columns sit at their content.
-const COMPACT_UNDER: Pixels = px(1280.0);
-
 /// The title column: the app name, and the product line beneath it on
 /// the wide layout. The subtitle ellipsizes instead of pushing the bar
 /// wider than the window.
@@ -207,7 +202,7 @@ fn title_column(subtitle: Option<&str>, locale: Locale) -> Div {
 #[must_use]
 pub fn top_bar(s: &Snapshot, width: Pixels) -> impl IntoElement {
     let locale = strings::locale();
-    let compact = width < COMPACT_UNDER;
+    let compact = width < super::COMPACT_WIDTH;
     let running = s.status.model.is_some();
     let (version, note, note_color) = version_block(
         s.status.version.as_deref(),

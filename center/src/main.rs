@@ -20,6 +20,7 @@ use xenon_center::{
         PANEL_PADDING, PANEL_RADIUS, UI_FONT, WINDOW_HEIGHT, WINDOW_WIDTH
     },
     views::{
+        compact_modes,
         hardware::{self, History},
         topbar::top_bar
     }
@@ -45,7 +46,6 @@ fn placeholder() -> gpui::Div {
         .border_color(PANEL_BORDER)
         .rounded(PANEL_RADIUS)
         .p(PANEL_PADDING)
-        .h(px(400.0))
 }
 
 /// The busy share of the graphics card, read on the poll tick and fed
@@ -77,18 +77,25 @@ impl Render for CenterView {
                 div()
                     .w(LEFT_COLUMN)
                     .opacity(dim)
+                    .flex_grow(1.0)
+                    .min_h(px(0.0))
                     .child(placeholder())
                     .into_any_element()
             },
             |snapshot| {
+                let (_, compact_h) =
+                    compact_modes(window.bounds().size.width, window.bounds().size.height);
                 div()
                     .flex()
                     .flex_row()
                     .gap(COLUMN_GAP)
+                    .flex_grow(1.0)
+                    .min_h(px(0.0))
                     .child(hardware::hardware_column(
                         snapshot,
                         &self.gpu_load,
-                        strings::locale()
+                        strings::locale(),
+                        compact_h
                     ))
                     .child(placeholder())
                     .into_any_element()

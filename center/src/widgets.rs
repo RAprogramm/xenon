@@ -16,8 +16,8 @@ use crate::{
     theme::{
         BAR_RADIUS, BORDER_BTN, BORDER_SOFT, CHIP_ON_BG, CONTROL_HEIGHT, CONTROL_RADIUS, LB_SIZE,
         MEMORY_BAR_HEIGHT, MONO_FONT, MONO_SIZE, MUTED, NPU, PANEL_BG, PANEL_BORDER,
-        PANEL_PADDING, PANEL_RADIUS, PILL_RADIUS, SPARKLINE_FILL_OPACITY, SPARKLINE_HEIGHT,
-        SPARKLINE_STROKE, SPARKLINE_VIEWBOX_HEIGHT, TEXT, TOGGLE_ON_BG, UI_FONT
+        PANEL_PADDING, PANEL_RADIUS, PILL_RADIUS, SPARKLINE_FILL_OPACITY, SPARKLINE_STROKE,
+        SPARKLINE_VIEWBOX_HEIGHT, TEXT, TOGGLE_ON_BG, UI_FONT
     }
 };
 
@@ -349,18 +349,20 @@ pub struct Sparkline {
     /// The points in viewBox coordinates, oldest first.
     pub points: Vec<(f64, f64)>,
     /// The stroke and area colour.
-    pub color:  Rgba
+    pub color:  Rgba,
+    /// The band the columns fill.
+    pub height: Pixels
 }
 
 impl RenderOnce for Sparkline {
     fn render(self, _window: &mut Window, _cx: &mut App) -> impl IntoElement {
         let color = self.color;
-        let band = f32::from(SPARKLINE_HEIGHT);
+        let band = f32::from(self.height);
         div()
             .flex()
             .flex_row()
             .items_end()
-            .h(SPARKLINE_HEIGHT)
+            .h(self.height)
             .w_full()
             .overflow_hidden()
             .children(self.points.iter().map(|(_, y)| {

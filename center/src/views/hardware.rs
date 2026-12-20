@@ -14,8 +14,8 @@ use crate::{
     strings::{self, Locale, t_in},
     theme::{
         COLUMN_GAP, GPU, LEFT_COLUMN, MONO_FONT, MUTED, NPU, OK_BG, PANEL_BG, PANEL_BORDER,
-        PANEL_PADDING, PANEL_RADIUS, SPARKLINE_VIEWBOX_HEIGHT, SPARKLINE_VIEWBOX_WIDTH, TEXT,
-        UI_FONT, WARN_BG, WARN_FG
+        PANEL_PADDING, PANEL_RADIUS, SPARKLINE_HEIGHT, SPARKLINE_VIEWBOX_HEIGHT,
+        SPARKLINE_VIEWBOX_WIDTH, TEXT, UI_FONT, WARN_BG, WARN_FG
     },
     widgets::{Lb, SegBar, Sparkline, sparkline_points}
 };
@@ -124,7 +124,8 @@ fn device_card(
     load: Option<f64>,
     spec: &str,
     history: &History,
-    stats: &[(&str, String)]
+    stats: &[(&str, String)],
+    compact: bool
 ) -> Div {
     let load_text = load.map_or_else(|| "—".to_string(), |v| fmt(v * 100.0, 0));
     let values = history.spark_values();
@@ -133,16 +134,17 @@ fn device_card(
         f64::from(SPARKLINE_VIEWBOX_WIDTH),
         f64::from(SPARKLINE_VIEWBOX_HEIGHT)
     );
+    let spark_height = if compact { px(24.0) } else { SPARKLINE_HEIGHT };
+    let padding = if compact { px(10.0) } else { PANEL_PADDING };
     div()
         .flex()
         .flex_col()
         .gap(px(6.0))
-        .flex_grow(1.0)
         .bg(PANEL_BG)
         .border_1()
         .border_color(PANEL_BORDER)
         .rounded(PANEL_RADIUS)
-        .p(PANEL_PADDING)
+        .p(padding)
         .overflow_hidden()
         .child(
             div()
@@ -203,7 +205,8 @@ fn device_card(
         )
         .child(Sparkline {
             points,
-            color
+            color,
+            height: spark_height
         })
         .child(
             div()
@@ -304,7 +307,12 @@ fn memory_panel(plan: &MemPlan, locale: Locale) -> Div {
 /// NPU and CPU cards carry no load source on this kernel and draw the
 /// flat baseline with dashes until one exists.
 #[must_use]
-pub fn hardware_column(s: &Snapshot, gpu_load: &History, locale: Locale) -> impl IntoElement {
+pub fn hardware_column(
+    s: &Snapshot,
+    gpu_load: &History,
+    locale: Locale,
+    compact: bool
+) -> impl IntoElement {
     let gpu = s.machine.gpu.as_ref();
     let npu = s.machine.npu.as_ref();
     let telemetry = fleet_models::telemetry::first_device()
@@ -371,10 +379,11 @@ pub fn hardware_column(s: &Snapshot, gpu_load: &History, locale: Locale) -> impl
         (power_label.as_str(), dash.clone()),
         (temp_label.as_str(), dash)
     ];
+    let gap = if compact { px(8.0) } else { COLUMN_GAP };
     div()
         .flex()
         .flex_col()
-        .gap(COLUMN_GAP)
+        .gap(gap)
         .w(LEFT_COLUMN)
         .child(device_card(
             &t_in("card.gpu", locale),
@@ -382,7 +391,8 @@ pub fn hardware_column(s: &Snapshot, gpu_load: &History, locale: Locale) -> impl
             gpu_busy,
             &gpu_spec,
             gpu_load,
-            &gpu_stats
+            &gpu_stats,
+            compact
         ))
         .child(device_card(
             &t_in("card.npu", locale),
@@ -390,7 +400,8 @@ pub fn hardware_column(s: &Snapshot, gpu_load: &History, locale: Locale) -> impl
             None,
             &npu_spec,
             &History::new(),
-            &npu_stats
+            &npu_stats,
+            compact
         ))
         .child(device_card(
             &t_in("card.cpu", locale),
@@ -398,7 +409,8 @@ pub fn hardware_column(s: &Snapshot, gpu_load: &History, locale: Locale) -> impl
             None,
             &cpu_spec,
             &History::new(),
-            &cpu_stats
+            &cpu_stats,
+            compact
         ))
         .child(memory_panel(&s.mem, locale))
 }
