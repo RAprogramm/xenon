@@ -5,6 +5,7 @@
 
 use crate::{
     cli::args::DevCmd,
+    dev::hooks::{install, status, uninstall},
     error::{AppError, AppResult}
 };
 
@@ -60,13 +61,13 @@ pub fn run(cmd: DevCmd) -> AppResult<()> {
             action
         } => match action {
             crate::cli::args::HooksAction::Install => {
-                crate::dev::hooks::install()?;
+                install()?;
             }
             crate::cli::args::HooksAction::Uninstall => {
-                crate::dev::hooks::uninstall()?;
+                uninstall()?;
             }
             crate::cli::args::HooksAction::Status => {
-                crate::dev::hooks::status()?;
+                status()?;
             }
         },
         DevCmd::Ci => {

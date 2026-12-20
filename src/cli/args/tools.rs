@@ -80,7 +80,9 @@ pub enum DevCmd {
     Install,
     /// Bump the plugin version and regenerate the generated files.
     Release {
-        /// The version change: patch, minor, major, or x.y.z.
+        /// The version change: auto (from the commits since the last tag),
+        /// patch, minor, major, or x.y.z.
+        #[arg(default_value = "auto")]
         bump: String,
 
         /// Skip the check run at the end.
