@@ -11,7 +11,7 @@ use gpui::{
 };
 use tokio::sync::mpsc;
 use xenon_center::{
-    actions, assets, poll,
+    actions, assets, kit_theme, poll,
     snapshot::{self, Snapshot},
     strings::{self, t},
     theme::{
@@ -294,6 +294,7 @@ fn main() {
         .with_assets(assets::asset_source())
         .with_quit_mode(gpui::QuitMode::LastWindowClosed)
         .run(|cx: &mut App| {
+            kit_theme::install(cx, &Theme::live());
             if let Err(error) = cx.text_system().add_fonts(assets::font_bytes()) {
                 eprintln!(
                     "Bundled fonts failed to load. Text falls back to system fonts. {error}"

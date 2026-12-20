@@ -10,6 +10,7 @@ description = "The GPUI command center for the Halogen Flash machine"
 [dependencies]
 gpui = { version = "0.3.0", default-features = false }
 gpui_platform = { version = "0.3.0", default-features = false, features = ["wayland"] }
+gpui-component = "1.0.0"
 xenon = { path = ".." }
 fleet-models = { path = "../crates/fleet-models" }
 tokio = { version = "1", features = ["rt", "sync"] }
@@ -19,3 +20,6 @@ pedantic = "warn"
 nursery = "warn"
 unwrap_used = "warn"
 expect_used = "warn"
+[dev-dependencies]
+serde_json = "1"
+gpui = { version = "0.3.0", default-features = false, features = ["test-support"] }
