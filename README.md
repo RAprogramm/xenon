@@ -147,6 +147,10 @@ The upstream [claudejaune/Qwen3.8-Halogen-Flash-Strix-Halo](https://github.com/c
 │   ├── profile.rs    per-model profiles: storage, overlay
 │   ├── profile_check.rs  the memory budget and the rules a profile must pass
 │   └── dev/          repository checks, changelog, releases
+├── center/           the command center: the live control window for the server
+├── mandara/          the Mandara shell plugin: the bar item and the desktop widget
+├── crates/
+│   └── fleet-models/ the shared model catalog, status document and telemetry
 ├── tests/            the integration tests and their stand-ins
 ├── .claude/          the /xenon hook
 └── .claude-plugin/   plugin manifest and command files
@@ -170,6 +174,7 @@ The server needs **no terminal of its own**:
 1. **At login the server comes up by itself** — `xenon model npu autostart on` writes a user unit that runs `xenon start` at login, so the machine answers with the last-used model the moment it boots.
 2. **For coding, start the last-used model** with `/xenon:start` in Claude Code/OpenCode (or `xenon start` in CLI) — the server comes up with the last-used model loaded. `/xenon:use` switches to a model you name. If no model was selected before, the command shows the model table so you can pick one.
 3. **Switch and manage everything from the same chat/CLI**: `/xenon:models`, `/xenon:use <model>`, `/xenon:install <model>`, `/xenon:stop`, `/xenon:restart`, `/xenon:serve` (NPU-only sidecars), `/xenon:npu status`, and `/xenon:status`.
+4. **Watch the machine live in the command center** — the `xenon-center` window shows the server state, the memory plan over the unified pool, the specialist fleet and the journal, and switches models and settings with one click; it wears the colors the Mandara shell writes for its apps, and its own palette when no shell runs.
 
 ## Command reference
 
