@@ -1728,7 +1728,7 @@ dependencies = [
 
 [[package]]
 name = "fleet-models"
-version = "0.1.0"
+version = "1.5.0"
 dependencies = [
  "num-traits",
 ]
@@ -7741,7 +7741,7 @@ checksum = "083a6e8d274c0502e7dc9b37f9bc26fdaf666efc9002c38815ea50d19a179aac"
 
 [[package]]
 name = "xenon"
-version = "0.1.0"
+version = "1.5.0"
 dependencies = [
  "audioadapter",
  "audioadapter-buffers",

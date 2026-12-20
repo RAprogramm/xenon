@@ -7,7 +7,7 @@
 use gpui::{Div, FontWeight, ParentElement, Styled, div};
 
 use crate::{
-    actions::{self, Action},
+    actions,
     snapshot::Snapshot,
     strings::{Locale, t_in},
     theme::{GPU, PAGE_BG, TEXT, TOGGLE_ON_BG},
@@ -51,7 +51,7 @@ pub(super) fn lifecycle_buttons(s: &Snapshot, locale: Locale, sc: Scale) -> Div 
             .weight(FontWeight::BOLD)
             .pad_x(sc.px(18.0))
             .on_click(|_, _, _| {
-                actions::run(Action::Stop);
+                actions::run(xenon::control::Command::Stop);
             })
     } else {
         PressedButton::new(t_in("action.run", locale))
@@ -63,7 +63,7 @@ pub(super) fn lifecycle_buttons(s: &Snapshot, locale: Locale, sc: Scale) -> Div 
             .weight(FontWeight::BOLD)
             .pad_x(sc.px(18.0))
             .on_click(move |_, _, _| {
-                actions::run(Action::Switch(active.clone()));
+                actions::run(xenon::control::Command::Serve(active.clone()));
             })
     };
     div()
@@ -77,7 +77,7 @@ pub(super) fn lifecycle_buttons(s: &Snapshot, locale: Locale, sc: Scale) -> Div 
                 .weight(FontWeight::SEMIBOLD)
                 .pad_x(sc.px(16.0))
                 .on_click(|_, _, _| {
-                    actions::run(Action::Restart);
+                    actions::run(xenon::control::Command::Restart);
                 })
         )
         .child(run_stop)
