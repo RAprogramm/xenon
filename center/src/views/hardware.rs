@@ -4,18 +4,16 @@
 //! The hardware column: the three device cards with their load
 //! sparklines and stat pairs, and the memory panel below them.
 
-use gpui::{
-    Div, FontWeight, IntoElement, ParentElement, Pixels, Rgba, SharedString, Styled, div, font, px
-};
+use gpui::{Div, FontWeight, IntoElement, ParentElement, Rgba, SharedString, Styled, div, font};
 
-use super::topbar::fmt;
+use super::{Scale, topbar::fmt};
 use crate::{
     snapshot::{MemPlan, Snapshot},
     strings::{self, Locale, t_in},
     theme::{
-        COLUMN_GAP, GPU, LEFT_COLUMN, MONO_FONT, MUTED, NPU, OK_BG, PANEL_BG, PANEL_BORDER,
-        PANEL_PADDING, PANEL_RADIUS, SPARKLINE_HEIGHT, SPARKLINE_VIEWBOX_HEIGHT,
-        SPARKLINE_VIEWBOX_WIDTH, TEXT, UI_FONT, WARN_BG, WARN_FG
+        COLUMN_GAP, GPU, MONO_FONT, MUTED, NPU, OK_BG, PANEL_BG, PANEL_BORDER, PANEL_PADDING,
+        PANEL_RADIUS, SPARKLINE_HEIGHT, SPARKLINE_VIEWBOX_HEIGHT, SPARKLINE_VIEWBOX_WIDTH, TEXT,
+        UI_FONT, WARN_BG, WARN_FG
     },
     widgets::{Lb, SegBar, Sparkline, sparkline_points}
 };
@@ -23,15 +21,16 @@ use crate::{
 /// The number of samples the load history keeps.
 const HISTORY_LEN: usize = 30;
 
-/// The width of the big load span on a device card: wide enough for the
-/// three digits of a full percentage, so the load never shifts the %
-/// unit or the card neighbours when the value changes digits.
-const LOAD_WIDTH: Pixels = px(52.0);
+/// The width of the big load span on a device card, as a share of the
+/// design width: wide enough for the three digits of a full percentage,
+/// so the load never shifts the % unit or the card neighbours when the
+/// value changes digits.
+const LOAD_WIDTH: f32 = 52.0;
 
-/// The minimum width of a stat value: wide enough for a three-digit
-/// reading plus its unit, so the three stat pairs hold their columns
-/// when one of them gains a digit.
-const STAT_VALUE_WIDTH: Pixels = px(64.0);
+/// The minimum width of a stat value, as a share of the design width:
+/// wide enough for a three-digit reading plus its unit, so the three
+/// stat pairs hold their columns when one of them gains a digit.
+const STAT_VALUE_WIDTH: f32 = 64.0;
 
 /// The load history of one metric: the newest `HISTORY_LEN` samples,
 /// the oldest dropped past the window.
@@ -89,29 +88,29 @@ pub fn banner(plan: &MemPlan, locale: Locale) -> (Rgba, Rgba, String) {
     }
 }
 
-/// One stat pair of a device card: the caps label and the mono value.
-fn stat(label: &str, value: &str) -> Div {
-    div()
-        .flex()
-        .flex_col()
-        .gap(px(1.0))
-        .child(Lb::new(label))
-        .child(
-            div()
-                .font(font(MONO_FONT))
-                .text_size(px(13.0))
-                .font_weight(FontWeight::BOLD)
-                .text_color(TEXT)
-                .whitespace_nowrap()
-                .min_w(STAT_VALUE_WIDTH)
-                .child(SharedString::from(value))
-        )
-}
-
 /// A count as the display value `fmt` takes; counts past `u32::MAX`
 /// saturate, which no real core count or model count reaches.
 fn count(value: usize) -> f64 {
     f64::from(u32::try_from(value).unwrap_or(u32::MAX))
+}
+
+/// One stat pair of a device card: the caps label and the mono value.
+fn stat(label: &str, value: &str, sc: Scale) -> Div {
+    div()
+        .flex()
+        .flex_col()
+        .gap(sc.px(1.0))
+        .child(Lb::new(label))
+        .child(
+            div()
+                .font(font(MONO_FONT))
+                .text_size(sc.px(13.0))
+                .font_weight(FontWeight::BOLD)
+                .text_color(TEXT)
+                .whitespace_nowrap()
+                .min_w(sc.px(STAT_VALUE_WIDTH))
+                .child(SharedString::from(value))
+        )
 }
 
 /// One device card: the swatch and name beside the big load, the spec
@@ -125,7 +124,8 @@ fn device_card(
     spec: &str,
     history: &History,
     stats: &[(&str, String)],
-    compact: bool
+    compact: bool,
+    sc: Scale
 ) -> Div {
     let load_text = load.map_or_else(|| "—".to_string(), |v| fmt(v * 100.0, 0));
     let values = history.spark_values();
@@ -134,16 +134,24 @@ fn device_card(
         f64::from(SPARKLINE_VIEWBOX_WIDTH),
         f64::from(SPARKLINE_VIEWBOX_HEIGHT)
     );
-    let spark_height = if compact { px(24.0) } else { SPARKLINE_HEIGHT };
-    let padding = if compact { px(10.0) } else { PANEL_PADDING };
+    let spark_height = if compact {
+        sc.px(24.0)
+    } else {
+        sc.px(f32::from(SPARKLINE_HEIGHT))
+    };
+    let padding = if compact {
+        sc.px(10.0)
+    } else {
+        sc.px(f32::from(PANEL_PADDING))
+    };
     div()
         .flex()
         .flex_col()
-        .gap(px(6.0))
+        .gap(sc.px(6.0))
         .bg(PANEL_BG)
         .border_1()
         .border_color(PANEL_BORDER)
-        .rounded(PANEL_RADIUS)
+        .rounded(sc.px(f32::from(PANEL_RADIUS)))
         .p(padding)
         .overflow_hidden()
         .child(
@@ -152,17 +160,17 @@ fn device_card(
                 .flex_row()
                 .items_end()
                 .justify_between()
-                .gap(px(8.0))
+                .gap(sc.px(8.0))
                 .child(
                     div()
                         .flex()
                         .items_center()
-                        .gap(px(8.0))
-                        .child(div().size(px(10.0)).rounded(px(3.0)).bg(color))
+                        .gap(sc.px(8.0))
+                        .child(div().size(sc.px(10.0)).rounded(sc.px(3.0)).bg(color))
                         .child(
                             div()
                                 .font(font(MONO_FONT))
-                                .text_size(px(18.0))
+                                .text_size(sc.px(18.0))
                                 .font_weight(FontWeight::BOLD)
                                 .text_color(TEXT)
                                 .whitespace_nowrap()
@@ -173,21 +181,21 @@ fn device_card(
                     div()
                         .flex()
                         .items_baseline()
-                        .gap(px(2.0))
+                        .gap(sc.px(2.0))
                         .child(
                             div()
                                 .font(font(MONO_FONT))
-                                .text_size(px(28.0))
+                                .text_size(sc.px(28.0))
                                 .font_weight(FontWeight::BOLD)
                                 .text_color(color)
                                 .whitespace_nowrap()
-                                .min_w(LOAD_WIDTH)
+                                .min_w(sc.px(LOAD_WIDTH))
                                 .child(SharedString::from(load_text))
                         )
                         .child(
                             div()
                                 .font(font(MONO_FONT))
-                                .text_size(px(13.0))
+                                .text_size(sc.px(13.0))
                                 .text_color(MUTED)
                                 .child(SharedString::from(t_in("unit.pct", strings::locale())))
                         )
@@ -196,7 +204,7 @@ fn device_card(
         .child(
             div()
                 .font(font(UI_FONT))
-                .text_size(px(12.0))
+                .text_size(sc.px(12.0))
                 .text_color(MUTED)
                 .whitespace_nowrap()
                 .text_ellipsis()
@@ -213,22 +221,22 @@ fn device_card(
                 .flex()
                 .flex_row()
                 .justify_between()
-                .gap(px(6.0))
-                .children(stats.iter().map(|(label, value)| stat(label, value)))
+                .gap(sc.px(6.0))
+                .children(stats.iter().map(|(label, value)| stat(label, value, sc)))
         )
 }
 
 /// The legend row of one memory segment: the swatch and the GiB share.
-fn legend_item(label: &str, gib: f64, color: Rgba) -> Div {
+fn legend_item(label: &str, gib: f64, color: Rgba, sc: Scale) -> Div {
     div()
         .flex()
         .items_center()
-        .gap(px(5.0))
-        .child(div().size(px(9.0)).rounded(px(2.0)).bg(color))
+        .gap(sc.px(5.0))
+        .child(div().size(sc.px(9.0)).rounded(sc.px(2.0)).bg(color))
         .child(
             div()
                 .font(font(UI_FONT))
-                .text_size(px(12.0))
+                .text_size(sc.px(12.0))
                 .text_color(MUTED)
                 .whitespace_nowrap()
                 .child(SharedString::from(format!("{} {}", label, fmt(gib, 1))))
@@ -237,17 +245,17 @@ fn legend_item(label: &str, gib: f64, color: Rgba) -> Div {
 
 /// The memory panel: the used / total line, the segment bar, the legend,
 /// and the banner.
-fn memory_panel(plan: &MemPlan, locale: Locale) -> Div {
+fn memory_panel(plan: &MemPlan, locale: Locale, sc: Scale) -> Div {
     let (bg, fg, note) = banner(plan, locale);
     div()
         .flex()
         .flex_col()
-        .gap(px(8.0))
+        .gap(sc.px(8.0))
         .bg(PANEL_BG)
         .border_1()
         .border_color(PANEL_BORDER)
-        .rounded(PANEL_RADIUS)
-        .p(PANEL_PADDING)
+        .rounded(sc.px(f32::from(PANEL_RADIUS)))
+        .p(sc.px(f32::from(PANEL_PADDING)))
         .overflow_hidden()
         .child(
             div()
@@ -259,7 +267,7 @@ fn memory_panel(plan: &MemPlan, locale: Locale) -> Div {
                 .child(
                     div()
                         .font(font(MONO_FONT))
-                        .text_size(px(14.0))
+                        .text_size(sc.px(14.0))
                         .font_weight(FontWeight::BOLD)
                         .text_color(TEXT)
                         .whitespace_nowrap()
@@ -279,39 +287,70 @@ fn memory_panel(plan: &MemPlan, locale: Locale) -> Div {
                 .flex()
                 .flex_row()
                 .flex_wrap()
-                .gap_x(px(12.0))
-                .gap_y(px(3.0))
+                .gap_x(sc.px(12.0))
+                .gap_y(sc.px(3.0))
                 .children(
                     plan.segments
                         .iter()
-                        .map(|seg| legend_item(&seg.label, seg.gib, seg.color))
+                        .map(|seg| legend_item(&seg.label, seg.gib, seg.color, sc))
                 )
         )
         .child(
             div()
                 .font(font(UI_FONT))
-                .text_size(px(12.0))
-                .line_height(px(16.0))
-                .px(px(8.0))
-                .py(px(6.0))
-                .rounded(px(8.0))
+                .text_size(sc.px(12.0))
+                .line_height(sc.px(16.0))
+                .px(sc.px(8.0))
+                .py(sc.px(6.0))
+                .rounded(sc.px(8.0))
                 .bg(bg)
                 .text_color(fg)
                 .child(SharedString::from(note))
         )
 }
 
+/// The three stat values of the GPU card: the clock has no source on
+/// this kernel and reads a dash; power and temperature come from the
+/// telemetry read of the first device.
+fn gpu_stat_values(
+    telemetry: Option<&fleet_models::telemetry::Telemetry>,
+    locale: Locale
+) -> [String; 3] {
+    [
+        "—".to_string(),
+        telemetry
+            .as_ref()
+            .and_then(|t| t.gpu.as_ref())
+            .and_then(|g| g.power_w)
+            .map_or_else(
+                || "—".to_string(),
+                |w| format!("{} {}", fmt(w, 0), t_in("unit.w", locale))
+            ),
+        telemetry
+            .as_ref()
+            .and_then(|t| t.gpu.as_ref())
+            .and_then(|g| g.temperature_c)
+            .map_or_else(
+                || "—".to_string(),
+                |c| format!("{} {}", fmt(c, 0), t_in("unit.c", locale))
+            )
+    ]
+}
+
 /// The hardware column: the three device cards and the memory panel.
 ///
 /// The GPU card reads its load from the shared telemetry history; the
 /// NPU and CPU cards carry no load source on this kernel and draw the
-/// flat baseline with dashes until one exists.
+/// flat baseline with dashes until one exists. The column takes its
+/// width from the body row's weights and every metric from the density
+/// the window asks for.
 #[must_use]
 pub fn hardware_column(
     s: &Snapshot,
     gpu_load: &History,
     locale: Locale,
-    compact: bool
+    compact: bool,
+    sc: Scale
 ) -> impl IntoElement {
     let gpu = s.machine.gpu.as_ref();
     let npu = s.machine.npu.as_ref();
@@ -343,30 +382,11 @@ pub fn hardware_column(
     let power_label = t_in("stat.power", locale);
     let temp_label = t_in("stat.temp", locale);
     let models_label = t_in("stat.models", locale);
+    let gpu_values = gpu_stat_values(telemetry.as_ref(), locale);
     let gpu_stats = [
-        (clock_label.as_str(), "—".to_string()),
-        (
-            power_label.as_str(),
-            telemetry
-                .as_ref()
-                .and_then(|t| t.gpu.as_ref())
-                .and_then(|g| g.power_w)
-                .map_or_else(
-                    || "—".to_string(),
-                    |w| format!("{} {}", fmt(w, 0), t_in("unit.w", locale))
-                )
-        ),
-        (
-            temp_label.as_str(),
-            telemetry
-                .as_ref()
-                .and_then(|t| t.gpu.as_ref())
-                .and_then(|g| g.temperature_c)
-                .map_or_else(
-                    || "—".to_string(),
-                    |c| format!("{} {}", fmt(c, 0), t_in("unit.c", locale))
-                )
-        )
+        (clock_label.as_str(), gpu_values[0].clone()),
+        (power_label.as_str(), gpu_values[1].clone()),
+        (temp_label.as_str(), gpu_values[2].clone())
     ];
     let dash = "—".to_string();
     let npu_stats = [
@@ -379,12 +399,15 @@ pub fn hardware_column(
         (power_label.as_str(), dash.clone()),
         (temp_label.as_str(), dash)
     ];
-    let gap = if compact { px(8.0) } else { COLUMN_GAP };
+    let gap = if compact {
+        sc.px(8.0)
+    } else {
+        sc.px(f32::from(COLUMN_GAP))
+    };
     div()
         .flex()
         .flex_col()
         .gap(gap)
-        .w(LEFT_COLUMN)
         .child(device_card(
             &t_in("card.gpu", locale),
             GPU,
@@ -392,7 +415,8 @@ pub fn hardware_column(
             &gpu_spec,
             gpu_load,
             &gpu_stats,
-            compact
+            compact,
+            sc
         ))
         .child(device_card(
             &t_in("card.npu", locale),
@@ -401,7 +425,8 @@ pub fn hardware_column(
             &npu_spec,
             &History::new(),
             &npu_stats,
-            compact
+            compact,
+            sc
         ))
         .child(device_card(
             &t_in("card.cpu", locale),
@@ -410,9 +435,10 @@ pub fn hardware_column(
             &cpu_spec,
             &History::new(),
             &cpu_stats,
-            compact
+            compact,
+            sc
         ))
-        .child(memory_panel(&s.mem, locale))
+        .child(memory_panel(&s.mem, locale, sc))
 }
 
 #[cfg(test)]

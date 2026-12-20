@@ -16,11 +16,11 @@ use xenon_center::{
     snapshot::{self, Snapshot},
     strings::{self, t},
     theme::{
-        COLUMN_GAP, HEADER_HEIGHT, LEFT_COLUMN, PAGE_BG, PAGE_PADDING, PANEL_BG, PANEL_BORDER,
-        PANEL_PADDING, PANEL_RADIUS, UI_FONT, WINDOW_HEIGHT, WINDOW_WIDTH
+        COLUMN_GAP, HEADER_HEIGHT, PAGE_BG, PAGE_PADDING, PANEL_BG, PANEL_BORDER, PANEL_PADDING,
+        PANEL_RADIUS, UI_FONT, WINDOW_HEIGHT, WINDOW_WIDTH
     },
     views::{
-        compact_modes,
+        Columns, Scale, columns, compact_modes,
         hardware::{self, History},
         topbar::top_bar
     }
@@ -30,22 +30,29 @@ const POLL_INTERVAL: Duration = Duration::from_secs(1);
 
 const STALE_DIM: f32 = 0.45;
 
+/// The share of the body width the hardware column takes, as a ratio of
+/// the design's three columns (280 : 774 : 330).
+const LEFT_SHARE: f32 = 280.0 / 1384.0;
+
+/// The share of the body width the right column takes.
+const RIGHT_SHARE: f32 = 330.0 / 1384.0;
+
 #[derive(Default)]
 struct CenterView {
     snapshot: Option<Arc<Snapshot>>,
     gpu_load: History
 }
 
-/// The placeholder panel the body shows while the center waits for its
-/// first snapshot.
-fn placeholder() -> gpui::Div {
+/// The placeholder panel the body shows while a column waits for its
+/// content.
+fn placeholder(sc: Scale) -> gpui::Div {
     div()
         .flex_grow(1.0)
         .bg(PANEL_BG)
         .border_1()
         .border_color(PANEL_BORDER)
-        .rounded(PANEL_RADIUS)
-        .p(PANEL_PADDING)
+        .rounded(sc.px(f32::from(PANEL_RADIUS)))
+        .p(sc.px(f32::from(PANEL_PADDING)))
 }
 
 /// The busy share of the graphics card, read on the poll tick and fed
@@ -59,46 +66,82 @@ fn gpu_busy() -> Option<f64> {
 
 impl Render for CenterView {
     fn render(&mut self, window: &mut Window, _cx: &mut Context<Self>) -> impl IntoElement {
+        let width = window.bounds().size.width;
+        let height = window.bounds().size.height;
+        let sc = Scale::for_size(width, height);
         let dim = if self.snapshot.is_some() {
             1.0
         } else {
             STALE_DIM
         };
         let header = self.snapshot.as_ref().map_or_else(
-            || div().h(HEADER_HEIGHT).opacity(STALE_DIM).into_any_element(),
-            |snapshot| {
+            || {
                 div()
-                    .child(top_bar(snapshot, window.bounds().size.width))
+                    .h(sc.px(f32::from(HEADER_HEIGHT)))
+                    .opacity(STALE_DIM)
                     .into_any_element()
-            }
+            },
+            |snapshot| div().child(top_bar(snapshot, width, sc)).into_any_element()
         );
         let body = self.snapshot.as_ref().map_or_else(
             || {
                 div()
-                    .w(LEFT_COLUMN)
                     .opacity(dim)
                     .flex_grow(1.0)
                     .min_h(px(0.0))
-                    .child(placeholder())
+                    .child(placeholder(sc))
                     .into_any_element()
             },
             |snapshot| {
-                let (_, compact_h) =
-                    compact_modes(window.bounds().size.width, window.bounds().size.height);
-                div()
-                    .flex()
-                    .flex_row()
-                    .gap(COLUMN_GAP)
-                    .flex_grow(1.0)
-                    .min_h(px(0.0))
-                    .child(hardware::hardware_column(
-                        snapshot,
-                        &self.gpu_load,
-                        strings::locale(),
-                        compact_h
-                    ))
-                    .child(placeholder())
-                    .into_any_element()
+                let (_, compact_h) = compact_modes(width, height);
+                let gap = sc.px(f32::from(COLUMN_GAP));
+                let columns = columns(width);
+                let pad = sc.px(f32::from(PAGE_PADDING));
+                let inset = pad + pad + gap + gap;
+                let body_width = (f32::from(width) - f32::from(inset)).max(0.0);
+                let left_w = sc.px(body_width * LEFT_SHARE);
+                let right_w = sc.px(body_width * RIGHT_SHARE);
+                let hardware =
+                    div()
+                        .flex()
+                        .flex_col()
+                        .min_w(left_w)
+                        .child(hardware::hardware_column(
+                            snapshot,
+                            &self.gpu_load,
+                            strings::locale(),
+                            compact_h,
+                            sc
+                        ));
+                match columns {
+                    Columns::Full => div()
+                        .flex()
+                        .flex_row()
+                        .gap(gap)
+                        .flex_grow(1.0)
+                        .min_h(px(0.0))
+                        .child(hardware)
+                        .child(placeholder(sc))
+                        .child(div().min_w(right_w).child(placeholder(sc)))
+                        .into_any_element(),
+                    Columns::NoRight => div()
+                        .flex()
+                        .flex_row()
+                        .gap(gap)
+                        .flex_grow(1.0)
+                        .min_h(px(0.0))
+                        .child(hardware)
+                        .child(placeholder(sc))
+                        .into_any_element(),
+                    Columns::LeftOnly => div()
+                        .flex()
+                        .flex_row()
+                        .gap(gap)
+                        .flex_grow(1.0)
+                        .min_h(px(0.0))
+                        .child(hardware)
+                        .into_any_element()
+                }
             }
         );
         div()
@@ -107,8 +150,8 @@ impl Render for CenterView {
             .font(font(UI_FONT))
             .flex()
             .flex_col()
-            .gap(COLUMN_GAP)
-            .p(PAGE_PADDING)
+            .gap(sc.px(f32::from(COLUMN_GAP)))
+            .p(sc.px(f32::from(PAGE_PADDING)))
             .child(header)
             .child(body)
     }

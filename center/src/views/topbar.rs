@@ -9,6 +9,7 @@ use gpui::{
     px, svg
 };
 
+use super::Scale;
 use crate::{
     assets::LOGO_SVG,
     snapshot::Snapshot,
@@ -27,11 +28,6 @@ pub(crate) fn fmt(value: f64, decimals: usize) -> String {
     let factor = 10f64.powi(i32::try_from(decimals).unwrap_or(i32::MAX));
     format!("{:.*}", decimals, (value * factor).round() / factor).replace('.', ",")
 }
-
-/// The width of a KPI value span: wide enough for four digits of the
-/// big mono face plus a pair like `3 / 1`, so single-digit and four-digit
-/// readings occupy the same column.
-const KPI_VALUE_WIDTH: Pixels = px(70.0);
 
 /// One KPI value: the rounded number, or the em dash when the server
 /// carries none.
@@ -73,34 +69,34 @@ fn version_block(
 /// open on the wide layout; compact windows let it sit at its content.
 /// The value carries a fixed minimum width of its own, so the unit and
 /// every sibling stay put when the number gains or loses a digit.
-fn kpi_block(label: &str, value: &str, unit: &str, min: Pixels) -> Div {
+fn kpi_block(label: &str, value: &str, unit: &str, min: Pixels, sc: Scale) -> Div {
     let value = SharedString::from(value);
     let unit = SharedString::from(unit);
     div()
         .flex()
         .flex_col()
-        .gap(px(1.0))
+        .gap(sc.px(1.0))
         .min_w(min)
         .child(Lb::new(label))
         .child(
             div()
                 .flex()
                 .items_baseline()
-                .gap(px(4.0))
+                .gap(sc.px(4.0))
                 .child(
                     div()
                         .font(font(MONO_FONT))
-                        .text_size(KPI_SIZE)
+                        .text_size(sc.px(f32::from(KPI_SIZE)))
                         .font_weight(FontWeight::BOLD)
                         .text_color(TEXT)
                         .whitespace_nowrap()
-                        .min_w(KPI_VALUE_WIDTH)
+                        .min_w(sc.px(70.0))
                         .child(value)
                 )
                 .child(
                     div()
                         .font(font(MONO_FONT))
-                        .text_size(MONO_SIZE)
+                        .text_size(sc.px(f32::from(MONO_SIZE)))
                         .text_color(MUTED)
                         .whitespace_nowrap()
                         .child(unit)
@@ -109,7 +105,7 @@ fn kpi_block(label: &str, value: &str, unit: &str, min: Pixels) -> Div {
 }
 
 /// The status pill: a state dot and the running / stopped text.
-fn status_pill(running: bool, locale: Locale) -> Div {
+fn status_pill(running: bool, locale: Locale, sc: Scale) -> Div {
     let (bg, dot, text) = if running {
         (PILL_ON_BG, GREEN, t_in("status.running", locale))
     } else {
@@ -118,16 +114,21 @@ fn status_pill(running: bool, locale: Locale) -> Div {
     div()
         .flex()
         .items_center()
-        .gap(px(8.0))
-        .px(px(14.0))
-        .py(px(8.0))
-        .rounded(PILL_RADIUS)
+        .gap(sc.px(8.0))
+        .px(sc.px(14.0))
+        .py(sc.px(8.0))
+        .rounded(sc.px(f32::from(PILL_RADIUS)))
         .bg(bg)
-        .child(div().size(px(10.0)).rounded(PILL_RADIUS).bg(dot))
+        .child(
+            div()
+                .size(sc.px(10.0))
+                .rounded(sc.px(f32::from(PILL_RADIUS)))
+                .bg(dot)
+        )
         .child(
             div()
                 .font(font(UI_FONT))
-                .text_size(px(14.0))
+                .text_size(sc.px(14.0))
                 .font_weight(FontWeight::SEMIBOLD)
                 .text_color(TEXT)
                 .whitespace_nowrap()
@@ -137,18 +138,18 @@ fn status_pill(running: bool, locale: Locale) -> Div {
 
 /// The version column: the caps label, the mono version, and the colored
 /// freshness note.
-fn version_column(value: &str, note: &str, note_color: Rgba, locale: Locale) -> Div {
+fn version_column(value: &str, note: &str, note_color: Rgba, locale: Locale, sc: Scale) -> Div {
     let value = SharedString::from(value);
     let note = SharedString::from(note);
     div()
         .flex()
         .flex_col()
-        .gap(px(1.0))
+        .gap(sc.px(1.0))
         .child(Lb::new(t_in("version.label", locale)))
         .child(
             div()
                 .font(font(MONO_FONT))
-                .text_size(px(15.0))
+                .text_size(sc.px(15.0))
                 .font_weight(FontWeight::BOLD)
                 .text_color(TEXT)
                 .whitespace_nowrap()
@@ -157,7 +158,7 @@ fn version_column(value: &str, note: &str, note_color: Rgba, locale: Locale) -> 
         .child(
             div()
                 .font(font(UI_FONT))
-                .text_size(px(12.0))
+                .text_size(sc.px(12.0))
                 .text_color(note_color)
                 .whitespace_nowrap()
                 .child(note)
@@ -167,21 +168,26 @@ fn version_column(value: &str, note: &str, note_color: Rgba, locale: Locale) -> 
 /// The title column: the app name, and the product line beneath it on
 /// the wide layout. The subtitle ellipsizes instead of pushing the bar
 /// wider than the window.
-fn title_column(subtitle: Option<&str>, locale: Locale) -> Div {
-    let mut column = div().flex().flex_col().gap(px(1.0)).min_w(px(0.0)).child(
-        div()
-            .font(font(UI_FONT))
-            .text_size(TITLE_SIZE)
-            .font_weight(FontWeight::EXTRA_BOLD)
-            .text_color(TEXT)
-            .whitespace_nowrap()
-            .child(t_in("app.name", locale))
-    );
+fn title_column(subtitle: Option<&str>, locale: Locale, sc: Scale) -> Div {
+    let mut column = div()
+        .flex()
+        .flex_col()
+        .gap(sc.px(1.0))
+        .min_w(px(0.0))
+        .child(
+            div()
+                .font(font(UI_FONT))
+                .text_size(sc.px(f32::from(TITLE_SIZE)))
+                .font_weight(FontWeight::EXTRA_BOLD)
+                .text_color(TEXT)
+                .whitespace_nowrap()
+                .child(t_in("app.name", locale))
+        );
     if let Some(subtitle) = subtitle {
         column = column.child(
             div()
                 .font(font(UI_FONT))
-                .text_size(SUBTITLE_SIZE)
+                .text_size(sc.px(f32::from(SUBTITLE_SIZE)))
                 .text_color(MUTED)
                 .whitespace_nowrap()
                 .text_ellipsis()
@@ -192,15 +198,90 @@ fn title_column(subtitle: Option<&str>, locale: Locale) -> Div {
     column
 }
 
+/// The lifecycle button pair: restart, then run or stop depending on
+/// whether the server carries a model.
+fn lifecycle_buttons(s: &Snapshot, locale: Locale, sc: Scale) -> Div {
+    let running = s.status.model.is_some();
+    let run_stop = if running {
+        PressedButton::new(t_in("action.stop", locale))
+            .size(sc.px(14.0))
+            .weight(FontWeight::BOLD)
+            .pad_x(sc.px(18.0))
+    } else {
+        PressedButton::new(t_in("action.run", locale))
+            .active(true)
+            .accent(GPU)
+            .on_bg(GPU)
+            .on_fg(PAGE_BG)
+            .size(sc.px(14.0))
+            .weight(FontWeight::BOLD)
+            .pad_x(sc.px(18.0))
+    };
+    div()
+        .flex()
+        .flex_row()
+        .items_center()
+        .gap(sc.px(8.0))
+        .child(
+            PressedButton::new(t_in("action.restart", locale))
+                .size(sc.px(14.0))
+                .weight(FontWeight::SEMIBOLD)
+                .pad_x(sc.px(16.0))
+        )
+        .child(run_stop)
+}
+
+/// The KPI column group: decode, prefill, in-flight, and — when the bar
+/// has the width for it — the cache share.
+fn kpi_group(s: &Snapshot, compact: bool, locale: Locale, sc: Scale) -> Div {
+    let kpi_min = if compact { px(0.0) } else { sc.px(92.0) };
+    let mut group = div()
+        .flex()
+        .flex_row()
+        .items_center()
+        .gap(sc.px(18.0))
+        .child(kpi_block(
+            &t_in("kpi.decode", locale),
+            &kpi_value(s.kpis.decode, locale),
+            &t_in("unit.tok_s", locale),
+            kpi_min,
+            sc
+        ))
+        .child(kpi_block(
+            &t_in("kpi.prefill", locale),
+            &kpi_value(s.kpis.prefill, locale),
+            &t_in("unit.tok_s", locale),
+            kpi_min,
+            sc
+        ))
+        .child(kpi_block(
+            &t_in("kpi.inflight", locale),
+            &kpi_pair(s.kpis.in_flight, s.kpis.queued, locale),
+            &t_in("unit.queue", locale),
+            kpi_min,
+            sc
+        ));
+    if !compact {
+        group = group.child(kpi_block(
+            &t_in("kpi.cache", locale),
+            &kpi_value(s.kpis.cache_hit, locale),
+            &t_in("unit.pct", locale),
+            kpi_min,
+            sc
+        ));
+    }
+    group
+}
+
 /// The top bar of the command center: the identity block, the status
 /// pill, the version column, the KPIs, and the two lifecycle buttons,
 /// all from one snapshot.
 ///
-/// Under `COMPACT_UNDER` the bar adapts to the window: the secondary
+/// Under `COMPACT_WIDTH` the bar adapts to the window: the secondary
 /// facts drop and the spacing tightens, so the buttons never leave the
-/// window.
+/// window. Every metric scales with the density the window asks for.
 #[must_use]
-pub fn top_bar(s: &Snapshot, width: Pixels) -> impl IntoElement {
+pub fn top_bar(s: &Snapshot, width: Pixels, sc: Scale) -> impl IntoElement {
     let locale = strings::locale();
     let compact = width < super::COMPACT_WIDTH;
     let running = s.status.model.is_some();
@@ -218,82 +299,40 @@ pub fn top_bar(s: &Snapshot, width: Pixels) -> impl IntoElement {
             t_in("unit.gib", locale)
         )
     });
-    let kpi_min = if compact { px(0.0) } else { px(92.0) };
-    let run_stop = if running {
-        PressedButton::new(t_in("action.stop", locale))
-            .size(px(14.0))
-            .weight(FontWeight::BOLD)
-            .pad_x(px(18.0))
-    } else {
-        PressedButton::new(t_in("action.run", locale))
-            .active(true)
-            .accent(GPU)
-            .on_bg(GPU)
-            .on_fg(PAGE_BG)
-            .size(px(14.0))
-            .weight(FontWeight::BOLD)
-            .pad_x(px(18.0))
-    };
     let mut bar = div()
         .flex()
         .flex_row()
         .items_center()
-        .gap(if compact { px(10.0) } else { px(16.0) })
-        .h(HEADER_HEIGHT)
-        .px(PANEL_PADDING)
+        .gap(if compact { sc.px(10.0) } else { sc.px(16.0) })
+        .h(sc.px(f32::from(HEADER_HEIGHT)))
+        .px(sc.px(f32::from(PANEL_PADDING)))
         .bg(PANEL_BG)
         .border_1()
         .border_color(PANEL_BORDER)
-        .rounded(PANEL_RADIUS)
+        .rounded(sc.px(f32::from(PANEL_RADIUS)))
         .overflow_hidden()
         .child(
             div()
                 .flex()
                 .items_center()
-                .gap(px(10.0))
+                .gap(sc.px(10.0))
                 .min_w(px(0.0))
-                .child(svg().data(LOGO_SVG.as_bytes()).size(LOGO_SIZE).flex_none())
-                .child(title_column(subtitle.as_deref(), locale))
+                .child(
+                    svg()
+                        .data(LOGO_SVG.as_bytes())
+                        .size(sc.px(f32::from(LOGO_SIZE)))
+                        .flex_none()
+                )
+                .child(title_column(subtitle.as_deref(), locale, sc))
         )
-        .child(status_pill(running, locale));
+        .child(status_pill(running, locale, sc));
     if !compact {
-        bar = bar.child(version_column(&version, &note, note_color, locale));
+        bar = bar.child(version_column(&version, &note, note_color, locale, sc));
     }
     bar = bar
         .child(div().flex_grow(1.0))
-        .child(kpi_block(
-            &t_in("kpi.decode", locale),
-            &kpi_value(s.kpis.decode, locale),
-            &t_in("unit.tok_s", locale),
-            kpi_min
-        ))
-        .child(kpi_block(
-            &t_in("kpi.prefill", locale),
-            &kpi_value(s.kpis.prefill, locale),
-            &t_in("unit.tok_s", locale),
-            kpi_min
-        ))
-        .child(kpi_block(
-            &t_in("kpi.inflight", locale),
-            &kpi_pair(s.kpis.in_flight, s.kpis.queued, locale),
-            &t_in("unit.queue", locale),
-            kpi_min
-        ));
-    if !compact {
-        bar = bar.child(kpi_block(
-            &t_in("kpi.cache", locale),
-            &kpi_value(s.kpis.cache_hit, locale),
-            &t_in("unit.pct", locale),
-            kpi_min
-        ));
-    }
-    bar.child(
-        PressedButton::new(t_in("action.restart", locale))
-            .size(px(14.0))
-            .weight(FontWeight::SEMIBOLD)
-            .pad_x(px(16.0))
-    )
-    .child(run_stop)
+        .child(kpi_group(s, compact, locale, sc));
+    bar.child(lifecycle_buttons(s, locale, sc))
 }
 
 #[cfg(test)]
