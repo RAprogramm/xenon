@@ -76,7 +76,7 @@ pub fn top_bar(s: &Snapshot, width: Pixels, sc: Scale) -> impl IntoElement {
                 .child(logo(sc))
                 .child(title_column(subtitle.as_deref(), locale, sc))
         )
-        .child(status_pill(running, locale, sc));
+        .child(status_pill(running, xenon::control::busy(), locale, sc));
     if !compact {
         bar = bar.child(version_column(&version, &note, note_color, locale, sc));
     }

@@ -43,12 +43,20 @@ pub(super) fn version_block(
     }
 }
 
-/// The status pill: a state dot and the running / stopped text.
-pub(super) fn status_pill(running: bool, locale: Locale, sc: Scale) -> Div {
-    let (bg, dot, text) = if running {
-        (PILL_ON_BG, GREEN, t_in("status.running", locale))
+/// The status pill: a state dot and the running / stopped text, taking
+/// the working text while a command runs so a click always answers.
+pub(super) fn status_pill(running: bool, working: bool, locale: Locale, sc: Scale) -> Div {
+    let text = if working {
+        t_in("status.working", locale)
+    } else if running {
+        t_in("status.running", locale)
     } else {
-        (PILL_OFF_BG, PILL_OFF_DOT, t_in("status.stopped", locale))
+        t_in("status.stopped", locale)
+    };
+    let (bg, dot) = if running {
+        (PILL_ON_BG, GREEN)
+    } else {
+        (PILL_OFF_BG, PILL_OFF_DOT)
     };
     div()
         .flex()

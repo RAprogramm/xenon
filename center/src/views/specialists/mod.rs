@@ -7,7 +7,7 @@
 use gpui::{FontWeight, IntoElement, ParentElement, SharedString, Styled, div, px};
 
 use crate::{
-    actions::{self, Action, join_npu, split_npu},
+    actions::{self, join_npu, split_npu},
     snapshot::Snapshot,
     strings::t_in,
     theme::{CHIP_ON_BG, GPU, MUTED, PANEL_BG, PANEL_BORDER, PANEL_PADDING, PANEL_RADIUS, TEXT},
@@ -90,7 +90,7 @@ pub fn specialists_panel(s: &Snapshot, sc: Scale) -> impl IntoElement {
                                 .on_bg(CHIP_ON_BG)
                                 .on_fg(TEXT)
                                 .on_click(move |_, _, _| {
-                                    actions::run(Action::SetField {
+                                    actions::run(xenon::control::Command::SetField {
                                         key:   "halogen_npu_models".to_string(),
                                         value: join_npu(&names)
                                     });

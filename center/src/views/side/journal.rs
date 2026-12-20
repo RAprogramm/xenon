@@ -9,7 +9,7 @@ use gpui::{IntoElement, ParentElement, Pixels, SharedString, Styled, div, font, 
 use crate::{
     snapshot::Snapshot,
     strings::{locale, t_in},
-    theme::{JOURNAL_TEXT, MONO_FONT, PANEL_BG, PANEL_BORDER, PANEL_PADDING, PANEL_RADIUS},
+    theme::{AMBER, JOURNAL_TEXT, MONO_FONT, PANEL_BG, PANEL_BORDER, PANEL_PADDING, PANEL_RADIUS},
     views::Scale,
     widgets::Lb
 };
@@ -51,6 +51,28 @@ fn keep_budget(s: &Snapshot, width: Pixels, sc: Scale) -> usize {
 #[must_use]
 pub fn journal_panel(s: &Snapshot, width: Pixels, sc: Scale) -> impl IntoElement {
     let keep = keep_budget(s, width, sc);
+    let failure = xenon::control::last_error().map(|message| {
+        div()
+            .flex()
+            .flex_row()
+            .gap(sc.px(4.0))
+            .child(
+                div()
+                    .text_color(AMBER)
+                    .whitespace_nowrap()
+                    .child(SharedString::from("[control]"))
+            )
+            .child(
+                div()
+                    .flex_grow(1.0)
+                    .min_w(px(0.0))
+                    .overflow_hidden()
+                    .whitespace_nowrap()
+                    .text_ellipsis()
+                    .text_color(AMBER)
+                    .child(SharedString::from(head_cut(&message, keep)))
+            )
+    });
     div()
         .flex()
         .flex_col()
@@ -72,7 +94,7 @@ pub fn journal_panel(s: &Snapshot, width: Pixels, sc: Scale) -> impl IntoElement
                 .flex_col()
                 .gap(sc.px(5.0))
                 .overflow_hidden()
-                .children(s.log.iter().map(|row| {
+                .children(failure.into_iter().chain(s.log.iter().map(|row| {
                     div()
                         .flex()
                         .flex_row()
@@ -93,7 +115,7 @@ pub fn journal_panel(s: &Snapshot, width: Pixels, sc: Scale) -> impl IntoElement
                                 .text_color(JOURNAL_TEXT)
                                 .child(SharedString::from(head_cut(&row.message, keep)))
                         )
-                }))
+                })))
         )
 }
 

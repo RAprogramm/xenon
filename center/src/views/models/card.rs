@@ -8,7 +8,7 @@ use gpui::{Div, FontWeight, InteractiveElement, ParentElement, SharedString, Sty
 use xenon::{fleet::FleetModel, model_catalog};
 
 use crate::{
-    actions::{self, Action},
+    actions,
     strings::{Locale, t_in},
     theme::{
         AMBER, BORDER_BTN, CONTROL_RADIUS, GPU, MODEL_CARD_MIN_HEIGHT, MODEL_ON_BG, MONO_FONT,
@@ -118,7 +118,8 @@ fn card_view(card: &ModelCard, ringing: bool, sc: Scale) -> Div {
                 .child(SharedString::from(card.speed.clone()))
         );
     card.interactivity().on_click(move |_, _, _| {
-        actions::run(Action::Switch(Some(key.clone())));
+        actions::note_pending(&key);
+        actions::run(xenon::control::Command::Serve(Some(key.clone())));
     });
     card
 }
@@ -126,8 +127,8 @@ fn card_view(card: &ModelCard, ringing: bool, sc: Scale) -> Div {
 /// The grid of model cards: the card a running switch heads for rings
 /// amber while the switch runs.
 pub(super) fn card_grid(cards: &[ModelCard], sc: Scale) -> Div {
-    let busy = actions::busy();
-    let target = actions::busy_target();
+    let busy = xenon::control::busy();
+    let target = actions::pending();
     div()
         .flex()
         .flex_row()

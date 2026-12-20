@@ -7,7 +7,7 @@
 use gpui::{Div, FontWeight, ParentElement, Styled, div};
 
 use crate::{
-    actions::{self, Action},
+    actions,
     strings::{Locale, t_in},
     theme::{KV_ON_BG, KV_ON_FG, MONO_FONT, PANEL_BORDER, TEXT, TOGGLE_ON_BG},
     views::Scale,
@@ -97,7 +97,7 @@ fn kv_button(option: &KvOption, sc: Scale) -> PressedButton {
         .on_bg(KV_ON_BG)
         .on_fg(KV_ON_FG)
         .on_click(move |_, _, _| {
-            actions::run(Action::SetField {
+            actions::run(xenon::control::Command::SetField {
                 key:   "halogen_kv_pool_positions".to_string(),
                 value: positions.to_string()
             });
@@ -117,7 +117,7 @@ fn toggle_button(toggle: &Toggle, sc: Scale) -> PressedButton {
         .on_bg(TOGGLE_ON_BG)
         .on_fg(TEXT)
         .on_click(move |_, _, _| {
-            actions::run(Action::SetField {
+            actions::run(xenon::control::Command::SetField {
                 key:   key.clone(),
                 value: (!on).to_string()
             });

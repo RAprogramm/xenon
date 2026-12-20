@@ -223,6 +223,9 @@ fn spawn_poll(view: Entity<CenterView>, cx: &App) {
                 if let Some(busy) = gpu_busy() {
                     v.gpu_load.push(busy);
                 }
+                if !xenon::control::busy() {
+                    actions::clear_pending();
+                }
                 v.snapshot = Some(latest);
                 cx.notify();
             });

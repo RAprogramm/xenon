@@ -14,7 +14,7 @@ use xenon::{
 };
 
 use crate::{
-    actions::{self, Action, join_npu},
+    actions::{self, join_npu},
     strings::{Locale, t_in},
     theme::{DIM, MONO_FONT, MONO_SIZE, MUTED, NPU, PANEL_BORDER, TEXT},
     views::Scale,
@@ -189,7 +189,7 @@ pub(super) fn category_row(
                                 on_click: Rc::new(move |_, _, _| {
                                     let next =
                                         super::selection::exclusion_toggle(&current, &id, &fleet);
-                                    actions::run(Action::SetField {
+                                    actions::run(xenon::control::Command::SetField {
                                         key:   "halogen_npu_models".to_string(),
                                         value: join_npu(&next)
                                     });
