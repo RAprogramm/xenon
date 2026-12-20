@@ -1,0 +1,251 @@
+// SPDX-FileCopyrightText: 2026 RAprogramm <andrey.rozanov.vl@gmail.com>
+// SPDX-License-Identifier: MIT
+
+//! The local knowledge base, written by the server's author.
+//!
+//! `xenon learn` walks the official agent map (`llms.txt`), downloads every
+//! raw markdown page it lists, and keeps them under the cache directory
+//! with a manifest. The MCP `docs` tool reads this base, so an agent asks
+//! about the server and gets the author's words, offline.
+
+use std::{
+    fs::{create_dir_all, read_to_string, write},
+    time::Duration
+};
+
+use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha256};
+
+use crate::{
+    error::{AppError, AppResult},
+    http::{client_with_timeout, get},
+    paths::cache_dir,
+    registry::upstream::DOCS_ROOT
+};
+
+pub mod upstream;
+
+/// How long one fetch may take, for the modules that ride the learn run.
+pub(crate) const fn page_timeout() -> Duration {
+    PAGE_TIMEOUT
+}
+
+/// How long the local pages stay fresh, like the registry cache.
+const KNOWLEDGE_TTL_SECS: u64 = 24 * 60 * 60;
+
+/// The fetch timeout of one page.
+const PAGE_TIMEOUT: Duration = Duration::from_secs(30);
+
+/// The root of the upstream repository, the parent of the docs root.
+fn repo_root() -> String {
+    DOCS_ROOT.trim_end_matches("/docs").to_string()
+}
+
+/// The address of the official agent map.
+fn llms_url() -> String {
+    format!("{}/llms.txt", repo_root())
+}
+
+/// One page of the knowledge base.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct Page {
+    /// The title the map gives the page.
+    pub title:  String,
+    /// The raw markdown address the page is read from.
+    pub url:    String,
+    /// The local file name under the knowledge directory.
+    pub file:   String,
+    /// The sha256 of the stored text.
+    pub sha256: String
+}
+
+/// The manifest of the knowledge base.
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+pub struct Manifest {
+    /// When the base was last refreshed, in seconds since the epoch.
+    pub fetched_at: u64,
+    /// The pages the base holds.
+    pub pages:      Vec<Page>
+}
+
+/// The directory the knowledge base lives in.
+#[must_use]
+pub fn knowledge_dir() -> std::path::PathBuf {
+    cache_dir().join("knowledge")
+}
+
+/// The path of the manifest.
+pub(crate) fn manifest_path() -> std::path::PathBuf {
+    knowledge_dir().join("manifest.json")
+}
+
+/// The manifest on disk, empty when the base was never built.
+#[must_use]
+pub fn manifest() -> Manifest {
+    read_to_string(manifest_path())
+        .ok()
+        .and_then(|content| serde_json::from_str(&content).ok())
+        .unwrap_or_default()
+}
+
+/// Whether the base is fresh enough to answer without a refresh.
+#[must_use]
+pub fn is_fresh(now: u64) -> bool {
+    let manifest = manifest();
+    manifest.fetched_at > 0 && now.saturating_sub(manifest.fetched_at) <= KNOWLEDGE_TTL_SECS
+}
+
+/// The seconds the base has been stale, for the messages.
+#[must_use]
+pub fn stale_secs(now: u64) -> u64 {
+    now.saturating_sub(manifest().fetched_at)
+}
+
+/// Refresh the base: read the agent map, download every page, store all.
+///
+/// A page that fails keeps the previous copy on disk, so an offline machine
+/// keeps the base it has; the manifest records only what was stored.
+///
+/// # Arguments
+///
+/// * `now` — the current time in seconds since the epoch.
+///
+/// # Errors
+///
+/// Returns an error when the agent map cannot be read.
+pub async fn refresh(now: u64) -> AppResult<Vec<Page>> {
+    let map = fetch_text(&llms_url()).await?;
+    let pages = parse_map(&map);
+    if pages.is_empty() {
+        return Err(AppError::Generic {
+            message: "The agent map carries no pages — nothing to learn.".to_string()
+        });
+    }
+    let dir = knowledge_dir();
+    create_dir_all(&dir)?;
+    let mut stored = Vec::new();
+    for mut page in pages {
+        match fetch_text(&page.url).await {
+            Ok(text) => {
+                let mut hasher = Sha256::new();
+                hasher.update(text.as_bytes());
+                page.sha256 = hex::encode(hasher.finalize());
+                let path = dir.join(&page.file);
+                write(&path, &text)?;
+                stored.push(page);
+            }
+            Err(error) => {
+                crate::cli::output::warn(&format!("The page {} did not load: {error}", page.url));
+            }
+        }
+    }
+    let manifest = Manifest {
+        fetched_at: now,
+        pages:      stored.clone()
+    };
+    write(
+        manifest_path(),
+        serde_json::to_string_pretty(&manifest)?.as_bytes()
+    )?;
+    Ok(stored)
+}
+
+/// The text of one stored page, by its file name.
+///
+/// # Errors
+///
+/// Returns an error when the page is not in the base.
+pub fn read_page(file: &str) -> AppResult<String> {
+    let path = knowledge_dir().join(file);
+    read_to_string(&path).map_err(|_| AppError::Generic {
+        message: format!("The page {file} is not in the knowledge base. Run `xenon learn`.")
+    })
+}
+
+/// The pages whose text carries the query, with the matching lines.
+#[must_use]
+pub fn search(query: &str) -> Vec<(String, String)> {
+    let needle = query.to_lowercase();
+    let mut found = Vec::new();
+    for page in manifest().pages {
+        let Ok(text) = read_to_string(knowledge_dir().join(&page.file)) else {
+            continue;
+        };
+        let lines: Vec<String> = text
+            .lines()
+            .filter(|line| line.to_lowercase().contains(&needle))
+            .map(std::string::ToString::to_string)
+            .collect();
+        if !lines.is_empty() {
+            found.push((page.file, lines.join("\n")));
+        }
+    }
+    found
+}
+
+/// Fetch a text resource over HTTP.
+async fn fetch_text(url: &str) -> AppResult<String> {
+    let client = client_with_timeout(PAGE_TIMEOUT)?;
+    let response = get(&client, url, "").await?;
+    let response = response.error_for_status()?;
+    Ok(response.text().await?)
+}
+
+/// The pages the agent map lists: `- [Title](url)` lines with raw markdown.
+fn parse_map(map: &str) -> Vec<Page> {
+    let mut pages = Vec::new();
+    for line in map.lines() {
+        let Some(start) = line.find("](") else {
+            continue;
+        };
+        let Some(open) = line.find('[') else {
+            continue;
+        };
+        if open > start {
+            continue;
+        }
+        let Some(close) = line[start..].find(')') else {
+            continue;
+        };
+        let url = line[start + 2..start + close].to_string();
+        if !url.starts_with("http") || !url.to_lowercase().ends_with(".md") {
+            continue;
+        }
+        let title = line[open + 1..start].trim().to_string();
+        let file = url.rsplit('/').next().unwrap_or("page.md").to_string();
+        pages.push(Page {
+            title,
+            url,
+            file,
+            sha256: String::new()
+        });
+    }
+    pages
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_map_parses_titles_urls_and_files() {
+        let map = "- [Flags](https://raw.githubusercontent.com/x/main/docs/FLAGS.md): every flag\n\
+                   not a link\n\
+                   - [Skip me](https://example.com/page.html): not markdown";
+        let pages = parse_map(map);
+        assert_eq!(pages.len(), 1);
+        assert_eq!(pages[0].title, "Flags");
+        assert_eq!(
+            pages[0].url,
+            "https://raw.githubusercontent.com/x/main/docs/FLAGS.md"
+        );
+        assert_eq!(pages[0].file, "FLAGS.md");
+    }
+
+    #[test]
+    fn the_repo_root_strips_the_docs_tail() {
+        assert!(repo_root().ends_with("/main"));
+        assert!(!repo_root().ends_with("/docs"));
+        assert!(llms_url().ends_with("/main/llms.txt"));
+    }
+}
