@@ -9,4 +9,5 @@ pub mod poll;
 pub mod snapshot;
 pub mod strings;
 pub mod theme;
+pub mod views;
 pub mod widgets;

@@ -14,13 +14,13 @@ use xenon::config::load_machine_settings;
 use xenon_center::{
     assets, poll,
     snapshot::{self, Snapshot},
+    strings::t,
     theme::{
-        LEFT_COLUMN, PAGE_BG, PANEL_BG, PANEL_BORDER, PANEL_PADDING, PANEL_RADIUS, UI_FONT,
-        WINDOW_HEIGHT, WINDOW_WIDTH
-    }
+        COLUMN_GAP, HEADER_HEIGHT, LEFT_COLUMN, PAGE_BG, PAGE_PADDING, PANEL_BG, PANEL_BORDER,
+        PANEL_PADDING, PANEL_RADIUS, UI_FONT, WINDOW_HEIGHT, WINDOW_WIDTH
+    },
+    views::topbar::top_bar
 };
-
-const WINDOW_TITLE: &str = "Xenon — командный центр";
 
 const POLL_INTERVAL: Duration = Duration::from_secs(1);
 
@@ -32,24 +32,40 @@ struct CenterView {
 }
 
 impl Render for CenterView {
-    fn render(&mut self, _window: &mut Window, _cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, _cx: &mut Context<Self>) -> impl IntoElement {
         let dim = if self.snapshot.is_some() {
             1.0
         } else {
             STALE_DIM
         };
-        div().size_full().bg(PAGE_BG).font(font(UI_FONT)).child(
-            div()
-                .bg(PANEL_BG)
-                .border_1()
-                .border_color(PANEL_BORDER)
-                .rounded(PANEL_RADIUS)
-                .p(PANEL_PADDING)
-                .m(px(48.0))
-                .w(LEFT_COLUMN)
-                .h(px(180.0))
-                .opacity(dim)
-        )
+        let header = self.snapshot.as_ref().map_or_else(
+            || div().h(HEADER_HEIGHT).opacity(STALE_DIM).into_any_element(),
+            |snapshot| {
+                div()
+                    .child(top_bar(snapshot, window.bounds().size.width))
+                    .into_any_element()
+            }
+        );
+        div()
+            .size_full()
+            .bg(PAGE_BG)
+            .font(font(UI_FONT))
+            .flex()
+            .flex_col()
+            .gap(COLUMN_GAP)
+            .p(PAGE_PADDING)
+            .child(header)
+            .child(
+                div()
+                    .bg(PANEL_BG)
+                    .border_1()
+                    .border_color(PANEL_BORDER)
+                    .rounded(PANEL_RADIUS)
+                    .p(PANEL_PADDING)
+                    .w(LEFT_COLUMN)
+                    .h(px(180.0))
+                    .opacity(dim)
+            )
     }
 }
 
@@ -100,7 +116,7 @@ fn main() {
                     ..Default::default()
                 },
                 |window, cx| {
-                    window.set_window_title(WINDOW_TITLE);
+                    window.set_window_title(&t("app.window_title"));
                     let view = cx.new(|_| CenterView::default());
                     spawn_poll(view.clone(), cx);
                     view

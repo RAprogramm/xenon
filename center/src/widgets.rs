@@ -142,6 +142,7 @@ pub struct PressedButton {
     family:   SharedString,
     size:     Pixels,
     weight:   FontWeight,
+    pad_x:    Pixels,
     on_click: Option<ClickHandler>
 }
 
@@ -158,6 +159,7 @@ impl PressedButton {
             family:   UI_FONT,
             size:     px(12.0),
             weight:   FontWeight::SEMIBOLD,
+            pad_x:    px(10.0),
             on_click: None
         }
     }
@@ -211,6 +213,13 @@ impl PressedButton {
         self
     }
 
+    /// Sets the horizontal padding around the label.
+    #[must_use]
+    pub const fn pad_x(mut self, pad_x: Pixels) -> Self {
+        self.pad_x = pad_x;
+        self
+    }
+
     /// Runs the callback when the button is clicked.
     #[must_use]
     pub fn on_click(mut self, f: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static) -> Self {
@@ -230,7 +239,7 @@ impl RenderOnce for PressedButton {
         let mut button = div()
             .flex()
             .h(CONTROL_HEIGHT)
-            .px(px(10.0))
+            .px(self.pad_x)
             .rounded(CONTROL_RADIUS)
             .border_1()
             .border_color(border)
