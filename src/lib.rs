@@ -10,6 +10,7 @@
 pub mod cli;
 pub mod completions;
 pub mod config;
+pub mod control;
 pub mod dev;
 pub mod error;
 pub mod fleet;
