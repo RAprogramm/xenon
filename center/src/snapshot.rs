@@ -235,7 +235,7 @@ pub fn mem_plan(
     fleet: &[FleetModel]
 ) -> MemPlan {
     let total_gib = gibibytes_f64(machine.memory.total);
-    let system_gib = gibibytes_f64(
+    let used_gib = gibibytes_f64(
         machine
             .memory
             .total
@@ -266,7 +266,8 @@ pub fn mem_plan(
                 .sum::<f64>();
             (weights, kv, work_gib(name), npu)
         });
-    let used_gib = weights_gib + kv_gib + work + npu_gib + system_gib;
+    let model_gib = weights_gib + kv_gib + work + npu_gib;
+    let system_gib = (used_gib - model_gib).max(0.0);
     let free_gib = total_gib - used_gib;
     MemPlan {
         segments: vec![
@@ -534,7 +535,7 @@ mod tests {
             vision: Some(false),
             ..Default::default()
         };
-        let machine = machine(128, 122);
+        let machine = machine(128, 37);
         let fleet = vec![big("qwen3.8", FleetState::Running, true)];
         let plan = mem_plan(&config, &status, &machine, &fleet);
 
@@ -557,11 +558,34 @@ mod tests {
         assert!((plan.segments[1].gib - 14.4).abs() < 0.1, "kv");
         assert!((plan.segments[2].gib - 8.1).abs() < 0.01, "work");
         assert!((plan.segments[3].gib).abs() < 0.01, "npu");
-        assert!((plan.segments[4].gib - 6.0).abs() < 0.01, "system");
-        assert!((plan.segments[5].gib - 37.4).abs() < 0.1, "free");
-        assert!((plan.used_gib - 90.6).abs() < 0.1);
+        assert!((plan.segments[4].gib - 6.4).abs() < 0.1, "system");
+        assert!((plan.segments[5].gib - 37.0).abs() < 0.1, "free");
+        assert!((plan.used_gib - 91.0).abs() < 0.1);
         assert!((plan.total_gib - 128.0).abs() < 0.01);
         assert!(!plan.low);
+    }
+
+    #[test]
+    fn the_system_segment_excludes_the_model_footprint_on_a_unified_pool() {
+        let config = Config::default();
+        let status = StatusOutput {
+            model: Some(ModelKey::Qwen),
+            kv_pool_positions: Some(524_288),
+            vision: Some(false),
+            ..Default::default()
+        };
+        let machine = machine(128, 100);
+        let fleet = vec![big("qwen3.8", FleetState::Running, true)];
+        let plan = mem_plan(&config, &status, &machine, &fleet);
+
+        assert!(
+            (plan.segments[4].gib).abs() < 0.01,
+            "the model footprint already sits inside the used total, so system drops to zero"
+        );
+        assert!(
+            (plan.segments[5].gib - 100.0).abs() < 0.1,
+            "free is what meminfo calls available"
+        );
     }
 
     #[test]
