@@ -4,16 +4,18 @@
 
 **Goal:** A native GPUI desktop app that renders the "Xenon — командный центр" mockup pixel-faithfully and drives the real Halogen Flash server through the existing `xenon` library.
 
-**Architecture:** A standalone cargo package `center/` (crate `xenon-center`) with a path dependency on the `xenon` lib. One immutable `Snapshot` struct aggregates all state (server status, fleet, machine, config, updates, log) on a background thread; views are pure functions of `Snapshot` plus a `theme` module holding every design token from the mockup. User actions (start/stop/restart, model switch, config toggles) run on worker threads and never block the UI.
+**Architecture:** A standalone cargo package `center/` (crate `xenon-center`) with path dependencies on the `xenon` lib (server lifecycle, config) and the shared microcrate `crates/fleet-models` (model catalog, status-document parsing, speed-window math, hardware telemetry — extracted once by the mandara-widget workstream so center and the widget never duplicate it). The split is deliberate: the GUI never drags the engine into the server, and the server knows nothing about the GUI. One immutable snapshot aggregates all state (server status, fleet, machine, config, updates, log); a background thread publishes it as an `Arc<Snapshot>` pointer swap at 1 s cadence; views are pure functions of the snapshot plus a `theme` module holding every design token from the mockup. The UI thread never does IO. User actions (start/stop/restart, model switch, config toggles) run on worker threads.
 
-**Tech Stack:** Rust edition 2024, `gpui = "0.3.0"` (crates.io, default features: wayland + x11 + font-kit), `xenon` via `path = ".."`, tokio runtime on a background thread for the async xenon APIs, bundled OFL fonts (Onest, JetBrains Mono).
+**Tech Stack:** Rust edition 2024, `gpui = "0.3.0"` (crates.io, default features: wayland + x11 + font-kit), `xenon` + `fleet-models` via path deps, tokio runtime on a background thread for the async APIs, bundled OFL fonts (Onest, JetBrains Mono). Quality gates: `cargo +nightly fmt`, clippy pedantic + nursery, `cargo qual`.
 
 **Spec:** `center/mockup.html` — the decoded HTML mockup (1440×900 canvas, three-column grid). The packed source is `Xenon - Xenon — командный центр.html` in the repo root; `mockup.html` is its readable decode.
 
 ## Global Constraints
 
-- Do not modify any file outside `center/` — another agent is refactoring the tree; this work is additive only. Any needed change to the `xenon` lib goes to the user first.
-- Repo artifacts (code, doc comments, commits) in English. The app's UI strings are Russian exactly as in the mockup — runtime UI, not repo text.
+- Do not modify any file outside `center/` — two workstreams are active in the tree (lib refactor, mandara widget + shared crate); this work is additive only. Any needed change to the `xenon` lib or `crates/fleet-models` goes to the user / owning workstream first.
+- Shared layers — model catalog, status-document parsing, speed-window math, hardware telemetry — live in the microcrate `crates/fleet-models` (zero deps except serde, wasm32-wasip2-clean). center consumes them and never reimplements; the extraction lands before center's data tasks start.
+- Quality gates for every center commit: `cargo +nightly fmt` (`.rustfmt.toml` turns on nightly-only options), clippy pedantic + nursery at warn, `cargo qual` clean. SOLID layering: views are pure functions of the snapshot, services (poll, actions) stay separate.
+- Languages: UI texts are English by default, Russian ships as an optional locale table through the localization layer (`strings.rs`) — never hardcoded strings in views. Repo artifacts (code, doc comments, commits) stay English.
 - User-facing strings follow `MESSAGE_STYLE.md`; doc comments use `///`, never `//` outside `#[cfg(test)]`.
 - No AI attribution anywhere (RULE ZERO). Commit subject: conventional, no issue number in normal mode.
 - Every SPDX-touched source file carries the repo's MIT header (`SPDX-FileCopyrightText: 2026 RAprogramm`, `SPDX-License-Identifier: MIT`), matching `src/lib.rs`.
@@ -83,7 +85,7 @@ Not in the program at all (new work): the app itself, `theme`, `assets` (fonts +
 
 ```
 center/
-  Cargo.toml            # xenon-center; deps: gpui, xenon (path), serde, chrono
+  Cargo.toml            # xenon-center; deps: gpui, xenon (path), fleet-models (path), serde, chrono
   PLAN.md               # this file
   mockup.html           # decoded mockup, the spec
   assets/
@@ -92,9 +94,9 @@ center/
     main.rs             # Application::new().run, open_window 1440×900, title
     theme.rs            # every design token above
     assets.rs           # AssetSource over assets/, font families registered
+    strings.rs          # locale layer: English default, Russian locale table
     snapshot.rs         # Snapshot struct + build functions (pure, tested)
-    poll.rs             # background thread: tokio runtime, 5s tick, mpsc → UI
-    hwmon.rs            # sysfs/hwmon/proc readers + parsers (tested on fixtures)
+    poll.rs             # background thread: tokio runtime, 1s tick, Arc<Snapshot> swap → UI
     actions.rs          # start/stop/restart/switch/config-set on worker threads
     widgets.rs          # Panel, Lb, Chip, PressedButton, SegBar, Sparkline
     views/
@@ -117,24 +119,25 @@ Views are `RenderOnce` components (stateless — they take `&Snapshot` and closu
 **Interfaces:**
 - Produces: `theme` module with every token as `pub const` (`Color`, `Pixels`, font families as `SharedString`); `CenterView` implementing `Render` and returning a full-bleed `PAGE_BG` div.
 
-- [ ] **Step 1:** Create the package. `center/Cargo.toml`: edition 2024, `gpui = "0.3.0"`, `xenon = { path = ".." }`. If the `xenon` lib does not compile mid-refactor, comment the dependency out — Tasks 2–6 do not need it; do not fix lib files.
+- [ ] **Step 1:** Create the package. `center/Cargo.toml`: edition 2024, `gpui = "0.3.0"`, `xenon = { path = ".." }`, and `fleet-models = { path = "../crates/fleet-models" }` once the microcrate lands (comment it out until then — Tasks 1–2 do not need it). If the `xenon` lib does not compile mid-refactor, comment that dependency out too; do not fix lib files.
 - [ ] **Step 2:** Write `theme.rs` with the full token table above as constants, plus `#[cfg(test)] mod tests` asserting the exact hex values (`#0E0F0C`, `#161814`, `#2C2F28`, `#ECE9DD`, `#9A978B`, `#FF7A1A`, `#3DD6C6`, `#B7B2A0`, `#7BE07B`, `#F5B04A`).
 - [ ] **Step 3:** `main.rs`: `Application::new().run`, open one window titled «Xenon — командный центр», bounds 1440×900, root view = `PAGE_BG` div with one `.p`-styled panel. Verify the exact `open_window`/`WindowOptions` signature against `cargo doc` for gpui 0.3.0 — do not trust older snippets.
 - [ ] **Step 4:** Run `cd center && cargo test` — theme tests pass. Run `cargo run` — the window opens, dark, with one panel. This step de-risks the whole plan: if gpui 0.3.0 does not build on this Linux box, stop and report which backend (wayland/x11) failed.
 - [ ] **Step 5:** Commit: `git add center/ && git commit -m "feat: scaffold the gpui command center window" -- center/`
 
-### Task 2: Assets — fonts and logo
+### Task 2: Assets, fonts, locale
 
 **Files:**
-- Create: `center/assets/fonts/` (Onest, JetBrains Mono TTFs + `OFL.txt`), `center/src/assets.rs`
+- Create: `center/assets/fonts/` (Onest, JetBrains Mono TTFs + `OFL.txt`), `center/src/assets.rs`, `center/src/strings.rs`
 
 **Interfaces:**
-- Produces: `pub fn asset_source() -> Arc<dyn AssetSource>`; `theme::UI_FONT` / `theme::MONO_FONT` resolve through it; `pub const LOGO_SVG: &str` (the mockup's inline SVG markup, verbatim).
+- Produces: `pub fn asset_source() -> Arc<dyn AssetSource>`; `theme::UI_FONT` / `theme::MONO_FONT` resolve through it; `pub const LOGO_SVG: &str` (the mockup's inline SVG markup, verbatim); `strings::t(key) -> String` — the locale layer, English by default, Russian table carrying the mockup's texts.
 
 - [ ] **Step 1:** Download the full TTF families from Google Fonts (the subsets packed in the mockup may be incomplete). Place under `assets/fonts/` with the OFL license text.
 - [ ] **Step 2:** Implement `assets.rs` over an `AssetSource` (in-memory or `PathAssetSource`); register both families; unit test: loading `fonts/onest-regular.ttf` through the source returns non-empty bytes, and an unknown path returns an error.
-- [ ] **Step 3:** Wire the source into the app (`AssetSource` on `Application` or via the platform API for 0.3.0 — verify in docs) and set `.font(UI_FONT)` / `.font(MONO_FONT)` on the root; the window text renders in the new fonts.
-- [ ] **Step 4:** Commit: `feat: bundle the onest and jetbrains mono fonts`
+- [ ] **Step 3:** Implement `strings.rs`: a key→text map with English as the default and a Russian table; every key the views use exists in both locales (test asserts key parity); unknown key falls back to English.
+- [ ] **Step 4:** Wire the asset source into the app (`AssetSource` on `Application` or via the platform API for 0.3.0 — verify in docs) and set `.font(UI_FONT)` / `.font(MONO_FONT)` on the root; the window text renders in the new fonts.
+- [ ] **Step 5:** Commit: `feat: bundle the fonts, the logo, and the locale layer`
 
 ### Task 3: Snapshot — one struct over the xenon lib
 
@@ -142,7 +145,7 @@ Views are `RenderOnce` components (stateless — they take `&Snapshot` and closu
 - Create: `center/src/snapshot.rs`
 
 **Interfaces:**
-- Consumes: `xenon::server::{server_status, StatusOutput}`, `xenon::fleet::{view, FleetModel, FleetState}`, `xenon::model_catalog::{BIG_MODELS, SMALL_MODELS, Task, Device, memory_gib}`, `xenon::system::machine`, `xenon::config::Config`, `xenon::weights::freshness_for`, `xenon::cli::handlers::pretty_log::entries`.
+- Consumes: the shared microcrate `fleet-models` — model catalog (tasks, device classes, sizes), status-document parsing into a typed snapshot, speed-window math (`rate_since`, `prompt_window`, compact moments) — and the `xenon` lib for what stays server-side: `server::{server_status, StatusOutput}`, `fleet::{view, FleetModel, FleetState}`, `system::machine` (specs), `config::Config`, `weights::freshness_for`, `cli::handlers::pretty_log::entries`. No catalog, window-math, or sysfs code lives in center.
 - Produces:
   ```rust
   pub struct Snapshot {
@@ -155,7 +158,7 @@ Views are `RenderOnce` components (stateless — they take `&Snapshot` and closu
       pub mem: MemPlan,                        // segments: Vec<Seg{label, gib, color}>, used_gib, total_gib, low: bool
       pub updates: Vec<UpdateRow>,
       pub log: Vec<LogRow>,                    // time, tag, message
-      pub rates: Rates,                        // windowed decode/prompt from the rate.env pattern
+      pub rates: Rates,                        // windowed decode/prompt from the fleet-models window math
   }
   pub fn build(config: &Config) -> AppResult<Snapshot>;   // async, runs on the poll thread
   ```
@@ -171,8 +174,8 @@ Views are `RenderOnce` components (stateless — they take `&Snapshot` and closu
 - Create: `center/src/poll.rs`, `center/src/actions.rs`
 
 **Interfaces:**
-- `poll::spawn(interval, builder, tx)` — a std thread owning a `tokio::runtime::Runtime`, looping the snapshot builder, sending each `Snapshot`; on error it sends nothing and retries next tick (the UI keeps the last good snapshot and dims, like the mockup's stopped states). The builder is a closure parameter so tests do not touch the real server.
-- `actions::run(handle, kind)` — spawns a worker thread per action; `Action` enum starts with `Switch(ModelKey)` and `SetConfig { key, value }` (used by Tasks 8–9); `Start`, `Stop`, `Restart` are added in Task 11. The app side: `CenterView` holds `Rx<Snapshot>`; a 1s `cx.spawn` loop drains it and calls `cx.notify()`.
+- `poll::spawn(interval, builder, tx)` — a std thread owning a `tokio::runtime::Runtime`, looping the snapshot builder and publishing each result as an `Arc<Snapshot>` (pointer swap — the UI thread never blocks on IO); 1 s cadence; on error it sends nothing and retries next tick (the UI keeps the last good snapshot and dims, like the mockup's stopped states). The builder is a closure parameter so tests do not touch the real server.
+- `actions::run(handle, kind)` — spawns a worker thread per action; `Action` enum starts with `Switch(ModelKey)` and `SetConfig { key, value }` (used by Tasks 8–9); `Start`, `Stop`, `Restart` are added in Task 11. The app side: `CenterView` holds the latest `Arc<Snapshot>`; each poll delivery calls `cx.notify()`.
 
 - [ ] **Step 1:** Unit test: `poll::spawn` with a fake builder sends two snapshots and stops on channel close.
 - [ ] **Step 2:** Wire poll into `main.rs`; window shows stale-dimmed panels until the first snapshot arrives.
@@ -204,7 +207,7 @@ Views are `RenderOnce` components (stateless — they take `&Snapshot` and closu
 **Interfaces:**
 - Consumes: `Snapshot`, widgets. Produces: `pub fn top_bar(s: &Snapshot, cx: ...) -> impl IntoElement`.
 
-Layout per mockup lines 503–518: logo `Svg::data(LOGO_SVG)` 34px; title 19px/800 + subtitle 12px `MUTED` (`{machine.memory.total → ГиБ}` + CPU model); status pill (dot 10px + 14px/600 text, `PILL_ON_BG`/`PILL_OFF_BG`, «Сервер работает»/«Сервер остановлен»); version block («СЕРВЕР» / `v{version}` 15px/700 / note 12px amber-«есть X»-or-green-«актуальная» from `update_hint`/freshness); 4 KPIs (ДЕКОД ток/с, ПРЕФИЛЛ ток/с, В РАБОТЕ «in_flight / queued», КЭШ % — shows «—» until the cache counter exists); «Перезапуск» (secondary) and Run/Stop (primary: `GPU` bg when stopped, transparent when running) buttons, both disabled while an action is busy.
+Layout per mockup lines 503–518: logo `Svg::data(LOGO_SVG)` 34px; title 19px/800 + subtitle 12px `MUTED` (total memory in GiB + CPU model); status pill (dot 10px + 14px/600 text, `PILL_ON_BG`/`PILL_OFF_BG`, running/stopped texts from the locale layer); version block (label / `v{version}` 15px/700 / note 12px amber-update-available or green-current from `update_hint`/freshness); 4 KPIs (decode, prefill, in-flight/queued, cache % — the last shows «—» until the cache counter exists); Restart (secondary) and Run/Stop (primary: `GPU` bg when stopped, transparent when running) buttons, both disabled while an action is busy. Every user-visible string comes from `strings` — English default, Russian table carries the mockup texts.
 
 - [ ] **Step 1:** Implement; KPI strings format like the mockup (comma decimal separator, «—» for missing).
 - [ ] **Step 2:** Verify with the real server: start it, watch the pill, KPIs, and version note update within 5s; stop it, all fields fall to stopped states. Screenshot both states.
@@ -213,14 +216,14 @@ Layout per mockup lines 503–518: logo `Svg::data(LOGO_SVG)` 34px; title 19px/8
 ### Task 7: Hardware column
 
 **Files:**
-- Create: `center/src/hwmon.rs`, `center/src/views/hardware.rs`
+- Create: `center/src/views/hardware.rs`
 
 **Interfaces:**
-- Consumes: `hwmon::{gpu_load, gpu_clock_mhz, gpu_power_w, gpu_temp_c, cpu_load, cpu_clock_ghz}` — each `Option<f64>` reading sysfs (`/sys/class/drm/card*/device/gpu_busy_percent`, `hwmon*/` temp1_input, power1_input, freq) and `/proc/stat`; every parser is a pure `fn(&str) -> Option<f64>` tested on fixture strings. `History` ring buffer (30 samples) per metric in `CenterView`, appended each poll tick.
-- Memory panel: `MemPlan` → `SegBar` + legend rows (9px swatch, «label NN,N» GiB) + banner (`WARN_BG/WARN_FG` when `low`, else `OK_BG`/`MUTED`, mockup texts verbatim).
+- Consumes: hardware telemetry (per-device load, clock, power, temperature) from the shared `fleet-models` telemetry module — written once for center and the mandara widget; center adds no sysfs reader of its own. Center-side: a `History` ring buffer (30 samples) per metric in `CenterView`, appended each poll tick.
+- Memory panel: `MemPlan` → `SegBar` + legend rows (9px swatch, «label NN,N» GiB) + banner (`WARN_BG/WARN_FG` when `low`, else `OK_BG`/`MUTED`; texts from the locale layer, Russian values per the mockup).
 
-- [ ] **Step 1:** Failing tests: parsers on fixture sysfs contents (valid, missing file → None, garbage → None); `History` pushes drop the oldest past 30; `mem_plan` banner flips at free < 10 GiB.
-- [ ] **Step 2:** Implement readers; NPU load has no sysfs source on this kernel — the NPU card shows «МОДЕЛЕЙ N» as its first stat (mockup already does) and its load % is replaced by the model count until a source exists. Card load % for a missing reading shows «—» and a flat baseline sparkline.
+- [ ] **Step 1:** Failing tests: `History` pushes drop the oldest past 30; `mem_plan` banner flips at free < 10 GiB.
+- [ ] **Step 2:** Cards consume the telemetry readings; where a device exposes no source (NPU load has no sysfs on this kernel) the NPU card shows the model count as its first stat (mockup already does) and its load % is replaced by the model count until a source exists. A missing reading shows «—» and a flat baseline sparkline.
 - [ ] **Step 3:** Build the three cards (28px load in device color, spec line from `machine` info, 3 stat pairs ЧАСТОТА/МОЩН./ТЕМП.) + sparklines from `History`; memory panel below.
 - [ ] **Step 4:** Verify live: cards move while the server generates; memory bar matches `xenon status` figures. Screenshot.
 - [ ] **Step 5:** Commit: `feat: add the hardware column with live telemetry`
@@ -233,7 +236,7 @@ Layout per mockup lines 503–518: logo `Svg::data(LOGO_SVG)` 34px; title 19px/8
 **Interfaces:**
 - Consumes: `Snapshot.fleet` (BIG_MODELS entries with `FleetState`/`active`), config values. Produces: header («iGPU · ГЛАВНАЯ МОДЕЛЬ» + «chat · messages · responses · порт {status.port}»), 3 KV `PressedButton`s, 3 toggles (● /○ prefix per mockup), 5 model cards (name, sub + « · preview» for `is_custom`, speed line: measured tok/s when active else «—»), each card `on_click` → `actions::run(handle, Action::Switch(key))`.
 
-- [ ] **Step 1:** KV presets map to `halogen_kv_pool_positions` values 262144 / 524288 / 1048576 — confirm against `docs/how-it-works.md` before wiring; toggles write `halogen_enable_thinking`, `halogen_vision_tower`, and the cache field via `set_config_field`, then mark «применится при перезапуске» on the button (the config layer's restart semantics, per TODO.md).
+- [ ] **Step 1:** KV presets map to `halogen_kv_pool_positions` values 262144 / 524288 / 1048576 — confirm against `docs/how-it-works.md` before wiring; toggles write `halogen_enable_thinking`, `halogen_vision_tower`, and the cache field via `set_config_field`, then mark the button with the applies-on-restart notice from the locale layer (the config layer's restart semantics, per TODO.md).
 - [ ] **Step 2:** Model switch: confirm with the user's existing `use_model` flow; the card shows a busy ring while the switch runs, then the active state moves.
 - [ ] **Step 3:** Verify live: clicking a card switches the served model; KV/toggle clicks land in the config file (`xenon config list` shows them). Screenshot.
 - [ ] **Step 4:** Commit: `feat: add the main model panel with switching`
@@ -245,12 +248,12 @@ Layout per mockup lines 503–518: logo `Svg::data(LOGO_SVG)` 34px; title 19px/8
 
 **Interfaces:**
 - Produces pure, tested functions:
-  - `categories(fleet: &[FleetModel]) -> Vec<Category>` — groups NPU-device models into the mockup's 8 RU categories: Решение(Decision), Эмбеддинги(Embedding), Реранк(Rerank), Модерация(Moderation+Guard), Текст(Text), Зрение(Image),Speech(SpeechToText+TextToSpeech), Документы(Ocr); each row: label + endpoint string from the mockup table.
+  - `categories(fleet: &[FleetModel]) -> Vec<Category>` — groups NPU-device models into 8 categories: Decision, Embedding, Rerank, Moderation+Guard, Text, Image, Speech (SpeechToText+TextToSpeech), Ocr; each row: locale label + endpoint string from the mockup table (Russian values: Решения, Эмбеддинги, Реранк, Модерация, Текст, Зрение · омни, Речь, Документы · картинки).
   - `presets(fleet) -> Vec<Preset>` — Всё выкл = empty; Голос = Speech tasks; RAG = Embedding+Rerank+Moderation+Guard; Всё = all except the largest ASR/TTS variant (mockup exclusion).
   - `exclusion_toggle(current, id, fleet) -> HashSet<String>` — selecting an ASR or TTS model clears the other variant of the same task (mockup `grp` behavior).
 
 - [ ] **Step 1:** Tests for all three functions against a fixture fleet (both sizes: installed, missing, running, active).
-- [ ] **Step 2:** Render: header counter «N ИЗ M ЗАГРУЖЕНО» from fleet states, «◆» suffix from `is_custom`, chip dot per `FleetState` (Running = filled NPU, Installed = hollow NPU border, Missing = grey), chips write `halogen_npu_models` through the config layer and re-snapshot.
+- [ ] **Step 2:** Render: header counter «N of M loaded» (locale key, Russian per the mockup) from fleet states, «◆» suffix from `is_custom`, chip dot per `FleetState` (Running = filled NPU, Installed = hollow NPU border, Missing = grey), chips write `halogen_npu_models` through the config layer and re-snapshot.
 - [ ] **Step 3:** Verify live: toggling a chip changes `xenon model list` resident/installed state; a preset applies in one click. Screenshot.
 - [ ] **Step 4:** Commit: `feat: add the specialists panel with presets`
 
@@ -260,7 +263,7 @@ Layout per mockup lines 503–518: logo `Svg::data(LOGO_SVG)` 34px; title 19px/8
 - Create: `center/src/views/side.rs`
 
 **Interfaces:**
-- Updates: rows from `Snapshot.updates` (name, sub with arrow «0.21.0 → 0.23.4» amber or «· актуально» green, 92px action button); header counter «ждут: N»/«всё актуально»; footnote verbatim. Row action per D6: opening `xenon upgrade` in a terminal is out of app scope — the button is inert status, or copies the command; decide with the user, default inert.
+- Updates: rows from `Snapshot.updates` (name, sub with arrow «0.21.0 → 0.23.4» amber or «current» green, 92px action button); header counter pending/all-current; footnote from the locale layer. All texts are locale keys. Row action per D6: opening `xenon upgrade` in a terminal is out of app scope — the button is inert status, or copies the command; decide with the user, default inert.
 - Endpoints: 8 rows, dot green when the serving task is resident/running else grey, endpoint string, req/min — derived from `pretty_log::entries()` counts over the tail window (recommendation) or «—» until then.
 - Journal: `Snapshot.log` rows (time `MUTED`, tag colored by panel, message `JOURNAL_TEXT`), mono 12, auto-scroll to bottom, keep the last 7+ visible.
 
