@@ -1,0 +1,123 @@
+// SPDX-FileCopyrightText: 2026 RAprogramm <andrey.rozanov.vl@gmail.com>
+// SPDX-License-Identifier: MIT
+
+//! The locale layer: English by default, the mockup's Russian texts in a
+//! second table. Views never hardcode a string — they name a key.
+
+/// The locale a view asks for.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum Locale {
+    /// The default: English copy.
+    English,
+    /// The mockup's Russian texts.
+    Russian
+}
+
+/// The English table — the default every locale falls back to.
+const EN: &[(&str, &str)] = &[
+    ("app.name", "Xenon"),
+    ("status.running", "Server running"),
+    ("status.stopped", "Server stopped"),
+    ("version.label", "SERVER"),
+    ("version.current", "current"),
+    ("kpi.decode", "DECODE"),
+    ("kpi.prefill", "PREFILL"),
+    ("kpi.inflight", "IN FLIGHT"),
+    ("kpi.cache", "CACHE"),
+    ("unit.tok_s", "tok/s"),
+    ("unit.queue", "queue"),
+    ("action.restart", "Restart"),
+    ("action.run", "Run"),
+    ("action.stop", "Stop"),
+    ("value.missing", "—")
+];
+
+/// The Russian table — the mockup's texts.
+const RU: &[(&str, &str)] = &[
+    ("app.name", "Xenon"),
+    ("status.running", "Сервер работает"),
+    ("status.stopped", "Сервер остановлен"),
+    ("version.label", "СЕРВЕР"),
+    ("version.current", "актуальная"),
+    ("kpi.decode", "ДЕКОД"),
+    ("kpi.prefill", "ПРЕФИЛЛ"),
+    ("kpi.inflight", "В РАБОТЕ"),
+    ("kpi.cache", "КЭШ"),
+    ("unit.tok_s", "ток/с"),
+    ("unit.queue", "очередь"),
+    ("action.restart", "Перезапуск"),
+    ("action.run", "Запустить"),
+    ("action.stop", "Остановить"),
+    ("value.missing", "—")
+];
+
+/// The text a key names in one table, if the table carries it.
+fn lookup(table: &'static [(&'static str, &'static str)], key: &str) -> Option<&'static str> {
+    table
+        .iter()
+        .find(|(name, _)| *name == key)
+        .map(|(_, text)| *text)
+}
+
+/// The locale the process runs in: Russian only when explicitly asked.
+#[must_use]
+pub fn locale() -> Locale {
+    match std::env::var("XENON_CENTER_LOCALE").as_deref() {
+        Ok("ru") => Locale::Russian,
+        _ => Locale::English
+    }
+}
+
+/// The text a key names in the process locale, English as the fallback.
+#[must_use]
+pub fn t(key: &str) -> String {
+    t_in(key, locale())
+}
+
+/// The text a key names in one locale; unknown keys answer with the key.
+pub fn t_in(key: &str, locale: Locale) -> String {
+    let table = match locale {
+        Locale::English => EN,
+        Locale::Russian => RU
+    };
+    lookup(table, key)
+        .or_else(|| lookup(EN, key))
+        .map_or_else(|| key.to_string(), str::to_string)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn every_key_exists_in_both_locales() {
+        let english: std::collections::BTreeSet<_> = EN.iter().map(|(k, _)| *k).collect();
+        let russian: std::collections::BTreeSet<_> = RU.iter().map(|(k, _)| *k).collect();
+        assert_eq!(english, russian);
+        assert!(!english.is_empty());
+    }
+
+    #[test]
+    fn the_russian_table_carries_the_mockup_texts() {
+        assert_eq!(t_in("action.restart", Locale::Russian), "Перезапуск");
+        assert_eq!(t_in("status.running", Locale::Russian), "Сервер работает");
+        assert_eq!(t_in("status.stopped", Locale::Russian), "Сервер остановлен");
+        assert_eq!(t_in("kpi.decode", Locale::Russian), "ДЕКОД");
+    }
+
+    #[test]
+    fn the_english_default_has_copy() {
+        assert_eq!(t_in("action.restart", Locale::English), "Restart");
+        assert_ne!(t_in("app.name", Locale::English), "");
+    }
+
+    #[test]
+    fn an_unknown_key_falls_back_to_english_then_to_itself() {
+        assert_eq!(t_in("no.such.key", Locale::Russian), "no.such.key");
+    }
+
+    #[test]
+    fn t_answers_with_the_process_locale() {
+        assert_ne!(t("app.name"), "");
+    }
+}

@@ -4,7 +4,13 @@
 //! Every design token the command center draws with, copied from the
 //! mockup. No view hardcodes a color, radius, or size — they come from here.
 
-use gpui::{Pixels, Rgba, px};
+use gpui::{Pixels, Rgba, SharedString, px};
+
+/// The UI family the mockup sets on the page.
+pub const UI_FONT: SharedString = SharedString::new_static("Onest");
+
+/// The mono family the mockup sets on `.mono` and `.lb` text.
+pub const MONO_FONT: SharedString = SharedString::new_static("JetBrains Mono");
 
 /// The colour an rgb triple names, as gpui stores it.
 const fn rgb(r: u8, g: u8, b: u8) -> Rgba {
@@ -122,6 +128,12 @@ mod tests {
     /// The pixel value a token carries.
     fn pixels(token: Pixels) -> f32 {
         f32::from(token)
+    }
+
+    #[test]
+    fn the_font_families_match_the_mockup() {
+        assert_eq!(UI_FONT.as_ref(), "Onest");
+        assert_eq!(MONO_FONT.as_ref(), "JetBrains Mono");
     }
 
     #[test]
