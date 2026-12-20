@@ -3,12 +3,17 @@
 
 //! The xenon command center: a GPUI window over the Halogen Flash state.
 
+use std::{sync::Arc, time::Duration};
+
 use gpui::{
-    App, AppContext, Bounds, Context, IntoElement, Render, Window, WindowBounds, WindowOptions,
-    div, font, prelude::*, px, size
+    App, AppContext, AsyncApp, Bounds, Context, Entity, IntoElement, Render, Window, WindowBounds,
+    WindowOptions, div, font, prelude::*, px, size
 };
+use tokio::sync::mpsc;
+use xenon::config::load_machine_settings;
 use xenon_center::{
-    assets,
+    assets, poll,
+    snapshot::{self, Snapshot},
     theme::{
         LEFT_COLUMN, PAGE_BG, PANEL_BG, PANEL_BORDER, PANEL_PADDING, PANEL_RADIUS, UI_FONT,
         WINDOW_HEIGHT, WINDOW_WIDTH
@@ -17,10 +22,22 @@ use xenon_center::{
 
 const WINDOW_TITLE: &str = "Xenon — командный центр";
 
-struct CenterView;
+const POLL_INTERVAL: Duration = Duration::from_secs(1);
+
+const STALE_DIM: f32 = 0.45;
+
+#[derive(Default)]
+struct CenterView {
+    snapshot: Option<Arc<Snapshot>>
+}
 
 impl Render for CenterView {
     fn render(&mut self, _window: &mut Window, _cx: &mut Context<Self>) -> impl IntoElement {
+        let dim = if self.snapshot.is_some() {
+            1.0
+        } else {
+            STALE_DIM
+        };
         div().size_full().bg(PAGE_BG).font(font(UI_FONT)).child(
             div()
                 .bg(PANEL_BG)
@@ -31,8 +48,36 @@ impl Render for CenterView {
                 .m(px(48.0))
                 .w(LEFT_COLUMN)
                 .h(px(180.0))
+                .opacity(dim)
         )
     }
+}
+
+fn spawn_poll(view: Entity<CenterView>, cx: &App) {
+    let config = load_machine_settings().unwrap_or_default();
+    let (tx, mut rx) = mpsc::channel::<Arc<Snapshot>>(8);
+    let handle = poll::spawn(
+        POLL_INTERVAL,
+        move |runtime| runtime.block_on(snapshot::build(&config)),
+        tx
+    );
+    drop(handle);
+    cx.spawn(async move |cx: &mut AsyncApp| {
+        loop {
+            let Some(snapshot) = rx.recv().await else {
+                break;
+            };
+            let mut latest = snapshot;
+            while let Ok(newer) = rx.try_recv() {
+                latest = newer;
+            }
+            cx.update_entity(&view, move |v, cx| {
+                v.snapshot = Some(latest);
+                cx.notify();
+            });
+        }
+    })
+    .detach();
 }
 
 fn main() {
@@ -56,7 +101,9 @@ fn main() {
                 },
                 |window, cx| {
                     window.set_window_title(WINDOW_TITLE);
-                    cx.new(|_| CenterView)
+                    let view = cx.new(|_| CenterView::default());
+                    spawn_poll(view.clone(), cx);
+                    view
                 }
             )
             .detach();

@@ -7353,6 +7353,7 @@ dependencies = [
  "fleet-models",
  "gpui",
  "gpui_platform",
+ "tokio",
  "xenon",
 ]
 

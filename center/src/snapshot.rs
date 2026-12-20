@@ -63,7 +63,7 @@ pub struct Seg {
 }
 
 /// The memory plan of one snapshot.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Default)]
 pub struct MemPlan {
     /// The six bar segments, weights first, free last.
     pub segments:  Vec<Seg>,
@@ -76,7 +76,7 @@ pub struct MemPlan {
 }
 
 /// The four KPIs of the top bar; `None` renders as «—».
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, Copy, Default, PartialEq)]
 pub struct Kpis {
     /// The decode speed of the running server, tok/s.
     pub decode:    Option<f64>,
