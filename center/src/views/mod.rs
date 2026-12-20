@@ -7,6 +7,9 @@
 use gpui::{Pixels, px};
 
 pub mod hardware;
+pub mod models;
+pub mod side;
+pub mod specialists;
 pub mod topbar;
 
 /// The window width under which the top bar drops its secondary facts.
@@ -26,15 +29,29 @@ pub fn compact_modes(width: Pixels, height: Pixels) -> (bool, bool) {
 /// The design size the layout is drawn at: the window size at which
 /// every metric takes its written value and the scale reads 1.0.
 pub const DESIGN_WIDTH: f32 = 1440.0;
-pub const DESIGN_HEIGHT: f32 = 1024.0;
+pub const DESIGN_HEIGHT: f32 = 900.0;
 
 /// The lowest density the UI accepts: below it text stops being legible
 /// and the window stops growing content.
-pub const MIN_SCALE: f32 = 0.75;
+pub const MIN_SCALE: f32 = 0.5;
 
-/// The density multiplier every metric is scaled by: 1.0 at the design
-/// size, shrinking with the smaller of the two window ratios and
-/// clamped at both ends so the UI never upscales or turns to dust.
+/// The highest density the UI accepts: above it the metrics outgrow the
+/// page they live on.
+pub const MAX_SCALE: f32 = 1.5;
+
+/// The lowest the type scale drops: text keeps a readable floor of ninety
+/// percent of its written size even while the layout scales below it.
+pub const TEXT_MIN: f32 = 0.9;
+
+/// The highest the type scale rises: text stops growing before the
+/// metrics do, the way fluid type caps its maximum.
+pub const TEXT_MAX: f32 = 1.25;
+
+/// The density multiplier every metric is scaled by.
+///
+/// 1.0 at the design size, following the smaller of the two window
+/// ratios so the whole page grows and shrinks together like a browser
+/// zoom, clamped at both ends so the UI never turns to dust.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Scale(pub f32);
 
@@ -44,13 +61,23 @@ impl Scale {
     pub fn for_size(width: Pixels, height: Pixels) -> Self {
         let by_width = f32::from(width) / DESIGN_WIDTH;
         let by_height = f32::from(height) / DESIGN_HEIGHT;
-        Self(by_width.min(by_height).clamp(MIN_SCALE, 1.0))
+        Self(by_width.min(by_height).clamp(MIN_SCALE, MAX_SCALE))
     }
 
     /// A length measured at the density of this scale.
     #[must_use]
     pub fn px(&self, value: f32) -> Pixels {
         px(value * self.0)
+    }
+
+    /// A font size measured at the density of this scale, clamped between
+    /// the readable floor and the readable cap: the fluid-type pattern the
+    /// web writes as `clamp(min, preferred, max)`. The layout keeps
+    /// scaling past the floor while the text stops shrinking, so a narrow
+    /// window compresses the page instead of eroding the words on it.
+    #[must_use]
+    pub fn txt(&self, value: f32) -> Pixels {
+        px((value * self.0).clamp(value * TEXT_MIN, value * TEXT_MAX))
     }
 }
 
@@ -68,7 +95,7 @@ pub enum Columns {
 }
 
 /// The width the full layout needs before the right column joins.
-pub const FULL_WIDTH: Pixels = px(1400.0);
+pub const FULL_WIDTH: Pixels = px(1280.0);
 
 /// The width under which even the centre column drops.
 pub const LEFT_ONLY_WIDTH: Pixels = px(760.0);
@@ -101,10 +128,12 @@ mod tests {
 
     #[test]
     fn the_scale_tracks_the_window_and_clamps_at_both_ends() {
-        assert_eq!(Scale::for_size(px(1440.0), px(1024.0)), Scale(1.0));
-        assert_eq!(Scale::for_size(px(1296.0), px(1024.0)), Scale(0.9));
-        assert_eq!(Scale::for_size(px(942.0), px(1024.0)), Scale(0.75));
-        assert_eq!(Scale::for_size(px(1920.0), px(1080.0)), Scale(1.0));
+        assert_eq!(Scale::for_size(px(1440.0), px(900.0)), Scale(1.0));
+        assert_eq!(Scale::for_size(px(1296.0), px(900.0)), Scale(0.9));
+        assert_eq!(Scale::for_size(px(936.0), px(1024.0)), Scale(0.65));
+        assert_eq!(Scale::for_size(px(1920.0), px(1080.0)), Scale(1.2));
+        assert_eq!(Scale::for_size(px(2880.0), px(1800.0)), Scale(1.5));
+        assert_eq!(Scale::for_size(px(600.0), px(500.0)), Scale(0.5));
     }
 
     #[test]
@@ -112,6 +141,14 @@ mod tests {
         let scale = Scale(0.5);
         assert_eq!(scale.px(100.0), px(50.0));
         assert_eq!(scale.px(14.0), px(7.0));
+    }
+
+    #[test]
+    fn the_type_scale_floors_and_caps_against_the_layout_scale() {
+        let floored = f32::from(Scale(0.65).txt(12.0));
+        assert!((floored - 10.8).abs() < 0.001);
+        assert_eq!(Scale(1.0).txt(12.0), px(12.0));
+        assert_eq!(Scale(1.5).txt(12.0), px(15.0));
     }
 
     #[test]

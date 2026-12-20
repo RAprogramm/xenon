@@ -61,7 +61,52 @@ const EN: &[(&str, &str)] = &[
     ("action.restart", "Restart"),
     ("action.run", "Run"),
     ("action.stop", "Stop"),
-    ("value.missing", "—")
+    (
+        "topbar.hidden.right",
+        "Hidden: updates · endpoints · journal"
+    ),
+    ("topbar.forced.fit", "Fit to window"),
+    ("value.missing", "—"),
+    ("models.header", "iGPU · MAIN MODEL"),
+    ("models.sub", "chat · messages · responses · port %port%"),
+    ("tog.thinking", "Thinking"),
+    ("tog.vision", "Vision"),
+    ("tog.cache", "Cache"),
+    ("model.speed.none", "no data"),
+    ("model.preview", "preview"),
+    ("spec.header", "NPU · SPECIALISTS · %n% OF %m% LOADED"),
+    (
+        "spec.note",
+        "◆ — you install the weights · ASR and TTS run one at a time"
+    ),
+    ("preset.off", "All off"),
+    ("preset.voice", "Voice"),
+    ("preset.rag", "RAG"),
+    ("preset.all", "All"),
+    ("cat.decision", "Decision"),
+    ("cat.embedding", "Embeddings"),
+    ("cat.rerank", "Rerank"),
+    ("cat.moderation", "Moderation"),
+    ("cat.text", "Text"),
+    ("cat.image", "Vision"),
+    ("cat.speech", "Speech"),
+    ("cat.ocr", "Documents"),
+    ("upd.title", "UPDATES"),
+    ("upd.pending", "pending: %n%"),
+    ("upd.all", "all current"),
+    ("upd.btn.update", "Update"),
+    ("upd.btn.current", "Current"),
+    ("upd.btn.pinned", "Pinned"),
+    ("upd.btn.own", "Manual"),
+    ("upd.pinned", "pinned to %v%"),
+    ("upd.own", "licenses belong to the weight authors"),
+    (
+        "upd.footnote",
+        "Sources: CHANGELOG, Hugging Face. Statuses are examples."
+    ),
+    ("api.title", "API · ENDPOINTS"),
+    ("api.rate", "REQ/MIN"),
+    ("log.title", "JOURNAL")
 ];
 
 /// The Russian table — the mockup's texts.
@@ -112,7 +157,52 @@ const RU: &[(&str, &str)] = &[
     ("action.restart", "Перезапуск"),
     ("action.run", "Запустить"),
     ("action.stop", "Остановить"),
-    ("value.missing", "—")
+    (
+        "topbar.hidden.right",
+        "Скрыто: обновления · эндпоинты · журнал"
+    ),
+    ("topbar.forced.fit", "Подогнать под окно"),
+    ("value.missing", "—"),
+    ("models.header", "iGPU · ГЛАВНАЯ МОДЕЛЬ"),
+    ("models.sub", "chat · messages · responses · порт %port%"),
+    ("tog.thinking", "Thinking"),
+    ("tog.vision", "Vision"),
+    ("tog.cache", "Кэш"),
+    ("model.speed.none", "нет данных"),
+    ("model.preview", "preview"),
+    ("spec.header", "NPU · СПЕЦИАЛИСТЫ · %n% ИЗ %m% ЗАГРУЖЕНО"),
+    (
+        "spec.note",
+        "◆ — веса ставите вы · ASR и TTS работают по одному"
+    ),
+    ("preset.off", "Всё выкл"),
+    ("preset.voice", "Голос"),
+    ("preset.rag", "RAG"),
+    ("preset.all", "Всё"),
+    ("cat.decision", "Решения"),
+    ("cat.embedding", "Эмбеддинги"),
+    ("cat.rerank", "Реранк"),
+    ("cat.moderation", "Модерация"),
+    ("cat.text", "Текст"),
+    ("cat.image", "Зрение · омни"),
+    ("cat.speech", "Речь"),
+    ("cat.ocr", "Документы · картинки"),
+    ("upd.title", "ОБНОВЛЕНИЯ"),
+    ("upd.pending", "ждут: %n%"),
+    ("upd.all", "всё актуально"),
+    ("upd.btn.update", "Обновить"),
+    ("upd.btn.current", "Актуально"),
+    ("upd.btn.pinned", "Закреплён"),
+    ("upd.btn.own", "Вручную"),
+    ("upd.pinned", "закреплён на %v%"),
+    ("upd.own", "лицензии у авторов весов"),
+    (
+        "upd.footnote",
+        "Источники: CHANGELOG, Hugging Face. Статусы в макете — пример."
+    ),
+    ("api.title", "API · ЭНДПОИНТЫ"),
+    ("api.rate", "ЗАПР/МИН"),
+    ("log.title", "ЖУРНАЛ")
 ];
 
 /// The text a key names in one table, if the table carries it.

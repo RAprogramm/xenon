@@ -17,14 +17,31 @@ pub const FONT_PATHS: [&str; 6] = [
     "fonts/jetbrains-mono-bold.ttf"
 ];
 
-/// The logo the mockup draws inline: a rounded rect, three dots, and a curve.
-pub const LOGO_SVG: &str = concat!(
+/// The logo the mockup draws inline, split into three monochrome layers.
+///
+/// gpui paints every svg as a single tinted mask, so each colour of the
+/// mockup's mark — the cream plate, the orange dot and curve, and the two
+/// dark dots — carries its own layer and takes its colour from the style.
+pub const LOGO_SVG_BASE: &str = concat!(
     "<svg width=\"34\" height=\"34\" viewBox=\"0 0 44 44\" aria-hidden=\"true\">",
-    "<rect x=\"1.5\" y=\"1.5\" width=\"41\" height=\"41\" rx=\"12\" fill=\"#ECE9DD\"></rect>",
-    "<circle cx=\"12\" cy=\"14\" r=\"4\" fill=\"#FF7A1A\"></circle>",
-    "<circle cx=\"32\" cy=\"14\" r=\"4\" fill=\"#0E0F0C\"></circle>",
-    "<circle cx=\"22\" cy=\"31\" r=\"4\" fill=\"#0E0F0C\"></circle>",
-    "<path d=\"M12 14 C 12 26, 22 20, 22 31\" stroke=\"#FF7A1A\" stroke-width=\"2.5\" fill=\"none\"></path>",
+    "<rect x=\"1.5\" y=\"1.5\" width=\"41\" height=\"41\" rx=\"12\" fill=\"black\"></rect>",
+    "</svg>"
+);
+
+/// The accent layer: the leading dot and the curve that joins it to the
+/// bottom dot.
+pub const LOGO_SVG_ACCENT: &str = concat!(
+    "<svg width=\"34\" height=\"34\" viewBox=\"0 0 44 44\" aria-hidden=\"true\">",
+    "<circle cx=\"12\" cy=\"14\" r=\"4\" fill=\"black\"></circle>",
+    "<path d=\"M12 14 C 12 26, 22 20, 22 31\" stroke=\"black\" stroke-width=\"2.5\" fill=\"none\"></path>",
+    "</svg>"
+);
+
+/// The dark layer: the trailing dots.
+pub const LOGO_SVG_DARK: &str = concat!(
+    "<svg width=\"34\" height=\"34\" viewBox=\"0 0 44 44\" aria-hidden=\"true\">",
+    "<circle cx=\"32\" cy=\"14\" r=\"4\" fill=\"black\"></circle>",
+    "<circle cx=\"22\" cy=\"31\" r=\"4\" fill=\"black\"></circle>",
     "</svg>"
 );
 
@@ -108,8 +125,10 @@ mod tests {
 
     #[test]
     fn the_logo_is_the_mockups_markup() {
-        assert!(LOGO_SVG.starts_with("<svg"));
-        assert!(LOGO_SVG.contains("viewBox=\"0 0 44 44\""));
-        assert!(LOGO_SVG.ends_with("</svg>"));
+        for layer in [LOGO_SVG_BASE, LOGO_SVG_ACCENT, LOGO_SVG_DARK] {
+            assert!(layer.starts_with("<svg"));
+            assert!(layer.contains("viewBox=\"0 0 44 44\""));
+            assert!(layer.ends_with("</svg>"));
+        }
     }
 }

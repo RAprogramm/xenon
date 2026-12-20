@@ -9,15 +9,16 @@ use gpui::{
     px, svg
 };
 
-use super::Scale;
+use super::{Columns, Scale, columns};
 use crate::{
-    assets::LOGO_SVG,
+    actions::{self, Action},
+    assets::{LOGO_SVG_ACCENT, LOGO_SVG_BASE, LOGO_SVG_DARK},
     snapshot::Snapshot,
     strings::{self, Locale, t_in},
     theme::{
         AMBER, GPU, GREEN, HEADER_HEIGHT, KPI_SIZE, LOGO_SIZE, MONO_FONT, MONO_SIZE, MUTED,
         PAGE_BG, PANEL_BG, PANEL_BORDER, PANEL_PADDING, PANEL_RADIUS, PILL_OFF_BG, PILL_OFF_DOT,
-        PILL_ON_BG, PILL_RADIUS, SUBTITLE_SIZE, TEXT, TITLE_SIZE, UI_FONT
+        PILL_ON_BG, PILL_RADIUS, SUBTITLE_SIZE, TEXT, TITLE_SIZE, TOGGLE_ON_BG, UI_FONT
     },
     widgets::{Lb, PressedButton}
 };
@@ -86,7 +87,7 @@ fn kpi_block(label: &str, value: &str, unit: &str, min: Pixels, sc: Scale) -> Di
                 .child(
                     div()
                         .font(font(MONO_FONT))
-                        .text_size(sc.px(f32::from(KPI_SIZE)))
+                        .text_size(sc.txt(f32::from(KPI_SIZE)))
                         .font_weight(FontWeight::BOLD)
                         .text_color(TEXT)
                         .whitespace_nowrap()
@@ -96,7 +97,7 @@ fn kpi_block(label: &str, value: &str, unit: &str, min: Pixels, sc: Scale) -> Di
                 .child(
                     div()
                         .font(font(MONO_FONT))
-                        .text_size(sc.px(f32::from(MONO_SIZE)))
+                        .text_size(sc.txt(f32::from(MONO_SIZE)))
                         .text_color(MUTED)
                         .whitespace_nowrap()
                         .child(unit)
@@ -128,7 +129,7 @@ fn status_pill(running: bool, locale: Locale, sc: Scale) -> Div {
         .child(
             div()
                 .font(font(UI_FONT))
-                .text_size(sc.px(14.0))
+                .text_size(sc.txt(14.0))
                 .font_weight(FontWeight::SEMIBOLD)
                 .text_color(TEXT)
                 .whitespace_nowrap()
@@ -149,7 +150,7 @@ fn version_column(value: &str, note: &str, note_color: Rgba, locale: Locale, sc:
         .child(
             div()
                 .font(font(MONO_FONT))
-                .text_size(sc.px(15.0))
+                .text_size(sc.txt(15.0))
                 .font_weight(FontWeight::BOLD)
                 .text_color(TEXT)
                 .whitespace_nowrap()
@@ -158,7 +159,7 @@ fn version_column(value: &str, note: &str, note_color: Rgba, locale: Locale, sc:
         .child(
             div()
                 .font(font(UI_FONT))
-                .text_size(sc.px(12.0))
+                .text_size(sc.txt(12.0))
                 .text_color(note_color)
                 .whitespace_nowrap()
                 .child(note)
@@ -177,7 +178,7 @@ fn title_column(subtitle: Option<&str>, locale: Locale, sc: Scale) -> Div {
         .child(
             div()
                 .font(font(UI_FONT))
-                .text_size(sc.px(f32::from(TITLE_SIZE)))
+                .text_size(sc.txt(f32::from(TITLE_SIZE)))
                 .font_weight(FontWeight::EXTRA_BOLD)
                 .text_color(TEXT)
                 .whitespace_nowrap()
@@ -187,7 +188,7 @@ fn title_column(subtitle: Option<&str>, locale: Locale, sc: Scale) -> Div {
         column = column.child(
             div()
                 .font(font(UI_FONT))
-                .text_size(sc.px(f32::from(SUBTITLE_SIZE)))
+                .text_size(sc.txt(f32::from(SUBTITLE_SIZE)))
                 .text_color(MUTED)
                 .whitespace_nowrap()
                 .text_ellipsis()
@@ -198,24 +199,79 @@ fn title_column(subtitle: Option<&str>, locale: Locale, sc: Scale) -> Div {
     column
 }
 
+/// The mockup's mark in three tinted layers: gpui paints every svg as one
+/// monochrome mask, so the cream plate, the orange dot and curve, and the
+/// two dark dots stack as three absolutely positioned layers of one box.
+fn logo(sc: Scale) -> Div {
+    let side = sc.px(f32::from(LOGO_SIZE));
+    let layer = |data: &'static str, tint: Rgba| {
+        svg()
+            .data(data.as_bytes())
+            .size(side)
+            .text_color(tint)
+            .absolute()
+            .top(px(0.0))
+            .left(px(0.0))
+    };
+    div()
+        .relative()
+        .size(side)
+        .flex_none()
+        .child(layer(LOGO_SVG_BASE, TEXT))
+        .child(layer(LOGO_SVG_ACCENT, GPU))
+        .child(layer(LOGO_SVG_DARK, PAGE_BG))
+}
+
+/// The chip that names the panels a narrow window drops and brings them
+/// back in one click, so no region of the page hides out of sight.
+fn hidden_panels_button(forced: bool, locale: Locale, sc: Scale) -> PressedButton {
+    let (label, active) = if forced {
+        (t_in("topbar.forced.fit", locale), false)
+    } else {
+        (t_in("topbar.hidden.right", locale), true)
+    };
+    PressedButton::new(label)
+        .active(active)
+        .accent(GPU)
+        .on_bg(TOGGLE_ON_BG)
+        .on_fg(TEXT)
+        .size(sc.txt(12.0))
+        .weight(FontWeight::SEMIBOLD)
+        .pad_x(sc.px(10.0))
+        .on_click(|_, _, _| {
+            actions::toggle_panels();
+        })
+}
+
 /// The lifecycle button pair: restart, then run or stop depending on
 /// whether the server carries a model.
 fn lifecycle_buttons(s: &Snapshot, locale: Locale, sc: Scale) -> Div {
     let running = s.status.model.is_some();
+    let active = s
+        .fleet
+        .iter()
+        .find(|model| model.active)
+        .map(|model| model.name.clone());
     let run_stop = if running {
         PressedButton::new(t_in("action.stop", locale))
-            .size(sc.px(14.0))
+            .size(sc.txt(14.0))
             .weight(FontWeight::BOLD)
             .pad_x(sc.px(18.0))
+            .on_click(|_, _, _| {
+                actions::run(Action::Stop);
+            })
     } else {
         PressedButton::new(t_in("action.run", locale))
             .active(true)
             .accent(GPU)
             .on_bg(GPU)
             .on_fg(PAGE_BG)
-            .size(sc.px(14.0))
+            .size(sc.txt(14.0))
             .weight(FontWeight::BOLD)
             .pad_x(sc.px(18.0))
+            .on_click(move |_, _, _| {
+                actions::run(Action::Switch(active.clone()));
+            })
     };
     div()
         .flex()
@@ -224,9 +280,12 @@ fn lifecycle_buttons(s: &Snapshot, locale: Locale, sc: Scale) -> Div {
         .gap(sc.px(8.0))
         .child(
             PressedButton::new(t_in("action.restart", locale))
-                .size(sc.px(14.0))
+                .size(sc.txt(14.0))
                 .weight(FontWeight::SEMIBOLD)
                 .pad_x(sc.px(16.0))
+                .on_click(|_, _, _| {
+                    actions::run(Action::Restart);
+                })
         )
         .child(run_stop)
 }
@@ -317,12 +376,7 @@ pub fn top_bar(s: &Snapshot, width: Pixels, sc: Scale) -> impl IntoElement {
                 .items_center()
                 .gap(sc.px(10.0))
                 .min_w(px(0.0))
-                .child(
-                    svg()
-                        .data(LOGO_SVG.as_bytes())
-                        .size(sc.px(f32::from(LOGO_SIZE)))
-                        .flex_none()
-                )
+                .child(logo(sc))
                 .child(title_column(subtitle.as_deref(), locale, sc))
         )
         .child(status_pill(running, locale, sc));
@@ -332,6 +386,10 @@ pub fn top_bar(s: &Snapshot, width: Pixels, sc: Scale) -> impl IntoElement {
     bar = bar
         .child(div().flex_grow(1.0))
         .child(kpi_group(s, compact, locale, sc));
+    let tier = columns(width);
+    if tier != Columns::Full && (tier == Columns::NoRight || actions::panels_forced()) {
+        bar = bar.child(hidden_panels_button(actions::panels_forced(), locale, sc));
+    }
     bar.child(lifecycle_buttons(s, locale, sc))
 }
 

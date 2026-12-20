@@ -4,6 +4,7 @@
 //! The xenon command center: theme tokens now, the state shared between the
 //! window and the Halogen Flash machine from Task 3 of the plan on.
 
+pub mod actions;
 pub mod assets;
 pub mod poll;
 pub mod snapshot;

@@ -15,8 +15,8 @@ use crate::{
     snapshot::Seg,
     theme::{
         BAR_RADIUS, BORDER_BTN, BORDER_SOFT, CHIP_ON_BG, CONTROL_HEIGHT, CONTROL_RADIUS, LB_SIZE,
-        MEMORY_BAR_HEIGHT, MONO_FONT, MONO_SIZE, MUTED, NPU, PANEL_BG, PANEL_BORDER,
-        PANEL_PADDING, PANEL_RADIUS, PILL_RADIUS, SPARKLINE_FILL_OPACITY, SPARKLINE_STROKE,
+        MEMORY_BAR_HEIGHT, MONO_FONT, MUTED, NPU, PANEL_BG, PANEL_BORDER, PANEL_PADDING,
+        PANEL_RADIUS, PILL_RADIUS, SPARKLINE_FILL_OPACITY, SPARKLINE_STROKE,
         SPARKLINE_VIEWBOX_HEIGHT, TEXT, TOGGLE_ON_BG, UI_FONT
     }
 };
@@ -271,6 +271,8 @@ pub struct Chip {
     pub dot_fill:  Rgba,
     /// Whether the specialist is loaded.
     pub active:    bool,
+    /// The model name's font size, scaled by the caller.
+    pub size:      Pixels,
     /// Runs when the chip is clicked.
     pub on_click:  ClickHandler
 }
@@ -286,16 +288,19 @@ impl RenderOnce for Chip {
         let mut chip = div()
             .flex()
             .h(CONTROL_HEIGHT)
+            .w_full()
+            .min_w(px(0.0))
             .px(px(8.0))
             .rounded(CONTROL_RADIUS)
             .border_1()
             .border_color(border)
             .text_color(fg)
             .font(font(MONO_FONT))
-            .text_size(MONO_SIZE)
+            .text_size(self.size)
             .font_weight(FontWeight::BOLD)
             .gap(px(7.0))
             .items_center()
+            .overflow_hidden()
             .child(
                 div()
                     .size(px(9.0))
@@ -303,8 +308,17 @@ impl RenderOnce for Chip {
                     .border_2()
                     .border_color(self.dot_color)
                     .bg(self.dot_fill)
+                    .flex_none()
             )
-            .child(self.name);
+            .child(
+                div()
+                    .flex_grow(1.0)
+                    .min_w(px(0.0))
+                    .overflow_hidden()
+                    .whitespace_nowrap()
+                    .text_ellipsis()
+                    .child(self.name)
+            );
         chip.interactivity()
             .on_click(move |event, window, cx| on_click(event, window, cx));
         if let Some(bg) = bg {

@@ -30,7 +30,7 @@ const LOAD_WIDTH: f32 = 52.0;
 /// The minimum width of a stat value, as a share of the design width:
 /// wide enough for a three-digit reading plus its unit, so the three
 /// stat pairs hold their columns when one of them gains a digit.
-const STAT_VALUE_WIDTH: f32 = 64.0;
+const STAT_VALUE_WIDTH: f32 = 56.0;
 
 /// The load history of one metric: the newest `HISTORY_LEN` samples,
 /// the oldest dropped past the window.
@@ -104,7 +104,7 @@ fn stat(label: &str, value: &str, sc: Scale) -> Div {
         .child(
             div()
                 .font(font(MONO_FONT))
-                .text_size(sc.px(13.0))
+                .text_size(sc.txt(13.0))
                 .font_weight(FontWeight::BOLD)
                 .text_color(TEXT)
                 .whitespace_nowrap()
@@ -170,7 +170,7 @@ fn device_card(
                         .child(
                             div()
                                 .font(font(MONO_FONT))
-                                .text_size(sc.px(18.0))
+                                .text_size(sc.txt(18.0))
                                 .font_weight(FontWeight::BOLD)
                                 .text_color(TEXT)
                                 .whitespace_nowrap()
@@ -185,7 +185,7 @@ fn device_card(
                         .child(
                             div()
                                 .font(font(MONO_FONT))
-                                .text_size(sc.px(28.0))
+                                .text_size(sc.txt(28.0))
                                 .font_weight(FontWeight::BOLD)
                                 .text_color(color)
                                 .whitespace_nowrap()
@@ -195,7 +195,7 @@ fn device_card(
                         .child(
                             div()
                                 .font(font(MONO_FONT))
-                                .text_size(sc.px(13.0))
+                                .text_size(sc.txt(13.0))
                                 .text_color(MUTED)
                                 .child(SharedString::from(t_in("unit.pct", strings::locale())))
                         )
@@ -204,7 +204,7 @@ fn device_card(
         .child(
             div()
                 .font(font(UI_FONT))
-                .text_size(sc.px(12.0))
+                .text_size(sc.txt(12.0))
                 .text_color(MUTED)
                 .whitespace_nowrap()
                 .text_ellipsis()
@@ -220,8 +220,10 @@ fn device_card(
             div()
                 .flex()
                 .flex_row()
+                .flex_wrap()
                 .justify_between()
-                .gap(sc.px(6.0))
+                .gap_x(sc.px(6.0))
+                .gap_y(sc.px(4.0))
                 .children(stats.iter().map(|(label, value)| stat(label, value, sc)))
         )
 }
@@ -236,7 +238,7 @@ fn legend_item(label: &str, gib: f64, color: Rgba, sc: Scale) -> Div {
         .child(
             div()
                 .font(font(UI_FONT))
-                .text_size(sc.px(12.0))
+                .text_size(sc.txt(12.0))
                 .text_color(MUTED)
                 .whitespace_nowrap()
                 .child(SharedString::from(format!("{} {}", label, fmt(gib, 1))))
@@ -267,7 +269,7 @@ fn memory_panel(plan: &MemPlan, locale: Locale, sc: Scale) -> Div {
                 .child(
                     div()
                         .font(font(MONO_FONT))
-                        .text_size(sc.px(14.0))
+                        .text_size(sc.txt(14.0))
                         .font_weight(FontWeight::BOLD)
                         .text_color(TEXT)
                         .whitespace_nowrap()
@@ -298,7 +300,7 @@ fn memory_panel(plan: &MemPlan, locale: Locale, sc: Scale) -> Div {
         .child(
             div()
                 .font(font(UI_FONT))
-                .text_size(sc.px(12.0))
+                .text_size(sc.txt(12.0))
                 .line_height(sc.px(16.0))
                 .px(sc.px(8.0))
                 .py(sc.px(6.0))
