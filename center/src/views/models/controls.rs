@@ -96,8 +96,9 @@ fn kv_button(option: &KvOption, sc: Scale, theme: &Theme) -> PressedButton {
         .accent(theme.kv_on_fg)
         .on_bg(theme.kv_on_bg)
         .on_fg(theme.kv_on_fg)
+        .disabled(xenon::control::busy())
         .on_click(move |_, _, _| {
-            actions::run(xenon::control::Command::SetField {
+            let _ = actions::run(xenon::control::Command::SetField {
                 key:   "halogen_kv_pool_positions".to_string(),
                 value: positions.to_string()
             });
@@ -116,8 +117,9 @@ fn toggle_button(toggle: &Toggle, sc: Scale, theme: &Theme) -> PressedButton {
         .accent(theme.text)
         .on_bg(theme.toggle_on_bg)
         .on_fg(theme.text)
+        .disabled(xenon::control::busy())
         .on_click(move |_, _, _| {
-            actions::run(xenon::control::Command::SetField {
+            let _ = actions::run(xenon::control::Command::SetField {
                 key:   key.clone(),
                 value: (!on).to_string()
             });

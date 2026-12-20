@@ -153,6 +153,7 @@ pub struct PressedButton {
     size:     Pixels,
     weight:   FontWeight,
     pad_x:    Pixels,
+    disabled: bool,
     on_click: Option<ClickHandler>
 }
 
@@ -172,6 +173,7 @@ impl PressedButton {
             size: px(12.0),
             weight: FontWeight::SEMIBOLD,
             pad_x: px(10.0),
+            disabled: false,
             on_click: None
         }
     }
@@ -232,6 +234,13 @@ impl PressedButton {
         self
     }
 
+    /// Marks the button busy: dimmed, and a click does nothing.
+    #[must_use]
+    pub const fn disabled(mut self, disabled: bool) -> Self {
+        self.disabled = disabled;
+        self
+    }
+
     /// Runs the callback when the button is clicked.
     #[must_use]
     pub fn on_click(mut self, f: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static) -> Self {
@@ -248,6 +257,7 @@ impl RenderOnce for PressedButton {
             (self.theme.border_btn, self.theme.text)
         };
         let on_click = self.on_click;
+        let disabled = self.disabled;
         let mut button = div()
             .flex()
             .h(CONTROL_HEIGHT)
@@ -262,12 +272,18 @@ impl RenderOnce for PressedButton {
             .items_center()
             .child(self.label);
         button.interactivity().on_click(move |event, window, cx| {
+            if disabled {
+                return;
+            }
             if let Some(handler) = &on_click {
                 handler(event, window, cx);
             }
         });
         if self.active {
             button = button.bg(self.on_bg);
+        }
+        if disabled {
+            button = button.opacity(0.45);
         }
         button
     }
@@ -290,12 +306,15 @@ pub struct Chip {
     /// Runs when the chip is clicked.
     pub on_click:  ClickHandler,
     /// The theme the chip's state colours come from.
-    pub theme:     Theme
+    pub theme:     Theme,
+    /// Whether the chip is busy: dimmed, and a click does nothing.
+    pub disabled:  bool
 }
 
 impl RenderOnce for Chip {
     fn render(self, _window: &mut Window, _cx: &mut App) -> impl IntoElement {
         let on_click = self.on_click;
+        let disabled = self.disabled;
         let (bg, border, fg) = if self.active {
             (Some(self.theme.chip_on_bg), self.theme.npu, self.theme.text)
         } else {
@@ -335,10 +354,17 @@ impl RenderOnce for Chip {
                     .text_ellipsis()
                     .child(self.name)
             );
-        chip.interactivity()
-            .on_click(move |event, window, cx| on_click(event, window, cx));
+        chip.interactivity().on_click(move |event, window, cx| {
+            if disabled {
+                return;
+            }
+            on_click(event, window, cx);
+        });
         if let Some(bg) = bg {
             chip = chip.bg(bg);
+        }
+        if disabled {
+            chip = chip.opacity(0.45);
         }
         chip
     }

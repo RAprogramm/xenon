@@ -190,12 +190,13 @@ pub(super) fn category_row(
                                 on_click: Rc::new(move |_, _, _| {
                                     let next =
                                         super::selection::exclusion_toggle(&current, &id, &fleet);
-                                    actions::run(xenon::control::Command::SetField {
+                                    let _ = actions::run(xenon::control::Command::SetField {
                                         key:   "halogen_npu_models".to_string(),
                                         value: join_npu(&next)
                                     });
                                 }),
-                                theme: *theme
+                                theme: *theme,
+                                disabled: xenon::control::busy()
                             })
                         }))
                 }))

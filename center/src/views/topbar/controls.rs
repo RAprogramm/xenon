@@ -56,8 +56,9 @@ pub(super) fn lifecycle_buttons(s: &Snapshot, locale: Locale, sc: Scale) -> Div 
             .size(sc.txt(14.0))
             .weight(FontWeight::BOLD)
             .pad_x(sc.px(18.0))
+            .disabled(xenon::control::busy())
             .on_click(|_, _, _| {
-                actions::run(xenon::control::Command::Stop);
+                let _ = actions::run(xenon::control::Command::Stop);
             })
     } else {
         PressedButton::new(t_in("action.run", locale), th)
@@ -68,8 +69,9 @@ pub(super) fn lifecycle_buttons(s: &Snapshot, locale: Locale, sc: Scale) -> Div 
             .size(sc.txt(14.0))
             .weight(FontWeight::BOLD)
             .pad_x(sc.px(18.0))
+            .disabled(xenon::control::busy())
             .on_click(move |_, _, _| {
-                actions::run(xenon::control::Command::Serve(active.clone()));
+                let _ = actions::run(xenon::control::Command::Serve(active.clone()));
             })
     };
     div()
@@ -82,8 +84,9 @@ pub(super) fn lifecycle_buttons(s: &Snapshot, locale: Locale, sc: Scale) -> Div 
                 .size(sc.txt(14.0))
                 .weight(FontWeight::SEMIBOLD)
                 .pad_x(sc.px(16.0))
+                .disabled(xenon::control::busy())
                 .on_click(|_, _, _| {
-                    actions::run(xenon::control::Command::Restart);
+                    let _ = actions::run(xenon::control::Command::Restart);
                 })
         )
         .child(run_stop)

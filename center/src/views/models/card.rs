@@ -116,7 +116,7 @@ fn card_view(card: &ModelCard, ringing: bool, sc: Scale, theme: &Theme) -> Div {
         );
     card.interactivity().on_click(move |_, _, _| {
         actions::note_pending(&key);
-        actions::run(xenon::control::Command::Serve(Some(key.clone())));
+        let _ = actions::run(xenon::control::Command::Serve(Some(key.clone())));
     });
     card
 }

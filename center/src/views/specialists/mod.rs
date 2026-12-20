@@ -93,8 +93,9 @@ pub fn specialists_panel(s: &Snapshot, sc: Scale) -> impl IntoElement {
                                 .accent(th.gpu)
                                 .on_bg(th.chip_on_bg)
                                 .on_fg(th.text)
+                                .disabled(xenon::control::busy())
                                 .on_click(move |_, _, _| {
-                                    actions::run(xenon::control::Command::SetField {
+                                    let _ = actions::run(xenon::control::Command::SetField {
                                         key:   "halogen_npu_models".to_string(),
                                         value: join_npu(&names)
                                     });

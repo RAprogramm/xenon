@@ -101,17 +101,57 @@ pub fn toggle_panels() -> bool {
 
 /// Hands one command to the control layer on a thread of its own, away
 /// from the render loop and from the poll thread.
-pub fn run(command: Command) {
+///
+/// A click while another command still runs is refused: the executor
+/// serialises, and the UI disables its buttons, so a double click never
+/// queues a second run. Returns whether the command was accepted.
+#[must_use]
+pub fn run(command: Command) -> bool {
+    if control::busy() {
+        return false;
+    }
     thread::spawn(move || control::apply(&command));
+    true
 }
 
 #[cfg(test)]
 mod tests {
-    use std::collections::HashSet;
+    use std::{
+        collections::HashSet,
+        sync::{
+            Arc,
+            atomic::{AtomicBool, Ordering}
+        }
+    };
 
     use super::{
-        clear_pending, join_npu, note_pending, panels_forced, pending, split_npu, toggle_panels
+        clear_pending, join_npu, note_pending, panels_forced, pending, run, split_npu,
+        toggle_panels
     };
+
+    #[test]
+    fn a_command_during_a_running_one_is_refused() {
+        let refused = Arc::new(AtomicBool::new(false));
+        let refused_inside = Arc::clone(&refused);
+        let _ = xenon::control::run_serialized(
+            &xenon::control::Command::Navigate("test".to_string()),
+            |_: &xenon::control::Command| {
+                refused_inside.store(
+                    !run(xenon::control::Command::Navigate("nested".to_string())),
+                    Ordering::Release
+                );
+                Ok(())
+            }
+        );
+        assert!(
+            refused.load(Ordering::Acquire),
+            "a nested click while busy is refused"
+        );
+        assert!(
+            run(xenon::control::Command::Navigate("idle".to_string())),
+            "a click once idle is accepted"
+        );
+    }
 
     #[test]
     fn the_npu_list_round_trips_through_one_config_value() {
