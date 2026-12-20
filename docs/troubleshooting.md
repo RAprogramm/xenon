@@ -3,7 +3,7 @@
 Quick fixes first:
 
 - **Do not use sudo** — `xenon init`, `xenon upgrade`, and `xenon model use` must run as your normal user. Rootless podman owns the container; root would write models to `/root/models`.
-- **Container name in use** — a previous run left a stopped Halogen Flash model container (for example `halogen-flash`): `xenon stop` removes stopped leftovers, then start again.
+- **Container name in use** — a power-off with the server up leaves the model container and its search sidecar stopped. `xenon start` removes the pair on its own; `xenon stop` does the same by hand, then start again.
 - **Port in use** — change `PORT` in the configuration file or stop whatever holds it.
 - **Kernel too old** — the engine needs kernel 7.0+. `xenon init` refuses to continue on an older running kernel; boot a newer one first.
 - **WSL2 is not a supported host.** The engine runs on the amdgpu/KFD stack; the GPU registration is refused there. Boot native Linux on the same hardware.
@@ -103,3 +103,25 @@ fixed when the session starts, so it does not apply to the terminal you ran
   bare base64.
 - **Check what the running build accepts**: `GET /health` reports whether
   images are accepted and why not.
+
+## Voice
+
+- **The assistant answers in another language or "ignores" the wake word** —
+  the transcription model guesses the language of short audio, and a bare wake
+  word may come back as `Csinon` or another tongue. `ASR_LANGUAGE` (ru) pins
+  the language; the wake matcher accepts close forms, so «зенон» and
+  «ксинон» both work.
+- **"The recording carried no recognizable speech"** — the turn had no speech
+  above the floor. The failed recording is kept for diagnosis, the path is in
+  the log (`/tmp/xenon-voice-<pid>/failed-<pid>.wav`); transcribe it by hand to
+  compare.
+- **A voice switch is lost after a restart** — the switch is written to
+  config.env (`VOICE=…`) with the ordinary config rewrite; check
+  `grep ^VOICE ~/.config/xenon/config.env`.
+- **The reply takes long** — the daemon log prints the stage timings
+  (`Recorded X s, transcribed in Y s`, `Reply in Z s`); tool turns add model
+  rounds. A request with «подумай» reasons first by design: a filler is
+  spoken while it thinks.
+- **Barge-in cuts itself off or never fires** — tune `BARGE_DELAY_MS`
+  (180 ms by default): raise it when the speaker's own voice trips the
+  canceller, lower it when a real interruption is missed.

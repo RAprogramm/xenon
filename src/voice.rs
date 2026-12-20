@@ -1,0 +1,1114 @@
+// SPDX-FileCopyrightText: 2026 RAprogramm <andrey.rozanov.vl@gmail.com>
+// SPDX-License-Identifier: MIT
+
+//! The voice loop: the microphone in, the speaker out, the Flash model
+//! between.
+//!
+//! The speech models serve on the NPU beside the Flash model, behind the
+//! same port: a recording goes to `/v1/audio/transcriptions`, a reply goes
+//! out through `/v1/audio/speech`, streamed into the player as it is made.
+//! The recording ends on silence, the way a listener would; the devices
+//! are captured and played in the process, by [`audio`].
+
+pub mod agent;
+pub mod audio;
+pub mod vad;
+
+use std::{path::PathBuf, time::Duration};
+
+use tokio::task::spawn_blocking;
+
+use crate::{
+    cli::output::{info, ok},
+    config::Config,
+    error::{AppError, AppResult},
+    http::{MULTIPART_BOUNDARY, client_with_timeout, get, multipart},
+    server::server_answers
+};
+
+/// The speech-to-text model the server serves, in the order preferred.
+const ASR_MODELS: &[&str] = &["qwen3-asr-0.6b", "qwen3-asr-1.7b"];
+
+/// The text-to-speech model the server serves, in the order preferred.
+const TTS_MODELS: &[&str] = &["qwen3-tts-0.6b-customvoice", "qwen3-tts-1.7b-customvoice"];
+
+/// The phrases a spoken request carries when it asks for reasoning.
+const THINK_TRIGGERS: &[&str] = &["подумай", "думай", "поразмысли", "хорошенько"];
+
+/// What the assistant says while it reasons; the turns rotate through
+/// them, so the same phrase does not repeat every time.
+const THINK_FILLERS: &[&str] = &[
+    "Дай подумаю.",
+    "Секунду, сейчас подумаю.",
+    "Сейчас прикину."
+];
+
+/// The filler for one thinking turn, rotating over the session's turns.
+#[must_use]
+pub fn filler(turns: usize) -> &'static str {
+    THINK_FILLERS
+        .get(turns % THINK_FILLERS.len())
+        .copied()
+        .unwrap_or("Дай подумаю.")
+}
+
+/// Split a spoken request into the clean task and the thinking flag.
+///
+/// The trigger words ask for reasoning and come off the task; a request
+/// that is only the trigger stays whole and answers as a normal question.
+#[must_use]
+pub fn extract_thinking(heard: &str) -> (String, bool) {
+    let lower = heard.to_lowercase();
+    if !THINK_TRIGGERS.iter().any(|trigger| lower.contains(trigger)) {
+        return (heard.to_string(), false);
+    }
+    let cleaned: Vec<&str> = heard
+        .split_whitespace()
+        .filter(|word| {
+            let lower = word.to_lowercase();
+            !THINK_TRIGGERS.iter().any(|trigger| lower.contains(trigger))
+        })
+        .collect();
+    let cleaned = cleaned.join(" ");
+    if cleaned.is_empty() {
+        (heard.to_string(), false)
+    } else {
+        (cleaned, true)
+    }
+}
+
+/// The words that end the talk loop, spoken or typed.
+const STOP_WORDS: &[&str] = &["stop", "exit", "quit", "стоп", "выход", "хватит", "пока"];
+
+/// How long a transcription may take.
+const TRANSCRIBE_TIMEOUT: Duration = Duration::from_secs(120);
+
+/// How long a chat reply may take.
+const CHAT_TIMEOUT: Duration = Duration::from_secs(300);
+
+/// The timeout the agent loop's chat calls take.
+pub(super) const fn chat_timeout() -> Duration {
+    CHAT_TIMEOUT
+}
+
+/// The timeout the decider's routing call takes.
+pub(super) const fn decide_timeout() -> Duration {
+    Duration::from_secs(30)
+}
+
+/// The timeout one web search takes.
+pub(super) const fn web_timeout() -> Duration {
+    Duration::from_secs(30)
+}
+
+/// The timeout one picture render takes.
+pub(super) const fn image_timeout() -> Duration {
+    Duration::from_secs(300)
+}
+
+/// How long a speech render may take.
+const SPEECH_TIMEOUT: Duration = Duration::from_secs(120);
+
+/// The turns of the conversation the model sees, oldest dropped first.
+const HISTORY_TURNS: usize = 10;
+
+/// What one voice command does.
+#[derive(Debug, Clone)]
+pub enum VoiceCommand {
+    /// Record, transcribe, chat, and speak the reply, until Ctrl-C.
+    Talk,
+    /// Listen for the wake word; a turn starts after it.
+    Daemon,
+    /// Speak one text on the speaker.
+    Say {
+        /// The text to speak.
+        text:  String,
+        /// The preset voice the speech model renders with.
+        voice: String
+    },
+    /// Record, transcribe, and print what it hears.
+    Hear
+}
+
+/// Run one voice command.
+///
+/// # Errors
+///
+/// Returns an error when the server does not answer, the host misses the
+/// audio devices, or a request fails.
+pub async fn run(config: &Config, command: VoiceCommand) -> AppResult<()> {
+    match command {
+        VoiceCommand::Talk => talk(config).await,
+        VoiceCommand::Daemon => daemon(config).await,
+        VoiceCommand::Say {
+            text,
+            voice
+        } => say(config, &text, &voice).await,
+        VoiceCommand::Hear => hear(config).await
+    }
+}
+
+/// Record, transcribe, chat, and speak the reply, until Ctrl-C or a stop
+/// word.
+///
+/// The conversation stays in memory for the loop's life, so the model
+/// answers with the earlier turns in view.
+async fn talk(config: &Config) -> AppResult<()> {
+    let mut session = Session::prepare(config).await?;
+    info("Talking. Press Ctrl-C to leave, or say stop.");
+    let mut history: Vec<(String, String)> = Vec::new();
+    loop {
+        let heard = session.listen().await?;
+        if stop_word(&heard) {
+            ok("Stopped.");
+            return Ok(());
+        }
+        info(&format!("Heard: {heard}"));
+        let (task, forced) = extract_thinking(&heard);
+        let reply = session.respond(&task, &history, forced).await?;
+        history.push((heard, reply.clone()));
+        history.truncate(HISTORY_TURNS);
+        let voice = session.voice.clone();
+        session.speak(&voice, &reply).await?;
+    }
+}
+
+/// Speak one text on the speaker.
+async fn say(config: &Config, text: &str, voice: &str) -> AppResult<()> {
+    let session = Session::prepare(config).await?;
+    session.speak(voice, text).await?;
+    Ok(())
+}
+
+/// Record, transcribe, and print what it hears.
+async fn hear(config: &Config) -> AppResult<()> {
+    let session = Session::prepare(config).await?;
+    let heard = session.listen().await?;
+    ok(&format!("Heard: {heard}"));
+    Ok(())
+}
+
+/// Everything one session needs: the server, the models, the speaking
+/// voice, and the work directory the audio lands in.
+struct Session {
+    pub(super) port:    u16,
+    pub(super) api_key: String,
+    asr:                String,
+    tts:                String,
+    pub(super) chat_id: String,
+    pub(super) voice:   String,
+    end_silence_ms:     u64,
+    min_record_ms:      u64,
+    turns:              usize,
+    barge:              bool,
+    barge_delay_ms:     u64,
+    mic:                cpal::Device,
+    speaker:            String,
+    source:             std::path::PathBuf,
+    asr_language:       String,
+    work_dir:           PathBuf
+}
+
+impl Session {
+    /// Check the server, resolve the models, and make the work directory.
+    ///
+    /// The chat model is the first non-speech id the server lists; the
+    /// speech models are picked from the same list, so a machine that
+    /// serves the 1.7B sizes gets those.
+    async fn prepare(config: &Config) -> AppResult<Self> {
+        let port = config.server_port();
+        let api_key = config.api_key_or_empty();
+        if !server_answers(port, &api_key).await? {
+            return Err(AppError::Generic {
+                message: "The server is not running. Start it: xenon start".to_string()
+            });
+        }
+        let work_dir = std::env::temp_dir().join(format!("xenon-voice-{}", std::process::id()));
+        std::fs::create_dir_all(&work_dir)?;
+        let (mic, _mic_name) = audio::input_device_for(&config.get_string(
+            "VOICE_INPUT_DEVICE",
+            "VOICE_INPUT_DEVICE",
+            ""
+        ))?;
+        let (_output, speaker_name) = audio::output_device_for(&config.get_string(
+            "VOICE_OUTPUT_DEVICE",
+            "VOICE_OUTPUT_DEVICE",
+            ""
+        ))?;
+        let listed = listed_models(port, &api_key).await;
+        let session = Self {
+            port,
+            api_key,
+            asr: pick_model(&listed, ASR_MODELS).ok_or_else(|| missing_model(ASR_MODELS[0]))?,
+            tts: pick_model(&listed, TTS_MODELS).ok_or_else(|| missing_model(TTS_MODELS[0]))?,
+            chat_id: listed
+                .iter()
+                .find(|id| !speech_model(id))
+                .cloned()
+                .unwrap_or_else(|| "halogen-flash".to_string()),
+            voice: config
+                .get_string("VOICE", "VOICE", "serena")
+                .trim()
+                .to_lowercase(),
+            end_silence_ms: config.get("VOICE_SILENCE_MS", "VOICE_SILENCE_MS", 1_200),
+            min_record_ms: config.get("VOICE_MIN_RECORD_MS", "VOICE_MIN_RECORD_MS", 1_200),
+            turns: 0,
+            barge: config.get("BARGE_IN", "BARGE_IN", false),
+            barge_delay_ms: config.get("BARGE_DELAY_MS", "BARGE_DELAY_MS", 180),
+            mic: mic.clone(),
+            speaker: speaker_name,
+            source: crate::config::source_path(),
+            asr_language: config
+                .get_string("ASR_LANGUAGE", "ASR_LANGUAGE", "")
+                .trim()
+                .to_string(),
+            work_dir
+        };
+        Ok(session)
+    }
+
+    /// Answer one spoken request: the decider routes it, the tool loop or
+    /// the plain reply answers it, and the voice switch is kept for the
+    /// turns that follow.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when a request to the server fails.
+    async fn respond(
+        &mut self,
+        heard: &str,
+        history: &[(String, String)],
+        forced: bool
+    ) -> AppResult<String> {
+        let (tool, auto_think) = agent::route(self.port, &self.api_key, heard).await;
+        let think = forced || auto_think;
+        let outcome = if tool {
+            agent::respond(
+                self.port,
+                &self.api_key,
+                &self.chat_id,
+                &self.voice,
+                heard,
+                history
+            )
+            .await?
+        } else {
+            if think {
+                let voice = self.voice.clone();
+                self.speak(&voice, filler(self.turns)).await?;
+            }
+            self.turns += 1;
+            agent::Outcome {
+                text:  self.reply(heard, history, think).await?,
+                voice: self.voice.clone()
+            }
+        };
+        let previous = self.voice.clone();
+        self.voice = outcome.voice;
+        if self.voice != previous {
+            let saved = persist_voice(&self.source, &self.voice);
+            match saved {
+                Ok(()) => {}
+                Err(error) => {
+                    crate::cli::output::warn(&format!("The voice switch did not save: {error}"));
+                }
+            }
+        }
+        Ok(outcome.text)
+    }
+
+    /// Record until the voice falls silent, transcribe, return the text.
+    ///
+    /// A desktop notification with the system sound marks the moment to
+    /// speak — the channel the machine already has, no tone generation.
+    async fn listen(&self) -> AppResult<String> {
+        let recording = self.work_dir.join("recording.wav");
+        let _ = notify_rust::Notification::new()
+            .summary("Xenon")
+            .body("Говорите — запись началась.")
+            .sound_name("message-new-instant")
+            .show();
+        info("Listening... speak after the notification; silence ends the turn.");
+        let silence = self.end_silence_ms;
+        let floor_ms = self.min_record_ms;
+        let mic = self.mic.clone();
+        let began = std::time::Instant::now();
+        let recorded = spawn_blocking(move || audio::record_turn(&mic, None, silence, floor_ms))
+            .await
+            .map_err(|error| AppError::Generic {
+                message: format!("The recording task failed: {error}")
+            })??;
+        let recorded = recorded.ok_or_else(|| AppError::Generic {
+            message: "The recording ended before any speech.".to_string()
+        })?;
+        let peak = recorded
+            .samples
+            .iter()
+            .map(|sample| sample.abs())
+            .max()
+            .unwrap_or(0);
+        if peak < 200 {
+            crate::cli::output::warn(&format!(
+                "The recording is almost silent (peak {peak} of 32768) — check the microphone input."
+            ));
+        }
+        write_wav(&recording, &recorded)?;
+        let transcribe_began = std::time::Instant::now();
+        let transcript = self.transcribe(&recording).await?;
+        let transcribe_secs = transcribe_began.elapsed().as_secs_f32();
+        let recorded_secs = began.elapsed().as_secs_f32().max(transcribe_secs) - transcribe_secs;
+        info(&format!(
+            "Recorded {recorded_secs:.1} s, transcribed in {transcribe_secs:.1} s."
+        ));
+        if transcript.is_empty() {
+            let seconds =
+                recorded.samples.len() / usize::try_from(recorded.sample_rate).unwrap_or(1);
+            let kept = self
+                .work_dir
+                .join(format!("failed-{}.wav", std::process::id()));
+            let _ = std::fs::rename(&recording, &kept);
+            crate::cli::output::warn(&format!(
+                "The recording carried no recognizable speech (peak {peak}, {seconds} s, \
+                 {} Hz). Kept for diagnosis: {}",
+                recorded.sample_rate,
+                kept.display()
+            ));
+        } else {
+            let _ = std::fs::remove_file(&recording);
+        }
+        Ok(transcript)
+    }
+
+    /// The follow-up listen: the window after a reply, no wake word.
+    ///
+    /// `None` means nobody spoke within the window; an empty transcript
+    /// counts the same way.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the recording or the transcription fails.
+    async fn listen_follow_up(&self, secs: u64) -> AppResult<Option<String>> {
+        let recording = self.work_dir.join("follow-up.wav");
+        let wait = match secs {
+            0 => None,
+            secs => Some(Duration::from_secs(secs))
+        };
+        let silence = self.end_silence_ms;
+        let floor_ms = self.min_record_ms;
+        let mic = self.mic.clone();
+        let recorded = spawn_blocking(move || audio::record_turn(&mic, wait, silence, floor_ms))
+            .await
+            .map_err(|error| AppError::Generic {
+                message: format!("The recording task failed: {error}")
+            })??;
+        let Some(recorded) = recorded else {
+            return Ok(None);
+        };
+        write_wav(&recording, &recorded)?;
+        let transcript = self.transcribe(&recording).await?;
+        let _ = std::fs::remove_file(&recording);
+        Ok(if transcript.is_empty() {
+            None
+        } else {
+            Some(transcript)
+        })
+    }
+
+    /// Transcribe captured samples: the speech a person spoke over the
+    /// assistant's own reply.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the file or the transcription fails.
+    async fn transcribe_samples(&self, captured: &audio::Recording) -> AppResult<String> {
+        let path = self.work_dir.join("interrupted.wav");
+        write_wav(&path, captured)?;
+        let transcript = self.transcribe(&path).await?;
+        let _ = std::fs::remove_file(&path);
+        Ok(transcript)
+    }
+
+    /// Send the recording to the speech-to-text model.
+    async fn transcribe(&self, recording: &std::path::Path) -> AppResult<String> {
+        let client = client_with_timeout(TRANSCRIBE_TIMEOUT)?;
+        let url = format!("http://127.0.0.1:{}/v1/audio/transcriptions", self.port);
+        let body = build_multipart(&self.asr, recording, &self.asr_language)?;
+        let mut request = client
+            .post(&url)
+            .header(
+                "Content-Type",
+                format!("multipart/form-data; boundary={MULTIPART_BOUNDARY}")
+            )
+            .body(body);
+        if !self.api_key.is_empty() {
+            request = request.header("Authorization", format!("Bearer {}", self.api_key));
+        }
+        let response = request.send().await?;
+        let payload: serde_json::Value = response.error_for_status()?.json().await?;
+        Ok(payload
+            .get("text")
+            .and_then(serde_json::Value::as_str)
+            .unwrap_or_default()
+            .trim()
+            .to_string())
+    }
+
+    /// Ask the Flash model, with the earlier turns in view.
+    ///
+    /// Thinking is off and the answer is bounded, so a spoken reply comes
+    /// in seconds, not minutes; a thinking turn reasons first, and the
+    /// reasoning never reaches the speaker.
+    async fn reply(
+        &self,
+        heard: &str,
+        history: &[(String, String)],
+        think: bool
+    ) -> AppResult<String> {
+        let client = client_with_timeout(CHAT_TIMEOUT)?;
+        let url = format!("http://127.0.0.1:{}/v1/chat/completions", self.port);
+        let mut messages = Vec::new();
+        for (heard, reply) in history {
+            messages.push(serde_json::json!({"role": "user", "content": heard}));
+            messages.push(serde_json::json!({"role": "assistant", "content": reply}));
+        }
+        messages.push(serde_json::json!({"role": "user", "content": heard}));
+        let body = serde_json::json!({
+            "model": self.chat_id,
+            "messages": messages,
+            "max_tokens": if think { 4096 } else { 2048 },
+            "chat_template_kwargs": {"enable_thinking": think}
+        });
+        let response = post(&client, &url, &self.api_key, &body).await?;
+        let payload: serde_json::Value = response.error_for_status()?.json().await?;
+        Ok(payload
+            .pointer("/choices/0/message/content")
+            .and_then(serde_json::Value::as_str)
+            .unwrap_or_default()
+            .to_string())
+    }
+
+    /// Render the text and stream the audio into the player as it is made.
+    ///
+    /// The request asks for streaming PCM — the audio arrives frame by
+    /// frame, and the device starts on the first frames instead of after
+    /// the whole render.
+    async fn speak(&self, voice: &str, text: &str) -> AppResult<Option<audio::Recording>> {
+        let spoken = speech_text(text);
+        if spoken.is_empty() {
+            return Ok(None);
+        }
+        let client = client_with_timeout(SPEECH_TIMEOUT)?;
+        let url = format!("http://127.0.0.1:{}/v1/audio/speech", self.port);
+        let body = serde_json::json!({
+            "model": self.tts,
+            "input": spoken,
+            "voice": voice,
+            "response_format": "pcm",
+            "stream": true
+        });
+        let mut response = post(&client, &url, &self.api_key, &body)
+            .await?
+            .error_for_status()?;
+        let (sender, receiver) = std::sync::mpsc::sync_channel::<AppResult<Vec<u8>>>(32);
+        let player = spawn_blocking(move || audio::play_stream(receiver.into_iter()));
+        info("Speaking...");
+        if self.barge {
+            use std::sync::{
+                Arc, Mutex,
+                atomic::{AtomicBool, Ordering}
+            };
+            let ended = Arc::new(AtomicBool::new(false));
+            let barge = Arc::new(AtomicBool::new(false));
+            let render: Arc<Mutex<Vec<i16>>> = Arc::new(Mutex::new(Vec::new()));
+            let mic = self.mic.clone();
+            let delay = i32::try_from(self.barge_delay_ms).unwrap_or(180);
+            let monitor = spawn_blocking({
+                let render = Arc::clone(&render);
+                let ended = Arc::clone(&ended);
+                let barge = Arc::clone(&barge);
+                move || {
+                    audio::listen_during_playback(
+                        &mic,
+                        render.as_ref(),
+                        ended.as_ref(),
+                        barge.as_ref(),
+                        delay
+                    )
+                }
+            });
+            while let Some(chunk) = response.chunk().await? {
+                if let Ok(mut queue) = render.lock() {
+                    queue.extend(pcm_of(&chunk));
+                }
+                if sender.send(Ok(chunk.to_vec())).is_err() {
+                    break;
+                }
+                if barge.load(Ordering::Relaxed) {
+                    break;
+                }
+            }
+            drop(sender);
+            ended.store(true, Ordering::Relaxed);
+            let heard = monitor.await.map_err(|error| AppError::Generic {
+                message: format!("The barge monitor failed: {error}")
+            })??;
+            player.await.map_err(|error| AppError::Generic {
+                message: format!("The playback task failed: {error}")
+            })??;
+            return Ok(heard);
+        }
+        while let Some(chunk) = response.chunk().await? {
+            if sender.send(Ok(chunk.to_vec())).is_err() {
+                break;
+            }
+        }
+        drop(sender);
+        player.await.map_err(|error| AppError::Generic {
+            message: format!("The playback task failed: {error}")
+        })??;
+        Ok(None)
+    }
+}
+
+/// The little-endian i16 samples a TTS chunk carries.
+fn pcm_of(chunk: &[u8]) -> Vec<i16> {
+    let pairs = chunk.len() / 2;
+    (0..pairs)
+        .map(|index| {
+            let byte = index * 2;
+            i16::from_le_bytes([chunk[byte], chunk[byte + 1]])
+        })
+        .collect()
+}
+
+/// Save the switched voice into the configuration, so a restart keeps it.
+///
+/// # Arguments
+///
+/// * `path` — the settings file the change lands in.
+/// * `voice` — the preset the user asked for.
+///
+/// # Errors
+///
+/// Returns an error when the file cannot be read or written.
+fn persist_voice(path: &std::path::Path, voice: &str) -> AppResult<()> {
+    let mut config = Config::load(path)?;
+    if !crate::config::fields::try_set_all(
+        &mut config,
+        "VOICE",
+        voice,
+        &path.display().to_string()
+    )? {
+        return Err(AppError::Generic {
+            message: format!("VOICE names no setting: {voice}")
+        });
+    }
+    crate::config::loader::rewrite_config_key(path, "VOICE", voice)?;
+    Ok(())
+}
+
+/// Write the recorded samples as a WAV file, by `hound`.
+fn write_wav(path: &std::path::Path, recorded: &audio::Recording) -> AppResult<()> {
+    let refused = |error: hound::Error| AppError::Generic {
+        message: format!("The recording cannot be written: {error}")
+    };
+    let spec = hound::WavSpec {
+        channels:        1,
+        sample_rate:     recorded.sample_rate,
+        bits_per_sample: 16,
+        sample_format:   hound::SampleFormat::Int
+    };
+    let mut writer = hound::WavWriter::create(path, spec).map_err(refused)?;
+    for sample in &recorded.samples {
+        writer.write_sample(*sample).map_err(refused)?;
+    }
+    writer.finalize().map_err(refused)?;
+    Ok(())
+}
+
+/// Read the recording and wrap it into the multipart body the server
+/// takes; a set language rides as its own field.
+fn build_multipart(
+    model: &str,
+    recording: &std::path::Path,
+    language: &str
+) -> AppResult<Vec<u8>> {
+    let content = std::fs::read(recording)?;
+    let mut body = multipart("model", model, "audio.wav", "audio/wav", &content);
+    if !language.is_empty() {
+        body.extend_from_slice(format!("--{MULTIPART_BOUNDARY}\r\n").as_bytes());
+        body.extend_from_slice(
+            format!("Content-Disposition: form-data; name=\"language\"\r\n\r\n{language}\r\n")
+                .as_bytes()
+        );
+        body.extend_from_slice(format!("--{MULTIPART_BOUNDARY}--\r\n").as_bytes());
+    }
+    Ok(body)
+}
+
+/// POST JSON with the bearer key.
+async fn post(
+    client: &reqwest::Client,
+    url: &str,
+    api_key: &str,
+    body: &serde_json::Value
+) -> AppResult<reqwest::Response> {
+    let mut request = client.post(url);
+    if !api_key.is_empty() {
+        request = request.header("Authorization", format!("Bearer {api_key}"));
+    }
+    Ok(request.json(body).send().await?)
+}
+
+/// The always-on daemon: the wake word starts every turn.
+///
+/// The capture stream lives for the whole daemon; the state machine moves
+/// between the wake listening and the turn pipeline without reopening
+/// devices. Say «стоп» inside a turn and the daemon ends.
+async fn daemon(config: &Config) -> AppResult<()> {
+    let mut session = Session::prepare(config).await?;
+    let wake_word = config
+        .get_string("WAKE_WORD", "WAKE_WORD", "xenon")
+        .trim()
+        .to_lowercase();
+    info(&format!(
+        "Daemon on. Address me: {wake_word}, then the task; «стоп» ends."
+    ));
+    info(&format!(
+        "Microphone: {}. Speaker: {}.",
+        audio::device_name(&session.mic),
+        session.speaker
+    ));
+    let follow_up_secs = config.get("FOLLOW_UP_SECS", "FOLLOW_UP_SECS", 0);
+    let mut history: Vec<(String, String)> = Vec::new();
+    loop {
+        let heard = session.listen().await?;
+        let Some(command) = strip_wake_word(&heard, &wake_word) else {
+            info(&format!("Heard: {heard} — not addressed to me."));
+            continue;
+        };
+        let mut turn = if command.is_empty() {
+            info("Listening.");
+            let voice = session.voice.clone();
+            session.speak(&voice, "Слушаю").await?;
+            match session.listen_follow_up(follow_up_secs).await? {
+                Some(next) => next,
+                None => continue
+            }
+        } else {
+            command
+        };
+        loop {
+            if stop_word(&turn) {
+                ok("Daemon stopped.");
+                return Ok(());
+            }
+            info(&format!("Heard: {turn}"));
+            let (task, forced) = extract_thinking(&turn);
+            let task = if task.is_empty() { turn.clone() } else { task };
+            let turn_began = std::time::Instant::now();
+            let reply = session.respond(&task, &history, forced).await?;
+            info(&format!(
+                "Reply in {:.1} s.",
+                turn_began.elapsed().as_secs_f32()
+            ));
+            history.push((turn.clone(), reply.clone()));
+            history.truncate(HISTORY_TURNS);
+            let voice = session.voice.clone();
+            let interrupted = session.speak(&voice, &reply).await?;
+            let spoken_over = match interrupted {
+                Some(captured) => {
+                    info("Interrupted — listening.");
+                    session.transcribe_samples(&captured).await?
+                }
+                None => String::new()
+            };
+            if spoken_over.is_empty() {
+                match follow_up_secs {
+                    0 => info(
+                        "Follow-up: speak anytime without the wake word; the stop word ends the daemon."
+                    ),
+                    secs => info(&format!(
+                        "Follow-up: speak within {secs} s without the wake word."
+                    ))
+                }
+                match session.listen_follow_up(follow_up_secs).await? {
+                    Some(next) => turn = next,
+                    None => break
+                }
+            } else {
+                turn = spoken_over;
+            }
+        }
+    }
+}
+
+/// Strip the wake word off the start of a phrase; `None` when the phrase
+/// does not address the daemon.
+fn strip_wake_word(heard: &str, wake_word: &str) -> Option<String> {
+    let trimmed = heard.trim();
+    let words: Vec<&str> = trimmed.split_whitespace().collect();
+    let first = word_clean(words.first().copied().unwrap_or_default());
+    if !is_wake_word(&first, wake_word) {
+        let joined = format!(
+            "{first}{}",
+            word_clean(words.get(1).copied().unwrap_or_default())
+        );
+        if !joined.is_empty() && is_wake_word(&joined, wake_word) {
+            return Some(words[2..].join(" "));
+        }
+        return None;
+    }
+    Some(words[1..].join(" "))
+}
+
+/// The spellings the ASR may write for the wake word: the configured one
+/// and, for the machine's own name, its Cyrillic and Latin forms.
+fn wake_variants(wake_word: &str) -> Vec<String> {
+    match wake_word {
+        "xenon" | "ксенон" | "ksenon" => vec![
+            "xenon".to_string(),
+            "ксенон".to_string(),
+            "ksenon".to_string(),
+        ],
+        other => vec![other.to_string()]
+    }
+}
+
+/// Whether a spoken word is the wake word, close enough for the ASR.
+///
+/// The distance the ASR may add grows with the word: half its length,
+/// never more than three. The Damerau-Levenshtein distance counts a
+/// transposition as one, so a slurred «ксено» or a swapped pair still
+/// meets its word.
+fn is_wake_word(word: &str, wake_word: &str) -> bool {
+    if word.is_empty() {
+        return false;
+    }
+    wake_variants(wake_word).iter().any(|variant| {
+        strsim::damerau_levenshtein(word, variant) * 2 <= variant.chars().count().clamp(3, 6)
+    })
+}
+
+/// The word without the punctuation the ASR may attach.
+fn word_clean(word: &str) -> String {
+    word.trim_matches(['.', ',', '!', '?', '"', '«', '»', ':', ';'])
+        .to_lowercase()
+}
+
+/// The ids the server lists, empty when the answer does not parse.
+async fn listed_models(port: u16, api_key: &str) -> Vec<String> {
+    let Ok(client) = client_with_timeout(Duration::from_secs(5)) else {
+        return Vec::new();
+    };
+    let url = format!("http://127.0.0.1:{port}/v1/models");
+    let Ok(response) = get(&client, &url, api_key).await else {
+        return Vec::new();
+    };
+    let Ok(payload) = response.json::<serde_json::Value>().await else {
+        return Vec::new();
+    };
+    let Some(models) = payload.get("data").and_then(serde_json::Value::as_array) else {
+        return Vec::new();
+    };
+    models
+        .iter()
+        .filter_map(|model| model.get("id").and_then(serde_json::Value::as_str))
+        .map(String::from)
+        .collect()
+}
+
+/// The first of the wanted models the server lists.
+fn pick_model(listed: &[String], wanted: &[&str]) -> Option<String> {
+    wanted
+        .iter()
+        .find(|name| listed.iter().any(|id| id == *name))
+        .map(|name| (*name).to_string())
+}
+
+/// Whether the id names one of the models the NPU serves.
+fn speech_model(id: &str) -> bool {
+    ASR_MODELS.contains(&id) || TTS_MODELS.contains(&id)
+}
+
+/// The error for a speech kind no listed model serves.
+fn missing_model(name: &str) -> AppError {
+    AppError::Generic {
+        message: format!(
+            "{name} is not served. Add it: xenon config set HALOGEN_NPU_MODELS ...,{name} — then restart the model"
+        )
+    }
+}
+
+/// Whether the text asks the loop to stop, with or without a period.
+fn stop_word(text: &str) -> bool {
+    let trimmed = text.trim().to_lowercase();
+    let bare = trimmed.trim_end_matches('.');
+    STOP_WORDS.contains(&bare)
+}
+
+/// Strip what a speaker should not read: fenced code, inline markdown,
+/// headings, and the empty lines around them.
+#[must_use]
+pub fn speech_text(reply: &str) -> String {
+    let reply = strip_think(reply);
+    let mut plain = String::with_capacity(reply.len());
+    let mut in_fence = false;
+    for line in reply.lines() {
+        if line.trim_start().starts_with("```") {
+            in_fence = !in_fence;
+            continue;
+        }
+        if !in_fence {
+            plain.push_str(line);
+            plain.push('\n');
+        }
+    }
+    plain
+        .chars()
+        .filter(|character| !matches!(character, '*' | '_' | '`' | '#' | '>'))
+        .collect::<String>()
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
+/// The reply without the model's reasoning: the reader hears the answer,
+/// not the thoughts that led to it.
+#[must_use]
+fn strip_think(reply: &str) -> String {
+    let lower = reply.to_lowercase();
+    let Some(open) = lower.find("<think>") else {
+        return reply.to_string();
+    };
+    let tail = &reply[open..];
+    tail.to_lowercase().find("</think>").map_or_else(
+        || reply[..open].to_string(),
+        |close| {
+            let after = &tail[close + "</think>".len()..];
+            format!("{}{}", &reply[..open], after.trim_start())
+        }
+    )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_wake_word_strips_off_the_task() {
+        assert_eq!(
+            strip_wake_word("Ксенон, кто ты?", "xenon").as_deref(),
+            Some("кто ты?")
+        );
+        assert_eq!(
+            strip_wake_word("Xenon status", "xenon").as_deref(),
+            Some("status")
+        );
+        assert_eq!(strip_wake_word("ксенон", "xenon").as_deref(), Some(""));
+    }
+
+    #[test]
+    fn the_asr_mangling_of_the_wake_still_matches() {
+        assert_eq!(
+            strip_wake_word("К сынонг, кто ты?", "xenon").as_deref(),
+            Some("кто ты?")
+        );
+        assert_eq!(strip_wake_word("ксенонг", "xenon").as_deref(), Some(""));
+        assert_eq!(
+            strip_wake_word("ksenon, какая погода", "xenon").as_deref(),
+            Some("какая погода")
+        );
+    }
+
+    #[test]
+    fn a_phrase_that_does_not_address_the_daemon_is_ignored() {
+        assert!(strip_wake_word("привет как дела", "xenon").is_none());
+        assert!(strip_wake_word("какая погода в москве", "xenon").is_none());
+        assert!(strip_wake_word("", "xenon").is_none());
+        assert!(strip_wake_word("стоп", "xenon").is_none());
+    }
+
+    #[test]
+    fn a_custom_wake_word_matches_itself_only() {
+        assert_eq!(
+            strip_wake_word("alexa, what time is it", "alexa").as_deref(),
+            Some("what time is it")
+        );
+        assert!(strip_wake_word("К сынонг, кто ты?", "alexa").is_none());
+    }
+
+    #[test]
+    fn the_thinking_trigger_comes_off_the_task() {
+        let (task, forced) = extract_thinking("Подумай, сколько будет дважды два");
+        assert_eq!(task, "сколько будет дважды два");
+        assert!(forced);
+    }
+
+    #[test]
+    fn a_bare_trigger_stays_a_normal_question() {
+        let (task, forced) = extract_thinking("думай");
+        assert_eq!(task, "думай");
+        assert!(!forced);
+        let (task, forced) = extract_thinking("какая погода");
+        assert_eq!(task, "какая погода");
+        assert!(!forced);
+    }
+
+    #[test]
+    fn speech_text_drops_the_reasoning_block() {
+        assert_eq!(
+            speech_text(
+                "<think>дважды два — четыре, потому что два умножить на два</think>\n\nДважды два — четыре."
+            ),
+            "Дважды два — четыре."
+        );
+    }
+
+    #[test]
+    fn the_fillers_rotate_over_the_turns() {
+        assert_ne!(filler(0), filler(1));
+        assert_eq!(filler(3), filler(0));
+    }
+
+    #[test]
+    fn speech_text_drops_code_and_marks() {
+        let reply =
+            "# Title\nLook at `xenon start`:\n```bash\nxenon start\n```\nIt **runs** _now_.";
+        assert_eq!(
+            speech_text(reply),
+            "Title Look at xenon start: It runs now."
+        );
+    }
+
+    #[test]
+    fn a_stop_word_ends_the_loop_with_or_without_a_period() {
+        assert!(stop_word("Стоп"));
+        assert!(stop_word("stop."));
+        assert!(!stop_word("stop talking"));
+        assert!(!stop_word("What is the weather"));
+    }
+
+    #[test]
+    fn the_first_listed_model_wins() {
+        let listed = vec![
+            "flash".to_string(),
+            "qwen3-tts-1.7b-customvoice".to_string(),
+        ];
+        assert_eq!(
+            pick_model(&listed, TTS_MODELS),
+            Some("qwen3-tts-1.7b-customvoice".to_string())
+        );
+        assert_eq!(pick_model(&listed, ASR_MODELS), None);
+    }
+
+    #[test]
+    fn a_speech_id_is_not_the_chat_model() {
+        assert!(speech_model("qwen3-asr-0.6b"));
+        assert!(!speech_model("halogen-qwen4-35b"));
+    }
+
+    /// A server that answers the routes the pipeline calls, on a free port.
+    struct MockServer {
+        port: u16
+    }
+
+    impl MockServer {
+        fn start() -> Self {
+            let listener =
+                std::net::TcpListener::bind("127.0.0.1:0").expect("a free port for the mock");
+            let port = listener.local_addr().expect("the bound address").port();
+            std::thread::spawn(move || {
+                for stream in listener.incoming().flatten() {
+                    answer(stream);
+                }
+            });
+            Self {
+                port
+            }
+        }
+    }
+
+    /// Answer one connection with what its route means.
+    fn answer(mut stream: std::net::TcpStream) {
+        use std::io::{BufRead, BufReader, Read};
+        let mut reader = BufReader::new(&mut stream);
+        let mut request_line = String::new();
+        if reader.read_line(&mut request_line).is_err() {
+            return;
+        }
+        let mut content_length = 0_usize;
+        loop {
+            let mut line = String::new();
+            if reader.read_line(&mut line).is_err() {
+                return;
+            }
+            if line == "\r\n" || line.is_empty() {
+                break;
+            }
+            if let Some(length) = line
+                .to_ascii_lowercase()
+                .strip_prefix("content-length:")
+                .and_then(|value| value.trim().parse().ok())
+            {
+                content_length = length;
+            }
+        }
+        let mut body = vec![0_u8; content_length];
+        let _ = reader.read_exact(&mut body);
+        let route = request_line.split_whitespace().nth(1).unwrap_or_default();
+        let payload: Vec<u8> = if route.contains("/v1/audio/transcriptions") {
+            b"{\"text\":\"heard over the wire\"}".to_vec()
+        } else if route.contains("/v1/chat/completions") {
+            b"{\"choices\":[{\"message\":{\"content\":\"mock reply\"}}]}".to_vec()
+        } else {
+            b"{\"data\":[{\"id\":\"mock-flash\"},{\"id\":\"qwen3-asr-0.6b\"},{\"id\":\"qwen3-tts-0.6b-customvoice\"}]}".to_vec()
+        };
+        let head = format!(
+            "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+            payload.len()
+        );
+        let _ = std::io::Write::write_all(&mut stream, head.as_bytes());
+        let _ = std::io::Write::write_all(&mut stream, &payload);
+    }
+
+    #[tokio::test]
+    async fn the_pipeline_prepares_transcribes_and_replies() {
+        let server = MockServer::start();
+        let config = Config {
+            port: Some(server.port),
+            ..Config::default()
+        };
+        let session = Session::prepare(&config)
+            .await
+            .expect("the session resolves");
+        assert_eq!(session.chat_id, "mock-flash");
+        assert_eq!(session.asr, "qwen3-asr-0.6b");
+        assert_eq!(session.tts, "qwen3-tts-0.6b-customvoice");
+        let recording = session.work_dir.join("test.wav");
+        write_wav(
+            &recording,
+            &audio::Recording {
+                samples:     vec![0_i16; 1_600],
+                sample_rate: 16_000
+            }
+        )
+        .expect("the wav is written");
+        let transcript = session.transcribe(&recording).await.expect("transcribed");
+        assert_eq!(transcript, "heard over the wire");
+        let reply = session.reply("hello", &[], false).await.expect("replied");
+        assert_eq!(reply, "mock reply");
+        let _ = std::fs::remove_file(&recording);
+    }
+
+    #[tokio::test]
+    async fn a_silent_server_answers_with_a_clear_error() {
+        let config = Config {
+            port: Some(9),
+            ..Config::default()
+        };
+        let outcome = Session::prepare(&config).await;
+        let error = outcome.err().expect("nothing answers on port 9");
+        assert!(error.to_string().contains("xenon start"));
+    }
+}
