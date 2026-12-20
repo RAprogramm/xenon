@@ -87,6 +87,174 @@ pub const SPARKLINE_HEIGHT: Pixels = px(40.0);
 pub const SPARKLINE_STROKE: Pixels = px(2.0);
 pub const SPARKLINE_FILL_OPACITY: f32 = 0.16;
 
+/// The colours the views paint with: the mockup palette by default, the
+/// desktop colors palette the shell writes when one is live.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Theme {
+    /// The page ground behind every panel.
+    pub page_bg:      Rgba,
+    /// The panel and chrome ground.
+    pub panel_bg:     Rgba,
+    /// Panel borders.
+    pub panel_border: Rgba,
+    /// Body text on the grounds.
+    pub text:         Rgba,
+    /// Secondary text, hints and labels.
+    pub muted:        Rgba,
+    /// Journal rows.
+    pub journal_text: Rgba,
+    /// Softer inner borders.
+    pub border_soft:  Rgba,
+    /// Button borders.
+    pub border_btn:   Rgba,
+    /// The dimmest reading.
+    pub dim:          Rgba,
+    /// The accent the shell picks for itself.
+    pub gpu:          Rgba,
+    /// The NPU accent.
+    pub npu:          Rgba,
+    /// The CPU accent.
+    pub cpu:          Rgba,
+    /// Health and success.
+    pub green:        Rgba,
+    /// Caution and warning.
+    pub amber:        Rgba,
+    /// The ground behind a warning.
+    pub warn_bg:      Rgba,
+    /// The reading on a warning ground.
+    pub warn_fg:      Rgba,
+    /// The ground behind an ok pill.
+    pub ok_bg:        Rgba,
+    /// The ground of a pressed control.
+    pub pill_on_bg:   Rgba,
+    /// The ground of an idle control.
+    pub pill_off_bg:  Rgba,
+    /// The dot of an idle control.
+    pub pill_off_dot: Rgba,
+    /// The ground of a loaded specialist chip.
+    pub chip_on_bg:   Rgba,
+    /// The ground of a selected model card.
+    pub model_on_bg:  Rgba,
+    /// The ground of a lit toggle.
+    pub toggle_on_bg: Rgba,
+    /// The ground of the lit KV preset.
+    pub kv_on_bg:     Rgba,
+    /// The reading on the lit KV preset.
+    pub kv_on_fg:     Rgba,
+    /// The weights segment of the memory bar.
+    pub seg_weights:  Rgba,
+    /// The KV segment of the memory bar.
+    pub seg_kv:       Rgba,
+    /// The working segment of the memory bar.
+    pub seg_work:     Rgba,
+    /// The NPU segment of the memory bar.
+    pub seg_npu:      Rgba,
+    /// The system segment of the memory bar.
+    pub seg_system:   Rgba,
+    /// The free segment of the memory bar.
+    pub seg_free:     Rgba
+}
+
+impl Default for Theme {
+    fn default() -> Self {
+        Self {
+            page_bg:      PAGE_BG,
+            panel_bg:     PANEL_BG,
+            panel_border: PANEL_BORDER,
+            text:         TEXT,
+            muted:        MUTED,
+            journal_text: JOURNAL_TEXT,
+            border_soft:  BORDER_SOFT,
+            border_btn:   BORDER_BTN,
+            dim:          DIM,
+            gpu:          GPU,
+            npu:          NPU,
+            cpu:          CPU,
+            green:        GREEN,
+            amber:        AMBER,
+            warn_bg:      WARN_BG,
+            warn_fg:      WARN_FG,
+            ok_bg:        OK_BG,
+            pill_on_bg:   PILL_ON_BG,
+            pill_off_bg:  PILL_OFF_BG,
+            pill_off_dot: PILL_OFF_DOT,
+            chip_on_bg:   CHIP_ON_BG,
+            model_on_bg:  MODEL_ON_BG,
+            toggle_on_bg: TOGGLE_ON_BG,
+            kv_on_bg:     KV_ON_BG,
+            kv_on_fg:     KV_ON_FG,
+            seg_weights:  SEG_WEIGHTS,
+            seg_kv:       SEG_KV,
+            seg_work:     SEG_WORK,
+            seg_npu:      SEG_NPU,
+            seg_system:   SEG_SYSTEM,
+            seg_free:     SEG_FREE
+        }
+    }
+}
+
+impl Theme {
+    /// The theme of the live shell: the desktop colors palette when a
+    /// shell wrote one this session, the mockup palette otherwise.
+    #[must_use]
+    pub fn live() -> Self {
+        crate::palette::load().map_or_else(Self::default, |colors| Self::from_desktop(&colors))
+    }
+
+    /// The theme the desktop colors roles carry, with the grounds the
+    /// format does not name derived from them.
+    #[must_use]
+    pub fn from_desktop(colors: &crate::palette::DesktopColors) -> Self {
+        let page_bg = colors.background;
+        let panel_bg = colors.chrome;
+        Self {
+            page_bg,
+            panel_bg,
+            panel_border: colors.border,
+            text: colors.text,
+            muted: colors.text_muted,
+            journal_text: colors.text,
+            border_soft: colors.border,
+            border_btn: colors.border,
+            dim: colors.text_muted,
+            gpu: colors.accent,
+            npu: colors.success,
+            cpu: colors.text_muted,
+            green: colors.success,
+            amber: colors.warning,
+            warn_bg: mix(panel_bg, colors.error, 0.22),
+            warn_fg: colors.error,
+            ok_bg: mix(panel_bg, colors.success, 0.10),
+            pill_on_bg: mix(panel_bg, colors.success, 0.22),
+            pill_off_bg: mix(panel_bg, colors.text_muted, 0.18),
+            pill_off_dot: colors.text_muted,
+            chip_on_bg: mix(panel_bg, colors.success, 0.16),
+            model_on_bg: mix(panel_bg, colors.accent, 0.18),
+            toggle_on_bg: mix(panel_bg, colors.text_muted, 0.20),
+            kv_on_bg: colors.text,
+            kv_on_fg: page_bg,
+            seg_weights: colors.accent,
+            seg_kv: colors.warning,
+            seg_work: mix(page_bg, colors.accent, 0.62),
+            seg_npu: colors.success,
+            seg_system: colors.text_muted,
+            seg_free: colors.border
+        }
+    }
+}
+
+/// The channel-wise mix of the base towards the tint, the tint taking
+/// its share of every channel.
+fn mix(base: Rgba, tint: Rgba, tint_share: f32) -> Rgba {
+    let toward = |channel: f32, tinted: f32| (tinted - channel).mul_add(tint_share, channel);
+    Rgba {
+        r: toward(base.r, tint.r),
+        g: toward(base.g, tint.g),
+        b: toward(base.b, tint.b),
+        a: 1.0
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use gpui::Rgba;
@@ -134,6 +302,44 @@ mod tests {
     fn the_font_families_match_the_mockup() {
         assert_eq!(UI_FONT.as_ref(), "Onest");
         assert_eq!(MONO_FONT.as_ref(), "JetBrains Mono");
+    }
+
+    #[test]
+    fn the_desktop_palette_replaces_the_mockup_grounds_and_accents() {
+        let colors = crate::palette::DesktopColors {
+            background:     gpui::rgb(0x0010_1417),
+            chrome:         gpui::rgb(0x001c_2024),
+            sidebar:        gpui::rgb(0x0018_1c20),
+            text:           gpui::rgb(0x00e0_e3e8),
+            text_muted:     gpui::rgb(0x00c1_c7ce),
+            border:         gpui::rgb(0x008b_9198),
+            accent:         gpui::rgb(0x0095_cdf7),
+            accent_text:    gpui::rgb(0x0000_344e),
+            selection:      gpui::rgb(0x0000_4c6e),
+            selection_text: gpui::rgb(0x00e0_e3e8),
+            error:          gpui::rgb(0x00ff_9797),
+            warning:        gpui::rgb(0x00ea_cb44),
+            success:        gpui::rgb(0x0000_dcb6)
+        };
+        let theme = Theme::from_desktop(&colors);
+
+        assert_eq!(theme.page_bg, colors.background);
+        assert_eq!(theme.panel_bg, colors.chrome);
+        assert_eq!(theme.panel_border, colors.border);
+        assert_eq!(theme.text, colors.text);
+        assert_eq!(theme.muted, colors.text_muted);
+        assert_eq!(theme.gpu, colors.accent);
+        assert_eq!(theme.green, colors.success);
+        assert_eq!(theme.amber, colors.warning);
+        assert_eq!(theme.warn_fg, colors.error);
+        assert_eq!(theme.seg_kv, colors.warning);
+        assert_eq!(theme.seg_npu, colors.success);
+        assert_eq!(theme.seg_system, colors.text_muted);
+        assert_eq!(theme.seg_free, colors.border);
+        assert_eq!(theme.kv_on_bg, colors.text);
+        assert_eq!(theme.kv_on_fg, theme.page_bg);
+        assert_ne!(theme.warn_bg, theme.panel_bg);
+        assert_ne!(theme.warn_bg, colors.error);
     }
 
     #[test]
