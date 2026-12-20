@@ -9,7 +9,7 @@ use gpui::{IntoElement, ParentElement, SharedString, Styled, div, font};
 use crate::{
     snapshot::Snapshot,
     strings::t_in,
-    theme::{MONO_FONT, MUTED, PANEL_BG, PANEL_BORDER, PANEL_PADDING, PANEL_RADIUS},
+    theme::{MONO_FONT, PANEL_PADDING, PANEL_RADIUS},
     views::Scale,
     widgets::Lb
 };
@@ -27,6 +27,7 @@ pub use controls::{KvOption, Toggle, kv_options, toggles};
 #[must_use]
 pub fn models_panel(s: &Snapshot, sc: Scale) -> impl IntoElement {
     let locale = crate::strings::locale();
+    let th = s.theme;
     let kv_active = s
         .status
         .kv_pool_positions
@@ -40,9 +41,9 @@ pub fn models_panel(s: &Snapshot, sc: Scale) -> impl IntoElement {
         .flex_col()
         .gap(sc.px(10.0))
         .flex_none()
-        .bg(PANEL_BG)
+        .bg(th.panel_bg)
         .border_1()
-        .border_color(PANEL_BORDER)
+        .border_color(th.panel_border)
         .rounded(sc.px(f32::from(PANEL_RADIUS)))
         .p(sc.px(f32::from(PANEL_PADDING)))
         .overflow_hidden()
@@ -58,16 +59,16 @@ pub fn models_panel(s: &Snapshot, sc: Scale) -> impl IntoElement {
                         .flex()
                         .flex_col()
                         .gap(sc.px(1.0))
-                        .child(Lb::new(t_in("models.header", locale)))
+                        .child(Lb::new(t_in("models.header", locale), th.muted))
                         .child(
                             div()
                                 .font(font(MONO_FONT))
                                 .text_size(sc.txt(12.0))
-                                .text_color(MUTED)
+                                .text_color(th.muted)
                                 .child(SharedString::from(subtitle))
                         )
                 )
-                .child(control_row(&kv, &engine, sc))
+                .child(control_row(&kv, &engine, sc, &th))
         )
-        .child(card_grid(&cards, sc))
+        .child(card_grid(&cards, sc, &th))
 }

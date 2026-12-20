@@ -9,7 +9,7 @@ use gpui::{Div, FontWeight, ParentElement, Pixels, SharedString, Styled, div, fo
 use crate::{
     snapshot::Snapshot,
     strings::{Locale, t_in},
-    theme::{KPI_SIZE, MONO_FONT, MONO_SIZE, MUTED, TEXT},
+    theme::{KPI_SIZE, MONO_FONT, MONO_SIZE, Theme},
     views::{Scale, topbar::fmt},
     widgets::Lb
 };
@@ -34,7 +34,7 @@ fn kpi_pair(in_flight: Option<u32>, queued: Option<u32>, locale: Locale) -> Stri
 /// open on the wide layout; compact windows let it sit at its content.
 /// The value carries a fixed minimum width of its own, so the unit and
 /// every sibling stay put when the number gains or loses a digit.
-fn kpi_block(label: &str, value: &str, unit: &str, min: Pixels, sc: Scale) -> Div {
+fn kpi_block(label: &str, value: &str, unit: &str, min: Pixels, sc: Scale, theme: &Theme) -> Div {
     let value = SharedString::from(value);
     let unit = SharedString::from(unit);
     div()
@@ -42,7 +42,7 @@ fn kpi_block(label: &str, value: &str, unit: &str, min: Pixels, sc: Scale) -> Di
         .flex_col()
         .gap(sc.px(1.0))
         .min_w(min)
-        .child(Lb::new(label))
+        .child(Lb::new(label, theme.muted))
         .child(
             div()
                 .flex()
@@ -53,7 +53,7 @@ fn kpi_block(label: &str, value: &str, unit: &str, min: Pixels, sc: Scale) -> Di
                         .font(font(MONO_FONT))
                         .text_size(sc.txt(f32::from(KPI_SIZE)))
                         .font_weight(FontWeight::BOLD)
-                        .text_color(TEXT)
+                        .text_color(theme.text)
                         .whitespace_nowrap()
                         .min_w(sc.px(70.0))
                         .child(value)
@@ -62,7 +62,7 @@ fn kpi_block(label: &str, value: &str, unit: &str, min: Pixels, sc: Scale) -> Di
                     div()
                         .font(font(MONO_FONT))
                         .text_size(sc.txt(f32::from(MONO_SIZE)))
-                        .text_color(MUTED)
+                        .text_color(theme.muted)
                         .whitespace_nowrap()
                         .child(unit)
                 )
@@ -72,6 +72,7 @@ fn kpi_block(label: &str, value: &str, unit: &str, min: Pixels, sc: Scale) -> Di
 /// The KPI column group: decode, prefill, in-flight, and — when the bar
 /// has the width for it — the cache share.
 pub(super) fn kpi_group(s: &Snapshot, compact: bool, locale: Locale, sc: Scale) -> Div {
+    let th = s.theme;
     let kpi_min = if compact { px(0.0) } else { sc.px(92.0) };
     let mut group = div()
         .flex()
@@ -83,21 +84,24 @@ pub(super) fn kpi_group(s: &Snapshot, compact: bool, locale: Locale, sc: Scale) 
             &kpi_value(s.kpis.decode, locale),
             &t_in("unit.tok_s", locale),
             kpi_min,
-            sc
+            sc,
+            &th
         ))
         .child(kpi_block(
             &t_in("kpi.prefill", locale),
             &kpi_value(s.kpis.prefill, locale),
             &t_in("unit.tok_s", locale),
             kpi_min,
-            sc
+            sc,
+            &th
         ))
         .child(kpi_block(
             &t_in("kpi.inflight", locale),
             &kpi_pair(s.kpis.in_flight, s.kpis.queued, locale),
             &t_in("unit.queue", locale),
             kpi_min,
-            sc
+            sc,
+            &th
         ));
     if !compact {
         group = group.child(kpi_block(
@@ -105,7 +109,8 @@ pub(super) fn kpi_group(s: &Snapshot, compact: bool, locale: Locale, sc: Scale) 
             &kpi_value(s.kpis.cache_hit, locale),
             &t_in("unit.pct", locale),
             kpi_min,
-            sc
+            sc,
+            &th
         ));
     }
     group

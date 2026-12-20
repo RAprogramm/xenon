@@ -8,21 +8,18 @@ use gpui::{Div, FontWeight, IntoElement, ParentElement, SharedString, Styled, di
 use crate::{
     snapshot::Snapshot,
     strings::{locale, t_in},
-    theme::{
-        BORDER_BTN, DIM, GREEN, MONO_FONT, PANEL_BG, PANEL_BORDER, PANEL_PADDING, PANEL_RADIUS,
-        TEXT
-    },
+    theme::{MONO_FONT, PANEL_PADDING, PANEL_RADIUS, Theme},
     views::Scale,
     widgets::Lb
 };
 
 /// One endpoint row: the state dot, the endpoint string, and the rate.
 /// The rate reads «—» until the windowed counters land in the snapshot.
-fn endpoint_row(ep: &str, live: bool, sc: Scale) -> Div {
+fn endpoint_row(ep: &str, live: bool, sc: Scale, theme: &Theme) -> Div {
     let (dot, fg) = if live {
-        (GREEN, TEXT)
+        (theme.green, theme.text)
     } else {
-        (BORDER_BTN, DIM)
+        (theme.border_btn, theme.dim)
     };
     div()
         .flex()
@@ -76,6 +73,7 @@ const ENDPOINTS: [&str; 8] = [
 /// live while their sidecar stays resident.
 #[must_use]
 pub fn api_panel(s: &Snapshot, sc: Scale) -> impl IntoElement {
+    let th = s.theme;
     let running = s.status.model.is_some();
     let sidecars: Vec<&str> = s.status.npu_sidecars.iter().map(String::as_str).collect();
     let live = [
@@ -92,9 +90,9 @@ pub fn api_panel(s: &Snapshot, sc: Scale) -> impl IntoElement {
         .flex()
         .flex_col()
         .gap(sc.px(3.0))
-        .bg(PANEL_BG)
+        .bg(th.panel_bg)
         .border_1()
-        .border_color(PANEL_BORDER)
+        .border_color(th.panel_border)
         .rounded(sc.px(f32::from(PANEL_RADIUS)))
         .p(sc.px(f32::from(PANEL_PADDING)))
         .overflow_hidden()
@@ -104,14 +102,14 @@ pub fn api_panel(s: &Snapshot, sc: Scale) -> impl IntoElement {
                 .flex_row()
                 .justify_between()
                 .items_baseline()
-                .child(Lb::new(t_in("api.title", locale())))
-                .child(Lb::new(t_in("api.rate", locale())))
+                .child(Lb::new(t_in("api.title", locale()), th.muted))
+                .child(Lb::new(t_in("api.rate", locale()), th.muted))
         )
         .children(
             ENDPOINTS
                 .iter()
                 .zip(live)
-                .map(|(ep, is_live)| endpoint_row(ep, is_live, sc))
+                .map(|(ep, is_live)| endpoint_row(ep, is_live, sc, &th))
         )
 }
 

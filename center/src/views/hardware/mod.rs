@@ -9,7 +9,7 @@ use gpui::{IntoElement, ParentElement, Styled, div};
 use crate::{
     snapshot::Snapshot,
     strings::{Locale, t_in},
-    theme::{COLUMN_GAP, GPU, NPU, TEXT},
+    theme::COLUMN_GAP,
     views::{Scale, topbar::fmt}
 };
 
@@ -77,6 +77,7 @@ pub fn hardware_column(
     compact: bool,
     sc: Scale
 ) -> impl IntoElement {
+    let th = s.theme;
     let gpu = s.machine.gpu.as_ref();
     let npu = s.machine.npu.as_ref();
     let telemetry = fleet_models::telemetry::first_device()
@@ -135,35 +136,38 @@ pub fn hardware_column(
         .gap(gap)
         .child(device_card(
             &t_in("card.gpu", locale),
-            GPU,
+            th.gpu,
             gpu_busy,
             &gpu_spec,
             gpu_load,
             &gpu_stats,
             compact,
-            sc
+            sc,
+            &th
         ))
         .child(device_card(
             &t_in("card.npu", locale),
-            NPU,
+            th.npu,
             None,
             &npu_spec,
             &History::new(),
             &npu_stats,
             compact,
-            sc
+            sc,
+            &th
         ))
         .child(device_card(
             &t_in("card.cpu", locale),
-            TEXT,
+            th.text,
             None,
             &cpu_spec,
             &History::new(),
             &cpu_stats,
             compact,
-            sc
+            sc,
+            &th
         ))
-        .child(memory_panel(&s.mem, locale, sc).flex_grow(1.0))
+        .child(memory_panel(&s.mem, locale, sc, &th).flex_grow(1.0))
 }
 
 #[cfg(test)]

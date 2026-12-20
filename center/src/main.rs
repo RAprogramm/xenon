@@ -16,8 +16,8 @@ use xenon_center::{
     snapshot::{self, Snapshot},
     strings::{self, t},
     theme::{
-        COLUMN_GAP, HEADER_HEIGHT, PAGE_BG, PAGE_PADDING, PANEL_BG, PANEL_BORDER, PANEL_PADDING,
-        PANEL_RADIUS, UI_FONT, WINDOW_HEIGHT, WINDOW_WIDTH
+        COLUMN_GAP, HEADER_HEIGHT, PAGE_PADDING, PANEL_PADDING, PANEL_RADIUS, Theme, UI_FONT,
+        WINDOW_HEIGHT, WINDOW_WIDTH
     },
     views::{
         Columns, Scale, columns, compact_modes,
@@ -64,13 +64,13 @@ struct CenterView {
 }
 
 /// The placeholder panel the body shows while a column waits for its
-/// content.
-fn placeholder(sc: Scale) -> gpui::Div {
+/// content, drawn on the theme's panel ground.
+fn placeholder(sc: Scale, theme: &Theme) -> gpui::Div {
     div()
         .flex_grow(1.0)
-        .bg(PANEL_BG)
+        .bg(theme.panel_bg)
         .border_1()
-        .border_color(PANEL_BORDER)
+        .border_color(theme.panel_border)
         .rounded(sc.px(f32::from(PANEL_RADIUS)))
         .p(sc.px(f32::from(PANEL_PADDING)))
 }
@@ -163,6 +163,10 @@ impl Render for CenterView {
         let width = window.bounds().size.width;
         let height = window.bounds().size.height;
         let sc = Scale::for_size(width, height);
+        let theme = self
+            .snapshot
+            .as_ref()
+            .map_or_else(Theme::live, |snapshot| snapshot.theme);
         let dim = if self.snapshot.is_some() {
             1.0
         } else {
@@ -183,14 +187,14 @@ impl Render for CenterView {
                     .opacity(dim)
                     .flex_grow(1.0)
                     .min_h(px(0.0))
-                    .child(placeholder(sc))
+                    .child(placeholder(sc, &theme))
                     .into_any_element()
             },
             |snapshot| body_row(snapshot, &self.gpu_load, width, height, sc)
         );
         div()
             .size_full()
-            .bg(PAGE_BG)
+            .bg(theme.page_bg)
             .font(font(UI_FONT))
             .flex()
             .flex_col()

@@ -9,10 +9,7 @@ use gpui::{Div, FontWeight, ParentElement, Rgba, SharedString, Styled, div, font
 use crate::{
     snapshot::MemPlan,
     strings::{Locale, t_in},
-    theme::{
-        MONO_FONT, MUTED, OK_BG, PANEL_BG, PANEL_BORDER, PANEL_PADDING, PANEL_RADIUS, TEXT,
-        UI_FONT, WARN_BG, WARN_FG
-    },
+    theme::{MONO_FONT, PANEL_PADDING, PANEL_RADIUS, Theme, UI_FONT},
     views::{Scale, topbar::fmt},
     widgets::{Lb, SegBar}
 };
@@ -20,21 +17,21 @@ use crate::{
 /// The memory banner: the warning colours and text while free memory is
 /// under the low threshold, the quiet pair otherwise.
 #[must_use]
-pub fn banner(plan: &MemPlan, locale: Locale) -> (Rgba, Rgba, String) {
+pub fn banner(plan: &MemPlan, locale: Locale, theme: &Theme) -> (Rgba, Rgba, String) {
     if plan.low {
-        (WARN_BG, WARN_FG, t_in("mem.warn.low", locale))
+        (theme.warn_bg, theme.warn_fg, t_in("mem.warn.low", locale))
     } else {
         let free = plan.total_gib - plan.used_gib;
         (
-            OK_BG,
-            MUTED,
+            theme.ok_bg,
+            theme.muted,
             t_in("mem.note.ok", locale).replace("%gib%", &fmt(free, 0))
         )
     }
 }
 
 /// The legend row of one memory segment: the swatch and the GiB share.
-fn legend_item(label: &str, gib: f64, color: Rgba, sc: Scale) -> Div {
+fn legend_item(label: &str, gib: f64, color: Rgba, sc: Scale, theme: &Theme) -> Div {
     div()
         .flex()
         .items_center()
@@ -44,7 +41,7 @@ fn legend_item(label: &str, gib: f64, color: Rgba, sc: Scale) -> Div {
             div()
                 .font(font(UI_FONT))
                 .text_size(sc.txt(12.0))
-                .text_color(MUTED)
+                .text_color(theme.muted)
                 .whitespace_nowrap()
                 .child(SharedString::from(format!("{} {}", label, fmt(gib, 1))))
         )
@@ -52,15 +49,15 @@ fn legend_item(label: &str, gib: f64, color: Rgba, sc: Scale) -> Div {
 
 /// The memory panel: the used / total line, the segment bar, the legend,
 /// and the banner.
-pub(super) fn memory_panel(plan: &MemPlan, locale: Locale, sc: Scale) -> Div {
-    let (bg, fg, note) = banner(plan, locale);
+pub(super) fn memory_panel(plan: &MemPlan, locale: Locale, sc: Scale, theme: &Theme) -> Div {
+    let (bg, fg, note) = banner(plan, locale, theme);
     div()
         .flex()
         .flex_col()
         .gap(sc.px(8.0))
-        .bg(PANEL_BG)
+        .bg(theme.panel_bg)
         .border_1()
-        .border_color(PANEL_BORDER)
+        .border_color(theme.panel_border)
         .rounded(sc.px(f32::from(PANEL_RADIUS)))
         .p(sc.px(f32::from(PANEL_PADDING)))
         .overflow_hidden()
@@ -70,13 +67,13 @@ pub(super) fn memory_panel(plan: &MemPlan, locale: Locale, sc: Scale) -> Div {
                 .flex_row()
                 .items_baseline()
                 .justify_between()
-                .child(Lb::new(t_in("mem.title", locale)))
+                .child(Lb::new(t_in("mem.title", locale), theme.muted))
                 .child(
                     div()
                         .font(font(MONO_FONT))
                         .text_size(sc.txt(14.0))
                         .font_weight(FontWeight::BOLD)
-                        .text_color(TEXT)
+                        .text_color(theme.text)
                         .whitespace_nowrap()
                         .child(SharedString::from(format!(
                             "{} / {} {}",
@@ -99,7 +96,7 @@ pub(super) fn memory_panel(plan: &MemPlan, locale: Locale, sc: Scale) -> Div {
                 .children(
                     plan.segments
                         .iter()
-                        .map(|seg| legend_item(&seg.label, seg.gib, seg.color, sc))
+                        .map(|seg| legend_item(&seg.label, seg.gib, seg.color, sc, theme))
                 )
         )
         .child(
@@ -127,7 +124,7 @@ mod tests {
     use crate::{
         snapshot::{self, MemPlan},
         strings::Locale,
-        theme::{MUTED, OK_BG, WARN_BG, WARN_FG}
+        theme::{MUTED, OK_BG, Theme, WARN_BG, WARN_FG}
     };
 
     const GIB_BYTES: u64 = 1 << 30;
@@ -169,13 +166,13 @@ mod tests {
     #[test]
     fn the_memory_banner_flips_when_free_falls_under_ten_gib() {
         let tight = plan_with_free(5);
-        let (bg, fg, note) = super::banner(&tight, Locale::Russian);
+        let (bg, fg, note) = super::banner(&tight, Locale::Russian, &Theme::default());
         assert_eq!(bg, WARN_BG);
         assert_eq!(fg, WARN_FG);
         assert!(note.contains("10"));
 
         let roomy = plan_with_free(30);
-        let (bg, fg, note) = super::banner(&roomy, Locale::Russian);
+        let (bg, fg, note) = super::banner(&roomy, Locale::Russian, &Theme::default());
         assert_eq!(bg, OK_BG);
         assert_eq!(fg, MUTED);
         assert!(note.contains("30"));

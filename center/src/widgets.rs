@@ -14,10 +14,9 @@ use gpui::{
 use crate::{
     snapshot::Seg,
     theme::{
-        BAR_RADIUS, BORDER_BTN, BORDER_SOFT, CHIP_ON_BG, CONTROL_HEIGHT, CONTROL_RADIUS, LB_SIZE,
-        MEMORY_BAR_HEIGHT, MONO_FONT, MUTED, NPU, PANEL_BG, PANEL_BORDER, PANEL_PADDING,
-        PANEL_RADIUS, PILL_RADIUS, SPARKLINE_FILL_OPACITY, SPARKLINE_STROKE,
-        SPARKLINE_VIEWBOX_HEIGHT, TEXT, TOGGLE_ON_BG, UI_FONT
+        BAR_RADIUS, CONTROL_HEIGHT, CONTROL_RADIUS, LB_SIZE, MEMORY_BAR_HEIGHT, MONO_FONT,
+        PANEL_PADDING, PANEL_RADIUS, PILL_RADIUS, SPARKLINE_FILL_OPACITY, SPARKLINE_STROKE,
+        SPARKLINE_VIEWBOX_HEIGHT, Theme, UI_FONT
     }
 };
 
@@ -57,19 +56,23 @@ fn narrow(value: f64) -> f32 {
     }
 }
 
-/// The panel frame: dark card, soft border, rounded, column layout.
+/// The panel frame: the theme's panel ground and border, rounded,
+/// column layout.
 #[derive(IntoElement)]
 pub struct Panel {
-    gap:  Pixels,
-    body: gpui::Div
+    gap:   Pixels,
+    theme: Theme,
+    body:  gpui::Div
 }
 
 impl Panel {
-    /// A panel whose children sit `gap` apart.
+    /// A panel whose children sit `gap` apart, drawn on the theme's
+    /// panel ground with its panel border.
     #[must_use]
-    pub fn new(gap: Pixels) -> Self {
+    pub fn new(gap: Pixels, theme: Theme) -> Self {
         Self {
             gap,
+            theme,
             body: div()
         }
     }
@@ -97,24 +100,30 @@ impl RenderOnce for Panel {
             .flex()
             .flex_col()
             .gap(self.gap)
-            .bg(PANEL_BG)
+            .bg(self.theme.panel_bg)
             .border_1()
-            .border_color(PANEL_BORDER)
+            .border_color(self.theme.panel_border)
             .rounded(PANEL_RADIUS)
             .p(PANEL_PADDING)
             .overflow_hidden()
     }
 }
 
-/// A small caps label in the mono family, muted.
+/// A small caps label in the mono family, in the caller's colour.
 #[derive(IntoElement)]
-pub struct Lb(SharedString);
+pub struct Lb {
+    text:  SharedString,
+    color: Rgba
+}
 
 impl Lb {
-    /// A label carrying the given text.
+    /// A label carrying the given text, drawn in the given colour.
     #[must_use]
-    pub fn new(text: impl Into<SharedString>) -> Self {
-        Self(text.into())
+    pub fn new(text: impl Into<SharedString>, color: Rgba) -> Self {
+        Self {
+            text: text.into(),
+            color
+        }
     }
 }
 
@@ -123,14 +132,15 @@ impl RenderOnce for Lb {
         div()
             .font(font(MONO_FONT))
             .text_size(LB_SIZE)
-            .text_color(MUTED)
+            .text_color(self.color)
             .whitespace_nowrap()
-            .child(self.0)
+            .child(self.text)
     }
 }
 
 /// A 44px control button: pressed states take the accent border and the
-/// caller's on-state colours, the resting state the plain button border.
+/// caller's on-state colours, the resting state the theme's button
+/// border and text.
 #[derive(IntoElement)]
 pub struct PressedButton {
     label:    SharedString,
@@ -138,6 +148,7 @@ pub struct PressedButton {
     accent:   Rgba,
     on_bg:    Rgba,
     on_fg:    Rgba,
+    theme:    Theme,
     family:   SharedString,
     size:     Pixels,
     weight:   FontWeight,
@@ -146,19 +157,21 @@ pub struct PressedButton {
 }
 
 impl PressedButton {
-    /// A resting button with the label, in the UI family at 12px semibold.
+    /// A resting button with the label, in the UI family at 12px
+    /// semibold, with the theme's colours behind its states.
     #[must_use]
-    pub fn new(label: impl Into<SharedString>) -> Self {
+    pub fn new(label: impl Into<SharedString>, theme: Theme) -> Self {
         Self {
-            label:    label.into(),
-            active:   false,
-            accent:   TEXT,
-            on_bg:    TOGGLE_ON_BG,
-            on_fg:    TEXT,
-            family:   UI_FONT,
-            size:     px(12.0),
-            weight:   FontWeight::SEMIBOLD,
-            pad_x:    px(10.0),
+            label: label.into(),
+            active: false,
+            accent: theme.text,
+            on_bg: theme.toggle_on_bg,
+            on_fg: theme.text,
+            theme,
+            family: UI_FONT,
+            size: px(12.0),
+            weight: FontWeight::SEMIBOLD,
+            pad_x: px(10.0),
             on_click: None
         }
     }
@@ -232,7 +245,7 @@ impl RenderOnce for PressedButton {
         let (border, fg) = if self.active {
             (self.accent, self.on_fg)
         } else {
-            (BORDER_BTN, TEXT)
+            (self.theme.border_btn, self.theme.text)
         };
         let on_click = self.on_click;
         let mut button = div()
@@ -260,7 +273,8 @@ impl RenderOnce for PressedButton {
     }
 }
 
-/// A specialist chip: 44px, a state dot, and the mono model name.
+/// A specialist chip: 44px, a state dot, and the mono model name. The
+/// state colours come from the theme the caller carries.
 #[derive(IntoElement)]
 pub struct Chip {
     /// The model name the chip shows.
@@ -274,16 +288,18 @@ pub struct Chip {
     /// The model name's font size, scaled by the caller.
     pub size:      Pixels,
     /// Runs when the chip is clicked.
-    pub on_click:  ClickHandler
+    pub on_click:  ClickHandler,
+    /// The theme the chip's state colours come from.
+    pub theme:     Theme
 }
 
 impl RenderOnce for Chip {
     fn render(self, _window: &mut Window, _cx: &mut App) -> impl IntoElement {
         let on_click = self.on_click;
         let (bg, border, fg) = if self.active {
-            (Some(CHIP_ON_BG), NPU, TEXT)
+            (Some(self.theme.chip_on_bg), self.theme.npu, self.theme.text)
         } else {
-            (None, BORDER_SOFT, MUTED)
+            (None, self.theme.border_soft, self.theme.muted)
         };
         let mut chip = div()
             .flex()

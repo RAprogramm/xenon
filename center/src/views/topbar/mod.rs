@@ -11,7 +11,7 @@ use crate::{
     actions,
     snapshot::Snapshot,
     strings::{self, t_in},
-    theme::{HEADER_HEIGHT, PANEL_BG, PANEL_BORDER, PANEL_PADDING, PANEL_RADIUS}
+    theme::{HEADER_HEIGHT, PANEL_PADDING, PANEL_RADIUS}
 };
 
 pub mod controls;
@@ -39,12 +39,14 @@ pub(crate) fn fmt(value: f64, decimals: usize) -> String {
 #[must_use]
 pub fn top_bar(s: &Snapshot, width: Pixels, sc: Scale) -> impl IntoElement {
     let locale = strings::locale();
+    let th = s.theme;
     let compact = width < super::COMPACT_WIDTH;
     let running = s.status.model.is_some();
     let (version, note, note_color) = version_block(
         s.status.version.as_deref(),
         s.status.update_hint.as_deref(),
-        locale
+        locale,
+        &th
     );
     let subtitle = (!compact).then(|| {
         format!(
@@ -62,9 +64,9 @@ pub fn top_bar(s: &Snapshot, width: Pixels, sc: Scale) -> impl IntoElement {
         .gap(if compact { sc.px(10.0) } else { sc.px(16.0) })
         .h(sc.px(f32::from(HEADER_HEIGHT)))
         .px(sc.px(f32::from(PANEL_PADDING)))
-        .bg(PANEL_BG)
+        .bg(th.panel_bg)
         .border_1()
-        .border_color(PANEL_BORDER)
+        .border_color(th.panel_border)
         .rounded(sc.px(f32::from(PANEL_RADIUS)))
         .overflow_hidden()
         .child(
@@ -73,19 +75,30 @@ pub fn top_bar(s: &Snapshot, width: Pixels, sc: Scale) -> impl IntoElement {
                 .items_center()
                 .gap(sc.px(10.0))
                 .min_w(px(0.0))
-                .child(logo(sc))
-                .child(title_column(subtitle.as_deref(), locale, sc))
+                .child(logo(sc, &th))
+                .child(title_column(subtitle.as_deref(), locale, sc, &th))
         )
-        .child(status_pill(running, xenon::control::busy(), locale, sc));
+        .child(status_pill(
+            running,
+            xenon::control::busy(),
+            locale,
+            sc,
+            &th
+        ));
     if !compact {
-        bar = bar.child(version_column(&version, &note, note_color, locale, sc));
+        bar = bar.child(version_column(&version, &note, note_color, locale, sc, &th));
     }
     bar = bar
         .child(div().flex_grow(1.0))
         .child(kpi_group(s, compact, locale, sc));
     let tier = columns(width);
     if tier != Columns::Full && (tier == Columns::NoRight || actions::panels_forced()) {
-        bar = bar.child(hidden_panels_button(actions::panels_forced(), locale, sc));
+        bar = bar.child(hidden_panels_button(
+            actions::panels_forced(),
+            locale,
+            sc,
+            &th
+        ));
     }
     bar.child(lifecycle_buttons(s, locale, sc))
 }

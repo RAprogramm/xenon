@@ -9,7 +9,7 @@ use gpui::{IntoElement, ParentElement, Pixels, SharedString, Styled, div, font, 
 use crate::{
     snapshot::Snapshot,
     strings::{locale, t_in},
-    theme::{AMBER, JOURNAL_TEXT, MONO_FONT, PANEL_BG, PANEL_BORDER, PANEL_PADDING, PANEL_RADIUS},
+    theme::{MONO_FONT, PANEL_PADDING, PANEL_RADIUS},
     views::Scale,
     widgets::Lb
 };
@@ -50,6 +50,7 @@ fn keep_budget(s: &Snapshot, width: Pixels, sc: Scale) -> usize {
 /// coloured tag.
 #[must_use]
 pub fn journal_panel(s: &Snapshot, width: Pixels, sc: Scale) -> impl IntoElement {
+    let th = s.theme;
     let keep = keep_budget(s, width, sc);
     let failure = xenon::control::last_error().map(|message| {
         div()
@@ -58,7 +59,7 @@ pub fn journal_panel(s: &Snapshot, width: Pixels, sc: Scale) -> impl IntoElement
             .gap(sc.px(4.0))
             .child(
                 div()
-                    .text_color(AMBER)
+                    .text_color(th.amber)
                     .whitespace_nowrap()
                     .child(SharedString::from("[control]"))
             )
@@ -69,7 +70,7 @@ pub fn journal_panel(s: &Snapshot, width: Pixels, sc: Scale) -> impl IntoElement
                     .overflow_hidden()
                     .whitespace_nowrap()
                     .text_ellipsis()
-                    .text_color(AMBER)
+                    .text_color(th.amber)
                     .child(SharedString::from(head_cut(&message, keep)))
             )
     });
@@ -77,14 +78,14 @@ pub fn journal_panel(s: &Snapshot, width: Pixels, sc: Scale) -> impl IntoElement
         .flex()
         .flex_col()
         .gap(sc.px(6.0))
-        .bg(PANEL_BG)
+        .bg(th.panel_bg)
         .border_1()
-        .border_color(PANEL_BORDER)
+        .border_color(th.panel_border)
         .rounded(sc.px(f32::from(PANEL_RADIUS)))
         .p(sc.px(f32::from(PANEL_PADDING)))
         .overflow_hidden()
         .flex_grow(1.0)
-        .child(Lb::new(t_in("log.title", locale())))
+        .child(Lb::new(t_in("log.title", locale()), th.muted))
         .child(
             div()
                 .font(font(MONO_FONT))
@@ -112,7 +113,7 @@ pub fn journal_panel(s: &Snapshot, width: Pixels, sc: Scale) -> impl IntoElement
                                 .overflow_hidden()
                                 .whitespace_nowrap()
                                 .text_ellipsis()
-                                .text_color(JOURNAL_TEXT)
+                                .text_color(th.journal_text)
                                 .child(SharedString::from(head_cut(&row.message, keep)))
                         )
                 })))

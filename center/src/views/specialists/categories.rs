@@ -16,7 +16,7 @@ use xenon::{
 use crate::{
     actions::{self, join_npu},
     strings::{Locale, t_in},
-    theme::{DIM, MONO_FONT, MONO_SIZE, MUTED, NPU, PANEL_BORDER, TEXT},
+    theme::{MONO_FONT, MONO_SIZE, Theme},
     views::Scale,
     widgets::Chip
 };
@@ -126,14 +126,15 @@ pub(super) fn category_row(
     category: &Category,
     current: &std::collections::HashSet<String>,
     fleet: &[FleetModel],
-    sc: Scale
+    sc: Scale,
+    theme: &Theme
 ) -> Div {
     div()
         .flex()
         .flex_row()
         .gap(sc.px(10.0))
         .border_t_1()
-        .border_color(PANEL_BORDER)
+        .border_color(theme.panel_border)
         .pt(sc.px(4.0))
         .child(
             div()
@@ -146,14 +147,14 @@ pub(super) fn category_row(
                     div()
                         .text_size(sc.txt(13.0))
                         .font_weight(FontWeight::BOLD)
-                        .text_color(TEXT)
+                        .text_color(theme.text)
                         .child(SharedString::from(category.label.clone()))
                 )
                 .children(ep_lines(&category.ep).into_iter().map(|part| {
                     div()
                         .font(font(MONO_FONT))
                         .text_size(sc.txt(12.0))
-                        .text_color(MUTED)
+                        .text_color(theme.muted)
                         .whitespace_nowrap()
                         .text_ellipsis()
                         .overflow_hidden()
@@ -173,9 +174,9 @@ pub(super) fn category_row(
                         .gap(sc.px(4.0))
                         .children(chunk.iter().map(|chip| {
                             let (dot_color, dot_fill) = if chip.on {
-                                (NPU, NPU)
+                                (theme.npu, theme.npu)
                             } else {
-                                (DIM, gpui::rgba(0x0000_0000))
+                                (theme.dim, gpui::rgba(0x0000_0000))
                             };
                             let id = chip.name.clone();
                             let current = current.clone();
@@ -193,7 +194,8 @@ pub(super) fn category_row(
                                         key:   "halogen_npu_models".to_string(),
                                         value: join_npu(&next)
                                     });
-                                })
+                                }),
+                                theme: *theme
                             })
                         }))
                 }))

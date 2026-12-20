@@ -10,8 +10,8 @@ use super::History;
 use crate::{
     strings::{self, Locale, t_in},
     theme::{
-        MONO_FONT, MUTED, PANEL_BG, PANEL_BORDER, PANEL_PADDING, PANEL_RADIUS, SPARKLINE_HEIGHT,
-        SPARKLINE_VIEWBOX_HEIGHT, SPARKLINE_VIEWBOX_WIDTH, TEXT, UI_FONT
+        MONO_FONT, PANEL_PADDING, PANEL_RADIUS, SPARKLINE_HEIGHT, SPARKLINE_VIEWBOX_HEIGHT,
+        SPARKLINE_VIEWBOX_WIDTH, Theme, UI_FONT
     },
     views::{Scale, topbar::fmt},
     widgets::{Lb, Sparkline, sparkline_points}
@@ -35,18 +35,22 @@ pub(super) fn count(value: usize) -> f64 {
 }
 
 /// One stat pair of a device card: the caps label and the mono value.
-fn stat(label: &str, value: &str, sc: Scale) -> Div {
+fn stat(label: &str, value: &str, sc: Scale, theme: &Theme) -> Div {
     div()
         .flex()
         .flex_col()
         .gap(sc.px(1.0))
-        .child(Lb::new(label))
+        .child(Lb::new(label, theme.muted))
         .child(
             div()
                 .font(font(MONO_FONT))
                 .text_size(sc.txt(13.0))
                 .font_weight(FontWeight::BOLD)
-                .text_color(if value == "—" { MUTED } else { TEXT })
+                .text_color(if value == "—" {
+                    theme.muted
+                } else {
+                    theme.text
+                })
                 .whitespace_nowrap()
                 .min_w(sc.px(STAT_VALUE_WIDTH))
                 .child(SharedString::from(value))
@@ -56,7 +60,7 @@ fn stat(label: &str, value: &str, sc: Scale) -> Div {
 /// One device card: the swatch and name beside the big load, the spec
 /// line, the load sparkline, and the three stat pairs. A card without
 /// a load source draws the flat baseline and dashes.
-#[allow(clippy::too_many_arguments)]
+#[allow(clippy::too_many_arguments, clippy::too_many_lines)]
 pub(super) fn device_card(
     title: &str,
     color: Rgba,
@@ -65,7 +69,8 @@ pub(super) fn device_card(
     history: &History,
     stats: &[(&str, String)],
     compact: bool,
-    sc: Scale
+    sc: Scale,
+    theme: &Theme
 ) -> Div {
     let load_text = load.map_or_else(|| "—".to_string(), |v| fmt(v * 100.0, 0));
     let values = history.spark_values();
@@ -88,9 +93,9 @@ pub(super) fn device_card(
         .flex()
         .flex_col()
         .gap(sc.px(6.0))
-        .bg(PANEL_BG)
+        .bg(theme.panel_bg)
         .border_1()
-        .border_color(PANEL_BORDER)
+        .border_color(theme.panel_border)
         .rounded(sc.px(f32::from(PANEL_RADIUS)))
         .p(padding)
         .overflow_hidden()
@@ -112,7 +117,7 @@ pub(super) fn device_card(
                                 .font(font(MONO_FONT))
                                 .text_size(sc.txt(18.0))
                                 .font_weight(FontWeight::BOLD)
-                                .text_color(TEXT)
+                                .text_color(theme.text)
                                 .whitespace_nowrap()
                                 .child(SharedString::from(title))
                         )
@@ -127,7 +132,7 @@ pub(super) fn device_card(
                                 .font(font(MONO_FONT))
                                 .text_size(sc.txt(28.0))
                                 .font_weight(FontWeight::BOLD)
-                                .text_color(if load.is_some() { color } else { MUTED })
+                                .text_color(if load.is_some() { color } else { theme.muted })
                                 .whitespace_nowrap()
                                 .min_w(sc.px(LOAD_WIDTH))
                                 .child(SharedString::from(load_text))
@@ -136,7 +141,7 @@ pub(super) fn device_card(
                             div()
                                 .font(font(MONO_FONT))
                                 .text_size(sc.txt(13.0))
-                                .text_color(MUTED)
+                                .text_color(theme.muted)
                                 .child(SharedString::from(t_in("unit.pct", strings::locale())))
                         )
                 )
@@ -145,7 +150,7 @@ pub(super) fn device_card(
             div()
                 .font(font(UI_FONT))
                 .text_size(sc.txt(12.0))
-                .text_color(MUTED)
+                .text_color(theme.muted)
                 .whitespace_nowrap()
                 .text_ellipsis()
                 .overflow_hidden()
@@ -164,7 +169,11 @@ pub(super) fn device_card(
                 .justify_between()
                 .gap_x(sc.px(6.0))
                 .gap_y(sc.px(4.0))
-                .children(stats.iter().map(|(label, value)| stat(label, value, sc)))
+                .children(
+                    stats
+                        .iter()
+                        .map(|(label, value)| stat(label, value, sc, theme))
+                )
         )
 }
 

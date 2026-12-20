@@ -13,7 +13,7 @@ use crate::{
     actions::{self, join_npu, split_npu},
     snapshot::Snapshot,
     strings::t_in,
-    theme::{CHIP_ON_BG, GPU, MUTED, PANEL_BG, PANEL_BORDER, PANEL_PADDING, PANEL_RADIUS, TEXT},
+    theme::{PANEL_PADDING, PANEL_RADIUS},
     views::Scale,
     widgets::{Lb, PressedButton}
 };
@@ -30,6 +30,7 @@ use presets::presets;
 #[must_use]
 pub fn specialists_panel(s: &Snapshot, sc: Scale) -> impl IntoElement {
     let locale = crate::strings::locale();
+    let th = s.theme;
     let npu: Vec<&xenon::fleet::FleetModel> = s
         .fleet
         .iter()
@@ -47,9 +48,9 @@ pub fn specialists_panel(s: &Snapshot, sc: Scale) -> impl IntoElement {
         .flex()
         .flex_col()
         .gap(sc.px(8.0))
-        .bg(PANEL_BG)
+        .bg(th.panel_bg)
         .border_1()
-        .border_color(PANEL_BORDER)
+        .border_color(th.panel_border)
         .rounded(sc.px(f32::from(PANEL_RADIUS)))
         .p(sc.px(f32::from(PANEL_PADDING)))
         .overflow_hidden()
@@ -67,11 +68,11 @@ pub fn specialists_panel(s: &Snapshot, sc: Scale) -> impl IntoElement {
                         .flex()
                         .flex_col()
                         .gap(sc.px(1.0))
-                        .child(Lb::new(header))
+                        .child(Lb::new(header, th.muted))
                         .child(
                             div()
                                 .text_size(sc.txt(12.0))
-                                .text_color(MUTED)
+                                .text_color(th.muted)
                                 .child(SharedString::from(t_in("spec.note", locale)))
                         )
                 )
@@ -85,13 +86,13 @@ pub fn specialists_panel(s: &Snapshot, sc: Scale) -> impl IntoElement {
                         .children(presets.iter().map(|(label, names)| {
                             let names: std::collections::HashSet<String> =
                                 names.iter().cloned().collect();
-                            PressedButton::new(label.clone())
+                            PressedButton::new(label.clone(), th)
                                 .size(sc.txt(13.0))
                                 .weight(FontWeight::SEMIBOLD)
                                 .pad_x(sc.px(12.0))
-                                .accent(GPU)
-                                .on_bg(CHIP_ON_BG)
-                                .on_fg(TEXT)
+                                .accent(th.gpu)
+                                .on_bg(th.chip_on_bg)
+                                .on_fg(th.text)
                                 .on_click(move |_, _, _| {
                                     actions::run(xenon::control::Command::SetField {
                                         key:   "halogen_npu_models".to_string(),
@@ -113,7 +114,7 @@ pub fn specialists_panel(s: &Snapshot, sc: Scale) -> impl IntoElement {
                 .opacity(opacity)
                 .children(
                     cats.iter()
-                        .map(|category| category_row(category, &current, &s.fleet, sc))
+                        .map(|category| category_row(category, &current, &s.fleet, sc, &th))
                 )
         )
 }

@@ -9,7 +9,7 @@ use gpui::{Div, FontWeight, ParentElement, Styled, div};
 use crate::{
     actions,
     strings::{Locale, t_in},
-    theme::{KV_ON_BG, KV_ON_FG, MONO_FONT, PANEL_BORDER, TEXT, TOGGLE_ON_BG},
+    theme::{MONO_FONT, Theme},
     views::Scale,
     widgets::PressedButton
 };
@@ -85,17 +85,17 @@ pub fn toggles(config: &xenon::config::Config, locale: Locale) -> Vec<Toggle> {
 }
 
 /// One KV preset button: writes the pool size it names on click.
-fn kv_button(option: &KvOption, sc: Scale) -> PressedButton {
+fn kv_button(option: &KvOption, sc: Scale, theme: &Theme) -> PressedButton {
     let positions = option.positions;
-    PressedButton::new(option.label.clone())
+    PressedButton::new(option.label.clone(), *theme)
         .family(MONO_FONT)
         .size(sc.txt(12.0))
         .weight(FontWeight::BOLD)
         .pad_x(sc.px(10.0))
         .active(option.on)
-        .accent(KV_ON_FG)
-        .on_bg(KV_ON_BG)
-        .on_fg(KV_ON_FG)
+        .accent(theme.kv_on_fg)
+        .on_bg(theme.kv_on_bg)
+        .on_fg(theme.kv_on_fg)
         .on_click(move |_, _, _| {
             actions::run(xenon::control::Command::SetField {
                 key:   "halogen_kv_pool_positions".to_string(),
@@ -105,17 +105,17 @@ fn kv_button(option: &KvOption, sc: Scale) -> PressedButton {
 }
 
 /// One engine toggle button: writes the config key it carries, flipped.
-fn toggle_button(toggle: &Toggle, sc: Scale) -> PressedButton {
+fn toggle_button(toggle: &Toggle, sc: Scale, theme: &Theme) -> PressedButton {
     let key = toggle.key.to_string();
     let on = toggle.on;
-    PressedButton::new(toggle.label.clone())
+    PressedButton::new(toggle.label.clone(), *theme)
         .size(sc.txt(12.0))
         .weight(FontWeight::SEMIBOLD)
         .pad_x(sc.px(10.0))
         .active(toggle.on)
-        .accent(TEXT)
-        .on_bg(TOGGLE_ON_BG)
-        .on_fg(TEXT)
+        .accent(theme.text)
+        .on_bg(theme.toggle_on_bg)
+        .on_fg(theme.text)
         .on_click(move |_, _, _| {
             actions::run(xenon::control::Command::SetField {
                 key:   key.clone(),
@@ -127,15 +127,15 @@ fn toggle_button(toggle: &Toggle, sc: Scale) -> PressedButton {
 /// The control cluster of the header: the KV presets, a hairline
 /// divider, and the engine toggles wrapped as one group so a narrow
 /// panel moves the whole group to the next line instead of splitting it.
-pub(super) fn control_row(kv: &[KvOption], engine: &[Toggle], sc: Scale) -> Div {
+pub(super) fn control_row(kv: &[KvOption], engine: &[Toggle], sc: Scale, theme: &Theme) -> Div {
     div()
         .flex()
         .flex_row()
         .flex_wrap()
         .justify_end()
         .gap(sc.px(6.0))
-        .children(kv.iter().map(|option| kv_button(option, sc)))
-        .child(div().w(sc.px(1.0)).h(sc.px(28.0)).bg(PANEL_BORDER))
+        .children(kv.iter().map(|option| kv_button(option, sc, theme)))
+        .child(div().w(sc.px(1.0)).h(sc.px(28.0)).bg(theme.panel_border))
         .child(
             div()
                 .flex()
@@ -143,7 +143,7 @@ pub(super) fn control_row(kv: &[KvOption], engine: &[Toggle], sc: Scale) -> Div 
                 .flex_wrap()
                 .justify_end()
                 .gap(sc.px(6.0))
-                .children(engine.iter().map(|toggle| toggle_button(toggle, sc)))
+                .children(engine.iter().map(|toggle| toggle_button(toggle, sc, theme)))
         )
 }
 

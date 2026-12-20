@@ -10,10 +10,7 @@ use xenon::{fleet::FleetModel, model_catalog};
 use crate::{
     actions,
     strings::{Locale, t_in},
-    theme::{
-        AMBER, BORDER_BTN, CONTROL_RADIUS, GPU, MODEL_CARD_MIN_HEIGHT, MODEL_ON_BG, MONO_FONT,
-        MUTED, PANEL_BG, TEXT
-    },
+    theme::{CONTROL_RADIUS, MODEL_CARD_MIN_HEIGHT, MONO_FONT, Theme},
     views::{Scale, topbar::fmt}
 };
 
@@ -72,13 +69,13 @@ pub fn model_cards(fleet: &[FleetModel], decode: Option<f64>, locale: Locale) ->
 /// the bottom. The active card takes the orange treatment, the card a
 /// running switch heads for takes the amber ring. Every card grows to an
 /// equal share of the grid width and switches the server on click.
-fn card_view(card: &ModelCard, ringing: bool, sc: Scale) -> Div {
+fn card_view(card: &ModelCard, ringing: bool, sc: Scale, theme: &Theme) -> Div {
     let (border, bg, speed_color) = if ringing {
-        (AMBER, MODEL_ON_BG, GPU)
+        (theme.amber, theme.model_on_bg, theme.gpu)
     } else if card.on {
-        (GPU, MODEL_ON_BG, GPU)
+        (theme.gpu, theme.model_on_bg, theme.gpu)
     } else {
-        (BORDER_BTN, PANEL_BG, MUTED)
+        (theme.border_btn, theme.panel_bg, theme.muted)
     };
     let key = card.key.clone();
     let mut card = div()
@@ -101,13 +98,13 @@ fn card_view(card: &ModelCard, ringing: bool, sc: Scale) -> Div {
                 .font(font(MONO_FONT))
                 .text_size(sc.txt(12.0))
                 .font_weight(FontWeight::BOLD)
-                .text_color(TEXT)
+                .text_color(theme.text)
                 .child(SharedString::from(card.name.clone()))
         )
         .child(
             div()
                 .text_size(sc.txt(12.0))
-                .text_color(MUTED)
+                .text_color(theme.muted)
                 .child(SharedString::from(card.sub.clone()))
         )
         .child(
@@ -126,7 +123,7 @@ fn card_view(card: &ModelCard, ringing: bool, sc: Scale) -> Div {
 
 /// The grid of model cards: the card a running switch heads for rings
 /// amber while the switch runs.
-pub(super) fn card_grid(cards: &[ModelCard], sc: Scale) -> Div {
+pub(super) fn card_grid(cards: &[ModelCard], sc: Scale, theme: &Theme) -> Div {
     let busy = xenon::control::busy();
     let target = actions::pending();
     div()
@@ -135,7 +132,7 @@ pub(super) fn card_grid(cards: &[ModelCard], sc: Scale) -> Div {
         .gap(sc.px(8.0))
         .children(cards.iter().map(|card| {
             let ringing = busy && target.as_deref().is_some_and(|key| key == card.key);
-            card_view(card, ringing, sc)
+            card_view(card, ringing, sc, theme)
         }))
 }
 
