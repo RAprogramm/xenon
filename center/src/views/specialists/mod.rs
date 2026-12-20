@@ -4,7 +4,10 @@
 //! The specialists panel: the NPU header with its counter, the four
 //! presets, and the category rows with their chips.
 
-use gpui::{FontWeight, IntoElement, ParentElement, SharedString, Styled, div, px};
+use gpui::{
+    FontWeight, InteractiveElement, IntoElement, ParentElement, SharedString,
+    StatefulInteractiveElement, Styled, div, px
+};
 
 use crate::{
     actions::{self, join_npu, split_npu},
@@ -105,7 +108,8 @@ pub fn specialists_panel(s: &Snapshot, sc: Scale) -> impl IntoElement {
                 .gap(sc.px(4.0))
                 .flex_grow(1.0)
                 .min_h(px(0.0))
-                .overflow_hidden()
+                .id("specialists-category-scroll")
+                .overflow_y_scroll()
                 .opacity(opacity)
                 .children(
                     cats.iter()
