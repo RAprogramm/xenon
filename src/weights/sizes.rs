@@ -27,10 +27,8 @@ use super::{
 pub fn gibibytes_f64(bytes: u64) -> f64 {
     const BYTES_IN_GIB: f64 = 1_073_741_824.0;
     const TWO_POW_32: f64 = 4_294_967_296.0;
-
     let high = f64::from(u32::try_from(bytes >> 32).unwrap_or(u32::MAX)) * TWO_POW_32;
     let low = f64::from(u32::try_from(bytes & 0xffff_ffff).unwrap_or(u32::MAX));
-
     (high + low) / BYTES_IN_GIB
 }
 
@@ -85,15 +83,12 @@ pub fn weights_remaining_gib(
 ) -> u64 {
     let mut remaining = 0u64;
     let files = quant_files_for_checkpoint(checkpoint);
-
     for file in files {
         remaining += missing_bytes(dir, &file, expected_size(remote_table, &file));
     }
-
     if vision {
         remaining += missing_bytes(dir, VISION_FILE, expected_size(remote_table, VISION_FILE));
     }
-
     remaining.div_ceil(1024 * 1024 * 1024)
 }
 
@@ -125,7 +120,6 @@ mod tests {
     #[test]
     fn test_gibibytes_covers_large_and_empty_sizes() {
         let gib = 1024_u64.pow(3);
-
         assert!((gibibytes_f64(0) - 0.0).abs() < f64::EPSILON);
         assert!((gibibytes_f64(48 * gib) - 48.0).abs() < f64::EPSILON);
         assert!((gibibytes_f64(62 * gib + gib / 2) - 62.5).abs() < f64::EPSILON);
@@ -134,7 +128,6 @@ mod tests {
     #[test]
     fn every_checked_file_carries_a_floor() {
         let gib = 1024_u64.pow(3);
-
         assert_eq!(quant_floor_gib(CHECKPOINT_FILE_V2) * gib, 55 * gib);
         assert_eq!(quant_floor_gib(VISION_FILE) * gib, gib);
     }

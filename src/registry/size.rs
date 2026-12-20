@@ -3,6 +3,8 @@
 
 //! Human-readable sizes for models and folders on disk.
 
+use std::fs::read_dir;
+
 use super::dir::model_dir;
 use crate::{config::Config, registry::models::ModelKey};
 
@@ -42,7 +44,7 @@ pub fn dir_size_human(dir: &std::path::Path) -> String {
 #[must_use]
 pub fn dir_size_recursive(path: &std::path::Path) -> u64 {
     let mut total = 0u64;
-    if let Ok(entries) = std::fs::read_dir(path) {
+    if let Ok(entries) = read_dir(path) {
         for entry in entries.flatten() {
             if let Ok(meta) = entry.metadata() {
                 if meta.is_dir() {

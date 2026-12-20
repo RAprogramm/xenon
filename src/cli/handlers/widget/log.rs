@@ -6,7 +6,7 @@
 
 use std::io::{Read, Seek, SeekFrom};
 
-use crate::{error::AppResult, server};
+use crate::{cli::handlers::log::newest_log_path, error::AppResult, server};
 
 /// How many bytes of the newest log the head of the widget file reads: the
 /// whole startup block of the server lives at the head of the log.
@@ -36,13 +36,12 @@ const REPEATED_PREFIXES: [&str; 6] = [
 ///
 /// Returns an error when the newest log cannot be read.
 pub fn log_for_widget() -> AppResult<(String, String)> {
-    let Some(path) = crate::cli::handlers::log::newest_log_path(&server::log_dir())? else {
+    let Some(path) = newest_log_path(&server::log_dir())? else {
         return Ok((String::new(), String::new()));
     };
     let name = path
         .file_name()
         .map_or_else(String::new, |name| name.to_string_lossy().to_string());
-
     let mut file = std::fs::File::open(&path)?;
     let len = file.metadata()?.len();
     if len <= (LOG_HEAD_BYTES + LOG_TAIL_BYTES) as u64 {
@@ -50,7 +49,6 @@ pub fn log_for_widget() -> AppResult<(String, String)> {
         file.read_to_end(&mut bytes)?;
         return Ok((name, String::from_utf8_lossy(&bytes).to_string()));
     }
-
     let head = read_head(&mut file)?;
     let tail = read_tail(&mut file)?;
     Ok((name, format!("{head}{tail}")))
@@ -69,7 +67,6 @@ fn read_head(file: &mut std::fs::File) -> AppResult<String> {
     {
         text.truncate(at + 1);
     }
-
     let mut head = String::new();
     for line in text.lines() {
         if line.starts_with(METRIC_PREFIX) {
@@ -100,7 +97,6 @@ fn read_tail(file: &mut std::fs::File) -> AppResult<String> {
     if let Some(at) = text.find('\n') {
         text.drain(..=at);
     }
-
     let mut tail = String::new();
     for line in text.lines() {
         if line.starts_with(METRIC_PREFIX) {

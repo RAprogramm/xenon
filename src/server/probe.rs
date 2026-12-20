@@ -3,11 +3,17 @@
 
 //! Probing the server port and the processes around a start.
 
-use std::time::{Duration, Instant};
+use std::{
+    env::{current_exe, var},
+    time::{Duration, Instant}
+};
 
 use reqwest::Client;
 
-use crate::error::AppResult;
+use crate::{
+    error::AppResult,
+    http::{client_with_timeout, get_ok, post_json_ok}
+};
 
 /// How long a single probe waits for the server to answer.
 const PROBE_TIMEOUT: Duration = Duration::from_secs(3);
@@ -27,7 +33,7 @@ const GENERATION_TIMEOUT: Duration = Duration::from_secs(60);
 ///
 /// Returns an error when the HTTP client cannot be created.
 pub async fn server_answers(port: u16, api_key: &str) -> AppResult<bool> {
-    let client = crate::http::client_with_timeout(PROBE_TIMEOUT)?;
+    let client = client_with_timeout(PROBE_TIMEOUT)?;
     Ok(server_answers_with(&client, port, api_key).await)
 }
 
@@ -37,9 +43,7 @@ pub async fn server_answers(port: u16, api_key: &str) -> AppResult<bool> {
 /// wait loop can poll it while the container starts.
 async fn server_answers_with(client: &Client, port: u16, api_key: &str) -> bool {
     let url = format!("http://127.0.0.1:{port}/v1/models");
-    crate::http::get_ok(client, &url, api_key)
-        .await
-        .unwrap_or(false)
+    get_ok(client, &url, api_key).await.unwrap_or(false)
 }
 
 /// Check that the server completes a request, not just answers one.
@@ -56,7 +60,7 @@ async fn server_generates(client: &Client, port: u16, api_key: &str) -> bool {
         "messages": [{"role": "user", "content": "ping"}],
         "max_tokens": 1
     });
-    crate::http::post_json_ok(client, &url, api_key, &body)
+    post_json_ok(client, &url, api_key, &body)
         .await
         .unwrap_or(false)
 }
@@ -67,7 +71,7 @@ async fn server_generates(client: &Client, port: u16, api_key: &str) -> bool {
 /// checkpoint does not need a rebuild to come up in time.
 #[must_use]
 pub fn ready_timeout() -> Duration {
-    std::env::var("READY_TIMEOUT")
+    var("READY_TIMEOUT")
         .ok()
         .and_then(|value| value.parse::<u64>().ok())
         .map_or(Duration::from_secs(300), Duration::from_secs)
@@ -107,10 +111,9 @@ pub async fn wait_until_answers(
     timeout: Duration,
     mut alive: impl FnMut() -> bool
 ) -> AppResult<WaitEnded> {
-    let client = crate::http::client_with_timeout(PROBE_TIMEOUT)?;
-    let generation = crate::http::client_with_timeout(GENERATION_TIMEOUT)?;
+    let client = client_with_timeout(PROBE_TIMEOUT)?;
+    let generation = client_with_timeout(GENERATION_TIMEOUT)?;
     let started = Instant::now();
-
     loop {
         if server_answers_with(&client, port, api_key).await
             && server_generates(&generation, port, api_key).await
@@ -137,7 +140,7 @@ pub async fn wait_until_answers(
 /// `true` when a setup process is running.
 #[must_use]
 pub fn setup_running() -> bool {
-    let program = std::env::current_exe()
+    let program = current_exe()
         .ok()
         .and_then(|path| {
             path.file_name()
@@ -145,7 +148,6 @@ pub fn setup_running() -> bool {
         })
         .unwrap_or_else(|| "xenon".to_string());
     let pattern = format!("(^|/){program} setup( |$)");
-
     let output = std::process::Command::new("pgrep")
         .args(["-f", &pattern])
         .output();
@@ -175,7 +177,6 @@ mod tests {
     #[tokio::test]
     async fn a_wait_ends_as_soon_as_the_server_answers() {
         use tokio::io::AsyncWriteExt;
-
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let port = listener.local_addr().unwrap().port();
         tokio::spawn(async move {
@@ -185,7 +186,6 @@ mod tests {
                     .await;
             }
         });
-
         let outcome = wait_until_answers(port, "", Duration::from_secs(30), || true)
             .await
             .unwrap();
@@ -195,7 +195,6 @@ mod tests {
     #[tokio::test]
     async fn a_wait_does_not_end_while_the_server_cannot_generate() {
         use tokio::io::AsyncWriteExt;
-
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let port = listener.local_addr().unwrap().port();
         tokio::spawn(async move {
@@ -207,7 +206,6 @@ mod tests {
                     .await;
             }
         });
-
         let outcome = wait_until_answers(port, "", Duration::from_millis(50), || true)
             .await
             .unwrap();

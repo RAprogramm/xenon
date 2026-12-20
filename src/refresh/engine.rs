@@ -5,8 +5,13 @@
 
 use crate::{
     cli::output::{ask_yes_no, info, ok, warn},
-    config::Config,
-    error::{AppError, AppResult}
+    config::{
+        Config,
+        images::{image_version, normalize_image, tag_of, version_compare},
+        loader::rewrite_config_key
+    },
+    error::{AppError, AppResult},
+    refresh::{image::pull_image, prune::prompt_prune_old_images}
 };
 
 /// Upgrade the engine: pull the image, stop the models, rewrite the
@@ -41,34 +46,26 @@ pub async fn upgrade_engine(
             ),
             reason: "HALOGEN_IMAGE not set".to_string()
         })?;
-
-    let new_image = image_override.as_deref().map_or_else(
-        || current_image.clone(),
-        crate::config::images::normalize_image
-    );
-
+    let new_image = image_override
+        .as_deref()
+        .map_or_else(|| current_image.clone(), normalize_image);
     let changed = engine_changed(&current_image, &new_image);
-
     if !changed && image_override.is_none() {
-        let tag = crate::config::images::tag_of(&new_image);
+        let tag = tag_of(&new_image);
         ok(&format!("Halogen Flash {tag} is up to date."));
         return Ok(());
     }
-
-    crate::refresh::image::pull_image(&new_image).await?;
-
+    pull_image(&new_image).await?;
     stop_server_if_running(yes)?;
-
     config.halogen_image = Some(new_image.clone());
-    crate::config::loader::rewrite_config_key(
+    rewrite_config_key(
         config.configured_source_path()?,
         "HALOGEN_IMAGE",
         &new_image
     )?;
-
-    let tag = crate::config::images::tag_of(&new_image);
+    let tag = tag_of(&new_image);
     ok(&format!("Halogen Flash {tag} runs now."));
-    crate::refresh::prune::prompt_prune_old_images(&new_image, yes).await
+    prompt_prune_old_images(&new_image, yes).await
 }
 
 /// Whether the engine image needs a pull.
@@ -85,18 +82,17 @@ pub async fn upgrade_engine(
 /// # Returns
 ///
 /// `true` when the pull is due.
-fn engine_changed(current: &str, new: &str) -> bool {
-    let new_tag = crate::config::images::tag_of(new);
+#[must_use]
+pub fn engine_changed(current: &str, new: &str) -> bool {
+    let new_tag = tag_of(new);
     if new_tag.chars().next().is_some_and(|c| c.is_ascii_digit()) {
         if current == new {
             return false;
         }
-        let current_version = crate::config::images::image_version(current).ok();
-        return current_version.is_none_or(|current_version| {
-            crate::config::images::version_compare(new_tag, &current_version).is_gt()
-        });
+        let current_version = image_version(current).ok();
+        return current_version
+            .is_none_or(|current_version| version_compare(new_tag, &current_version).is_gt());
     }
-
     true
 }
 
@@ -107,17 +103,14 @@ fn engine_changed(current: &str, new: &str) -> bool {
 /// Returns an error when the operation fails or the caller declines.
 fn stop_server_if_running(yes: bool) -> AppResult<()> {
     use crate::server::{server_running, stop_all_model_containers};
-
     if !server_running() {
         return Ok(());
     }
-
     if !yes && !ask_yes_no("Halogen Flash is running. Stop it to upgrade?", true)? {
         return Err(AppError::Generic {
             message: "The upgrade needs the server stopped. Run `xenon stop` first.".to_string()
         });
     }
-
     info("Stopping the running models for the update.");
     stop_all_model_containers()?;
     warn("The models stay stopped. Start one with `xenon model use`.");

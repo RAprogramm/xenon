@@ -7,16 +7,18 @@
 //! `name state rm` line each: the state is `running` or `exited`, and `rm` is
 //! `rm` when the container was started with `--rm`. Every call is appended to
 //! the file named by `FAKE_PODMAN_LOG`, so the tests can assert the order
-//! things happened in. Like real podman, stopping or removing a container that
-//! another one borrows the network from is refused.
+//! things happened in. Like real podman, removing a container that another
+//! one borrows the network from is refused — exited or not, the way a
+//! power-off leaves the pair behind.
 
 use std::{
     collections::HashMap,
     env,
-    fs::{OpenOptions, write},
+    fs::{OpenOptions, read_to_string, write},
     io::Write,
     path::PathBuf,
-    process::ExitCode
+    process::ExitCode,
+    thread::sleep
 };
 
 /// The container state file.
@@ -32,10 +34,9 @@ fn log_path() -> PathBuf {
 /// Read the container state.
 fn read_state() -> HashMap<String, Container> {
     let mut containers = HashMap::new();
-    let Ok(content) = std::fs::read_to_string(state_path()) else {
+    let Ok(content) = read_to_string(state_path()) else {
         return containers;
     };
-
     for line in content.lines() {
         let parts: Vec<&str> = line.split_whitespace().collect();
         if parts.len() >= 2 {
@@ -53,7 +54,6 @@ fn read_state() -> HashMap<String, Container> {
             );
         }
     }
-
     containers
 }
 
@@ -66,7 +66,6 @@ fn write_state(containers: &HashMap<String, Container>) {
         let line = format!("{name} {} {flag}{alone}\n", container.state);
         content.push_str(&line);
     }
-
     let _ = write(state_path(), content);
 }
 
@@ -89,7 +88,6 @@ fn log_call(arguments: &[String]) {
         line.push_str(argument);
     }
     line.push('\n');
-
     if let Ok(mut file) = OpenOptions::new()
         .create(true)
         .append(true)
@@ -109,22 +107,34 @@ fn value_after(arguments: &[String], flag: &str) -> Option<String> {
 }
 
 /// The search service shares the model's network namespace, so it is the one
-/// dependent every stop or remove must clear first.
+/// dependent every remove must clear first — exited or not, the way real
+/// podman refuses after a power-off.
 fn blocked_by_dependents(name: &str, containers: &HashMap<String, Container>) -> bool {
-    name != "halogen-search"
-        && containers
-            .get("halogen-search")
-            .is_some_and(|container| container.state == "running")
+    name != "halogen-search" && containers.contains_key("halogen-search")
 }
 
-/// Print the names of the containers that match the filter.
+/// The deterministic id the stand-in hands out for a container name.
+fn fake_id(name: &str) -> String {
+    format!("fake-{name}")
+}
+
+/// The container name behind an id the stand-in handed out.
 ///
-/// A format that asks for `.State` gets the state behind the name, the way
-/// the real podman fills the template; every other format prints the name
-/// alone.
+/// A call that asks by name keeps its name; a call that asks by id resolves
+/// through the same rule the ids are built with.
+fn name_of(argument: &str) -> &str {
+    argument.strip_prefix("fake-").unwrap_or(argument)
+}
+
+/// Print the names or the ids of the containers that match the filter.
+///
+/// A quiet call answers with the ids, a format that asks for `.State` gets
+/// the state behind the name — the way the real podman fills the template —
+/// and every other format prints the name alone.
 fn command_ps(rest: &[String], containers: &HashMap<String, Container>) {
     let all = rest.iter().any(|argument| argument == "-a");
-    let with_state = rest.iter().any(|argument| argument.contains(".State"));
+    let quiet = rest.iter().any(|argument| argument == "-q");
+    let with_state = !quiet && rest.iter().any(|argument| argument.contains(".State"));
     let filter = value_after(rest, "--filter");
     let wanted = filter.map(|value| {
         value
@@ -133,7 +143,6 @@ fn command_ps(rest: &[String], containers: &HashMap<String, Container>) {
             .filter(|character| character.is_ascii_lowercase() || *character == '-')
             .collect::<String>()
     });
-
     for (name, container) in containers {
         if !all && container.state != "running" {
             continue;
@@ -143,7 +152,9 @@ fn command_ps(rest: &[String], containers: &HashMap<String, Container>) {
         {
             continue;
         }
-        if with_state {
+        if quiet {
+            println!("{}", fake_id(name));
+        } else if with_state {
             println!("{name}|{}", container.state);
         } else {
             println!("{name}");
@@ -151,15 +162,43 @@ fn command_ps(rest: &[String], containers: &HashMap<String, Container>) {
     }
 }
 
-/// Print the image version and the standalone markers.
+/// Answer an inspect with what its template asks for.
+///
+/// The network template gets the name, the id, and the network mode of every
+/// container that exists, the id template gets the ids alone, and the env
+/// template gets the image version and the standalone markers.
 fn command_inspect(rest: &[String], containers: &HashMap<String, Container>) {
-    println!("HALOGEN_IMAGE_VERSION=0.21.0");
-    for argument in rest {
-        if argument.starts_with("--format") {
-            continue;
+    let template = value_after(rest, "--format").unwrap_or_default();
+    let requested: Vec<&str> = requested_names(rest)
+        .iter()
+        .map(|argument| name_of(argument))
+        .collect();
+    if template.contains("NetworkMode") {
+        for name in requested {
+            if !containers.contains_key(name) {
+                continue;
+            }
+            let mode = if name == "halogen-search" && containers.contains_key("halogen-flash") {
+                format!("container:{}", fake_id("halogen-flash"))
+            } else {
+                "pasta".to_string()
+            };
+            println!("{name}|{}|{mode}", fake_id(name));
         }
+        return;
+    }
+    if template.contains(".Id") {
+        for name in requested {
+            if containers.contains_key(name) {
+                println!("{}", fake_id(name));
+            }
+        }
+        return;
+    }
+    println!("HALOGEN_IMAGE_VERSION=0.21.0");
+    for name in requested {
         if containers
-            .get(argument)
+            .get(name)
             .is_some_and(|container| container.alone)
         {
             println!("_hg_npu_alone=1");
@@ -167,7 +206,31 @@ fn command_inspect(rest: &[String], containers: &HashMap<String, Container>) {
     }
 }
 
+/// The arguments that name containers, without the format pair.
+///
+/// The template follows `--format`, so both go out; what stays is what the
+/// caller asked about.
+fn requested_names(rest: &[String]) -> Vec<&str> {
+    let mut names = Vec::new();
+    let mut skip_next = false;
+    for argument in rest {
+        if skip_next {
+            skip_next = false;
+            continue;
+        }
+        if argument == "--format" {
+            skip_next = true;
+            continue;
+        }
+        names.push(argument.as_str());
+    }
+    names
+}
+
 /// Stop or remove one container.
+///
+/// A stop always goes through; a remove is refused while another container
+/// borrows the network of the target, the way real podman behaves.
 fn command_stop_or_rm(
     command: &str,
     rest: &[String],
@@ -176,14 +239,12 @@ fn command_stop_or_rm(
     let Some(name) = rest.last() else {
         return ExitCode::SUCCESS;
     };
-
-    if blocked_by_dependents(name, containers) {
+    if command == "rm" && blocked_by_dependents(name, containers) {
         eprintln!(
             "Error: container {name} has dependent containers which must be removed before it"
         );
         return ExitCode::from(125);
     }
-
     let removable = containers
         .get(name)
         .is_some_and(|container| container.removable);
@@ -194,7 +255,6 @@ fn command_stop_or_rm(
     }
     write_state(containers);
     println!("{name}");
-
     ExitCode::SUCCESS
 }
 
@@ -207,9 +267,8 @@ fn command_run(rest: &[String], containers: &mut HashMap<String, Container>) {
         && !hold.is_empty()
     {
         let seconds = hold.parse().unwrap_or_default();
-        std::thread::sleep(std::time::Duration::from_secs(seconds));
+        sleep(std::time::Duration::from_secs(seconds));
     }
-
     let name = value_after(rest, "--name");
     let removable = rest.iter().any(|argument| argument == "--rm");
     if let Some(name) = name {
@@ -245,15 +304,13 @@ fn command_unshare(rest: &[String]) -> ExitCode {
 /// Run the stand-in and report the exit code.
 fn execute(arguments: &[String]) -> ExitCode {
     log_call(arguments);
-
     let Some(command) = arguments.first() else {
         return ExitCode::SUCCESS;
     };
-
     let rest = &arguments[1..];
     let mut containers = read_state();
-
     match command.as_str() {
+        "--version" | "version" => println!("podman version 5.4.0"),
         "ps" => command_ps(rest, &containers),
         "inspect" => command_inspect(rest, &containers),
         "stop" | "rm" => return command_stop_or_rm(command, rest, &mut containers),
@@ -267,7 +324,6 @@ fn execute(arguments: &[String]) -> ExitCode {
         "unshare" => return command_unshare(rest),
         _ => {}
     }
-
     ExitCode::SUCCESS
 }
 

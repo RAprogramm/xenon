@@ -6,10 +6,11 @@
 use std::{collections::HashMap, path::Path};
 
 use crate::{
+    cli::output::{ok, warn},
     error::AppResult,
     weights::{
-        RemoteFileInfo, TOKENIZER_REQUIRED, VISION_FILE, quant_files_for_checkpoint,
-        quant_floor_gib
+        RemoteFileInfo, TOKENIZER_REQUIRED, VISION_FILE, gibibytes_f64,
+        quant_files_for_checkpoint, quant_floor_gib
     }
 };
 
@@ -69,14 +70,14 @@ impl WeightsCheck {
                 FileStatus::Missing {
                     file
                 } => {
-                    crate::cli::output::warn(&format!("Missing model file: {file}"));
+                    warn(&format!("Missing model file: {file}"));
                 }
                 FileStatus::Incomplete {
                     file,
                     actual_gib,
                     expected_gib
                 } => {
-                    crate::cli::output::warn(&format!(
+                    warn(&format!(
                         "Incomplete model file: {file} ({actual_gib:.1} GiB of {expected_gib:.1} GiB)"
                     ));
                 }
@@ -89,13 +90,13 @@ impl WeightsCheck {
                     file,
                     size_gib
                 } => {
-                    crate::cli::output::ok(&format!("Model file: {file} ({size_gib:.1} GiB)"));
+                    ok(&format!("Model file: {file} ({size_gib:.1} GiB)"));
                 }
                 FileStatus::Unverified {
                     file,
                     size_gib
                 } => {
-                    crate::cli::output::ok(&format!(
+                    ok(&format!(
                         "Model file: {file} ({size_gib:.1} GiB, the size is not checked against the catalog)"
                     ));
                 }
@@ -129,13 +130,11 @@ pub fn weights_check(
     let mut check = WeightsCheck::new();
     let remote_map: HashMap<String, &RemoteFileInfo> =
         remote_table.map_or_default(|t| t.iter().map(|f| (f.path.clone(), f)).collect());
-
     let files = quant_files_for_checkpoint(checkpoint);
     for file in files {
         let path = dir.join(&file);
         check_file(&mut check, &file, &path, remote_map.get(&file).copied())?;
     }
-
     if vision {
         let path = dir.join(VISION_FILE);
         check_file(
@@ -145,7 +144,6 @@ pub fn weights_check(
             remote_map.get(VISION_FILE).copied()
         )?;
     }
-
     for file in TOKENIZER_REQUIRED {
         let path = dir.join(file);
         if !path.exists() || path.metadata().map_or(true, |m| m.len() == 0) {
@@ -154,7 +152,6 @@ pub fn weights_check(
             });
         }
     }
-
     Ok(check)
 }
 
@@ -170,31 +167,28 @@ fn check_file(
         });
         return Ok(());
     }
-
     let meta = path.metadata()?;
     let actual = meta.len();
-
     if actual == 0 {
         check.add(FileStatus::Incomplete {
             file:         file.to_string(),
             actual_gib:   0.0,
-            expected_gib: remote.map_or(0.0, |file| crate::weights::gibibytes_f64(file.size))
+            expected_gib: remote.map_or(0.0, |file| gibibytes_f64(file.size))
         });
         return Ok(());
     }
-
     if let Some(remote) = remote {
         let expected = remote.size;
         if actual == expected {
             check.add(FileStatus::Ok {
                 file:     file.to_string(),
-                size_gib: crate::weights::gibibytes_f64(actual)
+                size_gib: gibibytes_f64(actual)
             });
         } else {
             check.add(FileStatus::Incomplete {
                 file:         file.to_string(),
-                actual_gib:   crate::weights::gibibytes_f64(actual),
-                expected_gib: crate::weights::gibibytes_f64(expected)
+                actual_gib:   gibibytes_f64(actual),
+                expected_gib: gibibytes_f64(expected)
             });
         }
     } else {
@@ -202,17 +196,16 @@ fn check_file(
         if actual < floor {
             check.add(FileStatus::Incomplete {
                 file:         file.to_string(),
-                actual_gib:   crate::weights::gibibytes_f64(actual),
-                expected_gib: crate::weights::gibibytes_f64(floor)
+                actual_gib:   gibibytes_f64(actual),
+                expected_gib: gibibytes_f64(floor)
             });
         } else {
             check.add(FileStatus::Unverified {
                 file:     file.to_string(),
-                size_gib: crate::weights::gibibytes_f64(actual)
+                size_gib: gibibytes_f64(actual)
             });
         }
     }
-
     Ok(())
 }
 
@@ -223,11 +216,9 @@ fn check_file(
 /// Returns an error when the operation fails.
 pub fn weights_check_auto(dir: &Path, vision: bool, checkpoint: &str) -> AppResult<WeightsCheck> {
     let local_check = weights_check(dir, vision, checkpoint, None)?;
-
     if local_check.is_ok() {
         return Ok(local_check);
     }
-
     let api = crate::weights::hf_api::HfApi::new();
     api.fetch_tree().map_or(Ok(local_check), |remote_table| {
         weights_check(dir, vision, checkpoint, Some(&remote_table))
@@ -242,7 +233,6 @@ pub fn weights_check_auto(dir: &Path, vision: bool, checkpoint: &str) -> AppResu
 pub fn weights_fresh(dir: &Path, vision: bool, checkpoint: &str) -> AppResult<Option<String>> {
     let api = crate::weights::hf_api::HfApi::new();
     let remote_table = api.fetch_tree().ok();
-
     if let Some(table) = remote_table {
         let check = weights_check(dir, vision, checkpoint, Some(&table))?;
         if check.is_ok() {
@@ -257,7 +247,10 @@ pub fn weights_fresh(dir: &Path, vision: bool, checkpoint: &str) -> AppResult<Op
 
 #[cfg(test)]
 mod tests {
-    use std::{fs::File, io::Write};
+    use std::{
+        fs::{File, create_dir_all, write},
+        io::Write
+    };
 
     use tempfile::TempDir;
 
@@ -282,7 +275,6 @@ mod tests {
         let file = dir.path().join("qwen38-flash-next-v2.hgn");
         let mut f = File::create(&file).unwrap();
         f.write_all(&vec![0u8; 100 * 1024 * 1024]).unwrap();
-
         let check = weights_check(dir.path(), false, "qwen38-flash-next-v2.hgn", None).unwrap();
         assert!(check.has_errors);
     }
@@ -294,7 +286,6 @@ mod tests {
             .unwrap()
             .set_len(56_u64 * 1024 * 1024 * 1024)
             .unwrap();
-
         let without_listing =
             weights_check(dir.path(), false, "qwen38-flash-next-v2.hgn", None).unwrap();
         assert!(
@@ -304,7 +295,6 @@ mod tests {
                 .any(|r| matches!(r, FileStatus::Unverified { .. })),
             "a file above its floor passes on the floor alone"
         );
-
         let listing = vec![RemoteFileInfo {
             path:   "qwen38-flash-next-v2.hgn".to_string(),
             sha256: "abc".to_string(),
@@ -331,21 +321,17 @@ mod tests {
         let dir = TempDir::new().unwrap();
         let checkpoint_size = 62_u64 * 1024 * 1024 * 1024;
         let ngram_size = 48_u64 * 1024 * 1024 * 1024;
-
         let checkpoint = dir.path().join("qwen38-flash-next-v2.hgn");
         File::create(&checkpoint)
             .unwrap()
             .set_len(checkpoint_size)
             .unwrap();
-
         let ngram = dir.path().join("qwen38-flash-next-ngram.hgn");
         File::create(&ngram).unwrap().set_len(ngram_size).unwrap();
-
         let tokenizer = dir.path().join("tokenizer");
-        std::fs::create_dir_all(&tokenizer).unwrap();
-        std::fs::write(tokenizer.join("tokenizer.json"), b"{}").unwrap();
-        std::fs::write(tokenizer.join("tokenizer_config.json"), b"{}").unwrap();
-
+        create_dir_all(&tokenizer).unwrap();
+        write(tokenizer.join("tokenizer.json"), b"{}").unwrap();
+        write(tokenizer.join("tokenizer_config.json"), b"{}").unwrap();
         let remote = vec![
             RemoteFileInfo {
                 path:   "qwen38-flash-next-v2.hgn".to_string(),
@@ -358,7 +344,6 @@ mod tests {
                 size:   ngram_size
             },
         ];
-
         let check =
             weights_check(dir.path(), false, "qwen38-flash-next-v2.hgn", Some(&remote)).unwrap();
         assert!(check.is_ok());
@@ -389,7 +374,6 @@ mod tests {
             actual_gib:   10.0,
             expected_gib: 62.0
         });
-
         check.print_status();
     }
 }

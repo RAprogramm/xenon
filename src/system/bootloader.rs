@@ -4,7 +4,12 @@
 //! The boot loader: the command that rebuilds its configuration, and the
 //! kernel command line repair the NPU host install runs.
 
-use std::{ffi::OsStr, path::Path, process::Command};
+use std::{
+    ffi::OsStr,
+    fs::{copy, read_dir, read_to_string, write},
+    path::Path,
+    process::Command
+};
 
 use crate::{error::AppResult, system::check::PARAM_IOMMU_OFF};
 
@@ -24,7 +29,6 @@ const GRUB_CMDLINE_KEY: &str = "GRUB_CMDLINE_LINUX_DEFAULT=\"";
 #[must_use]
 pub fn grub_rebuild_cmd() -> String {
     let id = os_release_id();
-
     match id.as_str() {
         "ubuntu" | "debian" => {
             if which::which("update-grub").is_ok() {
@@ -51,7 +55,7 @@ pub fn grub_rebuild_cmd() -> String {
 
 /// The distribution id from `/etc/os-release`, empty when unreadable.
 fn os_release_id() -> String {
-    let Ok(content) = std::fs::read_to_string("/etc/os-release") else {
+    let Ok(content) = read_to_string("/etc/os-release") else {
         return String::new();
     };
     os_release_id_from(&content)
@@ -84,8 +88,8 @@ pub fn backup_and_write(path: &Path, content: &str) -> AppResult<()> {
         path.display(),
         chrono::Local::now().format("%Y%m%d-%H%M%S")
     );
-    std::fs::copy(path, &backup)?;
-    std::fs::write(path, content)?;
+    copy(path, &backup)?;
+    write(path, content)?;
     Ok(())
 }
 
@@ -131,14 +135,12 @@ pub fn repair_kernel_cmdline(params: &[String]) -> AppResult<CmdlineRepair> {
     if Path::new(GRUB_DEFAULTS).exists() {
         return repair_grub(params);
     }
-
     if Path::new(SDBOOT_CMDLINE).exists() {
         let entries = repair_cmdline_file(params)?;
         return Ok(CmdlineRepair::CmdlineFile {
             entries
         });
     }
-
     Ok(CmdlineRepair::NotFound)
 }
 
@@ -150,18 +152,16 @@ pub fn repair_kernel_cmdline(params: &[String]) -> AppResult<CmdlineRepair> {
 /// Returns an error when the file cannot be read, backed up, or written, or
 /// when the rebuild command cannot run.
 fn repair_grub(params: &[String]) -> AppResult<CmdlineRepair> {
-    let original = std::fs::read_to_string(GRUB_DEFAULTS)?;
+    let original = read_to_string(GRUB_DEFAULTS)?;
     let Some(content) = grub_command_line(&original, params) else {
         return Ok(CmdlineRepair::NoGrubKey);
     };
     backup_and_write(Path::new(GRUB_DEFAULTS), &content)?;
-
     let rebuild_cmd = grub_rebuild_cmd();
     let succeeded = Command::new("sh")
         .args(["-c", &rebuild_cmd])
         .output()
         .is_ok_and(|output| output.status.success());
-
     Ok(CmdlineRepair::Grub {
         rebuilt: succeeded
     })
@@ -176,18 +176,15 @@ fn repair_grub(params: &[String]) -> AppResult<CmdlineRepair> {
 fn grub_command_line(content: &str, params: &[String]) -> Option<String> {
     let stripped = content.replace(PARAM_IOMMU_OFF, "");
     let found = stripped.find(GRUB_CMDLINE_KEY)?;
-
     let insert_pos = found + GRUB_CMDLINE_KEY.len();
     let missing: Vec<&str> = params
         .iter()
         .map(String::as_str)
         .filter(|param| !stripped[insert_pos..].contains(*param))
         .collect();
-
     if missing.is_empty() {
         return Some(stripped);
     }
-
     let mut content = stripped;
     content.insert_str(insert_pos, &format!("{} ", missing.join(" ")));
     Some(content)
@@ -202,7 +199,7 @@ fn grub_command_line(content: &str, params: &[String]) -> Option<String> {
 /// written.
 fn repair_cmdline_file(params: &[String]) -> AppResult<Vec<String>> {
     let replacement = params.first().map_or("", String::as_str);
-    let original = std::fs::read_to_string(SDBOOT_CMDLINE)?;
+    let original = read_to_string(SDBOOT_CMDLINE)?;
     let content = cmdline_content(&original, params);
     backup_and_write(Path::new(SDBOOT_CMDLINE), &content)?;
     Ok(patch_loader_entries(replacement))
@@ -213,14 +210,12 @@ fn repair_cmdline_file(params: &[String]) -> AppResult<Vec<String>> {
 fn cmdline_content(content: &str, params: &[String]) -> String {
     let replacement = params.first().map_or("", String::as_str);
     let mut content = content.replace(PARAM_IOMMU_OFF, replacement);
-
     for param in params {
         if !content.contains(param) {
             content.push(' ');
             content.push_str(param);
         }
     }
-
     content
 }
 
@@ -230,28 +225,26 @@ fn cmdline_content(content: &str, params: &[String]) -> String {
 ///
 /// The file names of the entries the repair patched.
 fn patch_loader_entries(replacement: &str) -> Vec<String> {
-    let Ok(entries) = std::fs::read_dir(LOADER_ENTRIES) else {
+    let Ok(entries) = read_dir(LOADER_ENTRIES) else {
         return Vec::new();
     };
-
     let mut patched = Vec::new();
     for entry in entries.flatten() {
         let path = entry.path();
         if path.extension() != Some(OsStr::new("conf")) {
             continue;
         }
-        if let Ok(content) = std::fs::read_to_string(&path)
+        if let Ok(content) = read_to_string(&path)
             && content.contains(PARAM_IOMMU_OFF)
         {
             let replaced = content.replace(PARAM_IOMMU_OFF, replacement);
-            if std::fs::write(&path, replaced).is_ok()
+            if write(&path, replaced).is_ok()
                 && let Some(name) = path.file_name()
             {
                 patched.push(name.to_string_lossy().to_string());
             }
         }
     }
-
     patched
 }
 

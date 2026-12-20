@@ -5,6 +5,8 @@
 
 use std::sync::{Arc, Mutex};
 
+use crate::cli::output::warn;
+
 /// The container process the signal handlers forward to, while it runs.
 ///
 /// Dropping the guard clears the process id, so a signal that arrives after
@@ -33,12 +35,12 @@ pub fn forward_signal(pid: u32, flag: &str) {
         .status()
     {
         Ok(status) if status.success() => {}
-        Ok(status) => crate::cli::output::warn(&format!(
+        Ok(status) => warn(&format!(
             "The server did not take {flag} (exit {}); it may have stopped already.",
             status.code().unwrap_or(1)
         )),
         Err(error) => {
-            crate::cli::output::warn(&format!("kill did not send {flag} to the server: {error}"));
+            warn(&format!("kill did not send {flag} to the server: {error}"));
         }
     }
 }
@@ -49,9 +51,7 @@ pub fn forward_signal(pid: u32, flag: &str) {
 /// happens as soon as the child is waited on.
 pub fn setup_signal_handlers(pid: u32) -> SignalGuard {
     use tokio::signal;
-
     let held = Arc::new(Mutex::new(Some(pid)));
-
     let term_held = held.clone();
     tokio::spawn(async move {
         if let Ok(mut stream) = signal::unix::signal(signal::unix::SignalKind::terminate()) {
@@ -63,7 +63,6 @@ pub fn setup_signal_handlers(pid: u32) -> SignalGuard {
             }
         }
     });
-
     let int_held = held.clone();
     tokio::spawn(async move {
         if signal::ctrl_c().await.is_ok()
@@ -73,7 +72,6 @@ pub fn setup_signal_handlers(pid: u32) -> SignalGuard {
             forward_signal(pid, "INT");
         }
     });
-
     SignalGuard(held)
 }
 

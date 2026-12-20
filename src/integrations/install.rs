@@ -4,11 +4,21 @@
 //! Integration installer — register the local tool with Claude Code and
 //! `OpenCode`.
 
-use std::path::{Path, PathBuf};
+#[cfg(not(unix))]
+use std::fs::copy;
+use std::{
+    env::var,
+    fs::{create_dir_all, read_to_string, remove_file, write},
+    os::unix::fs::symlink,
+    path::{Path, PathBuf}
+};
 
 use crate::{
+    cli::output::{hint, info, ok, warn},
     config::base_config_dir,
-    error::{AppError, AppResult}
+    dev::{install::installed_path, repo_root},
+    error::{AppError, AppResult},
+    integrations::claude::settings_path
 };
 
 /// The pointer file that records the repository root for the hook.
@@ -18,7 +28,7 @@ pub(crate) fn repo_pointer() -> PathBuf {
 
 /// The repository the commands run from.
 fn repository_root() -> PathBuf {
-    crate::dev::repo_root()
+    repo_root()
 }
 
 /// Record the repository root so the hook can find the binary later.
@@ -28,9 +38,9 @@ fn repository_root() -> PathBuf {
 /// Returns an error when the operation fails.
 pub fn write_repo_pointer() -> AppResult<PathBuf> {
     let pointer = repo_pointer();
-    std::fs::create_dir_all(base_config_dir())?;
-    std::fs::write(&pointer, format!("{}\n", repository_root().display()))?;
-    crate::cli::output::info(&format!("The repository path is in {}.", pointer.display()));
+    create_dir_all(base_config_dir())?;
+    write(&pointer, format!("{}\n", repository_root().display()))?;
+    info(&format!("The repository path is in {}.", pointer.display()));
     Ok(pointer)
 }
 
@@ -52,18 +62,15 @@ fn opencode_command_path() -> PathBuf {
 /// Returns an error when the directory or the destination cannot be touched.
 fn link_or_copy(source: &Path, destination: &Path) -> AppResult<()> {
     if let Some(parent) = destination.parent() {
-        std::fs::create_dir_all(parent)?;
+        create_dir_all(parent)?;
     }
-
     if destination.symlink_metadata().is_ok() {
-        std::fs::remove_file(destination)?;
+        remove_file(destination)?;
     }
-
     #[cfg(unix)]
-    std::os::unix::fs::symlink(source, destination)?;
+    symlink(source, destination)?;
     #[cfg(not(unix))]
-    std::fs::copy(source, destination)?;
-
+    copy(source, destination)?;
     Ok(())
 }
 
@@ -75,10 +82,8 @@ fn link_or_copy(source: &Path, destination: &Path) -> AppResult<()> {
 pub fn install_opencode_command() -> AppResult<()> {
     let source = repository_root().join(".opencode/commands/xenon.md");
     let destination = opencode_command_path();
-
     link_or_copy(&source, &destination)?;
-
-    crate::cli::output::ok(&format!(
+    ok(&format!(
         "OpenCode has the /xenon command: {} points at {}",
         destination.display(),
         source.display()
@@ -103,12 +108,9 @@ pub fn install_binary_link() -> AppResult<()> {
                 root.join("target").display()
             )
         })?;
-
-    let destination = crate::dev::install::installed_path();
-
+    let destination = installed_path();
     link_or_copy(&source, &destination)?;
-
-    crate::cli::output::ok(&format!(
+    ok(&format!(
         "The xenon command is on the path: {} points at {}",
         destination.display(),
         source.display()
@@ -124,10 +126,8 @@ pub fn install_binary_link() -> AppResult<()> {
 pub fn status() -> AppResult<()> {
     use crate::cli::output::{field, heading, scheme};
     let colors = scheme();
-
     let claude = which::which("claude").ok();
     let opencode = which::which("opencode").ok();
-
     heading(
         colors,
         "Integrations — the tools that talk to Halogen Flash"
@@ -147,7 +147,6 @@ pub fn status() -> AppResult<()> {
             |path| colors.colorize("green", &format!("found ({})", path.display()))
         )
     );
-
     let command = opencode_command_path();
     field(
         "OpenCode /xenon",
@@ -157,8 +156,7 @@ pub fn status() -> AppResult<()> {
             colors.colorize("yellow", "not installed for every project")
         }
     );
-
-    let settings = crate::integrations::claude::settings_path();
+    let settings = settings_path();
     field(
         "Claude settings",
         &if settings.exists() {
@@ -167,7 +165,6 @@ pub fn status() -> AppResult<()> {
             colors.colorize("yellow", "not in place")
         }
     );
-
     Ok(())
 }
 
@@ -178,10 +175,9 @@ pub fn status() -> AppResult<()> {
 /// Returns an error when the operation fails.
 pub fn install_claude_plugin() -> AppResult<()> {
     if which::which("claude").is_err() {
-        crate::cli::output::info("Claude Code is not on the path — nothing to install for it.");
+        info("Claude Code is not on the path — nothing to install for it.");
         return Ok(());
     }
-
     let repository = repository_root();
     let marketplace = run_claude(&[
         "plugin",
@@ -189,15 +185,12 @@ pub fn install_claude_plugin() -> AppResult<()> {
         "add",
         &repository.display().to_string()
     ]);
-
-    let plugin_id =
-        std::env::var("XENON_PLUGIN_ID").unwrap_or_else(|_| "xenon@RAprogramm".to_string());
+    let plugin_id = var("XENON_PLUGIN_ID").unwrap_or_else(|_| "xenon@RAprogramm".to_string());
     let installed = run_claude(&["plugin", "install", &plugin_id]);
-
     if marketplace && installed {
-        crate::cli::output::ok(&format!("Claude Code was asked to install {plugin_id}."));
+        ok(&format!("Claude Code was asked to install {plugin_id}."));
     } else {
-        crate::cli::output::hint(&format!(
+        hint(&format!(
             "Run it yourself: claude plugin marketplace add {} && claude plugin install {plugin_id}",
             repository.display()
         ));
@@ -223,11 +216,11 @@ fn run_claude(args: &[&str]) -> bool {
                 .find(|line| !line.trim().is_empty())
                 .unwrap_or("no reason given")
                 .to_string();
-            crate::cli::output::warn(&format!("`claude {}` failed: {reason}", args.join(" ")));
+            warn(&format!("`claude {}` failed: {reason}", args.join(" ")));
             false
         }
         Err(error) => {
-            crate::cli::output::warn(&format!("`claude {}` did not run: {error}", args.join(" ")));
+            warn(&format!("`claude {}` did not run: {error}", args.join(" ")));
             false
         }
     }
@@ -241,23 +234,20 @@ fn run_claude(args: &[&str]) -> bool {
 pub fn install_all() -> AppResult<()> {
     install_binary_link()?;
     write_repo_pointer()?;
-
     if which::which("claude").is_ok() {
         install_claude_plugin()?;
     }
-
     if which::which("opencode").is_ok() {
         install_opencode_command()?;
     }
-
-    crate::cli::output::ok("The integrations are in place.");
+    ok("The integrations are in place.");
     Ok(())
 }
 
 /// The pointer file that records the repository root, when it exists.
 #[must_use]
 pub fn recorded_repo_root() -> Option<PathBuf> {
-    let content = std::fs::read_to_string(repo_pointer()).ok()?;
+    let content = read_to_string(repo_pointer()).ok()?;
     let path = PathBuf::from(content.trim());
     if path.is_dir() { Some(path) } else { None }
 }

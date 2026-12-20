@@ -3,9 +3,12 @@
 
 //! Write the server API key into the startup file of the shell that runs it.
 
-use std::path::{Path, PathBuf};
+use std::{
+    fs::{create_dir_all, read_to_string, set_permissions},
+    path::{Path, PathBuf}
+};
 
-use crate::{cli::args::ShellKind, error::AppResult};
+use crate::{cli::args::ShellKind, error::AppResult, paths::write_private_atomic};
 
 /// The environment variable the key lives in.
 pub const KEY_VAR: &str = "HALOGEN_API_KEY";
@@ -38,7 +41,7 @@ pub fn write_api_key(key: &str) -> AppResult<Option<PathBuf>> {
     let Some(target) = target_for(kind, &home, key) else {
         return Ok(None);
     };
-    let content = match std::fs::read_to_string(&target.path) {
+    let content = match read_to_string(&target.path) {
         Ok(content) => content,
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => String::new(),
         Err(error) => return Err(error.into())
@@ -48,14 +51,14 @@ pub fn write_api_key(key: &str) -> AppResult<Option<PathBuf>> {
         if let Some(parent) = target.path.parent()
             && !parent.exists()
         {
-            std::fs::create_dir_all(parent)?;
+            create_dir_all(parent)?;
             #[cfg(unix)]
             {
                 use std::os::unix::fs::PermissionsExt;
-                std::fs::set_permissions(parent, std::fs::Permissions::from_mode(0o700))?;
+                set_permissions(parent, std::fs::Permissions::from_mode(0o700))?;
             }
         }
-        crate::paths::write_private_atomic(&target.path, &updated)?;
+        write_private_atomic(&target.path, &updated)?;
     }
     Ok(Some(target.path))
 }

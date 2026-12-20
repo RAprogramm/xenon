@@ -75,22 +75,23 @@ pub fn entries(raw: &str) -> Vec<Entry> {
 /// # Arguments
 ///
 /// * `line` — one raw log line, as written by the container runtime.
+///
+/// # Notes
+///
+/// - Drop the podman prefix `<time> <stream> F ` when present.
+/// - ---- Noise: drop entirely -------------------------------------------
+/// - ---- Access logs: drop successful ones, keep errors -----------------
+/// - ---- Levels ---------------------------------------------------------
 #[must_use]
 pub fn format_line(line: &str) -> Option<Entry> {
     let trimmed = line.trim();
     if trimmed.is_empty() {
         return None;
     }
-
-    // Drop the podman prefix `<time> <stream> F ` when present.
     let content = strip_podman_prefix(trimmed);
-
-    // ---- Noise: drop entirely -------------------------------------------
     if is_noise(content) {
         return None;
     }
-
-    // ---- Access logs: drop successful ones, keep errors -----------------
     if is_access_log(content) {
         if access_log_status_code(content).is_some_and(|code| code < 400) {
             return None;
@@ -102,11 +103,8 @@ pub fn format_line(line: &str) -> Option<Entry> {
             });
         }
     }
-
-    // ---- Levels ---------------------------------------------------------
     let level = level_of(content);
     let text = shorten(content);
-
     Some(Entry {
         level,
         text
@@ -127,31 +125,29 @@ fn strip_podman_prefix(line: &str) -> &str {
 }
 
 /// Whether a line is pure noise that should never be shown.
+///
+/// # Notes
+///
+/// - The container runtime warning about OOM score adjustment.
+/// - Halogen checking every model file against its record (once per model,
+///   repeated at every start — pure noise).
+/// - The NPU stall watchdog notice — one-off, not useful in the widget.
+/// - NPU API registration lines carry a long bucket list that is noise.
+/// - Uvicorn lifecycle boilerplate that adds nothing beyond "started/stopped".
 fn is_noise(content: &str) -> bool {
     let c = content;
-
-    // The container runtime warning about OOM score adjustment.
     if c.contains("oom_score_adj") {
         return true;
     }
-
-    // Halogen checking every model file against its record (once per model,
-    // repeated at every start — pure noise).
     if c.contains("files checked against this image's record") {
         return true;
     }
-
-    // The NPU stall watchdog notice — one-off, not useful in the widget.
     if c.contains("stall watchdog on") {
         return true;
     }
-
-    // NPU API registration lines carry a long bucket list that is noise.
     if c.contains("buckets u0") || c.contains("queues on the NPU engine") {
         return true;
     }
-
-    // Uvicorn lifecycle boilerplate that adds nothing beyond "started/stopped".
     if c.contains("Started server process")
         || c.contains("Waiting for application startup")
         || c.contains("Waiting for application shutdown")
@@ -159,7 +155,6 @@ fn is_noise(content: &str) -> bool {
     {
         return true;
     }
-
     false
 }
 
@@ -179,12 +174,10 @@ fn access_log_error(content: &str) -> Option<String> {
     if !is_access_log(content) {
         return None;
     }
-
     let code = access_log_status_code(content)?;
     if code < 400 {
         return None;
     }
-
     let path = content
         .split('"')
         .nth(1)?
@@ -224,18 +217,18 @@ const fn status_phrase(code: u16) -> &'static str {
 }
 
 /// The level of a content line.
+///
+/// # Notes
+///
+/// - Successful startup / readiness.
 fn level_of(content: &str) -> Level {
     let c = content;
-
     if c.contains("ERROR") || c.contains("Traceback") {
         return Level::Error;
     }
-
     if c.contains("WARNING") {
         return Level::Warning;
     }
-
-    // Successful startup / readiness.
     if c.contains("startup complete")
         || c.contains("shutdown complete")
         || c.contains("READY")
@@ -243,17 +236,18 @@ fn level_of(content: &str) -> Level {
     {
         return Level::Success;
     }
-
     if c.contains("Shutting down") || c.contains("stopped") {
         return Level::Warning;
     }
-
     Level::Info
 }
 
 /// Shorten a line for the widget: keep the source prefix, drop the noise.
+///
+/// # Notes
+///
+/// - Keep `source: message` shape when present.
 fn shorten(content: &str) -> String {
-    // Keep `source: message` shape when present.
     if let Some((source, message)) = content.split_once(": ") {
         let message = trim_long(message);
         if message.is_empty() {
@@ -261,7 +255,6 @@ fn shorten(content: &str) -> String {
         }
         return format!("{source}: {message}");
     }
-
     trim_long(content)
 }
 

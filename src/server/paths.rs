@@ -3,6 +3,8 @@
 
 //! The folders the server logs and widget files live in.
 
+use std::fs::create_dir_all;
+
 use crate::error::AppResult;
 
 /// The state directory of the user, with the standard fallbacks.
@@ -49,7 +51,7 @@ pub fn widget_dir() -> std::path::PathBuf {
 /// Returns an error when the log directory cannot be created.
 pub fn new_log_file(prefix: &str) -> AppResult<std::path::PathBuf> {
     let dir = log_dir();
-    std::fs::create_dir_all(&dir)?;
+    create_dir_all(&dir)?;
     Ok(dir.join(format!(
         "{prefix}-{}.log",
         chrono::Local::now().format("%Y-%m-%d-%H-%M-%S")

@@ -6,7 +6,10 @@
 use std::path::Path;
 
 use super::{checkpoint::selected_checkpoint, hf_api::HfApi};
-use crate::{config::Config, registry::models::ModelKey};
+use crate::{
+    config::Config,
+    registry::{models::ModelKey, upstream::current}
+};
 
 /// How current the files in a folder are, when the listing answers.
 ///
@@ -41,17 +44,14 @@ pub fn freshness_for(
             &selected_checkpoint(config)
         );
     }
-
-    let catalog = crate::registry::upstream::current();
+    let catalog = current();
     let Some(entry) = catalog.model(model.upstream_key()) else {
         return Ok(None);
     };
-
     let api = HfApi::with_repo(&entry.hf_repo);
     let Ok(table) = api.fetch_tree() else {
         return Ok(None);
     };
-
     let changed = entry.files.iter().any(|file| {
         let local = dir.join(&file.path).metadata().map_or(0, |m| m.len());
         table
@@ -59,7 +59,6 @@ pub fn freshness_for(
             .find(|remote| remote.path == file.path)
             .map_or(local != file.size, |remote| remote.size != local)
     });
-
     Ok(Some(
         if changed { "changed" } else { "current" }.to_string()
     ))

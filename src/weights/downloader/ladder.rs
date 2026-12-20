@@ -3,14 +3,16 @@
 
 //! The download entry points and the ladder that tries the methods in order.
 
-use std::{path::Path, sync::Arc};
+use std::{fs::create_dir_all, path::Path, sync::Arc};
 
 use super::{
     curl::{download_repo_with_curl, download_with_curl},
     tools::{download_with_hf_cli, download_with_podman_hf, download_with_uvx_hf}
 };
 use crate::{
+    cli::output::ok,
     error::{AppError, AppResult},
+    podman::image_exists_async,
     weights::{HF_REPO_ID, hf_download_excludes}
 };
 
@@ -40,7 +42,7 @@ pub enum DownloadResult {
 pub fn report_download(label: &str, result: DownloadResult) -> AppResult<()> {
     match result {
         DownloadResult::Success => {
-            crate::cli::output::ok(&format!("The {label} are downloaded."));
+            ok(&format!("The {label} are downloaded."));
             Ok(())
         }
         DownloadResult::Failed(reason) => Err(AppError::DownloadFailed {
@@ -103,9 +105,8 @@ async fn download_with_ladder(
     plan: CurlPlan<'_>,
     progress: Option<ProgressCallback>
 ) -> AppResult<DownloadResult> {
-    std::fs::create_dir_all(dir)?;
+    create_dir_all(dir)?;
     let mut failure = DownloadResult::NoTool;
-
     let repo = match &plan {
         CurlPlan::Main {
             ..
@@ -114,7 +115,6 @@ async fn download_with_ladder(
             repo, ..
         } => repo
     };
-
     if which::which("hf").is_ok()
         && run_rung(
             &mut failure,
@@ -124,7 +124,6 @@ async fn download_with_ladder(
     {
         return Ok(failure.clone());
     }
-
     if which::which("uvx").is_ok()
         && run_rung(
             &mut failure,
@@ -134,10 +133,9 @@ async fn download_with_ladder(
     {
         return Ok(failure.clone());
     }
-
     if let Some(img) = image
         && which::which("podman").is_ok()
-        && crate::podman::image_exists_async(img).await?
+        && image_exists_async(img).await?
         && run_rung(
             &mut failure,
             download_with_podman_hf(repo, dir, img, excludes, progress.clone())
@@ -146,7 +144,6 @@ async fn download_with_ladder(
     {
         return Ok(failure.clone());
     }
-
     if which::which("curl").is_ok() {
         return match plan {
             CurlPlan::Main {
@@ -159,7 +156,6 @@ async fn download_with_ladder(
             } => download_repo_with_curl(dir, repo, files, progress).await
         };
     }
-
     if matches!(failure, DownloadResult::NoTool) {
         return Err(AppError::Generic {
             message: "No download tool found. Install hf, uvx, podman, or curl.".to_string()

@@ -7,7 +7,14 @@ use super::{
     dir::model_dir,
     models::{MAIN_CONTAINER, MODEL_KEYS, ModelKey}
 };
-use crate::{config::Config, error::AppResult};
+use crate::{
+    cli::output::warn,
+    config::{Config, state::last_used_model},
+    error::AppResult,
+    podman::container_env,
+    registry::upstream::current,
+    weights::{selected_checkpoint, weights_check}
+};
 
 /// What a model's folder on disk holds.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -49,15 +56,13 @@ pub fn model_state(key: ModelKey, config: &Config) -> ModelState {
     if !holds_files {
         return ModelState::Missing;
     }
-
-    let catalog = crate::registry::upstream::current();
-
+    let catalog = current();
     if key == ModelKey::Qwen {
         let Some(entry) = catalog.model(key.upstream_key()) else {
             return ModelState::Complete;
         };
         let vision = config.get_bool("HALOGEN_VISION_TOWER", "HALOGEN_VISION_TOWER", false);
-        let checkpoint = crate::weights::selected_checkpoint(config);
+        let checkpoint = selected_checkpoint(config);
         let table: Vec<crate::weights::RemoteFileInfo> = entry
             .files
             .iter()
@@ -67,7 +72,7 @@ pub fn model_state(key: ModelKey, config: &Config) -> ModelState {
                 size:   file.size
             })
             .collect();
-        let complete = crate::weights::weights_check(&dir, vision, &checkpoint, Some(&table))
+        let complete = weights_check(&dir, vision, &checkpoint, Some(&table))
             .is_ok_and(|check| check.is_ok());
         return if complete {
             ModelState::Complete
@@ -75,7 +80,6 @@ pub fn model_state(key: ModelKey, config: &Config) -> ModelState {
             ModelState::Partial
         };
     }
-
     match catalog.model(key.upstream_key()) {
         Some(entry) if entry.files_complete(&dir) => ModelState::Complete,
         Some(_) => ModelState::Partial,
@@ -100,7 +104,7 @@ pub fn resolve_shared_container_model() -> ModelKey {
         }
         return ModelKey::Qwen;
     }
-    match crate::config::state::last_used_model().as_deref() {
+    match last_used_model().as_deref() {
         Some("qwen27b") => ModelKey::Qwen27B,
         Some("qwen4-35b") => ModelKey::Qwen4_35B,
         _ => ModelKey::Qwen
@@ -109,15 +113,12 @@ pub fn resolve_shared_container_model() -> ModelKey {
 
 /// Read the `HALOGEN_CHECKPOINT` of a running container, if any.
 fn container_checkpoint(name: &str) -> Option<String> {
-    crate::podman::container_env(name)
-        .ok()?
-        .into_iter()
-        .find_map(|line| {
-            line.strip_prefix("HALOGEN_CHECKPOINT=")
-                .map(str::trim)
-                .filter(|value| !value.is_empty())
-                .map(str::to_string)
-        })
+    container_env(name).ok()?.into_iter().find_map(|line| {
+        line.strip_prefix("HALOGEN_CHECKPOINT=")
+            .map(str::trim)
+            .filter(|value| !value.is_empty())
+            .map(str::to_string)
+    })
 }
 
 /// The names of all running containers.
@@ -168,7 +169,7 @@ pub fn server_running() -> bool {
     match running_model_key() {
         Ok(key) => key.is_some(),
         Err(error) => {
-            crate::cli::output::warn(&format!("The running model is unknown: {error}"));
+            warn(&format!("The running model is unknown: {error}"));
             false
         }
     }
@@ -176,8 +177,10 @@ pub fn server_running() -> bool {
 
 #[cfg(test)]
 mod tests {
+    use std::fs::{create_dir_all, remove_file, write};
+
     use super::*;
-    use crate::config::Config;
+    use crate::{config::Config, registry::upstream::current};
 
     #[test]
     fn model_state_reads_what_the_folder_holds() {
@@ -187,20 +190,17 @@ mod tests {
             ..Config::default()
         };
         let dir = model_dir(ModelKey::Qwen27B, &config);
-
         assert_eq!(model_state(ModelKey::Qwen27B, &config), ModelState::Missing);
-
-        std::fs::create_dir_all(&dir).unwrap();
-        std::fs::write(dir.join("stray"), b"x").unwrap();
+        create_dir_all(&dir).unwrap();
+        write(dir.join("stray"), b"x").unwrap();
         assert_eq!(model_state(ModelKey::Qwen27B, &config), ModelState::Partial);
-
-        std::fs::remove_file(dir.join("stray")).unwrap();
-        let catalog = crate::registry::upstream::current();
+        remove_file(dir.join("stray")).unwrap();
+        let catalog = current();
         let entry = catalog.model(ModelKey::Qwen27B.upstream_key()).unwrap();
         for file in &entry.files {
             let path = dir.join(&file.path);
             if let Some(parent) = path.parent() {
-                std::fs::create_dir_all(parent).unwrap();
+                create_dir_all(parent).unwrap();
             }
             let handle = std::fs::File::create(&path).unwrap();
             handle.set_len(file.size).unwrap();
@@ -219,9 +219,8 @@ mod tests {
             ..Config::default()
         };
         let dir = model_dir(ModelKey::Qwen, &config);
-        std::fs::create_dir_all(&dir).unwrap();
-
-        let catalog = crate::registry::upstream::current();
+        create_dir_all(&dir).unwrap();
+        let catalog = current();
         let entry = catalog.model(ModelKey::Qwen.upstream_key()).unwrap();
         let needed = [
             crate::weights::CHECKPOINT_FILE_V2,
@@ -229,12 +228,11 @@ mod tests {
             crate::weights::TOKENIZER_REQUIRED[0],
             crate::weights::TOKENIZER_REQUIRED[1]
         ];
-
         for name in needed {
             let file = entry.files.iter().find(|f| f.path == name).unwrap();
             let path = dir.join(name);
             if let Some(parent) = path.parent() {
-                std::fs::create_dir_all(parent).unwrap();
+                create_dir_all(parent).unwrap();
             }
             std::fs::File::create(&path)
                 .unwrap()
@@ -242,7 +240,6 @@ mod tests {
                 .unwrap();
         }
         assert_eq!(model_state(ModelKey::Qwen, &config), ModelState::Complete);
-
         let v2 = dir.join(crate::weights::CHECKPOINT_FILE_V2);
         std::fs::OpenOptions::new()
             .write(true)

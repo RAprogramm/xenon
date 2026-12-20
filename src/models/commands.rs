@@ -3,14 +3,21 @@
 
 //! Model commands: install, remove, use, detail.
 
+use std::fs::{create_dir_all, remove_dir_all};
+
 use crate::{
-    cli::output::{ask_yes_no, info, ok, scheme, warn},
+    cli::output::{ask_yes_no, hint, info, ok, scheme, warn},
     config::Config,
     error::{AppError, AppResult},
+    integrations::opencode::sync_opencode_config,
     models::table::format_context,
-    registry::{model_dir, model_state, models::ModelKey},
-    server::{UseOptions, use_model},
-    weights::download_weights
+    refresh::image::pull_image,
+    registry::{model_dir, model_size_human, model_state, models::ModelKey, upstream::current},
+    server::{UseOptions, container_running, running_model_key, use_model},
+    weights::{
+        download_repo, download_weights, gibibytes_f64, hf_download_excludes, progress::reporter,
+        report_download, selected_checkpoint
+    }
 };
 
 /// Install a model (download weights, pull image).
@@ -22,7 +29,6 @@ use crate::{
 pub async fn install_model(config: &Config, model: ModelKey, yes: bool) -> AppResult<()> {
     let registry = crate::registry::ModelRegistry::from_key(model);
     let dir = model_dir(model, config);
-
     if model_state(model, config) == crate::registry::ModelState::Complete {
         ok(&format!(
             "{} already installed at {}",
@@ -31,7 +37,6 @@ pub async fn install_model(config: &Config, model: ModelKey, yes: bool) -> AppRe
         ));
         return Ok(());
     }
-
     if !yes {
         info(&format!(
             "Install {} ({})?",
@@ -42,23 +47,19 @@ pub async fn install_model(config: &Config, model: ModelKey, yes: bool) -> AppRe
             return Ok(());
         }
     }
-
     if registry.create_dir {
-        std::fs::create_dir_all(&dir)?;
+        create_dir_all(&dir)?;
         info(&format!("Created directory: {}", dir.display()));
     }
-
     if let Some(image) = registry.image {
-        crate::refresh::image::pull_image(&image).await?;
+        pull_image(&image).await?;
     }
-
     if model == ModelKey::Qwen {
         info("Downloading the model files...");
         let vision = config.get_bool("HALOGEN_VISION_TOWER", "HALOGEN_VISION_TOWER", false);
-        let checkpoint = crate::weights::selected_checkpoint(config);
-
-        let progress = Some(crate::weights::progress::reporter(&checkpoint));
-        crate::weights::report_download(
+        let checkpoint = selected_checkpoint(config);
+        let progress = Some(reporter(&checkpoint));
+        report_download(
             "model files",
             download_weights(
                 &dir,
@@ -70,7 +71,7 @@ pub async fn install_model(config: &Config, model: ModelKey, yes: bool) -> AppRe
             .await?
         )?;
     } else {
-        let entry = crate::registry::upstream::current()
+        let entry = current()
             .model(model.upstream_key())
             .cloned()
             .ok_or_else(|| AppError::Generic {
@@ -79,14 +80,13 @@ pub async fn install_model(config: &Config, model: ModelKey, yes: bool) -> AppRe
                     registry.label
                 )
             })?;
-
         info("Downloading the model files...");
-        let progress = Some(crate::weights::progress::reporter(
+        let progress = Some(reporter(
             entry.checkpoint.as_deref().unwrap_or(model.as_str())
         ));
-        crate::weights::report_download(
+        report_download(
             "model files",
-            crate::weights::download_repo(
+            download_repo(
                 &dir,
                 &entry.hf_repo,
                 &entry.files,
@@ -96,7 +96,6 @@ pub async fn install_model(config: &Config, model: ModelKey, yes: bool) -> AppRe
             .await?
         )?;
     }
-
     ok(&format!("{} is installed.", registry.label));
     Ok(())
 }
@@ -110,7 +109,6 @@ pub async fn install_model(config: &Config, model: ModelKey, yes: bool) -> AppRe
 pub async fn remove_model(config: &Config, model: ModelKey, yes: bool) -> AppResult<()> {
     let registry = crate::registry::ModelRegistry::from_key(model);
     let dir = model_dir(model, config);
-
     if !dir.exists() {
         warn(&format!(
             "{} not installed at {}",
@@ -119,8 +117,7 @@ pub async fn remove_model(config: &Config, model: ModelKey, yes: bool) -> AppRes
         ));
         return Ok(());
     }
-
-    if crate::server::container_running(&registry.container) {
+    if container_running(&registry.container) {
         return Err(AppError::Generic {
             message: format!(
                 "{} is running. Stop it first with `xenon stop`.",
@@ -128,9 +125,7 @@ pub async fn remove_model(config: &Config, model: ModelKey, yes: bool) -> AppRes
             )
         });
     }
-
-    let size = crate::registry::model_size_human(&model, config);
-
+    let size = model_size_human(&model, config);
     if !yes {
         warn(&format!(
             "This will delete {} ({}) from: {}",
@@ -144,15 +139,12 @@ pub async fn remove_model(config: &Config, model: ModelKey, yes: bool) -> AppRes
             return Ok(());
         }
     }
-
-    std::fs::remove_dir_all(&dir)?;
-
-    let _ = crate::integrations::opencode::sync_opencode_config(
+    remove_dir_all(&dir)?;
+    let _ = sync_opencode_config(
         config,
         crate::integrations::opencode::SyncAction::Remove,
         Some(&model.to_string())
     );
-
     ok(&format!(
         "Deleted {} ({}) from {}",
         registry.label,
@@ -195,12 +187,10 @@ pub async fn switch_model(
 pub async fn detail_model(config: &Config, model: ModelKey) -> AppResult<()> {
     use crate::cli::output::{bold_field, field};
     let colors = scheme();
-
     let registry = crate::registry::ModelRegistry::from_key(model);
     let dir = model_dir(model, config);
     let state = model_state(model, config);
-    let running = crate::server::running_model_key()? == Some(model);
-
+    let running = running_model_key()? == Some(model);
     println!(
         "Model — {}",
         colors.colorize("bold", &registry.label.to_string())
@@ -219,7 +209,6 @@ pub async fn detail_model(config: &Config, model: ModelKey) -> AppResult<()> {
         }
     );
     field("Directory", &dir.display().to_string());
-
     if let Some(version) = &registry.image {
         field("Version", version);
     } else {
@@ -228,13 +217,11 @@ pub async fn detail_model(config: &Config, model: ModelKey) -> AppResult<()> {
             &colors.colorize("dim", "the one HALOGEN_IMAGE names")
         );
     }
-
     if let Some(ctx) = registry.context {
         field("Context", &format_context(ctx));
     }
-
     if state.on_disk() {
-        let size = crate::registry::model_size_human(&model, config);
+        let size = model_size_human(&model, config);
         field(
             "Size",
             &colors.colorize(
@@ -249,15 +236,12 @@ pub async fn detail_model(config: &Config, model: ModelKey) -> AppResult<()> {
     } else {
         field("Download size", &estimate_download_size(model, config));
     }
-
     if state == crate::registry::ModelState::Partial {
-        crate::cli::output::hint(&format!(
+        hint(&format!(
             "Some files are missing or short — `xenon model install {model}` finishes them."
         ));
     }
-
     field("Source", &format!("huggingface.co/{}", model.source_repo()));
-
     if model == ModelKey::Qwen {
         println!();
         bold_field(colors, "NPU models", "the ones HALOGEN_NPU_MODELS names");
@@ -272,7 +256,6 @@ pub async fn detail_model(config: &Config, model: ModelKey) -> AppResult<()> {
             println!("    {}", colors.colorize("dim", "none named"));
         }
     }
-
     println!();
     Ok(())
 }
@@ -294,15 +277,14 @@ pub async fn detail_model(config: &Config, model: ModelKey) -> AppResult<()> {
 /// The size in gibibytes, as text, or `—` when the catalog cannot answer.
 #[must_use]
 pub fn estimate_download_size(model: ModelKey, config: &Config) -> String {
-    let catalog = crate::registry::upstream::current();
+    let catalog = current();
     let Some(entry) = catalog.model(model.upstream_key()) else {
         return "—".to_string();
     };
-
     let bytes = if model == ModelKey::Qwen {
         let vision = config.get_bool("HALOGEN_VISION_TOWER", "HALOGEN_VISION_TOWER", false);
-        let checkpoint = crate::weights::selected_checkpoint(config);
-        let excludes = crate::weights::hf_download_excludes(vision, &checkpoint);
+        let checkpoint = selected_checkpoint(config);
+        let excludes = hf_download_excludes(vision, &checkpoint);
         entry
             .files
             .iter()
@@ -312,8 +294,7 @@ pub fn estimate_download_size(model: ModelKey, config: &Config) -> String {
     } else {
         entry.total_bytes()
     };
-
-    let gib = crate::weights::gibibytes_f64(bytes);
+    let gib = gibibytes_f64(bytes);
     if gib <= 0.0 {
         return "—".to_string();
     }

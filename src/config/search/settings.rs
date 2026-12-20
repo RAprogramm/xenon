@@ -3,11 +3,14 @@
 
 //! The search settings file, the secret and the config wiring.
 
-use std::path::Path;
+use std::{
+    fs::{create_dir_all, read_to_string, write},
+    path::Path
+};
 
 use super::paths::{SETTINGS_FILE, search_dir, search_secret_path};
 use crate::{
-    config::set_private_permissions,
+    config::{loader::rewrite_config_key, set_private_permissions},
     error::{AppError, AppResult}
 };
 
@@ -19,8 +22,7 @@ use crate::{
 pub fn write_search_settings() -> AppResult<()> {
     let dir = search_dir();
     let secret_path = search_secret_path();
-
-    std::fs::create_dir_all(&dir)?;
+    create_dir_all(&dir)?;
     if let Err(error) = set_private_permissions(&dir) {
         if !lacks_rights(&error) {
             return Err(error);
@@ -28,20 +30,19 @@ pub fn write_search_settings() -> AppResult<()> {
         reclaim_search_dir(&dir)?;
         set_private_permissions(&dir)?;
     }
-
     let secret = if secret_path.exists() {
-        std::fs::read_to_string(&secret_path)?.trim().to_string()
+        read_to_string(&secret_path)?.trim().to_string()
     } else {
         let secret = generate_secret()?;
-        std::fs::write(&secret_path, &secret)?;
+        write(&secret_path, &secret)?;
         set_private_permissions(&secret_path)?;
         secret
     };
-
     let settings = format!(
         r#"use_default_settings: true
 general:
   instance_name: "Halogen Search"
+  contact_url: "mailto:halogen@localhost"
 server:
   secret_key: "{secret}"
   limiter: false
@@ -51,15 +52,12 @@ search:
     - json
 "#
     );
-
     let settings_path = dir.join(SETTINGS_FILE);
-    std::fs::write(&settings_path, settings)?;
+    write(&settings_path, settings)?;
     set_private_permissions(&settings_path)?;
-
     if let Some(parent) = secret_path.parent() {
         set_private_permissions(parent)?;
     }
-
     Ok(())
 }
 
@@ -88,14 +86,12 @@ fn reclaim_search_dir(dir: &Path) -> AppResult<()> {
         .args(["unshare", "chown", "-R", "0:0"])
         .arg(dir)
         .output()?;
-
     if !output.status.success() {
         return Err(AppError::PodmanError {
             command: "podman unshare chown".to_string(),
             message: String::from_utf8_lossy(&output.stderr).to_string()
         });
     }
-
     Ok(())
 }
 
@@ -153,18 +149,14 @@ pub const fn search_port_for(port: u16) -> u16 {
 pub fn enable_search_in_config(config_path: &Path, search_url: &str) -> AppResult<()> {
     let config = crate::config::Config::load_ignoring_unknown_keys(config_path)?;
     let extra_env = config.halogen_extra_env.unwrap_or_default();
-
     let mut pairs: Vec<String> = extra_env
         .split_whitespace()
         .filter(|pair| !pair.starts_with("HALOGEN_WEB_SEARCH_URL="))
         .map(std::string::ToString::to_string)
         .collect();
-
     pairs.push(format!("HALOGEN_WEB_SEARCH_URL={search_url}"));
     let new_extra = pairs.join(" ");
-
-    crate::config::loader::rewrite_config_key(config_path, "HALOGEN_EXTRA_ENV", &new_extra)?;
-
+    rewrite_config_key(config_path, "HALOGEN_EXTRA_ENV", &new_extra)?;
     Ok(())
 }
 
@@ -196,7 +188,6 @@ mod tests {
     fn test_is_search_configured() {
         let mut config = crate::config::Config::default();
         assert!(!super::is_search_configured(&config));
-
         config.halogen_extra_env =
             Some("HALOGEN_WEB_SEARCH_URL=http://localhost:8732".to_string());
         assert!(super::is_search_configured(&config));
@@ -208,7 +199,6 @@ mod tests {
         assert!(super::lacks_rights(&refused.into()));
         let denied = std::io::Error::from_raw_os_error(libc::EACCES);
         assert!(super::lacks_rights(&denied.into()));
-
         let missing = std::io::Error::from_raw_os_error(libc::ENOENT);
         assert!(!super::lacks_rights(&missing.into()));
     }

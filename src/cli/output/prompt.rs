@@ -80,11 +80,9 @@ pub fn ask_yes_no(prompt: &str, default_yes: bool) -> AppResult<bool> {
         let mut input = String::new();
         io::stdin().read_line(&mut input)?;
         let input = input.trim().to_lowercase();
-
         if input.is_empty() {
             return Ok(default_yes);
         }
-
         match input.as_str() {
             "y" | "yes" => return Ok(true),
             "n" | "no" => return Ok(false),

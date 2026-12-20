@@ -9,8 +9,9 @@ use std::{
 };
 
 use crate::{
-    config::{Config, fields::try_set_all},
-    error::{AppError, AppResult}
+    config::{Config, backup_config_file, fields::try_set_all},
+    error::{AppError, AppResult},
+    paths::write_private_atomic
 };
 
 /// Put one value of the file into the configuration.
@@ -33,7 +34,6 @@ pub fn set_config_field(config: &mut Config, key: &str, value: &str, path: &str)
     if try_set_all(config, key, value, path)? {
         return Ok(());
     }
-
     Err(AppError::UnknownKey {
         key: key.to_string()
     })
@@ -55,13 +55,10 @@ pub fn rewrite_config_key(path: &Path, key: &str, value: &str) -> AppResult<Path
             AppError::from(e)
         }
     })?;
-
-    let backup_path = crate::config::backup_config_file(path)?;
-
+    let backup_path = backup_config_file(path)?;
     let mut new_content = String::with_capacity(content.len() + key.len() + value.len() + 10);
     let mut seen = false;
     let entry = format!("{key}={value}\n");
-
     for line in content.lines() {
         let trimmed = line.trim_start();
         if trimmed.starts_with(&format!("{key}=")) {
@@ -72,12 +69,10 @@ pub fn rewrite_config_key(path: &Path, key: &str, value: &str) -> AppResult<Path
             new_content.push('\n');
         }
     }
-
     if !seen {
         new_content.push_str(&entry);
     }
-
-    crate::paths::write_private_atomic(path, &new_content)?;
+    write_private_atomic(path, &new_content)?;
     Ok(backup_path)
 }
 
@@ -108,14 +103,13 @@ pub fn remove_config_key(path: &Path, key: &str) -> AppResult<PathBuf> {
             AppError::from(e)
         }
     })?;
-
-    let backup_path = crate::config::backup_config_file(path)?;
+    let backup_path = backup_config_file(path)?;
     let prefix = format!("{key}=");
     let kept: Vec<&str> = content
         .lines()
         .filter(|line| !line.trim_start().starts_with(&prefix))
         .collect();
-    crate::paths::write_private_atomic(path, &format!("{}\n", kept.join("\n")))?;
+    write_private_atomic(path, &format!("{}\n", kept.join("\n")))?;
     Ok(backup_path)
 }
 
@@ -146,10 +140,8 @@ mod tests {
         writeln!(file, "BIND_HOST=127.0.0.1").unwrap();
         writeln!(file, "PORT=8731").unwrap();
         file.flush().unwrap();
-
         let backup = rewrite_config_key(file.path(), "PORT", "9999").unwrap();
         assert!(backup.exists());
-
         let config = load_config(file.path()).unwrap();
         assert_eq!(config.port, Some(9999));
     }

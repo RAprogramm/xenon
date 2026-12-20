@@ -6,12 +6,15 @@
 use std::path::PathBuf;
 
 use super::constants::{CHECKPOINT_FILE_LEGACY, CHECKPOINT_FILE_V2};
-use crate::{config::Config, registry::models::ModelKey};
+use crate::{
+    config::Config,
+    registry::{model_dir, models::ModelKey}
+};
 
 /// Get the weights directory for the main model.
 #[must_use]
 pub fn weights_dir(config: &Config) -> PathBuf {
-    crate::registry::model_dir(ModelKey::Qwen, config)
+    model_dir(ModelKey::Qwen, config)
 }
 
 /// Get the checkpoint base name for the current deployment.
@@ -24,7 +27,6 @@ pub fn selected_checkpoint(config: &Config) -> String {
             .to_string_lossy()
             .to_string();
     }
-
     let dir = weights_dir(config);
     if dir.join(CHECKPOINT_FILE_LEGACY).exists() && !dir.join(CHECKPOINT_FILE_V2).exists() {
         CHECKPOINT_FILE_LEGACY.to_string()

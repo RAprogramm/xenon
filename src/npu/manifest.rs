@@ -3,7 +3,10 @@
 
 //! NPU manifest loading and caching.
 
-use std::sync::{Arc, LazyLock};
+use std::{
+    fs::{create_dir_all, read_to_string, write},
+    sync::{Arc, LazyLock}
+};
 
 use tokio::sync::Mutex;
 
@@ -34,13 +37,11 @@ fn image_digest(image: &str) -> AppResult<String> {
     let output = std::process::Command::new("podman")
         .args(["image", "inspect", image, "--format", "{{.Id}}"])
         .output()?;
-
     if !output.status.success() {
         return Err(AppError::ImageNotFound {
             reference: image.to_string()
         });
     }
-
     Ok(String::from_utf8_lossy(&output.stdout).trim().to_string())
 }
 
@@ -67,13 +68,11 @@ fn manifest_text(image: &str) -> AppResult<String> {
             "/opt/halogen/npu/models.txt"
         ])
         .output()?;
-
     if !output.status.success() {
         return Err(AppError::Generic {
             message: format!("the image {image} carries no NPU manifest")
         });
     }
-
     Ok(String::from_utf8_lossy(&output.stdout).to_string())
 }
 
@@ -114,20 +113,16 @@ fn load_manifest_sync_with(image: &str, digest: &str) -> AppResult<NpuManifest> 
     let dir = cache_dir();
     let manifest_file = dir.join(MANIFEST_FILE);
     let digest_file = dir.join(DIGEST_FILE);
-
-    if std::fs::read_to_string(&digest_file).is_ok_and(|cached| cached == digest)
-        && let Ok(content) = std::fs::read_to_string(&manifest_file)
+    if read_to_string(&digest_file).is_ok_and(|cached| cached == digest)
+        && let Ok(content) = read_to_string(&manifest_file)
         && let Ok(manifest) = NpuManifest::parse(&content)
     {
         return Ok(manifest);
     }
-
     let manifest = NpuManifest::parse(&manifest_text(image)?)?;
-
-    std::fs::create_dir_all(&dir).ok();
-    std::fs::write(&manifest_file, manifest.to_text()).ok();
-    std::fs::write(&digest_file, digest).ok();
-
+    create_dir_all(&dir).ok();
+    write(&manifest_file, manifest.to_text()).ok();
+    write(&digest_file, digest).ok();
     Ok(manifest)
 }
 
@@ -171,22 +166,18 @@ impl ManifestCache {
     /// on the machine, or when its manifest cannot be read.
     pub async fn get(&self, config: &Config) -> AppResult<NpuManifest> {
         let image = config.configured_image()?;
-
         let image_for_digest = image.clone();
         let digest = run_blocking(move || image_digest(&image_for_digest)).await?;
-
         if let Some(manifest) = self.manifest.lock().await.clone()
             && self.current_image_digest.lock().await.as_deref() == Some(digest.as_str())
         {
             return Ok(manifest);
         }
-
         let digest_for_load = digest.clone();
         let manifest =
             run_blocking(move || load_manifest_sync_with(&image, &digest_for_load)).await?;
         *self.manifest.lock().await = Some(manifest.clone());
         *self.current_image_digest.lock().await = Some(digest);
-
         Ok(manifest)
     }
 }

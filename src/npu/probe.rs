@@ -7,7 +7,7 @@ use crate::{
     config::Config,
     error::{AppError, AppResult},
     npu::manifest::load_manifest,
-    server::resident_sidecars
+    server::{resident_sidecars, server_answers}
 };
 
 /// Probe NPU models with live API calls.
@@ -18,41 +18,34 @@ use crate::{
 pub async fn probe_npu_models(config: &Config) -> AppResult<()> {
     let port = config.server_port();
     let api_key = config.api_key_or_empty();
-
-    if !crate::server::server_answers(port, &api_key).await? {
+    if !server_answers(port, &api_key).await? {
         return Err(AppError::Generic {
             message: format!(
                 "The server answers nothing on port {port}. Start it first: `xenon model use`"
             )
         });
     }
-
     let sides = resident_sidecars(config).await?;
     if sides.is_empty() {
         println!("The server holds no NPU model, so the accelerator is not loaded.");
         println!("`xenon model npu host-check` says what holds it back.");
         return Ok(());
     }
-
     let manifest = load_manifest(config).await?;
     let tasks_map: std::collections::HashMap<_, _> = manifest
         .models
         .iter()
         .map(|(id, m)| (id.clone(), m.task.clone()))
         .collect();
-
     println!("NPU — what the accelerator answers");
     println!();
     println!("  {:<26} {:<26} {:>9}  answer", "MODEL", "ROUTE", "TIME");
-
     let client = reqwest::Client::builder()
         .timeout(std::time::Duration::from_secs(180))
         .build()?;
-
     for mid in sides {
         let task = tasks_map.get(&mid).cloned().unwrap_or_default();
         let (route, payload, content_type, body) = build_probe_request(&mid, &task);
-
         if route.is_empty() {
             println!(
                 "  {:<26} {:<26} {:>9}  no probe for this kind yet",
@@ -60,18 +53,15 @@ pub async fn probe_npu_models(config: &Config) -> AppResult<()> {
             );
             continue;
         }
-
         let start = std::time::Instant::now();
         let result =
             make_probe_call(&client, port, &api_key, &route, payload, content_type, body).await;
         let elapsed = start.elapsed().as_millis();
-
         match result {
             Ok(note) => println!("  {mid:<26} {route:<26} {elapsed:>7}ms  {note}"),
             Err(e) => println!("  {mid:<26} {route:<26} {elapsed:>7}ms  {e}")
         }
     }
-
     Ok(())
 }
 
@@ -139,7 +129,6 @@ fn build_probe_request(
             full_body.extend_from_slice(&wav);
             let tail = format!("\r\n--{boundary}--\r\n");
             full_body.extend_from_slice(tail.as_bytes());
-
             (
                 "/v1/audio/transcriptions".to_string(),
                 None,
@@ -170,7 +159,6 @@ fn generate_silent_wav(seconds: u32) -> Vec<u8> {
     let samples = rate.saturating_mul(seconds);
     let bytes = samples.saturating_mul(2);
     let data = vec![0_u8; bytes as usize];
-
     let mut wav = Vec::new();
     wav.extend_from_slice(b"RIFF");
     wav.extend_from_slice(&36_u32.saturating_add(bytes).to_le_bytes());
@@ -198,22 +186,18 @@ async fn make_probe_call(
     body: Option<Vec<u8>>
 ) -> AppResult<String> {
     let url = format!("http://127.0.0.1:{port}{route}");
-
     let mut req = client.post(&url);
     if !api_key.is_empty() {
         req = req.header("Authorization", format!("Bearer {api_key}"));
     }
-
     if let Some(ct) = content_type {
         req = req.header("Content-Type", ct);
     }
-
     if let Some(body) = body {
         req = req.body(body);
     } else if let Some(payload) = payload {
         req = req.json(&payload);
     }
-
     let response = req.send().await?;
     let status = response.status();
     let body = response.bytes().await?;

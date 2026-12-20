@@ -145,6 +145,8 @@ pub mod session;
 pub mod speed;
 pub mod stability;
 pub mod thinking;
+pub mod voice;
+pub mod widget;
 
 use std::path::PathBuf;
 
@@ -268,7 +270,7 @@ struct Group {
 /// Every group of settings, in the order the settings are read.
 ///
 /// A key belongs to exactly one group; the test over the groups keeps it so.
-const GROUPS: [Group; 15] = [
+const GROUPS: [Group; 17] = [
     Group {
         keys: core::CoreFields::keys,
         set:  core::CoreFields::set,
@@ -343,6 +345,16 @@ const GROUPS: [Group; 15] = [
         keys: session::SessionFields::keys,
         set:  session::SessionFields::set,
         get:  session::SessionFields::get
+    },
+    Group {
+        keys: widget::WidgetFields::keys,
+        set:  widget::WidgetFields::set,
+        get:  widget::WidgetFields::get
+    },
+    Group {
+        keys: voice::VoiceFields::keys,
+        set:  voice::VoiceFields::set,
+        get:  voice::VoiceFields::get
     }
 ];
 
@@ -367,7 +379,6 @@ pub fn try_set_all(config: &mut Config, key: &str, value: &str, path: &str) -> A
             return Ok(true);
         }
     }
-
     Ok(false)
 }
 
@@ -438,7 +449,6 @@ mod tests {
     fn every_key_has_one_owner() {
         let mut owned: Vec<&str> = Vec::new();
         let mut shared: Vec<&str> = Vec::new();
-
         for keys in GROUPS.iter().map(|group| (group.keys)()) {
             for key in keys {
                 if owned.contains(key) && !shared.contains(key) {
@@ -447,7 +457,6 @@ mod tests {
                 owned.push(key);
             }
         }
-
         assert!(
             shared.is_empty(),
             "keys handled by two groups: {}",
@@ -586,7 +595,6 @@ mod tests {
             ("HALOGEN_FORK_GIB", "4", "4"),
             ("HALOGEN_FORK_MAP", "claude-code", "claude-code")
         ];
-
         for (key, raw, expected) in cases {
             let mut config = Config::default();
             assert!(

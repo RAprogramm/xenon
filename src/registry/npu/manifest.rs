@@ -11,7 +11,7 @@ use super::{
     model::{FetchTask, ModelCheckResult, NpuModel, NpuModelFile},
     queries::file_matches
 };
-use crate::{error::AppResult, registry::size::dir_size_recursive};
+use crate::{cli::output::warn, error::AppResult, registry::size::dir_size_recursive};
 
 /// Parsed NPU manifest from the container image.
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -29,15 +29,12 @@ impl NpuManifest {
     pub fn parse(content: &str) -> AppResult<Self> {
         let mut models = HashMap::new();
         let mut order = Vec::new();
-
         for line in content.lines() {
             let line = line.trim();
             if line.is_empty() || line.starts_with('#') {
                 continue;
             }
-
             let parts: Vec<&str> = line.split_whitespace().collect();
-
             match parts[0] {
                 "model" if parts.len() >= 3 => {
                     let id = parts[1].to_string();
@@ -49,7 +46,6 @@ impl NpuManifest {
                         devices:  String::new(),
                         files:    Vec::new()
                     };
-
                     for kv in &parts[2..] {
                         if let Some(val) = kv.strip_prefix("repo=") {
                             model.repo = val.to_string();
@@ -61,9 +57,8 @@ impl NpuManifest {
                             model.devices = val.to_string();
                         }
                     }
-
                     if models.insert(id.clone(), model).is_some() {
-                        crate::cli::output::warn(&format!(
+                        warn(&format!(
                             "The manifest names the model {id} twice. The last line wins."
                         ));
                     } else {
@@ -73,7 +68,7 @@ impl NpuManifest {
                 "file" if parts.len() >= 5 => {
                     let model_id = parts[1];
                     let size = parts[3].parse().unwrap_or_else(|_| {
-                        crate::cli::output::warn(&format!(
+                        warn(&format!(
                             "The manifest gives {model_id} the size `{}`, which is not a number. \
                              It counts as zero.",
                             parts[3]
@@ -87,7 +82,7 @@ impl NpuManifest {
                             sha256: parts[4].to_string()
                         });
                     } else {
-                        crate::cli::output::warn(&format!(
+                        warn(&format!(
                             "The manifest lists a file for {model_id}, which it does not name."
                         ));
                     }
@@ -95,7 +90,6 @@ impl NpuManifest {
                 _ => {}
             }
         }
-
         Ok(Self {
             models,
             order
@@ -140,7 +134,6 @@ impl NpuManifest {
                     parts.push(format!("devices={}", model.devices));
                 }
                 lines.push(parts.join(" "));
-
                 for file in &model.files {
                     lines.push(format!(
                         "file {} {} {} {}",
@@ -173,13 +166,11 @@ impl NpuManifest {
     #[must_use]
     pub fn check_models(&self, ids: &[String], npu_dir: &Path) -> Vec<ModelCheckResult> {
         let mut results = Vec::new();
-
         for id in ids {
             if let Some(model) = self.models.get(id) {
                 let mut missing = 0;
                 let mut wrong = 0;
                 let mut good = 0;
-
                 for file in &model.files {
                     let dest = npu_dir.join(id).join(&file.path);
                     if !dest.exists() {
@@ -190,13 +181,11 @@ impl NpuManifest {
                         wrong += 1;
                     }
                 }
-
                 let state = if missing == 0 && wrong == 0 {
                     "complete".to_string()
                 } else {
                     format!("{missing} missing, {wrong} wrong")
                 };
-
                 results.push(ModelCheckResult {
                     id: id.clone(),
                     state,
@@ -208,7 +197,6 @@ impl NpuManifest {
                 });
             }
         }
-
         results
     }
 
@@ -216,7 +204,6 @@ impl NpuManifest {
     #[must_use]
     pub fn files_to_fetch(&self, ids: &[String], npu_dir: &Path) -> Vec<FetchTask> {
         let mut tasks = Vec::new();
-
         for id in ids {
             if let Some(model) = self.models.get(id) {
                 for file in &model.files {
@@ -235,7 +222,6 @@ impl NpuManifest {
                 }
             }
         }
-
         tasks
     }
 }
@@ -257,7 +243,6 @@ file whisper model.bin 2000 sha256ghi
         assert_eq!(manifest.order.len(), 2);
         assert!(manifest.models.contains_key("qwen-npu"));
         assert!(manifest.models.contains_key("whisper"));
-
         let qwen = &manifest.models["qwen-npu"];
         assert_eq!(qwen.task, "embedding");
         assert_eq!(qwen.files.len(), 2);
@@ -272,14 +257,12 @@ file decider a.bin 100 sha256a
 model decider repo=org/b revision=def task=decision devices=npu
 ";
         let manifest = NpuManifest::parse(content).unwrap();
-
         assert_eq!(manifest.order, vec!["decider".to_string()]);
     }
 
     #[test]
     fn a_file_of_an_unnamed_model_is_not_kept() {
         let manifest = NpuManifest::parse("file ghost part.bin 10 sha256a").unwrap();
-
         assert!(manifest.models.is_empty());
         assert_eq!(manifest.order, Vec::<String>::new());
     }
@@ -289,7 +272,6 @@ model decider repo=org/b revision=def task=decision devices=npu
         let content = "model decider repo=org/a revision=abc task=t devices=npu\n\
                        file decider a.bin many sha256a";
         let manifest = NpuManifest::parse(content).unwrap();
-
         assert_eq!(manifest.models["decider"].total_size(), 0);
     }
 }

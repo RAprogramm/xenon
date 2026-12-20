@@ -4,9 +4,12 @@
 //! Model status — what runs, what was used last, the files, the sidecars.
 
 use crate::{
-    cli::output::{field, scheme},
+    cli::output::{field, hint, scheme},
     config::Config,
-    error::AppResult
+    error::AppResult,
+    registry::{model_dir, npu::npu_models},
+    server::{last_used_model, resident_sidecars, running_model_key},
+    weights::freshness_for
 };
 
 /// Print the model report.
@@ -24,14 +27,12 @@ use crate::{
 /// Returns an error when the model state cannot be read.
 pub async fn show(config: &Config) -> AppResult<()> {
     let colors = scheme();
-    let running = crate::server::running_model_key()?;
-    let last = crate::server::last_used_model();
-
+    let running = running_model_key()?;
+    let last = last_used_model();
     println!(
         "{}",
         colors.colorize("bold", "Models — what the server serves")
     );
-
     field(
         "Running",
         &running.map_or_else(
@@ -43,11 +44,9 @@ pub async fn show(config: &Config) -> AppResult<()> {
         "Last used",
         &last.map_or_else(|| "none".to_string(), |key| key.to_string())
     );
-
     let measured_model = running.unwrap_or(crate::registry::models::ModelKey::Qwen);
-    let models_dir = crate::registry::model_dir(measured_model, config);
-    if let Ok(Some(freshness)) = crate::weights::freshness_for(config, measured_model, &models_dir)
-    {
+    let models_dir = model_dir(measured_model, config);
+    if let Ok(Some(freshness)) = freshness_for(config, measured_model, &models_dir) {
         let line = match freshness.as_str() {
             "current" => {
                 colors.colorize("green", "current — the same as the listing on Hugging Face")
@@ -60,8 +59,7 @@ pub async fn show(config: &Config) -> AppResult<()> {
         };
         field("Model files", &line);
     }
-
-    let sidecars = crate::server::resident_sidecars(config).await?;
+    let sidecars = resident_sidecars(config).await?;
     if sidecars.is_empty() {
         field(
             "NPU models",
@@ -73,18 +71,14 @@ pub async fn show(config: &Config) -> AppResult<()> {
             &colors.colorize("green", &sidecars.join(", "))
         );
     }
-
-    let named = crate::registry::npu::npu_models(config);
+    let named = npu_models(config);
     if named.is_none_or(|named| named.is_empty()) {
         field(
             "NPU configured",
             &colors.colorize("yellow", "HALOGEN_NPU_MODELS names nothing")
         );
     }
-
     println!();
-    crate::cli::output::hint(
-        "Next: load the selected — `xenon model use <model>`, the table — `xenon model list`"
-    );
+    hint("Next: load the selected — `xenon model use <model>`, the table — `xenon model list`");
     Ok(())
 }

@@ -3,6 +3,8 @@
 
 //! Reading the memory from `/proc/meminfo`.
 
+use std::fs::read_to_string;
+
 use super::info::MemoryInfo;
 
 /// The memory of the machine.
@@ -15,8 +17,7 @@ pub fn memory() -> MemoryInfo {
     let mut total = 0;
     let mut available = 0;
     let mut swap = 0;
-
-    if let Ok(content) = std::fs::read_to_string("/proc/meminfo") {
+    if let Ok(content) = read_to_string("/proc/meminfo") {
         for line in content.lines() {
             let Some((name, value)) = line.split_once(':') else {
                 continue;
@@ -36,7 +37,6 @@ pub fn memory() -> MemoryInfo {
             }
         }
     }
-
     MemoryInfo {
         total:     total.saturating_mul(1024),
         available: available.saturating_mul(1024),

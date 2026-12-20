@@ -183,7 +183,6 @@ pub fn write_disk_section(content: &mut String, config: &Config) {
         config.halogen_cache_prune_old
     );
     content.push('\n');
-
     write_commented_if_some(
         content,
         "HALOGEN_RECORD_DIR",

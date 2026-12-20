@@ -11,11 +11,13 @@ use super::{
 };
 use crate::{
     cli::report::{SCHEMA_VERSION, Warning, WarningCode},
-    config::Config,
+    config::{Config, config_fallback_path},
+    dev::install::installed_path,
     error::AppResult,
     system::{
         check::{MachineCheck, Requirement, State},
-        machine::MachineInfo
+        machine::MachineInfo,
+        report::detect_and_check
     }
 };
 
@@ -33,7 +35,6 @@ pub fn collect_warnings(
     staleness: Option<&str>
 ) -> Vec<Warning> {
     let mut warnings = Vec::new();
-
     if let Some(reason) = staleness {
         warnings.push(Warning::new(
             WarningCode::BinaryOutdated,
@@ -75,7 +76,6 @@ pub fn collect_warnings(
             ));
         }
     }
-
     warnings
 }
 
@@ -85,16 +85,15 @@ pub fn collect_warnings(
 ///
 /// Returns an error when the server status cannot be read.
 pub async fn build_status_report(config: &Config) -> AppResult<StatusReport> {
-    let (machine, check) = crate::system::report::detect_and_check(config.models_dir.as_deref());
+    let (machine, check) = detect_and_check(config.models_dir.as_deref());
     let status = server_status(config).await?;
     let staleness = crate::dev::install::staleness();
     let warnings = collect_warnings(&status, &check, staleness.as_deref());
-
     Ok(StatusReport {
         schema_version: SCHEMA_VERSION,
         cli: CliReport {
             version:      env!("CARGO_PKG_VERSION"),
-            install_path: crate::dev::install::installed_path().display().to_string(),
+            install_path: installed_path().display().to_string(),
             up_to_date:   staleness.is_none()
         },
         machine: MachineReport::new(&machine, &check),
@@ -376,7 +375,7 @@ fn model_reports(status: &StatusOutput) -> Vec<ModelReport> {
 /// The configuration lives in the machine-level file; a checkout may keep its
 /// own `config.env` beside it.
 pub fn config_exists() -> bool {
-    std::path::Path::new("config.env").is_file() || crate::config::config_fallback_path().is_file()
+    std::path::Path::new("config.env").is_file() || config_fallback_path().is_file()
 }
 
 #[cfg(test)]
@@ -389,7 +388,6 @@ mod tests {
         let mut status = StatusOutput::idle(8731);
         status.model = Some(ModelKey::Qwen);
         status.last_used = Some(ModelKey::Qwen4_35B);
-
         let warnings = collect_warnings(
             &status,
             &MachineCheck {
@@ -397,7 +395,6 @@ mod tests {
             },
             None
         );
-
         let mismatch = warnings
             .iter()
             .find(|warning| warning.code == crate::cli::report::WarningCode::ModelMismatch)
@@ -411,7 +408,6 @@ mod tests {
         let mut status = StatusOutput::idle(8731);
         status.model = Some(ModelKey::Qwen4_35B);
         status.last_used = Some(ModelKey::Qwen4_35B);
-
         let warnings = collect_warnings(
             &status,
             &MachineCheck {
@@ -419,7 +415,6 @@ mod tests {
             },
             None
         );
-
         assert!(
             !warnings
                 .iter()

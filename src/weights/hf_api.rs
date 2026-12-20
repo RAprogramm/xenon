@@ -1,17 +1,23 @@
 // SPDX-FileCopyrightText: 2026 RAprogramm <andrey.rozanov.vl@gmail.com>
 // SPDX-License-Identifier: MIT
 
-//! Hugging Face API client for weights metadata.
+//! The Hugging Face catalog client.
+//!
+//! The client is `ureq`, and that is deliberate: the catalog is read from
+//! code that runs inside the async runtime and from code that runs outside
+//! it, and `reqwest::blocking` refuses the first case — it carries a tokio
+//! runtime of its own and panics when it is entered from another one.
+//! `ureq` answers both worlds without a runtime of its own.
 
 use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
 use ureq::Agent;
 
-use crate::{
-    error::{AppError, AppResult},
-    weights::HF_TREE_API
-};
+use crate::{error::AppResult, weights::HF_TREE_API};
+
+/// How long one catalog request may take.
+const CATALOG_TIMEOUT: Duration = Duration::from_secs(30);
 
 /// Remote file info from HF tree API.
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -36,12 +42,9 @@ impl Default for HfApi {
 
 impl HfApi {
     /// The client the API talks through.
-    ///
-    /// The client is a blocking one, so it works the same from a command that
-    /// waits for the answer and from one that runs inside the async runtime.
     fn agent() -> Agent {
         Agent::config_builder()
-            .timeout_global(Some(Duration::from_secs(30)))
+            .timeout_global(Some(CATALOG_TIMEOUT))
             .build()
             .into()
     }
@@ -63,7 +66,6 @@ impl HfApi {
     #[must_use]
     pub fn with_repo(repo_id: &str) -> Self {
         let tree_api_url = format!("https://huggingface.co/api/models/{repo_id}/tree/main");
-
         Self {
             agent: Self::agent(),
             tree_api_url
@@ -76,21 +78,16 @@ impl HfApi {
     ///
     /// Returns an error when the catalog cannot be read.
     pub fn fetch_tree(&self) -> AppResult<Vec<RemoteFileInfo>> {
-        let mut response =
-            self.agent
-                .get(&self.tree_api_url)
-                .call()
-                .map_err(|error| AppError::NetworkError {
-                    message: format!("the model catalog is unreachable: {error}")
-                })?;
-
-        let body =
-            response
-                .body_mut()
-                .read_to_string()
-                .map_err(|error| AppError::NetworkError {
-                    message: format!("the model catalog cannot be read: {error}")
-                })?;
+        let mut response = self.agent.get(&self.tree_api_url).call().map_err(|error| {
+            crate::error::AppError::NetworkError {
+                message: format!("the model catalog is unreachable: {error}")
+            }
+        })?;
+        let body = response.body_mut().read_to_string().map_err(|error| {
+            crate::error::AppError::NetworkError {
+                message: format!("the model catalog cannot be read: {error}")
+            }
+        })?;
         let json: serde_json::Value = serde_json::from_str(&body)?;
         Ok(tree_files_from_json(&json))
     }

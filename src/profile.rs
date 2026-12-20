@@ -13,13 +13,18 @@
 //! `HALOGEN_REASONING_EFFORT=medium xenon model use` therefore keeps working
 //! with a profile in place.
 
-use std::{collections::BTreeMap, fs, path::PathBuf};
+use std::{collections::BTreeMap, env::var, fs, path::PathBuf};
 
 use serde::{Deserialize, Serialize};
 
 use crate::{
-    config::{Config, base_config_dir},
-    error::{AppError, AppResult}
+    config::{
+        Config, base_config_dir,
+        fields::try_set_all,
+        state::{read_state, write_state}
+    },
+    error::{AppError, AppResult},
+    paths::write_private_atomic
 };
 
 /// The directory the profile files live in.
@@ -234,7 +239,7 @@ pub fn save_at(dir: &std::path::Path, name: &str, profile: &Profile) -> AppResul
         fs::create_dir_all(parent)?;
     }
     let body = toml::to_string_pretty(profile)?;
-    crate::paths::write_private_atomic(&path, &body)?;
+    write_private_atomic(&path, &body)?;
     Ok(path)
 }
 
@@ -258,7 +263,7 @@ pub fn delete(name: &str) -> AppResult<()> {
 /// The name of the profile the next start applies.
 #[must_use]
 pub fn active() -> Option<String> {
-    crate::config::state::read_state(ACTIVE_PROFILE_KEY).filter(|name| !name.is_empty())
+    read_state(ACTIVE_PROFILE_KEY).filter(|name| !name.is_empty())
 }
 
 /// Point the next start at a profile.
@@ -269,7 +274,7 @@ pub fn active() -> Option<String> {
 /// written.
 pub fn set_active(name: &str) -> AppResult<()> {
     load(name)?;
-    crate::config::state::write_state(ACTIVE_PROFILE_KEY, name)
+    write_state(ACTIVE_PROFILE_KEY, name)
 }
 
 /// Clear the active profile.
@@ -278,7 +283,7 @@ pub fn set_active(name: &str) -> AppResult<()> {
 ///
 /// Returns an error when the state cannot be written.
 pub fn clear_active() -> AppResult<()> {
-    crate::config::state::write_state(ACTIVE_PROFILE_KEY, "")
+    write_state(ACTIVE_PROFILE_KEY, "")
 }
 
 /// The key-value pairs a profile contributes, in its field order.
@@ -348,12 +353,12 @@ pub fn overlay(config: &Config, model: &crate::registry::models::ModelKey) -> Ap
     let owned = profile_for_model(&profile, model);
     let mut effective = config.clone();
     for (key, value) in pairs(&owned) {
-        let from_session = std::env::var(key).is_ok_and(|set| !set.trim().is_empty());
+        let from_session = var(key).is_ok_and(|set| !set.trim().is_empty());
         if from_session {
             continue;
         }
         let source = format!("profile {name}");
-        let applied = crate::config::fields::try_set_all(&mut effective, key, &value, &source)?;
+        let applied = try_set_all(&mut effective, key, &value, &source)?;
         if !applied {
             return Err(AppError::InvalidArgument {
                 details: format!("{source}: the configuration knows no key {key}")
@@ -409,6 +414,11 @@ pub fn display(profile: &Profile) -> BTreeMap<&'static str, String> {
 
 #[cfg(test)]
 mod tests {
+    use std::{
+        env::temp_dir,
+        fs::{remove_dir_all, remove_file}
+    };
+
     use super::*;
 
     fn sample() -> Profile {
@@ -497,16 +507,16 @@ mod tests {
 
     #[test]
     fn storage_roundtrips_a_profile_in_a_directory() {
-        let dir = std::env::temp_dir().join(format!("xenon-profile-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
+        let dir = temp_dir().join(format!("xenon-profile-{}", std::process::id()));
+        let _ = remove_dir_all(&dir);
         let saved = save_at(&dir, "test-roundtrip", &sample()).unwrap_or_default();
         assert!(saved.exists());
         let loaded = load_at(&dir, "test-roundtrip").unwrap_or_default();
         assert_eq!(loaded, sample());
         let listed = list();
         assert!(listed.is_empty(), "the machine's profiles stay untouched");
-        std::fs::remove_file(&saved).unwrap_or_default();
+        remove_file(&saved).unwrap_or_default();
         assert!(load_at(&dir, "test-roundtrip").is_err());
-        let _ = std::fs::remove_dir_all(&dir);
+        let _ = remove_dir_all(&dir);
     }
 }

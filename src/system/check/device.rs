@@ -48,7 +48,6 @@ pub fn device_access() -> DeviceAccess {
                     && node_writable(&entry.path())
             })
         });
-
     DeviceAccess {
         kfd,
         render
@@ -58,7 +57,6 @@ pub fn device_access() -> DeviceAccess {
 /// The access to the graphics devices.
 pub fn access_requirement() -> Requirement {
     let access = device_access();
-
     if access.complete() {
         return Requirement {
             name:  "Device access",
@@ -67,7 +65,6 @@ pub fn access_requirement() -> Requirement {
             fix:   None
         };
     }
-
     Requirement {
         name: "Device access",
         found: if access.kfd {

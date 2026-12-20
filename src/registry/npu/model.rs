@@ -3,9 +3,11 @@
 
 //! NPU device and model shapes.
 
-use std::path::PathBuf;
+use std::{env::var, path::PathBuf};
 
 use serde::{Deserialize, Serialize};
+
+use crate::weights::gibibytes_f64;
 
 /// NPU device path.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -30,7 +32,7 @@ impl NpuDevice {
     /// The device the environment names, when it names one that exists.
     #[must_use]
     pub fn from_env() -> Option<Self> {
-        std::env::var("HALOGEN_NPU_DEVICE")
+        var("HALOGEN_NPU_DEVICE")
             .ok()
             .map(PathBuf::from)
             .filter(|p| p.exists())
@@ -72,7 +74,7 @@ impl NpuModel {
 
     #[must_use]
     pub fn total_size_gib(&self) -> f64 {
-        crate::weights::gibibytes_f64(self.total_size())
+        gibibytes_f64(self.total_size())
     }
 }
 

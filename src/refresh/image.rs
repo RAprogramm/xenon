@@ -3,7 +3,11 @@
 
 //! The image pull.
 
-use crate::error::{AppError, AppResult};
+use crate::{
+    config::images::tag_of,
+    error::{AppError, AppResult},
+    podman::image_exists_async
+};
 
 /// Pull the image.
 ///
@@ -21,27 +25,23 @@ use crate::error::{AppError, AppResult};
 /// Returns an error when the operation fails.
 pub async fn pull_image(image: &str) -> AppResult<()> {
     use crate::cli::output::{info, ok};
-
-    let tag = crate::config::images::tag_of(image);
+    let tag = tag_of(image);
     let pinned = tag.chars().next().is_some_and(|c| c.is_ascii_digit());
-    if pinned && crate::podman::image_exists_async(image).await? {
+    if pinned && image_exists_async(image).await? {
         ok(&format!("Halogen Flash {tag} is already on disk."));
         return Ok(());
     }
-
     info(&format!("Downloading Halogen Flash {tag}..."));
     let status = tokio::process::Command::new("podman")
         .args(["pull", image])
         .status()
         .await?;
-
     if !status.success() {
         return Err(AppError::PodmanError {
             command: "podman pull".to_string(),
             message: "the Halogen Flash download did not finish".to_string()
         });
     }
-
     ok(&format!("Halogen Flash {tag} is on disk."));
     Ok(())
 }

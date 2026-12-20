@@ -3,7 +3,30 @@
 
 //! The commands that prepare and refresh the machine.
 
-use crate::{config::Config, error::AppResult, registry::upstream::EngineUpdate};
+use std::io::IsTerminal;
+
+use crate::{
+    cli::output::have,
+    config::{
+        Config,
+        images::{normalize_image, tag_of},
+        source_path,
+        state::set_last_upgrade
+    },
+    dev::install::{run, staleness},
+    error::AppResult,
+    paths,
+    refresh::{engine_changed, upgrade_engine, upgrade_models, upgrade_npu},
+    registry::{
+        model_dir, model_state,
+        npu::{npu_dir, npu_models},
+        upstream::{EngineUpdate, engine_update, refresh}
+    },
+    server::{server_running, setup_running},
+    setup::run_setup,
+    system::report::{detect_and_check, print_machine, print_requirements},
+    weights::freshness_for
+};
 
 /// Check the machine and report what is missing.
 ///
@@ -22,43 +45,36 @@ use crate::{config::Config, error::AppResult, registry::upstream::EngineUpdate};
 /// fails.
 pub async fn init(config: &Config, lowvram: bool, yes: bool) -> AppResult<()> {
     use crate::cli::output::{heading, info, ok, scheme, warn};
-
     let colors = scheme();
-
-    let (machine, check) = crate::system::report::detect_and_check(config.models_dir.as_deref());
-
+    let (machine, check) = detect_and_check(config.models_dir.as_deref());
     heading(colors, "Xenon — the machine");
     println!();
-    crate::system::report::print_machine(&machine, colors);
+    print_machine(&machine, colors);
     println!();
-    crate::system::report::print_requirements(&check, colors);
+    print_requirements(&check, colors);
     println!();
     heading(colors, "Setup");
-
     for tool in ["podman", "curl"] {
-        if crate::cli::output::have(tool) {
+        if have(tool) {
             ok(&format!("{tool} is on the path"));
         } else {
             warn(&format!("{tool} is not on the path — install it"));
         }
     }
-
-    let configured = crate::config::source_path().exists();
+    let configured = source_path().exists();
     if configured {
         ok("The settings are in place");
     } else {
         warn("There are no settings yet");
     }
-
-    let qwen_dir = crate::registry::model_dir(crate::registry::models::ModelKey::Qwen, config);
+    let qwen_dir = model_dir(crate::registry::models::ModelKey::Qwen, config);
     let weights_ready = qwen_dir.exists();
     if weights_ready {
         ok(&format!("Qwen3.8-Flash-Next is in {}", qwen_dir.display()));
     } else {
         warn("Qwen3.8-Flash-Next is not here yet");
     }
-
-    if crate::server::server_running() {
+    if server_running() {
         ok("Halogen Flash runs");
         println!();
         info("Run `xenon` to see the full status.");
@@ -68,18 +84,15 @@ pub async fn init(config: &Config, lowvram: bool, yes: bool) -> AppResult<()> {
         info("Run `xenon model use` to start the last-used model.");
         info("Run `xenon model list` to choose a model.");
     }
-
-    if crate::server::setup_running() {
+    if setup_running() {
         println!();
         warn("The setup runs in the background right now.");
         return Ok(());
     }
-
     if !configured || !weights_ready {
         println!();
         bootstrap(config, lowvram, yes).await?;
     }
-
     Ok(())
 }
 
@@ -90,16 +103,14 @@ pub async fn init(config: &Config, lowvram: bool, yes: bool) -> AppResult<()> {
 /// Returns an error when the bootstrap fails.
 async fn bootstrap(config: &Config, lowvram: bool, yes: bool) -> AppResult<()> {
     use crate::cli::output::{ask_yes_no, info};
-
-    let interactive = atty::is(atty::Stream::Stdin);
+    let interactive = std::io::stdin().is_terminal();
     let proceeds = yes || (interactive && ask_yes_no("Set the machine up now?", true)?);
     if !proceeds {
         info("Run `xenon init` any time to set the machine up.");
         return Ok(());
     }
-
     let mut owned = config.clone();
-    crate::setup::run_setup(
+    run_setup(
         &mut owned,
         crate::setup::SetupOptions {
             lowvram
@@ -108,11 +119,15 @@ async fn bootstrap(config: &Config, lowvram: bool, yes: bool) -> AppResult<()> {
     .await
 }
 
-/// Check the CLI itself, the engine, the models, and the NPU sidecars for
-/// updates.
+/// Check the CLI itself, the engine, the installed models, and the NPU
+/// sidecars for updates.
 ///
 /// The upstream registry cache is refreshed; the report reads it and states
-/// what is new. Nothing is downloaded or replaced.
+/// what is new. Every model that sits on disk is listed with its verdict —
+/// current, or changed upstream — and the NPU models the configuration
+/// names are listed with their disk state. Models that are not installed
+/// are not listed: the command reports the machine, not the catalog.
+/// Nothing is downloaded or replaced.
 ///
 /// # Errors
 ///
@@ -120,92 +135,71 @@ async fn bootstrap(config: &Config, lowvram: bool, yes: bool) -> AppResult<()> {
 pub async fn update(config: &Config) -> AppResult<()> {
     use comfy_table::{Cell, Color, ContentArrangement, Table, presets};
 
-    use crate::cli::output::{field, ok, scheme};
-
+    use crate::cli::output::{ok, scheme};
     let colors = scheme();
     println!(
         "{}",
-        colors.colorize("bold", "Update — what the upstream has")
+        colors.colorize("light_blue", "Update — what the upstream has")
     );
-
-    let registry = crate::registry::upstream::refresh().await?;
-
+    let registry = refresh().await?;
     let mut table = Table::new();
     table
         .load_style(presets::UTF8_FULL_CONDENSED)
-        .set_content_arrangement(ContentArrangement::Dynamic);
-
-    let cli_cell = crate::dev::install::staleness().map_or_else(
+        .set_content_arrangement(ContentArrangement::Dynamic)
+        .set_header(vec![
+            Cell::new("COMPONENT")
+                .fg(Color::Cyan)
+                .add_attribute(comfy_table::Attribute::Bold),
+            Cell::new("STATUS")
+                .fg(Color::Cyan)
+                .add_attribute(comfy_table::Attribute::Bold),
+        ]);
+    let cli_cell = staleness().map_or_else(
         || Cell::new("up to date").fg(Color::Green),
         |reason| Cell::new(reason).fg(Color::Yellow)
     );
-    table.add_row(vec![Cell::new("CLI"), cli_cell]);
-
-    let engine_row = match crate::registry::upstream::engine_update(config) {
+    table.add_row(vec![Cell::new("CLI").fg(Color::White), cli_cell]);
+    let engine_row = match engine_update(config) {
         EngineUpdate::Current => Cell::new("up to date").fg(Color::Green),
         EngineUpdate::Available(verdict) => Cell::new(verdict).fg(Color::Yellow),
         EngineUpdate::NotChecked => {
             Cell::new("not checked — run `xenon update`").fg(Color::DarkGrey)
         }
     };
-    table.add_row(vec![Cell::new("Engine"), engine_row]);
-
+    table.add_row(vec![Cell::new("Engine").fg(Color::White), engine_row]);
     for key in crate::registry::MODEL_KEYS {
-        let on_disk = crate::registry::model_state(*key, config);
-        let catalog = registry.model(key.upstream_key()).is_some();
-        let state = match (on_disk, catalog) {
-            (crate::registry::ModelState::Complete, _) => "installed".to_string(),
-            (crate::registry::ModelState::Partial, _) => {
-                format!("partial — run `xenon model install {key}` to finish")
-            }
-            (crate::registry::ModelState::Missing, true) => {
-                format!("available — run `xenon model install {key}`")
-            }
-            (crate::registry::ModelState::Missing, false) => "not in the catalog".to_string()
-        };
-        let cell = if on_disk == crate::registry::ModelState::Complete {
-            Cell::new(state).fg(Color::Green)
-        } else if on_disk == crate::registry::ModelState::Partial || catalog {
-            Cell::new(state).fg(Color::Yellow)
+        let on_disk = model_state(*key, config);
+        if !on_disk.on_disk() {
+            continue;
+        }
+        let (state, color) = if on_disk == crate::registry::ModelState::Partial {
+            (
+                format!("partial — run `xenon model install {key}` to finish"),
+                Color::Yellow
+            )
         } else {
-            Cell::new(state).fg(Color::DarkGrey)
+            let freshness = freshness_for(config, *key, model_dir(*key, config).as_path())?;
+            match freshness.as_deref() {
+                Some("changed") => (
+                    "installed, changed upstream — run `xenon upgrade --models`".to_string(),
+                    Color::Yellow
+                ),
+                Some("current") => ("installed, up to date".to_string(), Color::Green),
+                _ => ("installed".to_string(), Color::Green)
+            }
         };
-        table.add_row(vec![Cell::new(key.to_string()), cell]);
+        table.add_row(vec![
+            Cell::new(key.to_string()).fg(Color::White),
+            Cell::new(state).fg(color),
+        ]);
     }
-
+    npu_model_rows(config, &mut table).await;
     let (npu_text, npu_color) = npu_catalog_row(&registry.npu);
     table.add_row(vec![
-        Cell::new("NPU catalog"),
+        Cell::new("NPU catalog").fg(Color::White),
         Cell::new(&npu_text).fg(npu_color),
     ]);
-
-    let freshness = crate::weights::freshness_for(
-        config,
-        crate::registry::models::ModelKey::Qwen,
-        crate::registry::model_dir(crate::registry::models::ModelKey::Qwen, config).as_path()
-    )?;
-    let files_cell = match freshness.as_deref() {
-        Some("current") => {
-            Cell::new("current — the same as the listing on Hugging Face").fg(Color::Green)
-        }
-        Some("changed") => {
-            Cell::new("changed upstream — run `xenon upgrade --models`").fg(Color::Yellow)
-        }
-        _ => Cell::new("—").fg(Color::DarkGrey)
-    };
-    table.add_row(vec![Cell::new("Model files"), files_cell]);
     println!("{table}");
-
-    let named = crate::registry::npu::npu_models(config).unwrap_or_default();
-    if !named.is_empty() {
-        field(
-            "NPU models",
-            &format!(
-                "{named} — check them: `xenon model npu check`, fetch the missing: `xenon upgrade --npu`"
-            )
-        );
-    }
-
     ok("The registry cache is fresh.");
     crate::cli::output::hint(
         "Next: apply what is new — `xenon upgrade`, or a scope — `xenon upgrade --engine --yes`"
@@ -213,7 +207,65 @@ pub async fn update(config: &Config) -> AppResult<()> {
     Ok(())
 }
 
+/// Add one row per NPU model the configuration names, with its disk state.
+///
+/// The manifest of the configured Halogen Flash decides what a complete
+/// model is; a name the manifest does not carry is reported as such instead
+/// of disappearing from the report. A manifest that cannot be read is named
+/// in a warning, and the table carries the rest.
+///
+/// # Arguments
+///
+/// * `config` — the configuration the named models come from.
+/// * `table` — the table the rows land in.
+async fn npu_model_rows(config: &Config, table: &mut comfy_table::Table) {
+    use comfy_table::{Cell, Color};
+
+    use crate::cli::output::warn;
+    let configured = crate::npu::configured_npu_ids(config);
+    if configured.is_empty() {
+        return;
+    }
+    let manifest = match crate::npu::load_manifest(config).await {
+        Ok(manifest) => manifest,
+        Err(error) => {
+            warn(&format!(
+                "xenon could not read the NPU manifest: {error} — the NPU models are not listed"
+            ));
+            return;
+        }
+    };
+    let results = manifest.check_models(&configured, &npu_dir());
+    for result in &results {
+        let (state, color) = if result.missing == 0 && result.wrong == 0 {
+            ("installed".to_string(), Color::Green)
+        } else {
+            (
+                format!("{} — run `xenon upgrade --npu` to fetch", result.state),
+                Color::Yellow
+            )
+        };
+        table.add_row(vec![
+            Cell::new(result.id.clone()).fg(Color::White),
+            Cell::new(state).fg(color),
+        ]);
+    }
+    let checked: Vec<&str> = results.iter().map(|result| result.id.as_str()).collect();
+    for id in &configured {
+        if !checked.contains(&id.as_str()) {
+            table.add_row(vec![
+                Cell::new(id.clone()).fg(Color::White),
+                Cell::new("not in the Halogen Flash manifest").fg(Color::DarkGrey),
+            ]);
+        }
+    }
+}
+
 /// The NPU catalog row: what the live read found beside the static list.
+///
+/// A model the static catalog does not know carries the note the learn
+/// research wrote, so the table says what the model is for, not only that
+/// it appeared.
 fn npu_catalog_row(
     entries: &[crate::registry::upstream::UpstreamNpu]
 ) -> (String, comfy_table::Color) {
@@ -223,12 +275,9 @@ fn npu_catalog_row(
             comfy_table::Color::DarkGrey
         );
     }
-    let new_names: Vec<&str> = entries
-        .iter()
-        .filter(|entry| !entry.known)
-        .map(|entry| entry.name.as_str())
-        .collect();
-    if new_names.is_empty() {
+    let unknown: Vec<&crate::registry::upstream::UpstreamNpu> =
+        entries.iter().filter(|entry| !entry.known).collect();
+    if unknown.is_empty() {
         (
             format!(
                 "{} models, all known — `xenon model npu list` shows them",
@@ -237,15 +286,34 @@ fn npu_catalog_row(
             comfy_table::Color::Green
         )
     } else {
-        (
-            format!(
-                "{} models; new upstream: {}",
-                entries.len(),
-                new_names.join(", ")
-            ),
-            comfy_table::Color::Yellow
-        )
+        let named: Vec<String> = unknown.iter().map(|entry| entry.name.clone()).collect();
+        let notes: Vec<String> = unknown
+            .iter()
+            .filter_map(|entry| {
+                crate::knowledge::upstream::note(&entry.name)
+                    .map(|note| format!("{} ({})", entry.name, clipped(&note, 80)))
+            })
+            .collect();
+        let mut row = format!(
+            "{} models; new upstream: {}",
+            entries.len(),
+            named.join(", ")
+        );
+        if !notes.is_empty() {
+            use std::fmt::Write as _;
+            let _ = writeln!(row, "\nlearned notes: {}", notes.join("; "));
+        }
+        (row, comfy_table::Color::Yellow)
     }
+}
+
+/// The note trimmed to the width the table cell takes.
+fn clipped(text: &str, width: usize) -> String {
+    if text.chars().count() <= width {
+        return text.to_string();
+    }
+    let cut: String = text.chars().take(width).collect();
+    format!("{cut}…")
 }
 
 /// Apply the updates the update command found.
@@ -266,7 +334,6 @@ pub async fn upgrade(
         cli::output::{ok, scheme},
         refresh::UpgradeScope
     };
-
     let everything = options.scopes.is_empty();
     let scopes = if everything {
         vec![
@@ -278,24 +345,27 @@ pub async fn upgrade(
     } else {
         options.scopes.clone()
     };
+    if options.plan {
+        print_plan(&scopes, config, &options);
+        return Ok(());
+    }
     let colors = scheme();
     println!("{}", colors.colorize("bold", "Upgrade"));
-
     for scope in &scopes {
         match scope {
             UpgradeScope::Engine => {
                 let image_override = options.image_override.clone();
-                crate::refresh::upgrade_engine(config, image_override, options.yes).await?;
+                upgrade_engine(config, image_override, options.yes).await?;
             }
             UpgradeScope::Models => {
                 let image = config.halogen_image.clone().unwrap_or_default();
-                crate::refresh::upgrade_models(config, &image, options.yes).await?;
+                upgrade_models(config, &image, options.yes).await?;
             }
             UpgradeScope::Npu => {
-                crate::refresh::upgrade_npu(config).await?;
+                upgrade_npu(config).await?;
             }
             UpgradeScope::Cli => {
-                if let Err(error) = crate::dev::install::run() {
+                if let Err(error) = run() {
                     if everything {
                         crate::cli::output::warn(&format!(
                             "The CLI binary did not install: {error}"
@@ -307,7 +377,6 @@ pub async fn upgrade(
             }
         }
     }
-
     let applied: Vec<&str> = scopes
         .clone()
         .iter()
@@ -319,11 +388,116 @@ pub async fn upgrade(
         })
         .collect();
     let stamp = chrono::Utc::now().format("%Y-%m-%d-%H%M");
-    crate::config::state::set_last_upgrade(&format!("{stamp}-{}", applied.join(".")))?;
-
+    set_last_upgrade(&format!("{stamp}-{}", applied.join(".")))?;
+    check_cache_budget(config)?;
     ok("The upgrade is done.");
     crate::cli::output::hint(
         "Next: start the server — `xenon start`, or load a model — `xenon model use <model>`"
     );
     Ok(())
+}
+
+/// Check the prompt-cache directory against the budget and prune if needed.
+///
+/// The configuration's `HALOGEN_CACHE_DISK_GIB` sets the budget. When the
+/// cache exceeds it, old subtrees (older than 30 days) are removed and a
+/// hint is shown suggesting `HALOGEN_CACHE_PRUNE_OLD=1` to auto-prune on
+/// future upgrades.
+fn check_cache_budget(config: &Config) -> AppResult<()> {
+    use crate::cli::output::{hint, info, warn};
+    let dir = paths::prompt_cache_dir(config);
+    if !dir.exists() {
+        return Ok(());
+    }
+    let budget_gib = config.halogen_cache_disk_gib;
+    let Some(budget) = budget_gib else {
+        return Ok(());
+    };
+    let current_gib = paths::prompt_cache_size_gib(config);
+    let budget_f64 = f64::from(u32::try_from(budget).unwrap_or(u32::MAX));
+    if current_gib <= budget_f64 {
+        return Ok(());
+    }
+    warn(&format!(
+        "The prompt cache ({current_gib:.2} GiB) exceeds the budget ({budget} GiB)"
+    ));
+    if config.halogen_cache_prune_old == Some(true) {
+        info("Auto-pruning old subtrees (HALOGEN_CACHE_PRUNE_OLD=1)...");
+        paths::prune_prompt_cache(config, 30)?;
+    } else {
+        hint(
+            "Set HALOGEN_CACHE_PRUNE_OLD=1 to auto-prune on upgrade, or run `xenon profile check` to see the budget"
+        );
+    }
+    Ok(())
+}
+
+fn print_plan(
+    scopes: &[crate::refresh::UpgradeScope],
+    config: &Config,
+    options: &crate::refresh::UpgradeOptions
+) {
+    use crate::cli::output::{info, scheme};
+    let colors = scheme();
+    println!("{}", colors.colorize("bold", "Upgrade plan (dry-run)"));
+    for scope in scopes {
+        match scope {
+            crate::refresh::UpgradeScope::Engine => print_engine_plan(config, options),
+            crate::refresh::UpgradeScope::Models => print_models_plan(config),
+            crate::refresh::UpgradeScope::Npu => print_npu_plan(config),
+            crate::refresh::UpgradeScope::Cli => print_cli_plan()
+        }
+    }
+    info("No changes applied (dry-run). Run without --plan to execute.");
+}
+
+fn print_engine_plan(config: &Config, options: &crate::refresh::UpgradeOptions) {
+    use crate::cli::output::info;
+    let current_image = config
+        .halogen_image
+        .clone()
+        .unwrap_or_else(|| "not set".to_string());
+    let new_image = options
+        .image_override
+        .as_deref()
+        .map_or_else(|| current_image.clone(), normalize_image);
+    let changed = engine_changed(&current_image, &new_image);
+    if !changed && options.image_override.is_none() {
+        let tag = tag_of(&new_image);
+        info(&format!("Engine: {tag} is up to date (no pull, no stop)"));
+        return;
+    }
+    info(&format!("Engine: pull image {new_image}"));
+    if server_running() {
+        info("Engine: stop running models (downtime begins)");
+    } else {
+        info("Engine: no running models to stop");
+    }
+    info("Engine: rewrite HALOGEN_IMAGE in config");
+    info("Engine: prune old images");
+}
+
+fn print_models_plan(config: &Config) {
+    use crate::cli::output::info;
+    let image = config.halogen_image.clone().unwrap_or_default();
+    info("Models: quant switch prompt (if changed, rewrite HALOGEN_QUANT in config)");
+    info(&format!(
+        "Models: recheck weights against Hugging Face for image {image}"
+    ));
+    info("Models: download missing or changed weight files");
+}
+
+fn print_npu_plan(config: &Config) {
+    use crate::cli::output::info;
+    let Some(ids) = npu_models(config) else {
+        info("NPU: no models named in HALOGEN_NPU_MODELS (nothing to fetch)");
+        return;
+    };
+    let id_list: Vec<String> = ids.split(',').map(str::trim).map(String::from).collect();
+    info(&format!("NPU: fetch models: {}", id_list.join(", ")));
+}
+
+fn print_cli_plan() {
+    use crate::cli::output::info;
+    info("CLI: rebuild and install xenon binary");
 }

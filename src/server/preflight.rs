@@ -3,9 +3,11 @@
 
 //! Pre-flight check before starting a model.
 
+use std::env::var;
+
 use crate::{
     error::{AppError, AppResult},
-    registry::models::ModelKey
+    registry::{models::ModelKey, npu::host_memory_gib}
 };
 
 /// Pre-flight check before starting a model.
@@ -14,13 +16,11 @@ use crate::{
 ///
 /// Returns an error when the operation fails.
 pub fn check_start_preflight(model: ModelKey) -> AppResult<()> {
-    if std::env::var("XENON_SKIP_PREFLIGHT").unwrap_or_default() == "1" {
+    if var("XENON_SKIP_PREFLIGHT").unwrap_or_default() == "1" {
         return Ok(());
     }
-
     let min_mem = min_free_mem_gib_for_model(model);
-    let free = crate::registry::npu::host_memory_gib();
-
+    let free = host_memory_gib();
     if let Some(free_gib) = free
         && free_gib < min_mem
     {
@@ -30,7 +30,6 @@ pub fn check_start_preflight(model: ModelKey) -> AppResult<()> {
             need:     min_mem
         });
     }
-
     Ok(())
 }
 

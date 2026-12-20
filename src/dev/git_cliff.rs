@@ -8,20 +8,24 @@
 //! binary lands in the cache folder and is used from there.
 
 use std::{
-    io::Read,
+    fs::{create_dir_all, remove_file, rename, set_permissions},
+    io::{Read, copy},
     path::{Path, PathBuf}
 };
 
 use sha2::{Digest, Sha512};
 
-use crate::error::{AppError, AppResult};
+use crate::{
+    error::{AppError, AppResult},
+    paths::cache_dir
+};
 
 /// The pinned git-cliff release.
 const VERSION: &str = "2.14.2";
 
 /// The folder the fetched release lives in.
 fn release_dir() -> PathBuf {
-    crate::paths::cache_dir().join("git-cliff").join(VERSION)
+    cache_dir().join("git-cliff").join(VERSION)
 }
 
 /// The error a platform git-cliff cannot be fetched for gets.
@@ -42,7 +46,6 @@ fn archive_name() -> AppResult<String> {
     } else {
         return Err(unsupported(std::env::consts::OS));
     };
-
     let architecture = if cfg!(target_arch = "aarch64") {
         "aarch64"
     } else if cfg!(target_arch = "x86_64") {
@@ -50,7 +53,6 @@ fn archive_name() -> AppResult<String> {
     } else {
         return Err(unsupported(std::env::consts::ARCH));
     };
-
     Ok(format!(
         "git-cliff-{VERSION}-{architecture}-{system}.tar.gz"
     ))
@@ -63,8 +65,9 @@ fn release_url(file: &str) -> String {
 
 /// The client the release is fetched through.
 ///
-/// The client is a blocking one, so it works the same from a command that
-/// waits for the answer and from one that runs inside the async runtime.
+/// The client is `ureq`, for the reason `hf_api` names: the release is read
+/// from code that runs inside the async runtime and from code that runs
+/// outside it, and a blocking `reqwest` refuses the first case.
 fn agent() -> ureq::Agent {
     ureq::Agent::config_builder()
         .timeout_global(Some(std::time::Duration::from_secs(300)))
@@ -80,14 +83,12 @@ fn published_checksum(archive: &str) -> AppResult<String> {
         .map_err(|error| AppError::Generic {
             message: format!("cannot fetch the checksum of {archive}: {error}")
         })?;
-
     let text = response
         .body_mut()
         .read_to_string()
         .map_err(|error| AppError::Generic {
             message: format!("cannot read the checksum of {archive}: {error}")
         })?;
-
     text.split_whitespace()
         .next()
         .map(str::to_string)
@@ -101,7 +102,6 @@ fn archive_checksum(path: &Path) -> AppResult<String> {
     let mut file = std::fs::File::open(path)?;
     let mut hasher = Sha512::new();
     let mut buffer = [0_u8; 16_384];
-
     loop {
         let read = file.read(&mut buffer)?;
         if read == 0 {
@@ -109,14 +109,12 @@ fn archive_checksum(path: &Path) -> AppResult<String> {
         }
         hasher.update(&buffer[..read]);
     }
-
     Ok(hex::encode(hasher.finalize()))
 }
 
 /// Download the release and check it against the published checksum.
 fn download(archive: &str, target: &Path) -> AppResult<()> {
     let expected = published_checksum(archive)?;
-
     let mut response =
         agent()
             .get(release_url(archive))
@@ -124,22 +122,19 @@ fn download(archive: &str, target: &Path) -> AppResult<()> {
             .map_err(|error| AppError::Generic {
                 message: format!("cannot fetch {archive}: {error}")
             })?;
-
     let mut reader = response.body_mut().as_reader();
     let mut file = std::fs::File::create(target)?;
-    std::io::copy(&mut reader, &mut file).map_err(|error| AppError::Generic {
+    copy(&mut reader, &mut file).map_err(|error| AppError::Generic {
         message: format!("cannot write {archive}: {error}")
     })?;
     drop(file);
-
     let actual = archive_checksum(target)?;
     if actual != expected {
-        let _ = std::fs::remove_file(target);
+        let _ = remove_file(target);
         return Err(AppError::Generic {
             message: format!("{archive} does not match the published checksum")
         });
     }
-
     Ok(())
 }
 
@@ -152,7 +147,6 @@ fn unpack(archive: &Path, directory: &Path) -> AppResult<PathBuf> {
     let decoder = flate2::read::GzDecoder::new(file);
     let mut tarball = tar::Archive::new(decoder);
     tarball.unpack(directory)?;
-
     let binary = directory
         .join(format!("git-cliff-{VERSION}"))
         .join("git-cliff");
@@ -161,7 +155,6 @@ fn unpack(archive: &Path, directory: &Path) -> AppResult<PathBuf> {
             message: "the release holds no git-cliff binary".to_string()
         });
     }
-
     Ok(binary)
 }
 
@@ -169,23 +162,19 @@ fn unpack(archive: &Path, directory: &Path) -> AppResult<PathBuf> {
 fn fetch() -> AppResult<PathBuf> {
     let archive = archive_name()?;
     let directory = release_dir();
-    std::fs::create_dir_all(&directory)?;
-
+    create_dir_all(&directory)?;
     let downloaded = directory.join(&archive);
     println!("Fetching git-cliff {VERSION}...");
     download(&archive, &downloaded)?;
-
     let binary = unpack(&downloaded, &directory)?;
     let target = directory.join("git-cliff");
-    std::fs::rename(&binary, &target)?;
-    let _ = std::fs::remove_file(&downloaded);
-
+    rename(&binary, &target)?;
+    let _ = remove_file(&downloaded);
     #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt;
-        std::fs::set_permissions(&target, std::fs::Permissions::from_mode(0o755))?;
+        set_permissions(&target, std::fs::Permissions::from_mode(0o755))?;
     }
-
     println!("git-cliff {VERSION} is ready: {}", target.display());
     Ok(target)
 }
@@ -199,11 +188,9 @@ pub fn program() -> AppResult<PathBuf> {
     if let Ok(path) = which::which("git-cliff") {
         return Ok(path);
     }
-
     let cached = release_dir().join("git-cliff");
     if cached.is_file() {
         return Ok(cached);
     }
-
     fetch()
 }

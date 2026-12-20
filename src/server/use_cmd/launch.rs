@@ -3,14 +3,19 @@
 
 //! Start the model as a child process and wait until it answers.
 
-use std::path::Path;
+use std::{env::current_exe, path::Path};
 
 use super::options::EngineOptions;
 use crate::{
     cli::output::info,
     error::{AppError, AppResult},
+    http::first_model_id,
     registry::models::ModelKey,
-    server::{WaitEnded, ready_timeout, wait_until_answers}
+    server::{
+        WaitEnded,
+        crash_guard::{clear, record_failure},
+        ready_timeout, wait_until_answers
+    }
 };
 
 /// Start the model in the background.
@@ -36,7 +41,7 @@ pub fn spawn_start(
 ) -> AppResult<std::process::Child> {
     let log_file_out = std::fs::File::create(log_file)?;
     let log_file_err = log_file_out.try_clone()?;
-    let binary = std::env::current_exe()?;
+    let binary = current_exe()?;
     let mut arguments = vec![
         "model".to_string(),
         "use".to_string(),
@@ -54,7 +59,6 @@ pub fn spawn_start(
         .stdout(std::process::Stdio::from(log_file_out))
         .stderr(std::process::Stdio::from(log_file_err))
         .spawn()?;
-
     Ok(child)
 }
 
@@ -79,15 +83,14 @@ pub async fn wait_for_answer(
     log_file: &Path
 ) -> AppResult<()> {
     let timeout = ready_timeout();
-
     match wait_until_answers(port, api_key, timeout, || {
         matches!(child.try_wait(), Ok(None))
     })
     .await?
     {
         WaitEnded::Answered => {
-            crate::server::crash_guard::clear(target);
-            let answer = crate::http::first_model_id(port, api_key).await?;
+            clear(target);
+            let answer = first_model_id(port, api_key).await?;
             info(&format!(
                 "Live: {} (switched to {})",
                 answer.unwrap_or_else(|| target.to_string()),
@@ -96,7 +99,7 @@ pub async fn wait_for_answer(
             Ok(())
         }
         WaitEnded::StarterStopped => {
-            crate::server::crash_guard::record_failure(target);
+            record_failure(target);
             Err(AppError::Generic {
                 message: format!(
                     "The start stopped before the model answered. Last lines:\n{}\nFull log: {}",
@@ -129,7 +132,6 @@ fn read_log_tail(path: &Path, lines: usize) -> String {
     let Some(file) = std::fs::File::open(path).ok() else {
         return String::new();
     };
-
     let reader = BufReader::new(file);
     let mut tail: VecDeque<String> = VecDeque::new();
     for line in reader.lines().map_while(Result::ok) {
@@ -138,7 +140,6 @@ fn read_log_tail(path: &Path, lines: usize) -> String {
             tail.pop_front();
         }
     }
-
     tail.iter()
         .map(|line| format!("  | {line}"))
         .collect::<Vec<_>>()

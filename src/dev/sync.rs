@@ -8,6 +8,11 @@
 //! files, so no hand-written copy can drift. The check mode reports the drift
 //! instead of writing it, and the repository gates run it.
 
+use std::{
+    fs::{read_to_string, write},
+    iter::once
+};
+
 use clap::{Command as ClapCommand, CommandFactory};
 
 use crate::{
@@ -15,7 +20,7 @@ use crate::{
         args::Cli,
         output::{ok, warn}
     },
-    dev::readme,
+    dev::{readme, repo_root},
     error::{AppError, AppResult}
 };
 
@@ -110,7 +115,6 @@ fn about_at(command: &ClapCommand, path: &[&str]) -> Option<String> {
             .or_else(|| command.get_long_about())
             .map(ToString::to_string);
     };
-
     about_at(
         command
             .get_subcommands()
@@ -134,7 +138,6 @@ fn wanted_description(command: &ClapCommand, source: &Source) -> AppResult<Strin
     if let Some(fixed) = source.fixed {
         return Ok(fixed.to_string());
     }
-
     about_at(command, source.path).ok_or_else(|| AppError::Generic {
         message: format!("the CLI names no command at {}", source.path.join(" "))
     })
@@ -149,25 +152,21 @@ fn set_description(content: &str, description: &str) -> AppResult<String> {
     let mut lines = content.lines().map(str::to_string).collect::<Vec<_>>();
     let mut in_front_matter = false;
     let mut found = false;
-
     for line in &mut lines {
         if line.trim() == "---" {
             in_front_matter = !in_front_matter;
             continue;
         }
-
         if in_front_matter && line.trim_start().starts_with("description:") {
             *line = format!("description: {description}");
             found = true;
         }
     }
-
     if !found {
         return Err(AppError::Generic {
             message: "the plugin command file holds no description".to_string()
         });
     }
-
     Ok(lines.join("\n") + if content.ends_with('\n') { "\n" } else { "" })
 }
 
@@ -176,15 +175,13 @@ fn report_uncovered(command: &ClapCommand) {
     let covered = SOURCES
         .iter()
         .filter_map(|source| source.path.first().copied())
-        .chain(std::iter::once("help"))
+        .chain(once("help"))
         .collect::<Vec<_>>();
-
     let missing = command
         .get_subcommands()
         .filter(|sub| !sub.is_hide_set() && !covered.iter().any(|name| *name == sub.get_name()))
         .map(|sub| sub.get_name().to_string())
         .collect::<Vec<_>>();
-
     if !missing.is_empty() {
         warn(&format!(
             "No plugin command file yet: {}. Add one and run `xenon dev sync`.",
@@ -208,17 +205,15 @@ fn report_uncovered(command: &ClapCommand) {
 /// Returns an error when a command file cannot be read or the CLI definition
 /// names no command the sync expects.
 pub fn run(check: bool) -> AppResult<bool> {
-    let root = crate::dev::repo_root();
+    let root = repo_root();
     let command = Cli::command();
     let mut drifted = Vec::new();
     let mut updated = 0;
-
     for source in SOURCES {
         let wanted = wanted_description(&command, source)?;
         let path = root
             .join(".claude-plugin/commands")
             .join(format!("{}.md", source.file));
-
         if !path.exists() {
             drifted.push(format!(
                 "{}: the plugin command file is missing",
@@ -226,35 +221,28 @@ pub fn run(check: bool) -> AppResult<bool> {
             ));
             continue;
         }
-
         let current = readme::read_command(&path)?.description;
         if current == wanted {
             continue;
         }
-
         drifted.push(format!("{}: {} -> {}", source.file, current, wanted));
-
         if !check {
-            let content = std::fs::read_to_string(&path)?;
-            std::fs::write(&path, set_description(&content, &wanted)?)?;
+            let content = read_to_string(&path)?;
+            write(&path, set_description(&content, &wanted)?)?;
             updated += 1;
         }
     }
-
     report_uncovered(&command);
-
     if check {
         if drifted.is_empty() {
             ok("The plugin command descriptions match the CLI.");
             return Ok(true);
         }
-
         for line in &drifted {
             warn(line);
         }
         return Ok(false);
     }
-
     if updated > 0 {
         ok(&format!(
             "Updated {updated} plugin command descriptions. Run `xenon dev readme` for the table."
@@ -262,6 +250,5 @@ pub fn run(check: bool) -> AppResult<bool> {
     } else {
         ok("The plugin command descriptions match the CLI.");
     }
-
     Ok(true)
 }

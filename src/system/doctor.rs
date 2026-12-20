@@ -9,9 +9,15 @@
 //! state, the memlock limit, the IOMMU switch, the NPU device and its
 //! fabric-clock unit, and the client settings.
 
-use std::path::PathBuf;
+use std::{
+    fs::{read_dir, read_to_string},
+    path::PathBuf,
+    ptr::from_mut
+};
 
-use crate::config::Config;
+use crate::{
+    config::Config, integrations::claude::settings_point_at_server, weights::gibibytes_f64
+};
 
 /// How a check turned out.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -93,7 +99,7 @@ pub fn any_failed(checks: &[Check]) -> bool {
 
 /// The kernel floor for gfx1151: AMD's fixes landed in 6.18.4.
 fn check_kernel() -> Check {
-    let release = std::fs::read_to_string("/proc/sys/kernel/osrelease")
+    let release = read_to_string("/proc/sys/kernel/osrelease")
         .map_or_else(|_| String::from("unknown"), |text| text.trim().to_string());
     let floor = (6, 18, 4);
     match parse_release(&release) {
@@ -125,7 +131,6 @@ fn parse_release(release: &str) -> Option<(u32, u32, u32)> {
 /// The KFD SVM capability and the CWSR formula, read from the topology.
 fn check_svm() -> Check {
     const SVM_BIT: u64 = 0x0800_0000;
-
     let Some(node) = strix_node() else {
         return Check::warn(
             "KFD SVM",
@@ -163,8 +168,8 @@ const GFX_TARGET: u64 = 110_501;
 /// The topology node whose `gfx_target_version` names Strix Halo.
 fn strix_node() -> Option<KfdNode> {
     let root = PathBuf::from("/sys/class/kfd/kfd/topology/nodes");
-    for entry in std::fs::read_dir(root).ok()?.flatten() {
-        let properties = std::fs::read_to_string(entry.path().join("properties")).ok()?;
+    for entry in read_dir(root).ok()?.flatten() {
+        let properties = read_to_string(entry.path().join("properties")).ok()?;
         let value = |key: &str| {
             properties.lines().find_map(|line| {
                 let (name, value) = line.split_once(' ')?;
@@ -186,16 +191,9 @@ fn strix_node() -> Option<KfdNode> {
 /// The GPU firmware that fixes the short-prompt dispatch refusal.
 fn check_firmware() -> Check {
     const FLOOR: u64 = 0x24;
-    for card in std::fs::read_dir("/sys/class/drm")
-        .into_iter()
-        .flatten()
-        .flatten()
-    {
+    for card in read_dir("/sys/class/drm").into_iter().flatten().flatten() {
         let path = card.path().join("device/fw_version/mec_fw_version");
-        let Some(text) = std::fs::read_to_string(&path)
-            .ok()
-            .map(|t| t.trim().to_string())
-        else {
+        let Some(text) = read_to_string(&path).ok().map(|t| t.trim().to_string()) else {
             continue;
         };
         let parsed = u64::from_str_radix(text.trim_start_matches("0x"), 16)
@@ -223,17 +221,13 @@ fn check_firmware() -> Check {
 /// The BIOS carve-out: a large Auto value silently shrinks the machine.
 fn check_uma() -> Check {
     let mut total = 0_u64;
-    for card in std::fs::read_dir("/sys/class/drm")
-        .into_iter()
-        .flatten()
-        .flatten()
-    {
+    for card in read_dir("/sys/class/drm").into_iter().flatten().flatten() {
         let path = card.path().join("device/mem_info_vram_total");
-        if let Ok(text) = std::fs::read_to_string(&path) {
+        if let Ok(text) = read_to_string(&path) {
             total = total.max(text.trim().parse().unwrap_or(0));
         }
     }
-    let gib = crate::weights::gibibytes_f64(total);
+    let gib = gibibytes_f64(total);
     if gib == 0.0 {
         Check::warn(
             "UMA carve-out",
@@ -256,23 +250,16 @@ fn check_uma() -> Check {
 
 /// The GTT state: a leak strands the host until reboot.
 fn check_gtt() -> Check {
-    for card in std::fs::read_dir("/sys/class/drm")
-        .into_iter()
-        .flatten()
-        .flatten()
-    {
+    for card in read_dir("/sys/class/drm").into_iter().flatten().flatten() {
         let used_path = card.path().join("device/mem_info_gtt_used");
         let total_path = card.path().join("device/mem_info_gtt_total");
-        if let (Ok(used), Ok(total)) = (
-            std::fs::read_to_string(&used_path),
-            std::fs::read_to_string(&total_path)
-        ) {
+        if let (Ok(used), Ok(total)) = (read_to_string(&used_path), read_to_string(&total_path)) {
             let used = used.trim().parse::<u64>().unwrap_or(0);
             let total = total.trim().parse::<u64>().unwrap_or(0);
             if total == 0 {
                 continue;
             }
-            let used_gib = crate::weights::gibibytes_f64(used);
+            let used_gib = gibibytes_f64(used);
             return if used_gib > 40.0 {
                 Check::fail(
                     "GTT",
@@ -294,7 +281,7 @@ fn check_memlock() -> Check {
         rlim_cur: 0,
         rlim_max: 0
     };
-    let result = unsafe { libc::getrlimit(libc::RLIMIT_MEMLOCK, std::ptr::from_mut(&mut limit)) };
+    let result = unsafe { libc::getrlimit(libc::RLIMIT_MEMLOCK, from_mut(&mut limit)) };
     if result != 0 {
         return Check::warn("memlock", "the limit does not read");
     }
@@ -316,7 +303,7 @@ fn check_memlock() -> Check {
 
 /// The IOMMU switch: off buys prefill speed and takes the NPU away.
 fn check_iommu() -> Check {
-    let cmdline = std::fs::read_to_string("/proc/cmdline").unwrap_or_default();
+    let cmdline = read_to_string("/proc/cmdline").unwrap_or_default();
     if cmdline.contains("amd_iommu=off") {
         Check::fail(
             "IOMMU",
@@ -361,23 +348,34 @@ fn check_fabric_clock(config: Option<&Config>) -> Check {
             "no NPU models named — the unit is not needed"
         );
     }
-    let output = std::process::Command::new("systemctl")
-        .args(["is-active", "halogen-fabric-clock"])
+    let output = std::process::Command::new("/usr/local/sbin/halogen-fabric-clock")
+        .args(["status"])
         .output();
     match output {
-        Ok(output) if String::from_utf8_lossy(&output.stdout).trim() == "active" => {
-            Check::ok("Fabric clock", "the halogen-fabric-clock unit is active")
+        Ok(output) if output.status.success() => {
+            let stdout = String::from_utf8_lossy(&output.stdout);
+            if stdout.contains("held") {
+                Check::ok(
+                    "Fabric clock",
+                    "the GPU fabric clock is held at its top speed"
+                )
+            } else {
+                Check::warn(
+                    "Fabric clock",
+                    "the unit is installed but the clock is not held"
+                )
+            }
         }
         _ => Check::warn(
             "Fabric clock",
-            "the unit is not active: GPU and NPU at once can hang the machine while the clock floats"
+            "the halogen-fabric-clock unit is not installed or not working — install with `xenon model npu host-install`"
         )
     }
 }
 
 /// The client settings: the alias the tools name, and where it points.
 fn check_alias() -> Check {
-    if crate::integrations::claude::settings_point_at_server() {
+    if settings_point_at_server() {
         Check::ok(
             "Client alias",
             "Claude Code names the server alias and the base URL points here"

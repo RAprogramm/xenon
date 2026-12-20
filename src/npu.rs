@@ -4,6 +4,7 @@
 //! NPU sidecar management — manifest, check, fetch, probe, host-check/install,
 //! stop, autostart.
 
+use crate::server::{npu_serve::serve_npu, resident_sidecars, server_answers};
 pub mod autostart;
 pub mod check_fetch;
 pub mod host;
@@ -84,7 +85,7 @@ pub async fn execute_npu(config: &Config, cmd: NpuCommand) -> AppResult<()> {
         NpuCommand::Probe => probe_npu_models(config).await,
         NpuCommand::HostCheck => host_check(config).await,
         NpuCommand::HostInstall => host_install().await,
-        NpuCommand::Serve => crate::server::npu_serve::serve_npu(config).await,
+        NpuCommand::Serve => serve_npu(config).await,
         NpuCommand::Stop {
             model
         } => stop_model(config, &model).await,
@@ -102,10 +103,8 @@ pub async fn execute_npu(config: &Config, cmd: NpuCommand) -> AppResult<()> {
 async fn npu_status(config: &Config) -> AppResult<()> {
     use crate::cli::output::{field, scheme};
     let colors = scheme();
-
     let model_ids = configured_npu_ids(config);
     let device = crate::registry::npu::NpuDevice::resolve();
-
     println!("NPU — the models that run on the accelerator");
     println!();
     field(
@@ -130,7 +129,6 @@ async fn npu_status(config: &Config) -> AppResult<()> {
             model_ids.join(", ")
         }
     );
-
     if !model_ids.is_empty() {
         println!();
         println!("  On disk");
@@ -138,11 +136,10 @@ async fn npu_status(config: &Config) -> AppResult<()> {
         let results = manifest.check_models(&model_ids, &npu_dir());
         print_model_check_results(&results, colors, 2);
     }
-
     let port = config.server_port();
     let api_key = config.api_key_or_empty();
-    let serving = if crate::server::server_answers(port, &api_key).await? {
-        match crate::server::resident_sidecars(config).await? {
+    let serving = if server_answers(port, &api_key).await? {
+        match resident_sidecars(config).await? {
             loaded if loaded.is_empty() && model_ids.is_empty() => {
                 colors.colorize("yellow", "the server answers with no NPU model")
             }
@@ -156,12 +153,10 @@ async fn npu_status(config: &Config) -> AppResult<()> {
     };
     println!();
     field("Resident now", &serving);
-
     println!();
     println!(
         "Run `xenon model npu host-check` for the gates, `xenon model npu probe` for live timings."
     );
-
     Ok(())
 }
 
@@ -169,14 +164,12 @@ async fn npu_status(config: &Config) -> AppResult<()> {
 async fn list_npu_models(config: &Config) -> AppResult<()> {
     let manifest = load_manifest(config).await?;
     let rows = manifest.list();
-
     let name_width = rows
         .iter()
         .map(|(id, _, _, _)| id.len())
         .max()
         .unwrap_or(0)
         .max(4);
-
     println!("NPU models — what the server can serve");
     println!();
     println!("  {:<name_width$}  {:<12}{:>9}", "MODEL", "TASK", "SIZE");

@@ -5,7 +5,10 @@
 
 use std::{cmp::Ordering, process::Command};
 
-use crate::error::{AppError, AppResult};
+use crate::{
+    error::{AppError, AppResult},
+    size::parse_human_size
+};
 
 /// Halogen Flash image repository.
 pub const HALOGEN_IMAGE_REPO: &str = "ghcr.io/peonist-ai/halogen-flash-server";
@@ -49,20 +52,17 @@ pub fn image_version_local(image: &str) -> AppResult<String> {
             "{{ index .Config.Labels \"org.opencontainers.image.version\" }}"
         ])
         .output()?;
-
     if !output.status.success() {
         return Err(AppError::ImageNotFound {
             reference: image.to_string()
         });
     }
-
     let version = String::from_utf8_lossy(&output.stdout).trim().to_string();
     if !version.starts_with(|c: char| c.is_ascii_digit()) {
         return Err(AppError::VersionParseError {
             details: "No version label".to_string()
         });
     }
-
     Ok(version)
 }
 
@@ -145,7 +145,6 @@ pub fn image_tag_ge(image: &str, min_version: &str) -> bool {
 pub fn version_compare(a: &str, b: &str) -> Ordering {
     let mut a_parts = a.split('.').filter_map(|part| part.parse::<u32>().ok());
     let mut b_parts = b.split('.').filter_map(|part| part.parse::<u32>().ok());
-
     loop {
         let ordering = match (a_parts.next(), b_parts.next()) {
             (Some(left), Some(right)) => left.cmp(&right),
@@ -165,7 +164,6 @@ pub fn installed_versions() -> Vec<String> {
     let output = Command::new("podman")
         .args(["images", "--format", "{{.Repository}}:{{.Tag}}"])
         .output();
-
     match output {
         Ok(out) if out.status.success() => {
             let stdout = String::from_utf8_lossy(&out.stdout);
@@ -201,11 +199,9 @@ pub fn image_unique_bytes(version: &str) -> AppResult<u64> {
     let output = Command::new("podman")
         .args(["system", "df", "-v"])
         .output()?;
-
     if !output.status.success() {
         return inspect_size(version);
     }
-
     let stdout = String::from_utf8_lossy(&output.stdout);
     for line in stdout.lines() {
         let parts: Vec<&str> = line.split_whitespace().collect();
@@ -214,10 +210,9 @@ pub fn image_unique_bytes(version: &str) -> AppResult<u64> {
             && parts[1] == version
             && let Some(size_str) = parts.get(parts.len() - 2)
         {
-            return crate::size::parse_human_size(size_str);
+            return parse_human_size(size_str);
         }
     }
-
     inspect_size(version)
 }
 

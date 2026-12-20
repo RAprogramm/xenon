@@ -8,7 +8,11 @@
 //! with the candidates that fit the command: the models that are installed for
 //! `model use`, the models that are missing for `model install`, and so on.
 
-use std::ffi::OsStr;
+use std::{
+    env::var,
+    ffi::OsStr,
+    fs::{create_dir_all, read_to_string}
+};
 
 use clap_complete::{
     engine::{ArgValueCompleter, CompletionCandidate},
@@ -18,9 +22,10 @@ use clap_complete::{
 use clap_complete_nushell::Nushell;
 
 use crate::{
-    cli::output::ok,
-    config::Config,
-    error::{AppError, AppResult}
+    cli::output::{hint, ok},
+    config::{Config, source_path},
+    error::{AppError, AppResult},
+    registry::model_state
 };
 
 /// The shells the completion script exists for, by name.
@@ -74,25 +79,23 @@ pub fn install(shell: crate::cli::args::ShellKind) -> AppResult<()> {
     let home = dirs::home_dir().ok_or_else(|| AppError::Generic {
         message: "the home directory is not set".to_string()
     })?;
-
     let report = match shell {
         crate::cli::args::ShellKind::Bash => install_bash(&home)?,
         crate::cli::args::ShellKind::Zsh => install_zsh(&home)?,
         crate::cli::args::ShellKind::Fish => install_fish(&home)?,
         crate::cli::args::ShellKind::Nushell => install_nu(&home)?,
         crate::cli::args::ShellKind::Powershell => {
-            crate::cli::output::hint(
+            hint(
                 "Add the output of `xenon completions powershell | Out-String | Invoke-Expression` \
                 to $PROFILE."
             );
             String::new()
         }
         crate::cli::args::ShellKind::Elvish => {
-            crate::cli::output::hint("Add `eval (E:COMPLETE=elvish xenon | slurp)` to rc.elv.");
+            hint("Add `eval (E:COMPLETE=elvish xenon | slurp)` to rc.elv.");
             String::new()
         }
     };
-
     if !report.is_empty() {
         ok(&report);
     }
@@ -102,10 +105,9 @@ pub fn install(shell: crate::cli::args::ShellKind) -> AppResult<()> {
 /// The bash installation: the user completion folder, the profile fallback.
 fn install_bash(home: &std::path::Path) -> AppResult<String> {
     let dir = home.join(".local/share/bash-completion/completions");
-    std::fs::create_dir_all(&dir)?;
+    create_dir_all(&dir)?;
     let file = dir.join("xenon");
     write_script("bash", &mut std::fs::File::create(&file)?)?;
-
     if std::path::Path::new("/usr/share/bash-completion/bash_completion").exists()
         || std::path::Path::new("/etc/profile.d/bash_completion.sh").exists()
     {
@@ -115,7 +117,6 @@ fn install_bash(home: &std::path::Path) -> AppResult<String> {
             file.display()
         ));
     }
-
     let bashrc = home.join(".bashrc");
     let line = format!(
         "\n# xenon completions (added by xenon)\n[ -f {file} ] && source {file}\n",
@@ -132,10 +133,9 @@ fn install_bash(home: &std::path::Path) -> AppResult<String> {
 /// The zsh installation: the fpath folder plus the compinit lines.
 fn install_zsh(home: &std::path::Path) -> AppResult<String> {
     let dir = home.join(".zfunc");
-    std::fs::create_dir_all(&dir)?;
+    create_dir_all(&dir)?;
     let file = dir.join("_xenon");
     write_script("zsh", &mut std::fs::File::create(&file)?)?;
-
     let zshrc = home.join(".zshrc");
     let lines = format!(
         "\n# xenon completions (added by xenon)\nfpath=({dir} $fpath)\nautoload -Uz compinit \
@@ -153,7 +153,7 @@ fn install_zsh(home: &std::path::Path) -> AppResult<String> {
 /// The fish installation: the completions folder fish autoloads.
 fn install_fish(home: &std::path::Path) -> AppResult<String> {
     let dir = home.join(".config/fish/completions");
-    std::fs::create_dir_all(&dir)?;
+    create_dir_all(&dir)?;
     let file = dir.join("xenon.fish");
     write_script("fish", &mut std::fs::File::create(&file)?)?;
     Ok(format!(
@@ -167,10 +167,10 @@ fn install_fish(home: &std::path::Path) -> AppResult<String> {
 /// Nushell 0.95+ sources every file in `$nu.data-dir/vendor/autoload` at
 /// startup, so no config.nu edit is needed.
 fn install_nu(home: &std::path::Path) -> AppResult<String> {
-    let data = std::env::var("XDG_DATA_HOME")
-        .map_or_else(|_| home.join(".local/share"), std::path::PathBuf::from);
+    let data =
+        var("XDG_DATA_HOME").map_or_else(|_| home.join(".local/share"), std::path::PathBuf::from);
     let dir = data.join("nushell/vendor/autoload");
-    std::fs::create_dir_all(&dir)?;
+    create_dir_all(&dir)?;
     let file = dir.join("xenon-completions.nu");
     write_script("nu", &mut std::fs::File::create(&file)?)?;
     Ok(format!(
@@ -189,8 +189,7 @@ fn install_nu(home: &std::path::Path) -> AppResult<String> {
 /// Returns an error when the file cannot be read or written.
 fn append_profile_line(path: &std::path::Path, marker: &str, lines: &str) -> AppResult<()> {
     use std::io::Write as _;
-
-    let current = std::fs::read_to_string(path).unwrap_or_default();
+    let current = read_to_string(path).unwrap_or_default();
     if current.contains(marker) {
         return Ok(());
     }
@@ -219,7 +218,6 @@ pub fn write_script<W: std::io::Write>(shell: &str, buf: &mut W) -> AppResult<()
         generate(Nushell, &mut cmd, "xenon", buf);
         return Ok(());
     }
-
     let shells = Shells::builtins();
     let completer = shells
         .completer(shell)
@@ -229,7 +227,6 @@ pub fn write_script<W: std::io::Write>(shell: &str, buf: &mut W) -> AppResult<()
                 shell_names().join(", ")
             )
         })?;
-
     completer
         .write_registration(COMPLETE_VAR, "xenon", "xenon", "xenon", buf)
         .map_err(|error| AppError::Generic {
@@ -264,11 +261,10 @@ pub fn available_model_completer() -> ArgValueCompleter {
 fn model_candidates(current: &OsStr, installed: bool) -> Vec<CompletionCandidate> {
     let prefix = current.to_string_lossy();
     let config = loaded_config();
-
     crate::registry::MODEL_KEYS
         .iter()
         .filter(|key| {
-            let state = crate::registry::model_state(**key, &config);
+            let state = model_state(**key, &config);
             if installed {
                 state.on_disk()
             } else {
@@ -295,7 +291,7 @@ fn model_candidates(current: &OsStr, installed: bool) -> Vec<CompletionCandidate
 /// so a file the binary does not know completely still yields the model
 /// candidates; the environment is the fallback when it cannot be read.
 fn loaded_config() -> Config {
-    Config::load_ignoring_unknown_keys(&crate::config::source_path())
+    Config::load_ignoring_unknown_keys(&source_path())
         .unwrap_or_else(|_| Config::from_environment().unwrap_or_default())
 }
 

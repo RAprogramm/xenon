@@ -23,7 +23,10 @@ use super::{
         IMAGE_REPOSITORY, UpstreamFile, UpstreamImage, UpstreamModel, UpstreamRegistry, newest_tag
     }
 };
-use crate::error::{AppError, AppResult};
+use crate::{
+    cli::output::warn,
+    error::{AppError, AppResult}
+};
 
 /// Root of the Hugging Face model API.
 const HF_API: &str = "https://huggingface.co/api/models";
@@ -71,14 +74,10 @@ pub async fn refresh() -> AppResult<UpstreamRegistry> {
         store(cached.clone());
         return Ok(cached);
     }
-
     let client = http_client()?;
-
     let tags = fetch_image_tags(&client).await?;
-
     let npu_client = client.clone();
     let npu_handle = tokio::spawn(async move { super::npu::fetch(&npu_client).await });
-
     let mut set = tokio::task::JoinSet::new();
     for (index, (key, label, page)) in MODEL_PAGES.iter().enumerate() {
         let client = client.clone();
@@ -91,7 +90,6 @@ pub async fn refresh() -> AppResult<UpstreamRegistry> {
             (index, key, outcome)
         });
     }
-
     let mut outcomes = Vec::with_capacity(MODEL_PAGES.len());
     while let Some(joined) = set.join_next().await {
         outcomes.push(joined.map_err(|error| AppError::NetworkError {
@@ -99,7 +97,6 @@ pub async fn refresh() -> AppResult<UpstreamRegistry> {
         })?);
     }
     outcomes.sort_by_key(|(index, _, _)| *index);
-
     let mut models = BTreeMap::new();
     let mut incomplete = false;
     for (_, key, outcome) in outcomes {
@@ -109,13 +106,12 @@ pub async fn refresh() -> AppResult<UpstreamRegistry> {
             }
             Err(error) => {
                 incomplete = true;
-                crate::cli::output::warn(&format!(
+                warn(&format!(
                     "The catalog has no entry for {key} right now: {error}"
                 ));
             }
         }
     }
-
     let previous = load_cache();
     let failed_and_uncached = incomplete && previous.is_none();
     if incomplete && let Some(cached) = &previous {
@@ -128,7 +124,6 @@ pub async fn refresh() -> AppResult<UpstreamRegistry> {
     } else {
         now_secs()
     };
-
     let fetched = npu_handle
         .await
         .ok()
@@ -139,7 +134,6 @@ pub async fn refresh() -> AppResult<UpstreamRegistry> {
             .as_ref()
             .map_or_else(Vec::new, |cached| cached.npu.clone())
     });
-
     let registry = UpstreamRegistry {
         fetched_at,
         image: UpstreamImage {
@@ -149,7 +143,6 @@ pub async fn refresh() -> AppResult<UpstreamRegistry> {
         models,
         npu
     };
-
     if !failed_and_uncached {
         let _ = save_cache(&registry);
     }
@@ -229,19 +222,16 @@ pub async fn ensure_fresh(wait_for_first: bool) {
 /// Returns an error when the operation fails.
 pub async fn fetch_catalog() -> AppResult<Vec<String>> {
     let client = http_client()?;
-
     let response = client
         .get(format!("{HF_API}?author=peonist-ai"))
         .send()
         .await?;
-
     let entries: Vec<serde_json::Value> = response.json().await?;
     let catalog = entries
         .iter()
         .filter_map(|entry| entry.get("modelId").and_then(|value| value.as_str()))
         .map(String::from)
         .collect();
-
     Ok(catalog)
 }
 
@@ -267,11 +257,9 @@ async fn fetch_model(
 ) -> AppResult<UpstreamModel> {
     let url = format!("{DOCS_ROOT}/{page}.md");
     let text = client.get(&url).send().await?.text().await?;
-
     let hf_repo = find_hf_repo(&text).ok_or_else(|| AppError::NetworkError {
         message: format!("no weights repository in {page}.md")
     })?;
-
     let files = fetch_hf_files(client, &hf_repo).await?;
     let separate_image = text.contains("separate image tag");
     let mut image_tag = find_image_tag(&text);
@@ -284,7 +272,6 @@ async fn fetch_model(
     } else {
         image_tag = None;
     }
-
     Ok(UpstreamModel {
         key: key.to_string(),
         label: label.to_string(),
@@ -310,14 +297,12 @@ async fn fetch_model(
 async fn fetch_hf_files(client: &reqwest::Client, repo: &str) -> AppResult<Vec<UpstreamFile>> {
     let url = format!("{HF_API}/{repo}?blobs=true");
     let payload: serde_json::Value = client.get(&url).send().await?.json().await?;
-
     let siblings = payload
         .get("siblings")
         .and_then(|value| value.as_array())
         .ok_or_else(|| AppError::ParseError {
             message: format!("no file list for {repo}")
         })?;
-
     let mut files = Vec::with_capacity(siblings.len());
     for sibling in siblings {
         let Some(path) = sibling.get("rfilename").and_then(|value| value.as_str()) else {
@@ -343,6 +328,5 @@ async fn fetch_hf_files(client: &reqwest::Client, repo: &str) -> AppResult<Vec<U
             sha256
         });
     }
-
     Ok(files)
 }

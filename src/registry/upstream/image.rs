@@ -25,7 +25,6 @@ pub async fn fetch_image_tags(client: &reqwest::Client) -> AppResult<Vec<String>
         .await?
         .json()
         .await?;
-
     let tags = payload
         .get("tags")
         .and_then(|value| value.as_array())
@@ -37,7 +36,6 @@ pub async fn fetch_image_tags(client: &reqwest::Client) -> AppResult<Vec<String>
                 .map(String::from)
                 .collect()
         });
-
     Ok(tags)
 }
 

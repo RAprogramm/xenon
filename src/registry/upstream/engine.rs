@@ -4,6 +4,14 @@
 //! The engine update the upstream registry carries over the configured image.
 
 use super::cache::fresh_cache;
+use crate::{
+    config::{
+        images::{image_version, image_version_local, version_compare},
+        source_path,
+        state::{notified_engine, set_notified_engine}
+    },
+    notify::notify
+};
 
 /// What the upstream registry says about the engine image.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -43,17 +51,16 @@ pub fn engine_update(config: &crate::config::Config) -> EngineUpdate {
     let Some(image) = config.halogen_image.as_deref() else {
         return EngineUpdate::NotChecked;
     };
-    let Some(current) = crate::config::images::image_version_local(image)
+    let Some(current) = image_version_local(image)
         .ok()
-        .or_else(|| crate::config::images::image_version(image).ok())
+        .or_else(|| image_version(image).ok())
     else {
         return EngineUpdate::NotChecked;
     };
     let Some(latest) = cached.latest_stable_version() else {
         return EngineUpdate::NotChecked;
     };
-
-    if crate::config::images::version_compare(&latest, &current).is_gt() {
+    if version_compare(&latest, &current).is_gt() {
         EngineUpdate::Available(format!(
             "{latest} available — run `xenon upgrade --engine` to update"
         ))
@@ -78,7 +85,7 @@ pub fn notify_due(latest: Option<&str>, notified: Option<&str>) -> bool {
 /// Fires from the background refresh, once per version: the state remembers
 /// the version the desktop was last told about.
 pub fn notify_engine_update_if_new() {
-    let path = crate::config::source_path();
+    let path = source_path();
     if !path.exists() {
         return;
     }
@@ -89,15 +96,12 @@ pub fn notify_engine_update_if_new() {
         return;
     };
     let latest = fresh_cache().and_then(|cache| cache.latest_stable_version());
-    if !notify_due(
-        latest.as_deref(),
-        crate::config::state::notified_engine().as_deref()
-    ) {
+    if !notify_due(latest.as_deref(), notified_engine().as_deref()) {
         return;
     }
-    crate::notify::notify("Xenon", &format!("Engine update: {text}"));
+    notify("Xenon", &format!("Engine update: {text}"));
     if let Some(latest) = latest {
-        let _ = crate::config::state::set_notified_engine(&latest);
+        let _ = set_notified_engine(&latest);
     }
 }
 

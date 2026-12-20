@@ -6,9 +6,10 @@
 use std::path::PathBuf;
 
 use crate::{
-    cli::output::{ask, ask_number, ask_yes_no, have, info, ok, warn},
+    cli::output::{ask, ask_number, ask_yes_no, have, heading, info, ok, scheme, warn},
     config::Config,
-    error::{AppError, AppResult}
+    error::{AppError, AppResult},
+    registry::model_dir
 };
 
 /// The NPU models the server can serve.
@@ -39,30 +40,20 @@ const NPU_MODEL_CHOICES: &[(&str, &str)] = &[
 ///
 /// Returns an error when the operation fails.
 pub fn run_interactive_config(config: &mut Config, lowvram: bool) -> AppResult<()> {
-    crate::cli::output::heading(crate::cli::output::scheme(), "Configuration");
-
+    heading(scheme(), "Configuration");
     let bind_host = prompt_network(config)?;
-
     prompt_port(config)?;
-
     prompt_api_key(config, &bind_host)?;
-
     prompt_weights_dir(config)?;
-
     prompt_tuned_profile(config)?;
-
     prompt_vision(config)?;
-
     prompt_slots(config)?;
-
     if lowvram {
         config.halogen_kv8 = Some(true);
         config.halogen_checkpoint = Some("/models/qwen38-flash-next-ht43.hgn".to_string());
         ok("Low memory mode: the ht43 model and the 8-bit KV cache are on.");
     }
-
     prompt_npu_models(config)?;
-
     Ok(())
 }
 
@@ -79,7 +70,6 @@ fn prompt_network(config: &mut Config) -> AppResult<String> {
         "2) 0.0.0.0  — all interfaces (requires an API key)",
         "3) custom IPv4 address"
     ]);
-
     let choice = ask("Where the server listens", "1")?;
     let bind_host = match choice.as_str() {
         "1" => "127.0.0.1".to_string(),
@@ -99,7 +89,6 @@ fn prompt_network(config: &mut Config) -> AppResult<String> {
             });
         }
     };
-
     config.bind_host = Some(bind_host.clone());
     ok(&format!("The server listens on {bind_host}"));
     Ok(bind_host)
@@ -129,7 +118,6 @@ fn ask_range<T: TryFrom<u64>>(prompt: &str, default: u64, min: u64, max: u64) ->
     let out_of_range = || AppError::InvalidArgument {
         details: format!("{prompt} must be {min}-{max}")
     };
-
     let asked = ask_number(prompt, default)?;
     if !(min..=max).contains(&asked) {
         return Err(out_of_range());
@@ -146,19 +134,15 @@ fn prompt_api_key(config: &mut Config, bind_host: &str) -> AppResult<()> {
         ok("The API key stays as it is.");
         return Ok(());
     }
-
     let requires_key = bind_host == "0.0.0.0";
-
     explain(&[
         "The server can ask for an API key on the API port.",
         "Clients send it as 'Authorization: Bearer <key>' or 'x-api-key: <key>'.",
         "/health stays open; every other route answers 401 without a key."
     ]);
-
     if requires_key {
         warn("Binding to 0.0.0.0 requires an API key.");
     }
-
     let generate = requires_key || ask_yes_no("Generate an API key?", true)?;
     if generate {
         let key = generate_api_key()?;
@@ -176,18 +160,14 @@ fn prompt_api_key(config: &mut Config, bind_host: &str) -> AppResult<()> {
 
 fn prompt_weights_dir(config: &mut Config) -> AppResult<()> {
     use crate::registry::models::ModelKey;
-
-    let default_dir = crate::registry::model_dir(ModelKey::Qwen, config);
-
+    let default_dir = model_dir(ModelKey::Qwen, config);
     let dir = ask("Where the model files live", &default_dir.to_string_lossy())?;
     let path = PathBuf::from(dir);
-
     if !path.is_absolute() {
         return Err(AppError::InvalidArgument {
             details: "The model files directory must be an absolute path".to_string()
         });
     }
-
     config.models_dir = Some(path.clone());
     ok(&format!("The model files live in {}", path.display()));
     Ok(())
@@ -198,12 +178,10 @@ fn prompt_tuned_profile(_config: &mut Config) -> AppResult<()> {
         warn("tuned-adm is not here, so the CPU profile stays as it is.");
         return Ok(());
     }
-
     explain(&[
         "The 'accelerator-performance' profile maximizes throughput.",
         "It sets the CPU governor to performance and turns off C-states."
     ]);
-
     if ask_yes_no("Apply the accelerator-performance profile?", true)? {
         let output = std::process::Command::new("sudo")
             .args(["tuned-adm", "profile", "accelerator-performance"])
@@ -223,7 +201,6 @@ fn prompt_vision(config: &mut Config) -> AppResult<()> {
         "The vision file takes images on /v1/chat/completions and /v1/responses.",
         "It takes about 0.84 GiB beside the model files."
     ]);
-
     let vision = ask_yes_no("Take images?", config.halogen_vision_tower.unwrap_or(false))?;
     config.halogen_vision_tower = Some(vision);
     ok(&format!("Images: {}", if vision { "on" } else { "off" }));
@@ -236,7 +213,6 @@ fn prompt_slots(config: &mut Config) -> AppResult<()> {
         "The default is 4; the total throughput peaks around 8.",
         "Past 8 each chat gets slower and the total stops growing."
     ]);
-
     let slots = ask_range::<u32>(
         "Chats at once",
         u64::from(config.halogen_kv_slots.unwrap_or(4)),
@@ -258,14 +234,12 @@ fn prompt_slots(config: &mut Config) -> AppResult<()> {
 
 fn prompt_npu_models(config: &mut Config) -> AppResult<()> {
     use crate::registry::npu::npu_device_for_container;
-
     let device = npu_device_for_container(config);
     if device.is_none() {
         info("No NPU device here (/dev/accel/accel0), so no NPU model is named.");
         info("Run `xenon model npu host-check` to see what it takes.");
         return Ok(());
     }
-
     let width = NPU_MODEL_CHOICES
         .iter()
         .map(|(name, _)| name.len())
@@ -275,7 +249,6 @@ fn prompt_npu_models(config: &mut Config) -> AppResult<()> {
     for (name, description) in NPU_MODEL_CHOICES {
         info(&format!("  {name:<width$}  {description}"));
     }
-
     if ask_yes_no("Name the NPU models to serve?", false)? {
         let models = ask(
             "Model names, separated by commas",
@@ -309,7 +282,6 @@ pub fn should_download_weights() -> AppResult<bool> {
         registry::models::ModelLabel,
         weights::{CHECKPOINT_FILE_HT43, CHECKPOINT_FILE_V2, quant_download_gib}
     };
-
     let sizes = format!(
         "The {} model files take about {} GiB (v2) or {} GiB (ht43).",
         ModelLabel::Qwen38FlashNext,

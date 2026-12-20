@@ -8,9 +8,15 @@
 //! in the repository is a script, and the gate that runs is the same one CI
 //! runs.
 
-use std::path::{Path, PathBuf};
+use std::{
+    env::{args_os, current_exe},
+    fs::{create_dir_all, read_link, remove_file},
+    os::unix::fs::symlink,
+    path::{Path, PathBuf}
+};
 
 use crate::{
+    cli::output::{info, ok, warn},
     dev::{git_output, repo_root},
     error::{AppError, AppResult}
 };
@@ -24,7 +30,7 @@ const RETIRED_HOOKS_PATH: &str = ".githooks";
 /// The name the binary was called under.
 #[must_use]
 pub fn program_name() -> Option<String> {
-    std::env::args_os().next().and_then(|argument| {
+    args_os().next().and_then(|argument| {
         Path::new(&argument)
             .file_name()
             .map(|name| name.to_string_lossy().to_string())
@@ -49,7 +55,6 @@ fn hooks_dir() -> AppResult<PathBuf> {
     if configured.is_empty() || configured == RETIRED_HOOKS_PATH {
         return Ok(root.join(".git").join("hooks"));
     }
-
     let path = PathBuf::from(configured);
     if path.is_absolute() {
         Ok(path)
@@ -60,14 +65,14 @@ fn hooks_dir() -> AppResult<PathBuf> {
 
 /// The binary the hooks point at.
 fn binary() -> AppResult<PathBuf> {
-    std::env::current_exe().map_err(|error| AppError::Generic {
+    current_exe().map_err(|error| AppError::Generic {
         message: format!("cannot find this binary: {error}")
     })
 }
 
 /// Whether the hook at the path points at this binary.
 fn points_at_binary(path: &Path) -> bool {
-    let Ok(target) = std::fs::read_link(path) else {
+    let Ok(target) = read_link(path) else {
         return false;
     };
     let Ok(current) = binary() else {
@@ -88,37 +93,29 @@ fn points_at_binary(path: &Path) -> bool {
 pub fn install() -> AppResult<bool> {
     let root = repo_root();
     if !root.join(".git").exists() {
-        crate::cli::output::info(
-            "This is not a git repository, so there are no hooks to install."
-        );
+        info("This is not a git repository, so there are no hooks to install.");
         return Ok(false);
     }
-
     let directory = hooks_dir()?;
-    std::fs::create_dir_all(&directory)?;
-
+    create_dir_all(&directory)?;
     let target = binary()?;
     let mut installed = false;
-
     for hook in HOOKS {
         let path = directory.join(hook);
         if path.symlink_metadata().is_ok() && !points_at_binary(&path) {
-            crate::cli::output::warn(&format!(
+            warn(&format!(
                 "{} is not a link to this binary, so it was left alone.",
                 path.display()
             ));
             continue;
         }
-
         if path.symlink_metadata().is_ok() {
-            std::fs::remove_file(&path)?;
+            remove_file(&path)?;
         }
-
-        std::os::unix::fs::symlink(&target, &path)?;
-        crate::cli::output::ok(&format!("The hook is in place: {}", path.display()));
+        symlink(&target, &path)?;
+        ok(&format!("The hook is in place: {}", path.display()));
         installed = true;
     }
-
     Ok(installed)
 }
 
@@ -134,16 +131,14 @@ pub fn install() -> AppResult<bool> {
 pub fn uninstall() -> AppResult<bool> {
     let directory = hooks_dir()?;
     let mut removed = false;
-
     for hook in HOOKS {
         let path = directory.join(hook);
         if path.symlink_metadata().is_ok() && points_at_binary(&path) {
-            std::fs::remove_file(&path)?;
-            crate::cli::output::ok(&format!("The hook is gone: {}", path.display()));
+            remove_file(&path)?;
+            ok(&format!("The hook is gone: {}", path.display()));
             removed = true;
         }
     }
-
     Ok(removed)
 }
 
@@ -159,10 +154,8 @@ pub fn uninstall() -> AppResult<bool> {
 pub fn status() -> AppResult<bool> {
     use crate::cli::output::{field, heading, scheme};
     let colors = scheme();
-
     let directory = hooks_dir()?;
     let mut complete = true;
-
     heading(colors, &format!("Git hooks — {}", directory.display()));
     println!();
     for hook in HOOKS {
@@ -174,7 +167,6 @@ pub fn status() -> AppResult<bool> {
             complete = false;
         }
     }
-
     Ok(complete)
 }
 

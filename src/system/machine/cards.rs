@@ -3,7 +3,10 @@
 
 //! Reading the graphics card and the accelerator from `/sys` and `/dev`.
 
-use std::path::{Path, PathBuf};
+use std::{
+    fs::{canonicalize, read_dir, read_link, read_to_string},
+    path::{Path, PathBuf}
+};
 
 use super::info::{GpuInfo, NpuInfo};
 
@@ -14,10 +17,8 @@ fn gpu_name(device: &Path) -> String {
     if vendor.is_empty() || product.is_empty() {
         return "graphics card".to_string();
     }
-
     let vendor_id = vendor.trim_start_matches("0x");
     let product_id = product.trim_start_matches("0x");
-
     if let Some(slot) = pci_slot(device)
         && let Ok(output) = std::process::Command::new("lspci")
             .args(["-s", &slot, "-mm"])
@@ -38,13 +39,12 @@ fn gpu_name(device: &Path) -> String {
             }
         }
     }
-
     format!("PCI {vendor_id}:{product_id}")
 }
 
 /// The PCI slot of a device, as `lspci` names it.
 fn pci_slot(device: &Path) -> Option<String> {
-    let canonical = std::fs::canonicalize(device).ok()?;
+    let canonical = canonicalize(device).ok()?;
     let name = canonical.file_name()?.to_string_lossy().to_string();
     let without_domain = name.split_once(':').map_or(name.as_str(), |(_, rest)| rest);
     let mut parts = without_domain.split(':');
@@ -55,7 +55,7 @@ fn pci_slot(device: &Path) -> Option<String> {
 
 /// Read a file and trim it.
 fn read_trimmed(path: &Path) -> Option<String> {
-    std::fs::read_to_string(path)
+    read_to_string(path)
         .ok()
         .map(|content| content.trim().to_string())
 }
@@ -79,7 +79,7 @@ fn card_number(path: &Path) -> Option<u32> {
 /// with it.
 #[must_use]
 pub fn card_dirs() -> Vec<PathBuf> {
-    let Ok(entries) = std::fs::read_dir("/sys/class/drm") else {
+    let Ok(entries) = read_dir("/sys/class/drm") else {
         return Vec::new();
     };
     let mut cards: Vec<PathBuf> = entries
@@ -103,7 +103,6 @@ pub fn gpu() -> Option<GpuInfo> {
         if !device.exists() {
             continue;
         }
-
         let vram_total = read_trimmed(&device.join("mem_info_vram_total"))
             .and_then(|value| value.parse::<u64>().ok())
             .unwrap_or(0);
@@ -113,14 +112,13 @@ pub fn gpu() -> Option<GpuInfo> {
         let gtt_total = read_trimmed(&device.join("mem_info_gtt_total"))
             .and_then(|value| value.parse::<u64>().ok())
             .unwrap_or(0);
-        let driver = std::fs::read_link(device.join("driver"))
+        let driver = read_link(device.join("driver"))
             .ok()
             .and_then(|path| {
                 path.file_name()
                     .map(|name| name.to_string_lossy().to_string())
             })
             .unwrap_or_else(|| "unknown".to_string());
-
         return Some(GpuInfo {
             name: gpu_name(&device),
             vram_total,
@@ -129,7 +127,6 @@ pub fn gpu() -> Option<GpuInfo> {
             driver
         });
     }
-
     None
 }
 
@@ -139,7 +136,7 @@ pub fn gpu() -> Option<GpuInfo> {
 ///
 /// The accelerator, when the machine has one.
 pub fn npu() -> Option<NpuInfo> {
-    let entries = std::fs::read_dir("/dev/accel").ok()?;
+    let entries = read_dir("/dev/accel").ok()?;
     let mut devices: Vec<PathBuf> = entries
         .filter_map(Result::ok)
         .map(|entry| entry.path())
@@ -150,9 +147,8 @@ pub fn npu() -> Option<NpuInfo> {
         })
         .collect();
     devices.sort();
-
     let device = devices.into_iter().next()?;
-    let driver = std::fs::read_link(format!(
+    let driver = read_link(format!(
         "/sys/class/accel/{}/device/driver",
         device.file_name()?.to_string_lossy()
     ))
@@ -162,7 +158,6 @@ pub fn npu() -> Option<NpuInfo> {
             .map(|name| name.to_string_lossy().to_string())
     })
     .unwrap_or_else(|| "xdna".to_string());
-
     Some(NpuInfo {
         device: device.to_string_lossy().to_string(),
         driver

@@ -3,7 +3,7 @@
 
 //! The user systemd units and the `systemctl --user` calls that manage them.
 
-use std::path::PathBuf;
+use std::{fs::remove_file, path::PathBuf};
 
 use crate::error::{AppError, AppResult};
 
@@ -43,7 +43,6 @@ pub async fn systemctl(args: &[&str]) -> AppResult<()> {
         .map_err(|error| AppError::Generic {
             message: format!("systemctl did not answer: {error}")
         })?;
-
     if !output.status.success() {
         return Err(AppError::Generic {
             message: format!(
@@ -53,7 +52,6 @@ pub async fn systemctl(args: &[&str]) -> AppResult<()> {
             )
         });
     }
-
     Ok(())
 }
 
@@ -76,16 +74,13 @@ async fn disable_unit(unit: &str) -> AppResult<()> {
         .map_err(|error| AppError::Generic {
             message: format!("systemctl did not answer: {error}")
         })?;
-
     if output.status.success() {
         return Ok(());
     }
-
     let stderr = String::from_utf8_lossy(&output.stderr);
     if stderr.contains("does not exist") {
         return Ok(());
     }
-
     Err(AppError::Generic {
         message: format!(
             "`systemctl --user disable --now {unit}` did not work: {}",
@@ -109,14 +104,12 @@ pub async fn remove_units(disable: &[&str], remove: &[&str]) -> AppResult<()> {
     for unit in disable {
         disable_unit(unit).await?;
     }
-
     for unit in remove {
         let path = unit_dir().join(unit);
         if path.exists() {
-            std::fs::remove_file(&path)?;
+            remove_file(&path)?;
         }
     }
-
     systemctl(&["daemon-reload"]).await?;
     Ok(())
 }

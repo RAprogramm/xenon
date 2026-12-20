@@ -4,7 +4,7 @@
 //! Reading the disk, the kernel, and the container runtime, and the full
 //! detection built from every probe.
 
-use std::path::Path;
+use std::{fs::read_to_string, path::Path};
 
 use super::{
     cards, cpu,
@@ -28,7 +28,6 @@ pub fn disk(path: Option<&Path>) -> Option<DiskInfo> {
         || dirs::home_dir().unwrap_or_else(|| std::path::PathBuf::from("/")),
         Path::to_path_buf
     );
-
     let output = std::process::Command::new("df")
         .args([
             "-B1",
@@ -40,13 +39,11 @@ pub fn disk(path: Option<&Path>) -> Option<DiskInfo> {
     if !output.status.success() {
         return None;
     }
-
     let text = String::from_utf8_lossy(&output.stdout);
     let line = text.lines().nth(1)?;
     let mut fields = line.split_whitespace();
     let total = fields.next()?.parse::<u64>().ok()?;
     let free = fields.next()?.parse::<u64>().ok()?;
-
     Some(DiskInfo {
         path: target.to_string_lossy().to_string(),
         free,
@@ -69,8 +66,7 @@ pub fn kernel() -> KernelInfo {
             || "unknown".to_string(),
             |output| String::from_utf8_lossy(&output.stdout).trim().to_string()
         );
-
-    let cmdline = std::fs::read_to_string("/proc/cmdline").unwrap_or_default();
+    let cmdline = read_to_string("/proc/cmdline").unwrap_or_default();
     let mut parameters = Vec::new();
     for wanted in crate::system::check::KERNEL_PARAMETERS {
         if let Some(value) = cmdline
@@ -80,7 +76,6 @@ pub fn kernel() -> KernelInfo {
             parameters.push(value.to_string());
         }
     }
-
     KernelInfo {
         release,
         parameters
@@ -101,12 +96,10 @@ pub fn runtime() -> Option<RuntimeInfo> {
     if !output.status.success() {
         return None;
     }
-
     let name = String::from_utf8_lossy(&output.stdout).trim().to_string();
     if name.is_empty() {
         return None;
     }
-
     Some(RuntimeInfo {
         name
     })

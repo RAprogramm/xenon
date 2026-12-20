@@ -6,10 +6,11 @@
 use tokio::io::AsyncWriteExt;
 
 use crate::{
+    cli::output::{scheme, warn},
     config::Config,
     error::{AppError, AppResult},
     hash::verify_file_sha256,
-    npu::{manifest::load_manifest, print_model_check_results},
+    npu::{configured_npu_ids, manifest::load_manifest, print_model_check_results},
     registry::npu::npu_dir,
     weights::resolve_url
 };
@@ -28,18 +29,16 @@ const fn must_restart_download(resume_from: u64, status: u16) -> bool {
 /// Returns an error when no id is named anywhere.
 fn target_ids(config: &Config, ids: &[String]) -> AppResult<Vec<String>> {
     let resolved = if ids.is_empty() {
-        crate::npu::configured_npu_ids(config)
+        configured_npu_ids(config)
     } else {
         ids.to_vec()
     };
-
     if resolved.is_empty() {
         return Err(AppError::Generic {
             message: "Nothing named: put HALOGEN_NPU_MODELS in config.env or pass the ids."
                 .to_string()
         });
     }
-
     Ok(resolved)
 }
 
@@ -49,23 +48,17 @@ fn target_ids(config: &Config, ids: &[String]) -> AppResult<Vec<String>> {
 ///
 /// Returns an error when the operation fails.
 pub async fn check_npu_models(config: &Config, ids: &[String]) -> AppResult<()> {
-    let colors = crate::cli::output::scheme();
-
+    let colors = scheme();
     let target_ids = target_ids(config, ids)?;
-
     let manifest = load_manifest(config).await?;
     let npu_dir = npu_dir();
-
     println!("Files under {}", npu_dir.display());
     let results = manifest.check_models(&target_ids, &npu_dir);
-
     let bad: Vec<_> = results
         .iter()
         .filter(|r| r.missing > 0 || r.wrong > 0)
         .collect();
-
     print_model_check_results(&results, colors, 0);
-
     if !bad.is_empty() {
         let names: Vec<_> = bad.iter().map(|r| r.id.clone()).collect();
         println!();
@@ -77,7 +70,6 @@ pub async fn check_npu_models(config: &Config, ids: &[String]) -> AppResult<()> 
             message: "NPU models incomplete".to_string()
         });
     }
-
     println!();
     println!("Every named model is here at the size and checksum the image expects.");
     Ok(())
@@ -90,21 +82,17 @@ pub async fn check_npu_models(config: &Config, ids: &[String]) -> AppResult<()> 
 /// Returns an error when the operation fails.
 pub async fn fetch_npu_models(config: &Config, ids: &[String]) -> AppResult<()> {
     let target_ids = target_ids(config, ids)?;
-
     let manifest = load_manifest(config).await?;
     let npu_dir = npu_dir();
     let tasks = manifest.files_to_fetch(&target_ids, &npu_dir);
-
     if tasks.is_empty() {
         return Ok(());
     }
-
     println!(
         "\nFetching {} file(s) into {} ...",
         tasks.len(),
         npu_dir.display()
     );
-
     let mut failed: Vec<&crate::registry::npu::FetchTask> = Vec::new();
     for (index, task) in tasks.iter().enumerate() {
         println!(
@@ -114,15 +102,13 @@ pub async fn fetch_npu_models(config: &Config, ids: &[String]) -> AppResult<()> 
             task.model_id,
             task.path
         );
-
         if !fetch_one(task).await? {
             failed.push(task);
         }
     }
-
     if !failed.is_empty() {
         println!();
-        crate::cli::output::warn(&format!(
+        warn(&format!(
             "{} of {} files came back wrong — trying again",
             failed.len(),
             tasks.len()
@@ -131,11 +117,8 @@ pub async fn fetch_npu_models(config: &Config, ids: &[String]) -> AppResult<()> 
             fetch_one(task).await?;
         }
     }
-
     println!();
-
     check_npu_models(config, &target_ids).await?;
-
     Ok(())
 }
 
@@ -156,18 +139,14 @@ async fn fetch_one(task: &crate::registry::npu::FetchTask) -> AppResult<bool> {
     if let Some(parent) = task.dest.parent() {
         tokio::fs::create_dir_all(parent).await?;
     }
-
     let url = resolve_url(&task.repo, &task.revision, &task.path);
     let part_path = task.dest.with_extension("part");
-
     let client = reqwest::Client::builder().build()?;
-
     let mut resume_from = part_path.metadata().map_or(0_u64, |meta| meta.len());
     if resume_from >= task.size {
         tokio::fs::remove_file(&part_path).await.ok();
         resume_from = 0;
     }
-
     let mut response = loop {
         let mut req = client.get(&url);
         if resume_from > 0 {
@@ -181,13 +160,11 @@ async fn fetch_one(task: &crate::registry::npu::FetchTask) -> AppResult<bool> {
         }
         break candidate;
     };
-
     let status = response.status();
     if !status.is_success() && status.as_u16() != 206 {
         eprintln!("  failed {}/{}: HTTP {}", task.model_id, task.path, status);
         return Ok(false);
     }
-
     let mut options = tokio::fs::OpenOptions::new();
     options.create(true).write(true);
     if must_restart_download(resume_from, status.as_u16()) {
@@ -196,7 +173,6 @@ async fn fetch_one(task: &crate::registry::npu::FetchTask) -> AppResult<bool> {
         options.append(true);
     }
     let mut file = options.open(&part_path).await?;
-
     loop {
         let chunk = tokio::time::timeout(std::time::Duration::from_secs(120), response.chunk())
             .await
@@ -209,7 +185,6 @@ async fn fetch_one(task: &crate::registry::npu::FetchTask) -> AppResult<bool> {
         file.write_all(&chunk).await?;
     }
     file.flush().await?;
-
     let meta = tokio::fs::metadata(&part_path).await?;
     if meta.len() != task.size {
         eprintln!(
@@ -222,7 +197,6 @@ async fn fetch_one(task: &crate::registry::npu::FetchTask) -> AppResult<bool> {
         tokio::fs::remove_file(&part_path).await.ok();
         return Ok(false);
     }
-
     let part_for_sha = part_path.clone();
     let actual_sha = tokio::task::spawn_blocking(move || verify_file_sha256(&part_for_sha))
         .await
@@ -234,7 +208,6 @@ async fn fetch_one(task: &crate::registry::npu::FetchTask) -> AppResult<bool> {
         tokio::fs::remove_file(&part_path).await.ok();
         return Ok(false);
     }
-
     tokio::fs::rename(&part_path, &task.dest).await?;
     println!("  downloaded and verified: {}/{}", task.model_id, task.path);
     Ok(true)
@@ -257,12 +230,10 @@ mod tests {
         use std::{fs::File, io::Write};
 
         use tempfile::TempDir;
-
         let dir = TempDir::new().unwrap();
         let file = dir.path().join("test.txt");
         let mut f = File::create(&file).unwrap();
         f.write_all(b"hello world").unwrap();
-
         let hash = verify_file_sha256(&file).unwrap();
         assert_eq!(
             hash,

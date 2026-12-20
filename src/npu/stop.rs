@@ -4,9 +4,14 @@
 //! Stop one NPU model: drop it from the named list and reload the server.
 
 use crate::{
+    cli::{
+        handlers::{config::set, models::restart},
+        output::ok
+    },
     config::Config,
     error::{AppError, AppResult},
-    npu::configured_npu_ids
+    npu::configured_npu_ids,
+    server::{serve_npu, server_answers, server_without_checkpoint, stop_server}
 };
 
 /// The named ids without one of them.
@@ -42,36 +47,29 @@ pub async fn stop_model(config: &Config, id: &str) -> AppResult<()> {
             message: format!("{id} is not in HALOGEN_NPU_MODELS. The named models: {known}")
         });
     }
-
     let remaining = without_id(&named, id);
     let mut owned = config.clone();
-    crate::cli::handlers::config::set(&mut owned, "HALOGEN_NPU_MODELS", &remaining.join(","))
-        .await?;
-
+    set(&mut owned, "HALOGEN_NPU_MODELS", &remaining.join(",")).await?;
     let port = owned.server_port();
     let api_key = owned.api_key_or_empty();
-    if !crate::server::server_answers(port, &api_key)
-        .await
-        .unwrap_or(false)
-    {
-        crate::cli::output::ok(&format!(
+    if !server_answers(port, &api_key).await.unwrap_or(false) {
+        ok(&format!(
             "{id} is off — the server is not running; the next start leaves it out."
         ));
         return Ok(());
     }
-
-    let npu_only = crate::server::server_without_checkpoint(crate::registry::MAIN_CONTAINER);
+    let npu_only = server_without_checkpoint(crate::registry::MAIN_CONTAINER);
     if remaining.is_empty() && npu_only {
-        crate::server::stop_server().await?;
-        crate::cli::output::ok("The last NPU model is off — the server stopped.");
+        stop_server().await?;
+        ok("The last NPU model is off — the server stopped.");
         return Ok(());
     }
     if npu_only {
-        crate::server::serve_npu(&owned).await?;
+        serve_npu(&owned).await?;
     } else {
-        crate::cli::handlers::models::restart(&owned).await?;
+        restart(&owned).await?;
     }
-    crate::cli::output::ok(&format!("{id} is off — the server restarted without it."));
+    ok(&format!("{id} is off — the server restarted without it."));
     Ok(())
 }
 

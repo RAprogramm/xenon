@@ -5,12 +5,15 @@
 use crate::{
     config::Config,
     error::AppResult,
+    models::commands::estimate_download_size,
+    npu::manifest::load_manifest_sync,
     registry::{
-        ModelState, model_dir, model_size_human, model_state,
+        ModelState, dir_size_human, model_dir, model_size_human, model_state,
         models::{ModelKey, ModelRegistry},
         npu::npu_dir
     },
-    server::{last_used_model, running_model_key}
+    server::{last_used_model, running_model_key},
+    size::parse_human_size
 };
 
 /// Model display info — populated from manifests
@@ -68,8 +71,7 @@ fn size_in_bytes(text: &str) -> u64 {
     if text == "-" || text.is_empty() {
         return 0;
     }
-
-    crate::size::parse_human_size(text).unwrap_or(0)
+    parse_human_size(text).unwrap_or(0)
 }
 
 /// The rank of a model in the status order.
@@ -121,9 +123,8 @@ fn display_for_key(
     let size = if state.on_disk() {
         model_size_human(&key, config)
     } else {
-        crate::models::commands::estimate_download_size(key, config)
+        estimate_download_size(key, config)
     };
-
     ModelDisplay {
         name: key.to_string(),
         group,
@@ -151,7 +152,6 @@ fn main_model_displays(
         (ModelKey::Qwen27B, "qwen38-27b-ht4.hgn"),
         (ModelKey::Qwen4_35B, "qwen4-35b-a3b-ht4.hgn")
     ];
-
     main_models
         .into_iter()
         .map(|(key, default_checkpoint)| {
@@ -190,10 +190,9 @@ fn preview_model_displays(
 
 /// The models the NPU sidecar holds, as the image manifest names them.
 fn npu_model_displays(config: &Config) -> Vec<ModelDisplay> {
-    let Ok(manifest) = crate::npu::manifest::load_manifest_sync(config) else {
+    let Ok(manifest) = load_manifest_sync(config) else {
         return Vec::new();
     };
-
     manifest
         .models
         .iter()
@@ -209,7 +208,7 @@ fn npu_model_displays(config: &Config) -> Vec<ModelDisplay> {
                 ModelState::Missing
             };
             let size = if state.on_disk() {
-                let measured = crate::registry::dir_size_human(&npu_model_dir);
+                let measured = dir_size_human(&npu_model_dir);
                 if measured == "-" || measured.starts_with("0 ") {
                     let gib = npu_model.total_size_gib();
                     if gib > 0.0 {
@@ -228,7 +227,6 @@ fn npu_model_displays(config: &Config) -> Vec<ModelDisplay> {
                     "—".to_string()
                 }
             };
-
             ModelDisplay {
                 name: id.clone(),
                 group: ModelGroup::NpuSidecar,
@@ -258,11 +256,9 @@ fn npu_model_displays(config: &Config) -> Vec<ModelDisplay> {
 pub fn collect_model_displays(config: &Config) -> AppResult<Vec<ModelDisplay>> {
     let running = running_model_key()?;
     let last_used = last_used_model().unwrap_or(ModelKey::Qwen);
-
     let mut displays = main_model_displays(config, running, last_used);
     displays.extend(preview_model_displays(config, running, last_used));
     displays.extend(npu_model_displays(config));
-
     Ok(displays)
 }
 

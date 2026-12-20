@@ -3,12 +3,15 @@
 
 //! Download progress — a bar on a terminal, sparse lines in a pipe.
 
-use std::sync::{
-    Arc,
-    atomic::{AtomicU64, Ordering}
+use std::{
+    io::IsTerminal,
+    sync::{
+        Arc,
+        atomic::{AtomicU64, Ordering}
+    }
 };
 
-use crate::weights::downloader::ProgressCallback;
+use crate::{cli::output::init_colors, weights::downloader::ProgressCallback};
 
 /// The width of the progress bar in characters.
 const BAR_WIDTH: usize = 24;
@@ -30,10 +33,9 @@ const fn should_print_pipe(percent: u64, previous: u64) -> bool {
 /// * `label` — what is downloading, for example the checkpoint file.
 #[must_use]
 pub fn reporter(label: &str) -> ProgressCallback {
-    let tty = atty::is(atty::Stream::Stderr);
+    let tty = std::io::stderr().is_terminal();
     let last_percent = Arc::new(AtomicU64::new(u64::MAX));
     let label = label.to_string();
-
     Arc::new(move |current, total| {
         if total == 0 {
             return;
@@ -43,8 +45,7 @@ pub fn reporter(label: &str) -> ProgressCallback {
         if !tty && !should_print_pipe(percent, previous) {
             return;
         }
-
-        let colors = crate::cli::output::init_colors();
+        let colors = init_colors();
         let line = if tty {
             let filled =
                 usize::try_from(percent).map_or(BAR_WIDTH, |percent| percent * BAR_WIDTH / 100);
@@ -66,7 +67,6 @@ pub fn reporter(label: &str) -> ProgressCallback {
                 crate::weights::gibibytes_f64(total)
             )
         };
-
         if percent >= 100 {
             eprintln!("{} ●", colors.colorize("green", &line));
         } else if tty {

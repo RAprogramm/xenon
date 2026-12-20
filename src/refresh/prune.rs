@@ -5,8 +5,11 @@
 
 use crate::{
     cli::output::{ask_yes_no, info, ok, warn},
-    config::images::{HALOGEN_IMAGE_REPO, image_unique_bytes, installed_versions},
-    error::AppResult
+    config::images::{
+        HALOGEN_IMAGE_REPO, image_unique_bytes, installed_versions, tag_of, version_compare
+    },
+    error::AppResult,
+    weights::gibibytes_f64
 };
 
 /// Prompt to prune old image versions.
@@ -24,8 +27,7 @@ pub async fn prompt_prune_old_images(current_image: &str, yes: bool) -> AppResul
     if versions.len() <= 1 {
         return Ok(());
     }
-
-    let current_version = crate::config::images::tag_of(current_image);
+    let current_version = tag_of(current_image);
     if !current_version
         .chars()
         .next()
@@ -33,25 +35,20 @@ pub async fn prompt_prune_old_images(current_image: &str, yes: bool) -> AppResul
     {
         return Ok(());
     }
-
     let older: Vec<_> = versions
         .iter()
-        .filter(|v| crate::config::images::version_compare(v, current_version).is_lt())
+        .filter(|v| version_compare(v, current_version).is_lt())
         .collect();
-
     if older.len() <= 1 {
         return Ok(());
     }
-
     let to_prune = &older[1..];
-
     info("Older Halogen Flash versions on disk:");
     for v in to_prune {
         let size = image_unique_bytes(v).unwrap_or(0);
-        let size_gib = crate::weights::gibibytes_f64(size);
+        let size_gib = gibibytes_f64(size);
         info(&format!("  v{v} — {size_gib} GiB"));
     }
-
     if !yes && ask_yes_no("Delete these older versions?", false)? {
         for v in to_prune {
             let image_ref = format!("{HALOGEN_IMAGE_REPO}:{v}");
@@ -67,6 +64,5 @@ pub async fn prompt_prune_old_images(current_image: &str, yes: bool) -> AppResul
             }
         }
     }
-
     Ok(())
 }

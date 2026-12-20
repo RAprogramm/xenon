@@ -6,7 +6,9 @@
 use crate::{
     cli::output::{info, ok, warn},
     config::Config,
-    error::AppResult
+    error::AppResult,
+    npu::fetch_npu_models,
+    registry::npu::npu_models
 };
 
 /// Fetch the NPU models the configuration names and the disk misses.
@@ -19,15 +21,13 @@ use crate::{
 ///
 /// Returns an error when the fetch fails.
 pub async fn upgrade_npu(config: &Config) -> AppResult<()> {
-    let Some(ids) = crate::registry::npu::npu_models(config) else {
+    let Some(ids) = npu_models(config) else {
         warn("The configuration names no NPU models. Name them in HALOGEN_NPU_MODELS first.");
         return Ok(());
     };
-
     info(&format!("Fetching the NPU models: {ids}"));
-
     let id_list: Vec<String> = ids.split(',').map(str::trim).map(String::from).collect();
-    crate::npu::fetch_npu_models(config, &id_list).await?;
+    fetch_npu_models(config, &id_list).await?;
     ok("The NPU models are in place.");
     Ok(())
 }

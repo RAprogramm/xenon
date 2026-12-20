@@ -12,7 +12,7 @@ use crate::{
     registry::gibibytes,
     system::{
         check::{MachineCheck, Requirement, State},
-        machine::MachineInfo
+        machine::{MachineInfo, detect}
     }
 };
 
@@ -67,7 +67,6 @@ fn machine_rows(info: &MachineInfo) -> Vec<MachineRow> {
             ))
         }
     );
-
     let accelerator = info.npu.as_ref().map_or_else(
         || MachineRow {
             label:   "Accelerator",
@@ -78,7 +77,6 @@ fn machine_rows(info: &MachineInfo) -> Vec<MachineRow> {
             content: RowContent::Value(format!("{} · {}", npu.device, npu.driver))
         }
     );
-
     let disk = info.disk.as_ref().map_or_else(
         || MachineRow {
             label:   "Disk",
@@ -93,7 +91,6 @@ fn machine_rows(info: &MachineInfo) -> Vec<MachineRow> {
             ))
         }
     );
-
     let runtime = info.runtime.as_ref().map_or_else(
         || MachineRow {
             label:   "Runtime",
@@ -104,7 +101,6 @@ fn machine_rows(info: &MachineInfo) -> Vec<MachineRow> {
             content: RowContent::Value(runtime.name.clone())
         }
     );
-
     vec![
         MachineRow {
             label:   "Processor",
@@ -143,7 +139,7 @@ fn machine_rows(info: &MachineInfo) -> Vec<MachineRow> {
 /// The machine facts and the check result, ready for any of the reports.
 #[must_use]
 pub fn detect_and_check(models_dir: Option<&std::path::Path>) -> (MachineInfo, MachineCheck) {
-    let info = crate::system::machine::detect(models_dir);
+    let info = detect(models_dir);
     let check = crate::system::check::check(&info);
     (info, check)
 }
@@ -158,23 +154,27 @@ pub fn detect_and_check(models_dir: Option<&std::path::Path>) -> (MachineInfo, M
 /// * `colors` — the colors of the terminal.
 pub fn print_machine(info: &MachineInfo, colors: &ColorScheme) {
     use comfy_table::{Cell, Color, ContentArrangement, Table, presets};
-
     heading(colors, "Machine");
-
     let mut table = Table::new();
     table
         .load_style(presets::UTF8_FULL_CONDENSED)
-        .set_content_arrangement(ContentArrangement::Dynamic);
-
+        .set_content_arrangement(ContentArrangement::Dynamic)
+        .set_header(vec![
+            Cell::new("PROPERTY")
+                .fg(Color::Cyan)
+                .add_attribute(comfy_table::Attribute::Bold),
+            Cell::new("VALUE")
+                .fg(Color::Cyan)
+                .add_attribute(comfy_table::Attribute::Bold),
+        ]);
     for row in machine_rows(info) {
         let value = match row.content {
-            RowContent::Value(value) => Cell::new(value),
+            RowContent::Value(value) => Cell::new(value).fg(Color::White),
             RowContent::Missing(note, MissingStyle::Dim) => Cell::new(note).fg(Color::DarkGrey),
             RowContent::Missing(note, MissingStyle::Yellow) => Cell::new(note).fg(Color::Yellow)
         };
-        table.add_row(vec![Cell::new(row.label), value]);
+        table.add_row(vec![Cell::new(row.label).fg(Color::White), value]);
     }
-
     println!("{table}");
 }
 
@@ -189,9 +189,7 @@ pub fn print_machine(info: &MachineInfo, colors: &ColorScheme) {
 /// * `colors` — the colors of the terminal.
 pub fn print_machine_flat(info: &MachineInfo, colors: &ColorScheme) {
     use crate::cli::output::field;
-
     heading(colors, "Machine");
-
     for row in machine_rows(info) {
         match row.content {
             RowContent::Value(value) => field(row.label, &value),
@@ -240,7 +238,6 @@ pub fn print_requirements(result: &MachineCheck, colors: &ColorScheme) {
         unmet_heading(result, colors)
     };
     println!("{state}");
-
     for requirement in &result.requirements {
         print_requirement(requirement, colors, true);
     }
@@ -254,7 +251,6 @@ pub fn print_requirements(result: &MachineCheck, colors: &ColorScheme) {
 /// * `colors` — the colors of the terminal.
 fn unmet_heading(result: &MachineCheck, colors: &ColorScheme) -> String {
     let unmet = result.failures().len();
-
     colors.colorize(
         "yellow",
         &format!(

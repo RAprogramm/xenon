@@ -8,11 +8,15 @@
 //! machine slower today than it was. The samples older than a week are
 //! pruned on write.
 
-use std::path::Path;
+use std::{
+    fs::{create_dir_all, read_to_string, write},
+    path::Path
+};
 
 use serde::{Deserialize, Serialize};
 
 use super::status::output::StatusOutput;
+use crate::server::paths::metrics_file;
 
 /// The samples the journal keeps, in seconds.
 const RETENTION_SECS: u64 = 7 * 24 * 60 * 60;
@@ -41,14 +45,14 @@ pub struct Sample {
 /// A status without a decode speed (the server is down) is not recorded:
 /// the journal is about serving.
 pub fn record(output: &StatusOutput) {
-    let _ = record_at(&crate::server::paths::metrics_file(), output, now_secs());
+    let _ = record_at(&metrics_file(), output, now_secs());
 }
 
 /// The trend of the decode speed against the older samples, when there are
 /// enough to compare with.
 #[must_use]
 pub fn trend(output: &StatusOutput) -> Option<String> {
-    trend_at(&crate::server::paths::metrics_file(), output, now_secs())
+    trend_at(&metrics_file(), output, now_secs())
 }
 
 /// Append one sample and prune the journal.
@@ -79,8 +83,8 @@ pub fn record_at(path: &Path, output: &StatusOutput, now: u64) -> std::io::Resul
         body.push_str(&serde_json::to_string(old)?);
         body.push('\n');
     }
-    std::fs::create_dir_all(path.parent().unwrap_or_else(|| Path::new(".")))?;
-    std::fs::write(path, body)
+    create_dir_all(path.parent().unwrap_or_else(|| Path::new(".")))?;
+    write(path, body)
 }
 
 /// The trend sentence: the current decode speed against the typical of the
@@ -120,7 +124,7 @@ pub fn trend_at(path: &Path, output: &StatusOutput, now: u64) -> Option<String> 
 
 /// The samples in the file.
 fn read_samples(path: &Path) -> Vec<Sample> {
-    let Ok(content) = std::fs::read_to_string(path) else {
+    let Ok(content) = read_to_string(path) else {
         return Vec::new();
     };
     content
@@ -138,12 +142,17 @@ fn now_secs() -> u64 {
 
 #[cfg(test)]
 mod tests {
+    use std::{
+        env::temp_dir,
+        fs::{create_dir_all, remove_dir_all}
+    };
+
     use super::*;
 
     fn journal_path(tag: &str) -> std::path::PathBuf {
-        let dir = std::env::temp_dir().join(format!("xenon-metrics-{tag}-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
-        std::fs::create_dir_all(&dir).expect("journal dir");
+        let dir = temp_dir().join(format!("xenon-metrics-{tag}-{}", std::process::id()));
+        let _ = remove_dir_all(&dir);
+        create_dir_all(&dir).expect("journal dir");
         dir.join("metrics.jsonl")
     }
 
@@ -179,18 +188,15 @@ mod tests {
     fn the_trend_reads_yesterday_only() {
         let day = 24 * 60 * 60;
         let now = 10 * day;
-
         let path = journal_path("par");
         record_at(&path, &output_with(100.0), now - 2 * day).expect("baseline");
         record_at(&path, &output_with(100.0), now - 3600).expect("today");
         let trend = trend_at(&path, &output_with(100.0), now);
         assert!(trend.is_some_and(|text| text.contains("on par with")));
-
         let path = journal_path("above");
         record_at(&path, &output_with(100.0), now - 2 * day).expect("baseline");
         let trend = trend_at(&path, &output_with(150.0), now);
         assert!(trend.is_some_and(|text| text.contains("above")));
-
         let path = journal_path("below");
         record_at(&path, &output_with(100.0), now - 2 * day).expect("baseline");
         let trend = trend_at(&path, &output_with(50.0), now);

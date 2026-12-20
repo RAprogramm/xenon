@@ -6,6 +6,7 @@
 use std::{collections::HashSet, fs, path::Path};
 
 use crate::{
+    cli::output::warn,
     config::{
         Config,
         fields::{all_keys, try_set_all}
@@ -56,18 +57,15 @@ where
     let Some((key, value)) = line.split_once('=') else {
         return Err(LineProblem::NotAnAssignment);
     };
-
     let key = key.trim();
     if !key.chars().all(|c| c.is_ascii_alphanumeric() || c == '_')
         || key.starts_with(|c: char| c.is_ascii_digit())
     {
         return Err(LineProblem::InvalidName(key));
     }
-
     if !allowed.contains(key) {
         return Err(LineProblem::Unknown(key));
     }
-
     Ok((key, value.trim()))
 }
 
@@ -105,23 +103,18 @@ where
             AppError::from(e)
         }
     })?;
-
     let allowed: HashSet<&str> = all_keys().into_iter().collect();
     let path_text = path.display().to_string();
-
     let mut config = Config {
         source_path: Some(path.to_path_buf()),
         ..Config::default()
     };
-
     for (index, raw) in content.lines().enumerate() {
         let line_num = index + 1;
         let line = raw.trim_end_matches('\r').trim();
-
         if line.is_empty() || line.starts_with('#') {
             continue;
         }
-
         let (key, value) = match parse_line(line, &allowed) {
             Ok(pair) => pair,
             Err(problem) => match (problem, policy) {
@@ -143,39 +136,36 @@ where
                     });
                 }
                 (LineProblem::NotAnAssignment, LinePolicy::Skip) => {
-                    crate::cli::output::warn(&format!(
+                    warn(&format!(
                         "Line {line_num} of config.env is not KEY=value — it was left out."
                     ));
                     continue;
                 }
                 (LineProblem::InvalidName(name), LinePolicy::Skip) => {
-                    crate::cli::output::warn(&format!(
+                    warn(&format!(
                         "Line {line_num} of config.env names a setting that cannot exist: {name}"
                     ));
                     continue;
                 }
                 (LineProblem::Unknown(key), LinePolicy::Skip) => {
-                    crate::cli::output::warn(&format!(
+                    warn(&format!(
                         "Line {line_num} of config.env names a setting this program does not know: {key}"
                     ));
                     continue;
                 }
             }
         };
-
         let effective = lookup(key)
             .filter(|env_value| !env_value.is_empty())
             .unwrap_or_else(|| value.to_string());
-
         if let Err(error) = try_set_all(&mut config, key, &effective, &path_text) {
             match policy {
                 LinePolicy::Fail => return Err(error),
-                LinePolicy::Skip => crate::cli::output::warn(&format!(
+                LinePolicy::Skip => warn(&format!(
                     "Line {line_num} of config.env holds a value this key does not take — it was left out: {error}"
                 ))
             }
         }
     }
-
     Ok(config)
 }

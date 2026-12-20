@@ -3,7 +3,7 @@
 
 //! Loading config.env into a validated configuration.
 
-use std::path::Path;
+use std::{env::var, path::Path};
 
 use super::parse::{LinePolicy, parse_config_env};
 use crate::{config::Config, error::AppResult};
@@ -15,7 +15,7 @@ use crate::{config::Config, error::AppResult};
 ///
 /// Returns an error when the operation fails.
 pub fn load_config(path: &Path) -> AppResult<Config> {
-    load_config_with_env(path, |key| std::env::var(key).ok())
+    load_config_with_env(path, |key| var(key).ok())
 }
 
 /// Load config.env with an explicit environment lookup.
@@ -55,7 +55,7 @@ where
 ///
 /// Returns an error when the file cannot be read.
 pub fn load_config_ignoring_unknown_keys(path: &Path) -> AppResult<Config> {
-    parse_config_env(path, |key| std::env::var(key).ok(), LinePolicy::Skip)
+    parse_config_env(path, |key| var(key).ok(), LinePolicy::Skip)
 }
 
 #[cfg(test)]
@@ -73,7 +73,6 @@ mod tests {
         writeln!(file, "BIND_HOST=127.0.0.1").unwrap();
         writeln!(file, "PORT=8731").unwrap();
         file.flush().unwrap();
-
         let config = load_config(file.path()).unwrap();
         assert_eq!(config.bind_host, Some("127.0.0.1".to_string()));
         assert_eq!(config.port, Some(8731));
@@ -86,7 +85,6 @@ mod tests {
         writeln!(file).unwrap();
         writeln!(file, "PORT=8731").unwrap();
         file.flush().unwrap();
-
         let config = load_config(file.path()).unwrap();
         assert_eq!(config.port, Some(8731));
     }
@@ -96,7 +94,6 @@ mod tests {
         let mut file = NamedTempFile::new().unwrap();
         writeln!(file, "PORT=8731").unwrap();
         file.flush().unwrap();
-
         let config = load_config_with_env(file.path(), |key| {
             if key == "PORT" {
                 Some("9999".to_string())
@@ -113,7 +110,6 @@ mod tests {
         let mut file = NamedTempFile::new().unwrap();
         writeln!(file, "PORT=8731").unwrap();
         file.flush().unwrap();
-
         let config = load_config_with_env(file.path(), |_| None).unwrap();
         assert_eq!(config.port, Some(8731));
     }
@@ -123,7 +119,6 @@ mod tests {
         let mut file = NamedTempFile::new().unwrap();
         writeln!(file, "INVALID_KEY=value").unwrap();
         file.flush().unwrap();
-
         let result = load_config(file.path());
         assert!(matches!(result, Err(AppError::UnknownKey { .. })));
     }

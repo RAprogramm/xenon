@@ -3,13 +3,23 @@
 
 //! The container specification podman starts from.
 
-use std::path::{Path, PathBuf};
+use std::{
+    env::var,
+    fs::{
+        copy, create_dir_all, metadata, read_dir, remove_dir_all, remove_file, rename,
+        symlink_metadata
+    },
+    path::{Path, PathBuf}
+};
 
 use super::args::{GpuArgs, PublishArgs};
 use crate::{
-    config::Config,
+    cli::output::warn,
+    config::{Config, fields::engine_env},
     error::{AppError, AppResult},
-    registry::{MAIN_CONTAINER, models::ModelKey}
+    registry::{
+        MAIN_CONTAINER, models::ModelKey, npu::npu_device_for_container, upstream::current
+    }
 };
 
 pub struct NpuMount {
@@ -67,7 +77,6 @@ impl ContainerSpec {
         const CACHE_TARGET: &str = "/cache";
         const RECORDS_TARGET: &str = "/records";
         const TEMPLATE_TARGET: &str = "/templates/chat-template.jinja";
-
         let push_dir = |env: &mut Vec<(String, String)>,
                         volumes: &mut Vec<VolumeSpec>,
                         key: &str,
@@ -75,10 +84,8 @@ impl ContainerSpec {
                         target: &str,
                         env_key: &str| {
             let host = std::path::PathBuf::from(host);
-            if let Err(error) = std::fs::create_dir_all(&host) {
-                crate::cli::output::warn(&format!(
-                    "the directory for {key} stays unused: {error}"
-                ));
+            if let Err(error) = create_dir_all(&host) {
+                warn(&format!("the directory for {key} stays unused: {error}"));
                 return;
             }
             env.push((env_key.to_string(), target.to_string()));
@@ -88,7 +95,6 @@ impl ContainerSpec {
                 readonly: false
             });
         };
-
         if let Some(dir) = non_empty(config.halogen_cache_dir.as_deref()) {
             push_dir(
                 env,
@@ -122,7 +128,7 @@ impl ContainerSpec {
                     readonly: true
                 });
             } else {
-                crate::cli::output::warn(&format!(
+                warn(&format!(
                     "the chat template {} stays unused: it is not a file",
                     host.display()
                 ));
@@ -144,11 +150,9 @@ impl ContainerSpec {
                     .to_string()
             ),
         ];
-
         if kv8 {
             env.push(("HALOGEN_KV8".to_string(), "1".to_string()));
         }
-
         if let Some(value) = config.halogen_kv_pool_positions {
             env.push(("HALOGEN_KV_POOL_POSITIONS".to_string(), value.to_string()));
         }
@@ -185,15 +189,13 @@ impl ContainerSpec {
         if let Some(value) = &config.hf_token {
             env.push(("HF_TOKEN".to_string(), value.clone()));
         }
-
         Self::push_common_env(&mut env, config);
-
         env
     }
 
     /// Push every configured engine flag the environment does not hold yet.
     fn push_configured_env(env: &mut Vec<(String, String)>, config: &Config) {
-        for (key, value) in crate::config::fields::engine_env(config) {
+        for (key, value) in engine_env(config) {
             if !env.iter().any(|(existing, _)| existing == &key) {
                 env.push((key, value));
             }
@@ -249,8 +251,8 @@ impl ContainerSpec {
             return Ok(());
         }
         let target = models_dir.join("npu");
-        std::fs::create_dir_all(&target)?;
-        for entry in std::fs::read_dir(npu_dir)? {
+        create_dir_all(&target)?;
+        for entry in read_dir(npu_dir)? {
             let entry = entry?;
             let dest = target.join(entry.file_name());
             if dest.exists() && Self::npu_entry_matches(&entry.path(), &dest)? {
@@ -258,23 +260,23 @@ impl ContainerSpec {
             }
             if dest.exists() {
                 if dest.is_dir() {
-                    std::fs::remove_dir_all(&dest)?;
+                    remove_dir_all(&dest)?;
                 } else {
-                    std::fs::remove_file(&dest)?;
+                    remove_file(&dest)?;
                 }
             }
             let staging = target.join(format!(".{}-copying", entry.file_name().to_string_lossy()));
-            match std::fs::symlink_metadata(&staging) {
-                Ok(meta) if meta.is_dir() => std::fs::remove_dir_all(&staging)?,
-                Ok(_) => std::fs::remove_file(&staging)?,
+            match symlink_metadata(&staging) {
+                Ok(meta) if meta.is_dir() => remove_dir_all(&staging)?,
+                Ok(_) => remove_file(&staging)?,
                 Err(_) => {}
             }
             if entry.path().is_dir() {
                 Self::copy_dir_recursive(&entry.path(), &staging)?;
             } else {
-                std::fs::copy(entry.path(), &staging)?;
+                copy(entry.path(), &staging)?;
             }
-            std::fs::rename(&staging, &dest)?;
+            rename(&staging, &dest)?;
         }
         Ok(())
     }
@@ -296,7 +298,7 @@ impl ContainerSpec {
             dest_files.sort();
             Ok(src_files == dest_files)
         } else {
-            Ok(std::fs::metadata(src)?.len() == std::fs::metadata(dest)?.len())
+            Ok(metadata(src)?.len() == metadata(dest)?.len())
         }
     }
 
@@ -306,7 +308,7 @@ impl ContainerSpec {
         prefix: &Path,
         out: &mut Vec<(PathBuf, u64)>
     ) -> AppResult<()> {
-        for entry in std::fs::read_dir(root)? {
+        for entry in read_dir(root)? {
             let entry = entry?;
             let rel = prefix.join(entry.file_name());
             let path = entry.path();
@@ -321,14 +323,14 @@ impl ContainerSpec {
 
     /// Recursively copy a directory tree.
     fn copy_dir_recursive(src: &Path, dest: &Path) -> AppResult<()> {
-        std::fs::create_dir_all(dest)?;
-        for entry in std::fs::read_dir(src)? {
+        create_dir_all(dest)?;
+        for entry in read_dir(src)? {
             let entry = entry?;
             let dest_child = dest.join(entry.file_name());
             if entry.file_type()?.is_dir() {
                 Self::copy_dir_recursive(&entry.path(), &dest_child)?;
             } else {
-                std::fs::copy(entry.path(), &dest_child)?;
+                copy(entry.path(), &dest_child)?;
             }
         }
         Ok(())
@@ -375,9 +377,7 @@ impl ContainerSpec {
         let publish = PublishArgs::from_config(config)?;
         let gpu = GpuArgs::engine_defaults();
         let models_dir = config.configured_models_dir()?;
-
         let mut env = Self::main_model_env(config, kv8);
-
         let mut devices = Vec::new();
         if let Some(models) = npu_models
             && let Some(device) = npu_device
@@ -387,18 +387,14 @@ impl ContainerSpec {
             let npu_dir = crate::registry::npu::npu_dir();
             Self::copy_npu_weights_into_model_dir(&npu_dir, &models_dir)?;
         }
-
         Self::push_configured_env(&mut env, config);
-
         let mut volumes = vec![VolumeSpec {
             source:   models_dir,
             target:   "/models".to_string(),
             readonly: false
         }];
         Self::push_host_path_mounts(config, &mut env, &mut volumes);
-
         Self::check_kv8_composable_conflict(&env, kv8)?;
-
         Ok(Self {
             name: MAIN_CONTAINER.to_string(),
             image: config.configured_image()?,
@@ -435,23 +431,19 @@ impl ContainerSpec {
         let publish = PublishArgs::from_config(config)?;
         let gpu = GpuArgs::engine_defaults();
         let model_dir = crate::registry::model_dir(key, config);
-
         if !model_dir.exists() && !registry.create_dir {
             return Err(AppError::WeightsDirMissing {
                 path: model_dir.display().to_string()
             });
         }
-
-        let image = match std::env::var(registry.key.env_image_override())
+        let image = match var(registry.key.env_image_override())
             .ok()
             .or(registry.image)
         {
             Some(image) => image,
             None => config.configured_image()?
         };
-
         let mut env = Vec::new();
-
         let ctx = config.halogen_ctx.or(registry.context);
         if let Some(ctx) = ctx {
             env.push(("HALOGEN_CTX".to_string(), ctx.to_string()));
@@ -459,8 +451,7 @@ impl ContainerSpec {
         if let Some(serve) = registry.serve_model {
             env.push(("HALOGEN_SERVE_MODEL".to_string(), serve));
         }
-
-        let catalog = crate::registry::upstream::current();
+        let catalog = current();
         if let Some(entry) = catalog.model(key.upstream_key())
             && let Some(checkpoint) = &entry.checkpoint
         {
@@ -474,16 +465,13 @@ impl ContainerSpec {
                 env.push(("HALOGEN_VISION_TOWER".to_string(), "1".to_string()));
             }
         }
-
         Self::push_common_env(&mut env, config);
-
         let npu_models = crate::registry::npu::npu_models(config);
         let npu_device = if npu_models.is_some() {
-            crate::registry::npu::npu_device_for_container(config)
+            npu_device_for_container(config)
         } else {
             None
         };
-
         let mut devices = Vec::new();
         if let Some(models) = npu_models.as_deref()
             && let Some(device) = npu_device.as_deref()
@@ -493,16 +481,13 @@ impl ContainerSpec {
             let npu_dir = crate::registry::npu::npu_dir();
             Self::copy_npu_weights_into_model_dir(&npu_dir, &model_dir)?;
         }
-
         Self::push_configured_env(&mut env, config);
-
         let mut volumes = vec![VolumeSpec {
             source:   model_dir,
             target:   "/models".to_string(),
             readonly: registry.mount_readonly
         }];
         Self::push_host_path_mounts(config, &mut env, &mut volumes);
-
         Ok(Self {
             name: registry.container,
             image,
@@ -542,23 +527,17 @@ impl ContainerSpec {
     ) -> AppResult<Self> {
         let publish = PublishArgs::from_config(config)?;
         let gpu = GpuArgs::engine_defaults();
-
         let mut env = vec![("_hg_npu_alone".to_string(), "1".to_string())];
-
         Self::push_common_env(&mut env, config);
-
         let mut devices = Vec::new();
         let mut volumes = Vec::new();
-
         let models_dir = crate::registry::model_dir(ModelKey::Qwen, config);
         if let Some(mount) = npu {
             Self::push_npu_env(&mut env, &mount.ids, config);
             devices.push(mount.device.clone());
             Self::copy_npu_weights_into_model_dir(&mount.dir, &models_dir)?;
         }
-
         Self::push_configured_env(&mut env, config);
-
         if models_dir.exists() {
             volumes.push(VolumeSpec {
                 source:   models_dir,
@@ -567,7 +546,6 @@ impl ContainerSpec {
             });
         }
         Self::push_host_path_mounts(config, &mut env, &mut volumes);
-
         Ok(Self {
             name: MAIN_CONTAINER.to_string(),
             image: config.configured_image()?,
@@ -588,31 +566,24 @@ impl ContainerSpec {
     #[must_use]
     pub fn to_command(&self) -> Vec<String> {
         let mut cmd = vec!["podman".to_string(), "run".to_string()];
-
         if self.rm {
             cmd.push("--rm".to_string());
         }
         if self.detach {
             cmd.push("-d".to_string());
         }
-
         cmd.push("--name".to_string());
         cmd.push(self.name.clone());
-
         cmd.extend(self.gpu_args.to_podman_args());
-
         cmd.extend(self.publish_args.to_podman_args());
-
         for dev in &self.devices {
             cmd.push("--device".to_string());
             cmd.push(dev.clone());
         }
-
         for (k, v) in &self.env {
             cmd.push("-e".to_string());
             cmd.push(format!("{k}={v}"));
         }
-
         for vol in &self.volumes {
             let mut spec = format!("{}:{}", vol.source.display(), vol.target);
             if vol.readonly {
@@ -621,7 +592,6 @@ impl ContainerSpec {
             cmd.push("-v".to_string());
             cmd.push(spec);
         }
-
         if let Some(driver) = &self.log_driver {
             cmd.push("--log-driver".to_string());
             cmd.push(driver.clone());
@@ -630,17 +600,16 @@ impl ContainerSpec {
                 cmd.push(format!("path={}", path.display()));
             }
         }
-
         cmd.extend(self.extra_args.clone());
-
         cmd.push(self.image.clone());
-
         cmd
     }
 }
 
 #[cfg(test)]
 mod tests {
+    use std::fs::{create_dir_all, read_dir, write};
+
     use super::*;
 
     #[test]
@@ -651,7 +620,6 @@ mod tests {
             halogen_composable_context_bytes: Some(4096),
             ..Config::default()
         };
-
         let env = ContainerSpec::main_model_env(&config, false);
         assert!(
             env.iter()
@@ -665,7 +633,6 @@ mod tests {
             env.iter()
                 .any(|(k, v)| k == "HALOGEN_COMPOSABLE_CONTEXT_BYTES" && v == "4096")
         );
-
         config.halogen_composable_context = None;
         let env = ContainerSpec::main_model_env(&config, false);
         assert!(!env.iter().any(|(k, _)| k == "HALOGEN_COMPOSABLE_CONTEXT"));
@@ -679,9 +646,7 @@ mod tests {
             ..Config::default()
         };
         let mut env = vec![("HALOGEN_CTX".to_string(), "262144".to_string())];
-
         ContainerSpec::push_configured_env(&mut env, &config);
-
         assert!(
             env.iter()
                 .any(|(k, v)| k == "HALOGEN_MAX_TOK" && v == "16384")
@@ -697,9 +662,7 @@ mod tests {
             halogen_ctx: Some(131_072),
             ..Config::default()
         };
-
         let spec = ContainerSpec::for_registry_model(ModelKey::Flint, &config).unwrap();
-
         assert!(
             spec.env
                 .iter()
@@ -720,9 +683,7 @@ mod tests {
             halogen_api_port: Some(9000),
             ..Config::default()
         };
-
         let spec = ContainerSpec::for_registry_model(ModelKey::Flint, &config).unwrap();
-
         assert!(
             spec.env
                 .iter()
@@ -736,15 +697,13 @@ mod tests {
         let root = tempfile::TempDir::new().unwrap();
         let npu_dir = root.path().join("npu-host");
         let models_dir = root.path().join("models");
-        std::fs::create_dir_all(npu_dir.join("model-a")).unwrap();
-        std::fs::write(npu_dir.join("model-a/weights.hgn"), b"fresh-a").unwrap();
-        std::fs::create_dir_all(npu_dir.join("model-b")).unwrap();
-        std::fs::write(npu_dir.join("model-b/weights.hgn"), b"fresh-b").unwrap();
-        std::fs::create_dir_all(models_dir.join("npu/model-a")).unwrap();
-        std::fs::write(models_dir.join("npu/model-a/weights.hgn"), b"fresh-a").unwrap();
-
+        create_dir_all(npu_dir.join("model-a")).unwrap();
+        write(npu_dir.join("model-a/weights.hgn"), b"fresh-a").unwrap();
+        create_dir_all(npu_dir.join("model-b")).unwrap();
+        write(npu_dir.join("model-b/weights.hgn"), b"fresh-b").unwrap();
+        create_dir_all(models_dir.join("npu/model-a")).unwrap();
+        write(models_dir.join("npu/model-a/weights.hgn"), b"fresh-a").unwrap();
         ContainerSpec::copy_npu_weights_into_model_dir(&npu_dir, &models_dir).unwrap();
-
         assert_eq!(
             std::fs::read(models_dir.join("npu/model-a/weights.hgn")).unwrap(),
             b"fresh-a"
@@ -753,7 +712,7 @@ mod tests {
             std::fs::read(models_dir.join("npu/model-b/weights.hgn")).unwrap(),
             b"fresh-b"
         );
-        let mut names: Vec<String> = std::fs::read_dir(models_dir.join("npu"))
+        let mut names: Vec<String> = read_dir(models_dir.join("npu"))
             .unwrap()
             .map(|entry| entry.unwrap().file_name().to_string_lossy().to_string())
             .collect();
@@ -766,14 +725,12 @@ mod tests {
         let root = tempfile::TempDir::new().unwrap();
         let npu_dir = root.path().join("npu-host");
         let models_dir = root.path().join("models");
-        std::fs::create_dir_all(npu_dir.join("model-a")).unwrap();
-        std::fs::write(npu_dir.join("model-a/weights.hgn"), b"new-a-longer").unwrap();
-        std::fs::create_dir_all(models_dir.join("npu/model-a")).unwrap();
-        std::fs::write(models_dir.join("npu/model-a/weights.hgn"), b"old-a").unwrap();
-        std::fs::write(models_dir.join("npu/model-a/dropped.hgn"), b"gone").unwrap();
-
+        create_dir_all(npu_dir.join("model-a")).unwrap();
+        write(npu_dir.join("model-a/weights.hgn"), b"new-a-longer").unwrap();
+        create_dir_all(models_dir.join("npu/model-a")).unwrap();
+        write(models_dir.join("npu/model-a/weights.hgn"), b"old-a").unwrap();
+        write(models_dir.join("npu/model-a/dropped.hgn"), b"gone").unwrap();
         ContainerSpec::copy_npu_weights_into_model_dir(&npu_dir, &models_dir).unwrap();
-
         assert_eq!(
             std::fs::read(models_dir.join("npu/model-a/weights.hgn")).unwrap(),
             b"new-a-longer"
@@ -786,11 +743,9 @@ mod tests {
         let root = tempfile::TempDir::new().unwrap();
         let npu_dir = root.path().join("npu-host");
         let models_dir = root.path().join("models");
-        std::fs::create_dir_all(&npu_dir).unwrap();
-        std::fs::write(npu_dir.join("notes.txt"), b"note").unwrap();
-
+        create_dir_all(&npu_dir).unwrap();
+        write(npu_dir.join("notes.txt"), b"note").unwrap();
         ContainerSpec::copy_npu_weights_into_model_dir(&npu_dir, &models_dir).unwrap();
-
         let dest = models_dir.join("npu/notes.txt");
         assert!(dest.is_file());
         assert_eq!(std::fs::read(&dest).unwrap(), b"note");
@@ -801,13 +756,11 @@ mod tests {
         let root = tempfile::TempDir::new().unwrap();
         let npu_dir = root.path().join("npu-host");
         let models_dir = root.path().join("models");
-        std::fs::create_dir_all(npu_dir.join("model-a")).unwrap();
-        std::fs::write(npu_dir.join("model-a/weights.hgn"), b"fresh-a").unwrap();
+        create_dir_all(npu_dir.join("model-a")).unwrap();
+        write(npu_dir.join("model-a/weights.hgn"), b"fresh-a").unwrap();
         let target = models_dir.join("npu");
-        std::fs::create_dir_all(target.join(".model-a-copying")).unwrap();
-
+        create_dir_all(target.join(".model-a-copying")).unwrap();
         ContainerSpec::copy_npu_weights_into_model_dir(&npu_dir, &models_dir).unwrap();
-
         assert!(target.join("model-a/weights.hgn").exists());
         assert!(!target.join(".model-a-copying").exists());
     }
@@ -815,33 +768,36 @@ mod tests {
 
 #[cfg(test)]
 mod cache_mount_tests {
+    use std::{
+        env::temp_dir,
+        fs::{create_dir_all, remove_dir_all, write}
+    };
+
     use super::*;
 
     #[test]
     fn a_configured_cache_dir_mounts_into_the_container() {
-        let dir = std::env::temp_dir().join(format!("xenon-cache-mount-{}", std::process::id()));
+        let dir = temp_dir().join(format!("xenon-cache-mount-{}", std::process::id()));
         let config = Config {
             halogen_cache_dir: Some(dir.display().to_string()),
             halogen_image: Some(crate::config::images::HALOGEN_RECOMMENDED_IMAGE.to_string()),
             models_dir: Some(std::path::PathBuf::from("/tmp/xenon-spec-models")),
             ..Config::default()
         };
-
         let spec =
             ContainerSpec::for_main_model(&config, false, None, None).expect("the spec builds");
         let cmd = spec.to_command().join(" ");
-
         assert!(cmd.contains("-e HALOGEN_CACHE_DIR=/cache"));
         assert!(cmd.contains(":/cache"));
-        std::fs::remove_dir_all(&dir).ok();
+        remove_dir_all(&dir).ok();
     }
 
     #[test]
     fn a_configured_record_dir_and_template_mount_too() {
-        let dir = std::env::temp_dir().join(format!("xenon-records-{}", std::process::id()));
+        let dir = temp_dir().join(format!("xenon-records-{}", std::process::id()));
         let template = dir.join("t.jinja");
-        std::fs::create_dir_all(&dir).expect("records dir");
-        std::fs::write(&template, "template").expect("template file");
+        create_dir_all(&dir).expect("records dir");
+        write(&template, "template").expect("template file");
         let config = Config {
             halogen_record_dir: Some(dir.display().to_string()),
             halogen_chat_template: Some(template.display().to_string()),
@@ -849,16 +805,14 @@ mod cache_mount_tests {
             models_dir: Some(std::path::PathBuf::from("/tmp/xenon-spec-models")),
             ..Config::default()
         };
-
         let spec =
             ContainerSpec::for_main_model(&config, false, None, None).expect("the spec builds");
         let cmd = spec.to_command().join(" ");
-
         assert!(cmd.contains("-e HALOGEN_RECORD_DIR=/records"));
         assert!(cmd.contains(":/records"));
         assert!(cmd.contains("-e HALOGEN_CHAT_TEMPLATE=/templates/chat-template.jinja"));
         assert!(cmd.contains("/templates/chat-template.jinja:ro"));
-        std::fs::remove_dir_all(&dir).ok();
+        remove_dir_all(&dir).ok();
     }
 
     #[test]
@@ -869,11 +823,9 @@ mod cache_mount_tests {
             models_dir: Some(std::path::PathBuf::from("/tmp/xenon-spec-models")),
             ..Config::default()
         };
-
         let spec =
             ContainerSpec::for_main_model(&config, false, None, None).expect("the spec builds");
         let cmd = spec.to_command().join(" ");
-
         assert!(!cmd.contains("HALOGEN_CHAT_TEMPLATE"));
     }
 
@@ -885,11 +837,9 @@ mod cache_mount_tests {
             models_dir: Some(std::path::PathBuf::from("/tmp/xenon-spec-models")),
             ..Config::default()
         };
-
         let spec =
             ContainerSpec::for_main_model(&config, false, None, None).expect("the spec builds");
         let cmd = spec.to_command().join(" ");
-
         assert!(cmd.contains("-e HALOGEN_DF2_FILE=/models/qwen4-35b-a3b-dflash2-mixed.hgn"));
     }
 
@@ -901,11 +851,9 @@ mod cache_mount_tests {
             models_dir: Some(std::path::PathBuf::from("/tmp/xenon-spec-models")),
             ..Config::default()
         };
-
         let spec =
             ContainerSpec::for_main_model(&config, false, None, None).expect("the spec builds");
         let cmd = spec.to_command().join(" ");
-
         assert!(!cmd.contains("HALOGEN_CACHE_DIR"));
         assert!(!cmd.contains(":/cache"));
     }

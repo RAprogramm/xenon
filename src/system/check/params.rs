@@ -140,13 +140,11 @@ mod tests {
         assert!(cmdline_has_passthrough(full));
         assert!(cmdline_has_ttm(full));
         assert!(cmdline_has_gtt(full));
-
         let hidden = "amd_iommu=off iommu.passthrough=1";
         assert!(cmdline_hides_npu(hidden));
         assert!(cmdline_has_passthrough(hidden));
         assert!(!cmdline_has_ttm(hidden));
         assert!(!cmdline_has_gtt(hidden));
-
         assert!(!cmdline_has_passthrough(""));
         assert!(!cmdline_has_ttm(""));
         assert!(!cmdline_has_gtt(""));

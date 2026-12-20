@@ -90,7 +90,6 @@ pub fn view_in(
             active: active == Some(*key)
         });
     }
-
     for entry in model_catalog::SMALL_MODELS {
         if entry.is_custom() {
             continue;
@@ -144,13 +143,18 @@ pub fn by_task(fleet: &[FleetModel], task: Task) -> Vec<&FleetModel> {
 
 #[cfg(test)]
 mod tests {
+    use std::{
+        env::temp_dir,
+        fs::{create_dir_all, remove_dir_all}
+    };
+
     use super::*;
 
     fn sandbox_config(tag: &str) -> Config {
-        let root = std::env::temp_dir().join(format!("xenon-fleet-{tag}-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&root);
-        std::fs::create_dir_all(root.join("qwen4-35b")).expect("qwen4 dir");
-        std::fs::create_dir_all(root.join("npu").join("qwen3.5-2b")).expect("npu dir");
+        let root = temp_dir().join(format!("xenon-fleet-{tag}-{}", std::process::id()));
+        let _ = remove_dir_all(&root);
+        create_dir_all(root.join("qwen4-35b")).expect("qwen4 dir");
+        create_dir_all(root.join("npu").join("qwen3.5-2b")).expect("npu dir");
         Config {
             models_dir: Some(root),
             ..Config::default()
@@ -162,14 +166,12 @@ mod tests {
         let config = sandbox_config("order");
         let npu = config.models_dir.clone().unwrap_or_default().join("npu");
         let fleet = view_in(&config, &npu, None);
-
         let big: Vec<&str> = fleet
             .iter()
             .filter(|model| model.device == Device::Gpu)
             .map(|model| model.name.as_str())
             .collect();
         assert_eq!(big, ["qwen3.8", "inkling", "flint", "qwen27b", "qwen4-35b"]);
-
         let small = fleet
             .iter()
             .filter(|model| model.device == Device::Npu)
@@ -182,14 +184,12 @@ mod tests {
         let config = sandbox_config("states");
         let npu = config.models_dir.clone().unwrap_or_default().join("npu");
         let fleet = view_in(&config, &npu, Some(ModelKey::Qwen4_35B));
-
         let qwen4 = fleet
             .iter()
             .find(|model| model.name == "qwen4-35b")
             .unwrap_or_else(|| panic!("qwen4-35b in the fleet"));
         assert!(qwen4.active);
         assert!(qwen4.serves(Task::Text) && qwen4.serves(Task::Image));
-
         let flash = fleet
             .iter()
             .find(|model| model.name == "qwen3.8")
@@ -202,16 +202,14 @@ mod tests {
     fn an_npu_model_with_files_reads_installed() {
         let config = sandbox_config("npu");
         let npu = config.models_dir.clone().unwrap_or_default().join("npu");
-        std::fs::create_dir_all(npu.join("qwen3.5-2b")).expect("npu model dir");
+        create_dir_all(npu.join("qwen3.5-2b")).expect("npu model dir");
         let fleet = view_in(&config, &npu, None);
-
         let generate = fleet
             .iter()
             .find(|model| model.name == "qwen3.5-2b")
             .unwrap_or_else(|| panic!("qwen3.5-2b in the fleet"));
         assert_eq!(generate.state, FleetState::Installed);
         assert_eq!(generate.device, Device::Npu);
-
         let flux = fleet
             .iter()
             .find(|model| model.name == "flux2-klein-4b")

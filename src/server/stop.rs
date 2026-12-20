@@ -7,7 +7,8 @@ use super::container::STOP_GRACE;
 use crate::{
     cli::output::{info, ok},
     error::AppResult,
-    registry::{MAIN_CONTAINER, MODEL_KEYS, models::ModelKey},
+    podman::{container_rm, container_stop},
+    registry::{MAIN_CONTAINER, MODEL_KEYS, models::ModelKey, resolve_shared_container_model},
     server::{
         SEARCH_CONTAINER, container_exists, container_running, model_stop_name, stop_model,
         stop_search_service
@@ -21,9 +22,7 @@ use crate::{
 /// run. The container's checkpoint decides the name instead.
 fn stop_label(key: ModelKey, container: &str) -> String {
     if container == MAIN_CONTAINER {
-        crate::registry::resolve_shared_container_model()
-            .label()
-            .to_string()
+        resolve_shared_container_model().label().to_string()
     } else {
         key.label().to_string()
     }
@@ -62,13 +61,11 @@ pub async fn stop_server() -> AppResult<()> {
         }
         stop_search_service();
     }
-
     let mut found = false;
     let labels: Vec<String> = MODEL_KEYS
         .iter()
         .map(|key| key.label().to_string())
         .collect();
-
     for (key, container) in model_containers() {
         if container_running(container) {
             found = true;
@@ -77,19 +74,18 @@ pub async fn stop_server() -> AppResult<()> {
                 "Stopping {}...",
                 model_stop_name(container, &label)
             ));
-            crate::podman::container_stop(container, STOP_GRACE)?;
+            container_stop(container, STOP_GRACE)?;
             if container == MAIN_CONTAINER {
                 info(&format!("Removing stopped {label}..."));
-                crate::podman::container_rm(container)?;
+                container_rm(container)?;
             }
         } else if container_exists(container) {
             found = true;
             let label = stop_label(key, container);
             info(&format!("Removing stopped {label}..."));
-            crate::podman::container_rm(container)?;
+            container_rm(container)?;
         }
     }
-
     if !found {
         info(&format!(
             "No running Halogen Flash found (models: {}).",
@@ -97,7 +93,6 @@ pub async fn stop_server() -> AppResult<()> {
         ));
         return Ok(());
     }
-
     ok("Server stopped.");
     Ok(())
 }

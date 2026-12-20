@@ -3,15 +3,22 @@
 
 //! CLI main dispatcher.
 
+use std::fs::create_dir_all;
+
 use crate::{
     cli::{
         args::{Cli, Commands, ConfigCmd, IntegrationsCmd, ModelsCmd, NpuCommand, SearchCommand},
         handlers,
-        output::init_colors
+        output::{init_colors, ok, warn}
     },
-    config::{Config, config_fallback_path, source_path},
+    completions::{install, print},
+    config::{
+        Config, config_fallback_path, loader::generate_api_key, set_private_permissions,
+        source_path
+    },
     error::{AppError, AppResult},
-    registry::models::ModelKey
+    registry::{model_dir, models::ModelKey, upstream::ensure_fresh},
+    setup::writer::write_config
 };
 
 /// Run the CLI.
@@ -22,17 +29,14 @@ use crate::{
 pub async fn run(cli: Cli) -> AppResult<()> {
     let colors = init_colors();
     let cmd = cli.effective_command();
-
     let mut config = load_config_for_cmd(&cmd)?;
-
     if !refreshes_registry_itself(&cmd) {
-        crate::registry::upstream::ensure_fresh(waits_for_first_fetch(&cmd)).await;
+        ensure_fresh(waits_for_first_fetch(&cmd)).await;
     }
-
     match cmd {
         Commands::Version => handlers::version::run().await,
         Commands::Doctor => handlers::doctor::run(),
-        Commands::Profile(profile_cmd) => handlers::profile::run(profile_cmd),
+        Commands::Profile(profile_cmd) => handlers::profile::run(profile_cmd).await,
         Commands::Status(args) => handlers::server::status(&config, args).await,
         Commands::Start => handlers::server::start(&config).await,
         Commands::Stop => handlers::server::stop(&config).await,
@@ -50,14 +54,16 @@ pub async fn run(cli: Cli) -> AppResult<()> {
             npu,
             cli,
             image,
-            yes
+            yes,
+            plan
         } => {
             handlers::setup::upgrade(
                 &mut config,
                 crate::refresh::UpgradeOptions {
                     scopes: upgrade_scopes(&[engine, models, npu, cli]),
                     image_override: image,
-                    yes
+                    yes,
+                    plan
                 }
             )
             .await
@@ -69,6 +75,13 @@ pub async fn run(cli: Cli) -> AppResult<()> {
             timer,
             no_timer
         } => handlers::widget::run(&config, timer, no_timer).await,
+        Commands::Voice {
+            action
+        } => handlers::voice::run(&config, action).await,
+        Commands::Mcp => crate::mcp::run(&config).await,
+        Commands::Learn {
+            force
+        } => handlers::knowledge::run(&config, force).await,
         Commands::Completions(action) => match action {
             crate::cli::args::CompletionsAction::Install {
                 shell
@@ -81,9 +94,9 @@ pub async fn run(cli: Cli) -> AppResult<()> {
                         )
                     });
                 };
-                crate::completions::install(kind)
+                install(kind)
             }
-            other => other.shell().map_or(Ok(()), crate::completions::print)
+            other => other.shell().map_or(Ok(()), print)
         },
         Commands::Config(config_cmd) => match config_cmd {
             crate::cli::args::ConfigCmd::List => handlers::config::list(&config),
@@ -134,10 +147,14 @@ fn upgrade_scopes(flags: &[bool]) -> Vec<crate::refresh::UpgradeScope> {
 
 /// Whether the command refreshes the upstream registry itself.
 ///
-/// The update and upgrade handlers read the upstream with a full refresh of
-/// their own; a background refresh beside them would fetch everything twice.
+/// The update, upgrade, and model list handlers read the upstream with a
+/// full refresh of their own; a background refresh beside them would fetch
+/// everything twice.
 const fn refreshes_registry_itself(cmd: &Commands) -> bool {
-    matches!(cmd, Commands::Update | Commands::Upgrade { .. })
+    matches!(
+        cmd,
+        Commands::Update | Commands::Upgrade { .. } | Commands::Model(ModelsCmd::List { .. })
+    )
 }
 
 /// Whether the command may hold for the first registry fetch.
@@ -166,7 +183,6 @@ fn load_config_for_cmd(cmd: &Commands) -> AppResult<Config> {
     if matches!(cmd, Commands::Init { .. }) {
         return load_config_for_setup();
     }
-
     let needs_config = !matches!(
         cmd,
         Commands::Hook { .. }
@@ -175,6 +191,7 @@ fn load_config_for_cmd(cmd: &Commands) -> AppResult<Config> {
             | Commands::Version
             | Commands::Doctor
             | Commands::System
+            | Commands::Learn { .. }
             | Commands::Stop
             | Commands::Log { .. }
             | Commands::Widget { .. }
@@ -189,7 +206,6 @@ fn load_config_for_cmd(cmd: &Commands) -> AppResult<Config> {
                     )
             )
     );
-
     let source = source_path();
     if source.exists() {
         return Ok(load_readable_config(&source));
@@ -214,7 +230,6 @@ fn load_config_for_cmd(cmd: &Commands) -> AppResult<Config> {
 /// Returns an error when the configuration cannot be loaded.
 fn load_config_for_setup() -> AppResult<Config> {
     let path = source_path();
-
     let mut config = if path.exists() {
         load_readable_config(&path)
     } else {
@@ -238,7 +253,7 @@ fn load_readable_config(path: &std::path::Path) -> Config {
     match Config::load_ignoring_unknown_keys(path) {
         Ok(config) => config,
         Err(error) => {
-            crate::cli::output::warn(&format!(
+            warn(&format!(
                 "The configuration at {} is unusable — the environment is used instead: {error}",
                 path.display()
             ));
@@ -263,7 +278,6 @@ fn load_readable_config(path: &std::path::Path) -> Config {
 /// The configuration the machine runs on.
 fn create_config(path: &std::path::Path) -> AppResult<Config> {
     let mut config = Config::from_environment()?;
-
     if config.bind_host.is_none() {
         config.bind_host = Some("127.0.0.1".to_string());
     }
@@ -271,25 +285,23 @@ fn create_config(path: &std::path::Path) -> AppResult<Config> {
         config.port = Some(Config::DEFAULT_PORT);
     }
     if config.models_dir.is_none() {
-        let dir = crate::registry::model_dir(ModelKey::Qwen, &config);
+        let dir = model_dir(ModelKey::Qwen, &config);
         config.models_dir = Some(dir);
     }
     if config.halogen_image.is_none() {
         config.halogen_image = Some(crate::config::images::HALOGEN_RECOMMENDED_IMAGE.to_string());
     }
     if config.halogen_api_key.is_none() {
-        config.halogen_api_key = Some(crate::config::loader::generate_api_key()?);
+        config.halogen_api_key = Some(generate_api_key()?);
     }
     config.source_path = Some(path.to_path_buf());
-
     if write_machine_config(&config, path).is_ok() {
-        crate::cli::output::ok(&format!(
+        ok(&format!(
             "The settings are in {} now. Change them any time.",
             path.display()
         ));
         return Ok(config);
     }
-
     Ok(config)
 }
 
@@ -305,9 +317,8 @@ fn create_config(path: &std::path::Path) -> AppResult<Config> {
 /// `Ok(())` when the file was written.
 fn write_machine_config(config: &Config, path: &std::path::Path) -> AppResult<()> {
     if let Some(parent) = path.parent() {
-        std::fs::create_dir_all(parent)?;
-        crate::config::set_private_permissions(parent)?;
+        create_dir_all(parent)?;
+        set_private_permissions(parent)?;
     }
-
-    crate::setup::writer::write_config(config)
+    write_config(config)
 }

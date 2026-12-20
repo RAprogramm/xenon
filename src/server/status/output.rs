@@ -7,10 +7,14 @@ use super::query::{
     container_memory, container_status, query_health, query_metrics, query_slots, search_status
 };
 use crate::{
-    config::Config,
+    config::{Config, images::image_version_local},
     error::AppResult,
-    registry::models::ModelKey,
-    server::{last_used_model, running_model_key, server_without_checkpoint},
+    podman::server_version,
+    registry::{model_dir, models::ModelKey, npu::model_size_bytes, upstream::engine_update},
+    server::{
+        last_used_model, metrics::record, resident_sidecars, running_model_key,
+        server_without_checkpoint
+    },
     weights::freshness_for
 };
 
@@ -139,10 +143,8 @@ impl StatusOutput {
         let Some(key) = self.model else {
             return rows;
         };
-
         let npu_only = self.container_status.contains("NPU-only");
         let memory = container_memory(key.container_name());
-
         if !npu_only {
             let stop = if self.npu_sidecars.is_empty() {
                 "xenon start"
@@ -162,7 +164,7 @@ impl StatusOutput {
                 id:           id.clone(),
                 label:        id.clone(),
                 state:        ModelRowState::Served,
-                memory_bytes: crate::registry::npu::model_size_bytes(id),
+                memory_bytes: model_size_bytes(id),
                 stop_command: format!("xenon model npu stop {id}")
             });
         }
@@ -176,7 +178,6 @@ fn npu_only_status(key: ModelKey, status: &str, port: u16, sidecars: Vec<String>
     output.model = Some(key);
     output.container_status = format!("NPU-only ({status})");
     output.npu_sidecars = sidecars;
-
     output
 }
 
@@ -199,9 +200,7 @@ async fn running_status(
     let metrics = metrics.unwrap_or_default();
     let context_used = context_used.unwrap_or(None);
     let sidecars = sidecars?;
-
-    let version = crate::podman::server_version(key.container_name());
-
+    let version = server_version(key.container_name());
     let mut output = StatusOutput::idle(port);
     output.model = Some(key);
     output.container_status = status;
@@ -228,9 +227,7 @@ async fn running_status(
     output.kv_pool_positions = health.kv_pool_positions;
     output.kv_used_positions = metrics.kv_used_positions;
     output.npu_sidecars = sidecars;
-    output.weights_freshness =
-        freshness_for(config, key, &crate::registry::model_dir(key, config))?;
-
+    output.weights_freshness = freshness_for(config, key, &model_dir(key, config))?;
     Ok(output)
 }
 
@@ -238,7 +235,6 @@ async fn running_status(
 fn stopped_status(port: u16) -> StatusOutput {
     let mut output = StatusOutput::idle(port);
     output.container_status = "not running".to_string();
-
     output
 }
 
@@ -253,7 +249,6 @@ fn stopped_report(config: &Config, port: u16, installed_version: Option<String>)
     let mut output = stopped_status(port);
     output.version = installed_version;
     output.update_hint = image_update_hint(config);
-
     output
 }
 
@@ -261,7 +256,6 @@ fn stopped_report(config: &Config, port: u16, installed_version: Option<String>)
 fn bare_server_status(port: u16, status: &str) -> StatusOutput {
     let mut output = StatusOutput::idle(port);
     output.container_status = format!("running without a model ({status})");
-
     output
 }
 
@@ -276,21 +270,17 @@ pub async fn server_status(config: &Config) -> AppResult<StatusOutput> {
     let installed_version = config
         .halogen_image
         .as_deref()
-        .and_then(|image| crate::config::images::image_version_local(image).ok());
-
+        .and_then(|image| image_version_local(image).ok());
     let Some(key) = running_model_key()? else {
         return Ok(stopped_report(config, port, installed_version));
     };
-
     let container = key.container_name();
     let status = container_status(container)?;
-
     if status.is_empty() {
         return Ok(stopped_report(config, port, installed_version));
     }
-
     if server_without_checkpoint(container) {
-        let sidecars = crate::server::resident_sidecars(config).await?;
+        let sidecars = resident_sidecars(config).await?;
         let mut output = if sidecars.is_empty() {
             bare_server_status(port, &status)
         } else {
@@ -300,10 +290,9 @@ pub async fn server_status(config: &Config) -> AppResult<StatusOutput> {
         output.update_hint = image_update_hint(config);
         return Ok(output);
     }
-
     let mut output = running_status(config, key, status, port, &api_key).await?;
     output.update_hint = image_update_hint(config);
-    crate::server::metrics::record(&output);
+    record(&output);
     Ok(output)
 }
 
@@ -312,7 +301,7 @@ pub async fn server_status(config: &Config) -> AppResult<StatusOutput> {
 /// The single source of the verdict lives in the registry; the status only
 /// renders it.
 fn image_update_hint(config: &Config) -> Option<String> {
-    crate::registry::upstream::engine_update(config).available()
+    engine_update(config).available()
 }
 
 #[cfg(test)]

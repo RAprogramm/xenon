@@ -9,8 +9,11 @@ use crate::{
     error::AppResult,
     models::{
         commands::{detail_model, install_model, remove_model, switch_model},
+        status::show,
         table::print_models_table
-    }
+    },
+    npu::execute_npu,
+    server::{last_used_model, running_model_key, stop_server}
 };
 
 /// Run the model command the caller chose.
@@ -54,8 +57,8 @@ pub async fn run(config: &Config, cmd: ModelsCmd, colors: &ColorScheme) -> AppRe
             .await
         }
         ModelsCmd::Restart => restart(config).await,
-        ModelsCmd::Npu(npu_cmd) => crate::npu::execute_npu(config, npu_cmd).await,
-        ModelsCmd::Status => crate::models::status::show(config).await,
+        ModelsCmd::Npu(npu_cmd) => execute_npu(config, npu_cmd).await,
+        ModelsCmd::Status => show(config).await,
         ModelsCmd::Detail {
             model
         } => detail_model(config, model).await
@@ -68,13 +71,15 @@ pub async fn run(config: &Config, cmd: ModelsCmd, colors: &ColorScheme) -> AppRe
 ///
 /// Returns an error when no model exists to restart or the restart fails.
 pub async fn restart(config: &Config) -> AppResult<()> {
-    let running = crate::server::running_model_key()?;
-    let target = running
-        .or_else(crate::server::last_used_model)
-        .ok_or_else(|| crate::error::AppError::Generic {
-            message: "Nothing to restart. Start a model: `xenon model use <model>`".to_string()
-        })?;
-    crate::server::stop_server().await?;
+    let running = running_model_key()?;
+    let target =
+        running
+            .or_else(last_used_model)
+            .ok_or_else(|| crate::error::AppError::Generic {
+                message: "Nothing to restart. Start a model: `xenon model use <model>`"
+                    .to_string()
+            })?;
+    stop_server().await?;
     switch_model(
         config,
         Some(target.to_string()),

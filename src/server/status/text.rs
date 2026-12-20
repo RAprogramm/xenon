@@ -3,6 +3,7 @@
 
 //! How long ago the registry was checked, in words and minutes.
 
+use crate::registry::upstream::load_cache;
 /// Say how long ago the registry was checked, in the unit that reads best.
 ///
 /// # Arguments
@@ -20,7 +21,7 @@ pub fn update_checked_text() -> String {
 /// The age of the last registry check, in minutes, for the machine-readable
 /// report. `None` when the registry was never checked.
 pub fn update_checked_minutes() -> Option<u64> {
-    let cache = crate::registry::upstream::load_cache()?;
+    let cache = load_cache()?;
     let now = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map_or(0, |moment| moment.as_secs());

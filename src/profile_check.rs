@@ -10,8 +10,10 @@
 //! policy: it says what the upstream refuses and what the upstream warns
 //! about, and leaves taste to the user.
 
+use std::fs::read_to_string;
+
 use crate::{
-    model_catalog::{Rule, memory_gib},
+    model_catalog::{Rule, info, memory_gib, rule_violations},
     profile::Profile,
     registry::models::ModelKey
 };
@@ -23,9 +25,11 @@ const HOST_RESERVE_GIB: f64 = 20.0;
 /// cache, in KiB. `None` means the upstream publishes no constant and the
 /// server sizes the pool itself.
 #[derive(Debug, Clone, Copy)]
-struct PositionCost {
-    normal: Option<f64>,
-    kv8:    Option<f64>
+pub struct PositionCost {
+    /// Normal (16-bit) cache position cost in KiB.
+    pub normal: Option<f64>,
+    /// 8-bit cache position cost in KiB.
+    pub kv8:    Option<f64>
 }
 
 const POSITIONS: &[(&str, PositionCost)] = &[
@@ -150,7 +154,8 @@ fn positions_f64(positions: u64) -> f64 {
 }
 
 /// The position cost of one big model.
-fn position_cost(key: ModelKey) -> PositionCost {
+#[must_use]
+pub fn position_cost(key: ModelKey) -> PositionCost {
     POSITIONS
         .iter()
         .find(|(name, _)| *name == key.as_str())
@@ -165,14 +170,13 @@ fn position_cost(key: ModelKey) -> PositionCost {
 
 /// The resident weights of one big model, from its model page.
 fn weights_gib(key: ModelKey) -> Option<f64> {
-    crate::model_catalog::info(key.as_str()).map(|entry| entry.gib)
+    info(key.as_str()).map(|entry| entry.gib)
 }
 
 /// Check one profile against a machine with `host_total_gib` of memory.
 #[must_use]
 pub fn check(profile: &Profile, host_total_gib: f64) -> Report {
     let mut report = Report::default();
-
     let Ok(key) = profile.model.key.parse::<ModelKey>() else {
         report.findings.push(Finding::error(format!(
             "`{}` is not a model this machine serves; name one of the registry keys",
@@ -180,7 +184,6 @@ pub fn check(profile: &Profile, host_total_gib: f64) -> Report {
         )));
         return report;
     };
-
     check_npu(profile, &mut report);
     check_context(key, profile, &mut report);
     check_caps(profile, &mut report);
@@ -231,7 +234,7 @@ pub fn cache_reset_hint(
 
 /// The filesystem type a path sits on, from the kernel's mount table.
 fn filesystem_of(path: &str) -> Option<String> {
-    let mounts = std::fs::read_to_string("/proc/mounts").ok()?;
+    let mounts = read_to_string("/proc/mounts").ok()?;
     let target = std::path::Path::new(path);
     mounts
         .lines()
@@ -264,7 +267,7 @@ fn check_npu(profile: &Profile, report: &mut Report) {
     if profile.npu.models.is_empty() {
         return;
     }
-    for violation in crate::model_catalog::rule_violations(&profile.npu.models) {
+    for violation in rule_violations(&profile.npu.models) {
         match violation {
             Rule::Unknown(name) => report.findings.push(Finding::error(format!(
                 "`{name}` is not a model the upstream serves; name a catalog model or a path under /models"
@@ -411,7 +414,6 @@ fn check_budget(key: ModelKey, profile: &Profile, host_total_gib: f64, report: &
     } else {
         cost.normal
     };
-
     let pool = chosen.map(|kib| positions_f64(positions) * kib / (1024.0 * 1024.0));
     if kv8 && cost.kv8.is_none() && cost.normal.is_some() {
         report.findings.push(Finding::warning(format!(
@@ -425,13 +427,11 @@ fn check_budget(key: ModelKey, profile: &Profile, host_total_gib: f64, report: &
             key.as_str()
         )));
     }
-
     let max_tok = profile.model.max_tok.unwrap_or(32_768);
     let working = 12.6 * f64::from(max_tok) / 32_768.0;
     let (npu, unknown) = memory_gib(&profile.npu.models);
     let host_left =
         host_total_gib - weights - pool.unwrap_or(0.0) - working - npu - HOST_RESERVE_GIB;
-
     if host_left < 0.0 {
         report.findings.push(Finding::error(format!(
             "the profile needs more than the machine holds: {:.1} GiB of weights + {:.1} pool + {:.1} working + {:.1} NPU + {HOST_RESERVE_GIB} reserve against {host_total_gib:.1} GiB",
@@ -445,7 +445,6 @@ fn check_budget(key: ModelKey, profile: &Profile, host_total_gib: f64, report: &
             "only {host_left:.1} GiB left for everything else: past about 10 GiB the lookup table pages in from disk on every long prompt; the desktop's share comes out of the same number"
         )));
     }
-
     let per_session = ctx + 8_192;
     if let Some(slots) = profile.model.kv_slots {
         let needed = f64::from(slots) * positions_f64(per_session);
@@ -455,7 +454,6 @@ fn check_budget(key: ModelKey, profile: &Profile, host_total_gib: f64, report: &
             )));
         }
     }
-
     report.budget = Some(Budget {
         weights_gib: weights,
         pool_gib: pool,
@@ -640,7 +638,6 @@ mod tests {
         p.cache_dir = Some("/models/cache".to_string());
         let hint = cache_reset_hint(&p, Some(262_144), None, p.cache_dir.as_deref());
         assert!(hint.is_some_and(|text| text.contains("not reused")));
-
         assert!(
             cache_reset_hint(&p, Some(1_048_576), None, p.cache_dir.as_deref()).is_none(),
             "the same context keeps the subtree"
@@ -657,11 +654,9 @@ mod tests {
         warn_volatile_cache_dir("/cache", Some("tmpfs".to_string()), &mut report);
         assert_eq!(report.findings.len(), 1);
         assert!(report.findings[0].text.contains("tmpfs"));
-
         let mut report = Report::default();
         warn_volatile_cache_dir("/cache", Some("ext4".to_string()), &mut report);
         assert_eq!(report.findings.len(), 0);
-
         let mut report = Report::default();
         warn_volatile_cache_dir("/cache", None, &mut report);
         assert_eq!(report.findings.len(), 0);

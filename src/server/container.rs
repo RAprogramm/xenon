@@ -3,7 +3,13 @@
 
 //! Container-level server operations — stop, sidecar models.
 
-use crate::{config::Config, error::AppResult};
+use crate::{
+    config::Config,
+    error::AppResult,
+    http::{client_with_timeout, get_json},
+    podman::{container_stop, stop_search_service},
+    registry::npu::npu_models
+};
 
 /// Grace period for model stop (seconds).
 pub const STOP_GRACE: u32 = 60;
@@ -14,8 +20,8 @@ pub const STOP_GRACE: u32 = 60;
 ///
 /// Returns an error when the operation fails.
 pub fn stop_model(container_name: &str) -> AppResult<()> {
-    crate::podman::stop_search_service();
-    crate::podman::container_stop(container_name, STOP_GRACE)
+    stop_search_service();
+    container_stop(container_name, STOP_GRACE)
 }
 
 /// The sidecar models the NPU engine keeps resident right now.
@@ -43,15 +49,11 @@ pub fn stop_model(container_name: &str) -> AppResult<()> {
 pub async fn resident_sidecars(config: &Config) -> AppResult<Vec<String>> {
     let port = config.server_port();
     let api_key = config.api_key_or_empty();
-
-    let client = crate::http::client_with_timeout(std::time::Duration::from_secs(5))?;
+    let client = client_with_timeout(std::time::Duration::from_secs(5))?;
     let health_url = format!("http://127.0.0.1:{port}/health");
-    let Ok(health) =
-        crate::http::get_json::<serde_json::Value>(&client, &health_url, &api_key).await
-    else {
+    let Ok(health) = get_json::<serde_json::Value>(&client, &health_url, &api_key).await else {
         return Ok(Vec::new());
     };
-
     if let Some(loaded) = health
         .get("npu")
         .and_then(|npu| npu.get("loaded"))
@@ -63,30 +65,24 @@ pub async fn resident_sidecars(config: &Config) -> AppResult<Vec<String>> {
             .map(String::from)
             .collect());
     }
-
     let Some(main_model) = health.get("model").and_then(serde_json::Value::as_str) else {
         return Ok(Vec::new());
     };
-
     let url = format!("http://127.0.0.1:{port}/v1/models");
-    let Ok(json) = crate::http::get_json::<serde_json::Value>(&client, &url, &api_key).await
-    else {
+    let Ok(json) = get_json::<serde_json::Value>(&client, &url, &api_key).await else {
         return Ok(Vec::new());
     };
-
     let mut sidecars = Vec::new();
     if let Some(data) = json.get("data").and_then(serde_json::Value::as_array) {
         for model in data {
             if let Some(id) = model.get("id").and_then(serde_json::Value::as_str) {
-                let configured = crate::registry::npu::npu_models(config)
-                    .is_some_and(|named| named.contains(id));
+                let configured = npu_models(config).is_some_and(|named| named.contains(id));
                 if main_model != id || configured {
                     sidecars.push(id.to_string());
                 }
             }
         }
     }
-
     Ok(sidecars)
 }
 

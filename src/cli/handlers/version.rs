@@ -6,8 +6,9 @@
 
 use crate::{
     cli::output::{ago_text, field, heading, hint, ok, scheme, warn},
-    config::Config,
+    config::{Config, images::tag_of, load_machine_settings, state::last_upgrade},
     error::AppResult,
+    http::get,
     registry::upstream
 };
 
@@ -26,9 +27,7 @@ pub async fn run() -> AppResult<()> {
     let colors = scheme();
     heading(colors, "Versions");
     println!();
-
-    let config = crate::config::load_machine_settings();
-
+    let config = load_machine_settings();
     let staleness = crate::dev::install::staleness();
     match staleness {
         Some(reason) => warn(&format!("CLI: {reason}")),
@@ -37,26 +36,23 @@ pub async fn run() -> AppResult<()> {
             env!("CARGO_PKG_VERSION")
         ))
     }
-
     let cached = upstream::current();
     let upstream_latest = cached.latest_stable_version();
     let check_age = upstream::load_cache().map(|cache| {
         let minutes = upstream::now_secs().saturating_sub(cache.fetched_at) / 60;
         ago_text(minutes)
     });
-
     let pinned = config.as_ref().and_then(|config| {
         config
             .halogen_image
             .as_deref()
-            .map(crate::config::images::tag_of)
+            .map(tag_of)
             .map(String::from)
     });
     let running = match &config {
         Some(config) => running_engine_version(config).await,
         None => None
     };
-
     let mut parts: Vec<String> = Vec::new();
     match (&running, &pinned) {
         (Some(run), pinned) => {
@@ -81,22 +77,18 @@ pub async fn run() -> AppResult<()> {
             warn(&parts.join(" · "));
         }
     }
-
     if let Some(check_age) = check_age {
         field("Update check", &format!("{check_age} ago"));
     } else {
         field("Update check", "never — run `xenon update`");
     }
-
-    match crate::config::state::last_upgrade() {
+    match last_upgrade() {
         Some(record) => field("Last upgrade", &record),
         None => field("Last upgrade", "not recorded — run `xenon upgrade`")
     }
-
     if !cached.npu.is_empty() {
         field("NPU catalog", &format!("{} models", cached.npu.len()));
     }
-
     println!();
     hint("What is new: `xenon update` · apply it: `xenon upgrade`");
     Ok(())
@@ -106,9 +98,7 @@ pub async fn run() -> AppResult<()> {
 async fn running_engine_version(config: &Config) -> Option<String> {
     let client = reqwest::Client::new();
     let url = format!("http://127.0.0.1:{}/health", config.server_port());
-    let response = crate::http::get(&client, &url, &config.api_key_or_empty())
-        .await
-        .ok()?;
+    let response = get(&client, &url, &config.api_key_or_empty()).await.ok()?;
     let payload: serde_json::Value = response.json().await.ok()?;
     payload
         .get("version")

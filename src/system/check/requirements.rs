@@ -24,7 +24,6 @@ pub fn processor_requirement(info: &MachineInfo) -> Requirement {
     let model = info.cpu.model.clone();
     let found = format!("{} ({} threads)", model, info.cpu.threads);
     let wanted = model.to_lowercase().contains("ryzen ai max");
-
     if wanted {
         return Requirement {
             name: "Processor",
@@ -33,7 +32,6 @@ pub fn processor_requirement(info: &MachineInfo) -> Requirement {
             fix: None
         };
     }
-
     Requirement {
         name: "Processor",
         found,
@@ -49,7 +47,6 @@ pub fn processor_requirement(info: &MachineInfo) -> Requirement {
 pub fn memory_requirement(info: &MachineInfo) -> Requirement {
     let total = gibibytes(info.memory.total);
     let found = format!("{total} GiB");
-
     if total < MINIMUM_MEMORY_GIB {
         return Requirement {
             name: "Memory",
@@ -60,7 +57,6 @@ pub fn memory_requirement(info: &MachineInfo) -> Requirement {
             ))
         };
     }
-
     let state = if total < LARGE_MODEL_MEMORY_GIB {
         State::Warning
     } else {
@@ -73,7 +69,6 @@ pub fn memory_requirement(info: &MachineInfo) -> Requirement {
     } else {
         None
     };
-
     Requirement {
         name: "Memory",
         found,
@@ -92,7 +87,6 @@ pub fn graphics_requirement(info: &MachineInfo) -> Requirement {
             fix:   Some("the engine needs an AMD card with the amdgpu driver".to_string())
         };
     };
-
     let unified = gibibytes(gpu.gtt_total);
     let found = format!("{} · {unified} GiB unified", gpu.name);
     let state = if gpu.driver != "amdgpu" {
@@ -112,7 +106,6 @@ pub fn graphics_requirement(info: &MachineInfo) -> Requirement {
             "the engine maps the model into the unified memory; add {PARAM_GTT_SIZE} to the kernel command line for {LARGE_MODEL_MEMORY_GIB} GiB"
         ))
     };
-
     Requirement {
         name: "Graphics",
         found,
@@ -135,7 +128,6 @@ pub fn accelerator_requirement(info: &MachineInfo) -> Requirement {
                     "the small models need the XDNA accelerator; add {PARAM_IOMMU} to the kernel command line"
                 )
             };
-
             Requirement {
                 name: "Accelerator",
                 found: "no XDNA device".to_string(),
@@ -156,7 +148,6 @@ pub fn accelerator_requirement(info: &MachineInfo) -> Requirement {
 pub fn kernel_requirement(info: &MachineInfo) -> Requirement {
     let release = info.kernel.release.clone();
     let found = release.clone();
-
     match kernel_version(&release) {
         Some((major, minor)) if kernel_ok(major, minor) => Requirement {
             name: "Kernel",
@@ -190,9 +181,7 @@ pub fn parameters_requirement(info: &MachineInfo) -> Requirement {
     } else {
         parameters.join(" ")
     };
-
     let cmdline = parameters.join(" ");
-
     let mut missing: Vec<String> = Vec::new();
     if !cmdline_has_passthrough(&cmdline) {
         missing.push(PARAM_IOMMU.to_string());
@@ -200,7 +189,6 @@ pub fn parameters_requirement(info: &MachineInfo) -> Requirement {
     if !(cmdline_has_ttm(&cmdline) && cmdline_has_gtt(&cmdline)) {
         missing.push(format!("{PARAM_TTM} {PARAM_GTT_SIZE}"));
     }
-
     if cmdline_hides_npu(&cmdline) {
         return Requirement {
             name: "Kernel parameters",
@@ -211,7 +199,6 @@ pub fn parameters_requirement(info: &MachineInfo) -> Requirement {
             ))
         };
     }
-
     if missing.is_empty() {
         return Requirement {
             name: "Kernel parameters",
@@ -220,7 +207,6 @@ pub fn parameters_requirement(info: &MachineInfo) -> Requirement {
             fix: None
         };
     }
-
     Requirement {
         name: "Kernel parameters",
         found,

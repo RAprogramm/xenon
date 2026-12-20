@@ -6,7 +6,12 @@
 use crate::{
     cli::args::{HookKind, IntegrationsCmd, OpencodeAction},
     config::Config,
-    error::AppResult
+    error::AppResult,
+    integrations::{
+        claude::sync_claude_config,
+        install::{install_all, status},
+        opencode::sync_opencode_config
+    }
 };
 
 /// Run the integration command the caller chose.
@@ -16,10 +21,10 @@ use crate::{
 /// Returns an error when the integration cannot be installed or written.
 pub fn run(config: &Config, cmd: IntegrationsCmd) -> AppResult<()> {
     match cmd {
-        IntegrationsCmd::Install => crate::integrations::install::install_all(),
-        IntegrationsCmd::Status => crate::integrations::install::status(),
+        IntegrationsCmd::Install => install_all(),
+        IntegrationsCmd::Status => status(),
         IntegrationsCmd::Claude => {
-            crate::integrations::claude::sync_claude_config(config)?;
+            sync_claude_config(config)?;
             Ok(())
         }
         IntegrationsCmd::Opencode {
@@ -32,11 +37,7 @@ pub fn run(config: &Config, cmd: IntegrationsCmd) -> AppResult<()> {
                 }
                 OpencodeAction::Remove => crate::integrations::opencode::SyncAction::Remove
             };
-            crate::integrations::opencode::sync_opencode_config(
-                config,
-                sync_action,
-                model.as_deref()
-            )?;
+            sync_opencode_config(config, sync_action, model.as_deref())?;
             Ok(())
         }
     }

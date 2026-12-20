@@ -5,6 +5,7 @@
 
 use std::{
     collections::BTreeMap,
+    fs::{create_dir_all, read_to_string, write},
     path::PathBuf,
     sync::{OnceLock, RwLock},
     time::{SystemTime, UNIX_EPOCH}
@@ -12,6 +13,7 @@ use std::{
 
 use super::model::{IMAGE_REPOSITORY, UpstreamImage, UpstreamModel, UpstreamRegistry};
 use crate::{
+    cli::output::warn,
     error::{AppError, AppResult},
     paths::cache_dir
 };
@@ -57,11 +59,10 @@ fn initial_registry() -> UpstreamRegistry {
     if let Some(cached) = load_cache() {
         return cached;
     }
-
     match embedded() {
         Ok(snapshot) => snapshot,
         Err(error) => {
-            crate::cli::output::warn(&format!(
+            warn(&format!(
                 "The upstream snapshot inside this binary is unusable: {error}"
             ));
             empty_registry()
@@ -101,7 +102,7 @@ fn cache_path() -> PathBuf {
 /// Read the cached answer.
 #[must_use]
 pub fn load_cache() -> Option<UpstreamRegistry> {
-    let content = std::fs::read_to_string(cache_path()).ok()?;
+    let content = read_to_string(cache_path()).ok()?;
     serde_json::from_str(&content).ok()
 }
 
@@ -145,10 +146,10 @@ pub fn has_cache() -> bool {
 pub fn save_cache(registry: &UpstreamRegistry) -> AppResult<()> {
     let path = cache_path();
     if let Some(parent) = path.parent() {
-        std::fs::create_dir_all(parent)?;
+        create_dir_all(parent)?;
     }
     let json = serde_json::to_string_pretty(registry)?;
-    std::fs::write(path, json)?;
+    write(path, json)?;
     Ok(())
 }
 

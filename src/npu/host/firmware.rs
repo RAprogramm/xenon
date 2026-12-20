@@ -3,11 +3,13 @@
 
 //! Firmware and fabric clock state of the NPU cards.
 
+use std::fs::{read_dir, read_to_string};
+
+use crate::system::machine::card_dirs;
 /// Report the firmware the NPU needs.
 pub fn print_firmware() {
     use crate::cli::output::{field, scheme};
     let colors = scheme();
-
     let firmware_dir = "/lib/firmware/amdnpu";
     if !std::path::Path::new(firmware_dir).exists() {
         field(
@@ -16,7 +18,6 @@ pub fn print_firmware() {
         );
         return;
     }
-
     let count = count_files(firmware_dir);
     field(
         "Firmware",
@@ -39,10 +40,9 @@ pub fn print_firmware() {
 /// The NPU firmware sits in per-device subfolders, so a top-level count
 /// reads zero even when the driver's firmware is all there.
 fn count_files(root: &str) -> usize {
-    let Ok(entries) = std::fs::read_dir(root) else {
+    let Ok(entries) = read_dir(root) else {
         return 0;
     };
-
     let mut total = 0;
     for entry in entries.flatten() {
         let Ok(kind) = entry.file_type() else {
@@ -69,9 +69,9 @@ fn count_files(root: &str) -> usize {
 /// The contents of the file of the first card that has it, or `None` when no
 /// card does.
 fn first_card_sysfs_file(name: &str) -> Option<String> {
-    crate::system::machine::card_dirs()
+    card_dirs()
         .into_iter()
-        .find_map(|card| std::fs::read_to_string(card.join("device").join(name)).ok())
+        .find_map(|card| read_to_string(card.join("device").join(name)).ok())
 }
 
 /// One level of the fabric clock control, parsed.
@@ -115,7 +115,6 @@ pub fn fabric_clock_top() -> Option<FclkLevel> {
 pub fn print_fabric_clock(top: Option<FclkLevel>) {
     let perf = first_card_sysfs_file("power_dpm_force_performance_level")
         .map(|text| text.trim().to_string());
-
     let colors = crate::cli::output::scheme();
     let fabric_status = top.map_or_else(
         || colors.colorize("red", "no control under /sys/class/drm"),

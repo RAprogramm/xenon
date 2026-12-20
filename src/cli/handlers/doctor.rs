@@ -3,8 +3,11 @@
 
 //! The doctor command: the host checks a start depends on.
 
+use std::process::exit;
+
 use crate::{
     cli::output::{ok, scheme, warn},
+    config::load_machine_settings,
     error::AppResult,
     system::doctor::{self, Level}
 };
@@ -18,10 +21,9 @@ use crate::{
 ///
 /// Returns an error only when the report cannot be printed.
 pub fn run() -> AppResult<()> {
-    let config = crate::config::load_machine_settings();
+    let config = load_machine_settings();
     let checks = doctor::run(config.as_ref());
     let colors = scheme();
-
     let failed = checks
         .iter()
         .filter(|check| check.level == Level::Fail)
@@ -30,7 +32,6 @@ pub fn run() -> AppResult<()> {
         .iter()
         .filter(|check| check.level == Level::Warn)
         .count();
-
     for check in &checks {
         let mark = match check.level {
             Level::Ok => colors.colorize("green", "✓"),
@@ -39,13 +40,12 @@ pub fn run() -> AppResult<()> {
         };
         println!("{mark} {:<14} {}", check.name, check.detail);
     }
-
     println!();
     if failed > 0 {
         warn(&format!(
             "{failed} failed, {warned} warned — fix what is marked ✗ before starting."
         ));
-        std::process::exit(1);
+        exit(1);
     }
     if warned > 0 {
         warn(&format!(

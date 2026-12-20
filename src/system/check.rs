@@ -8,6 +8,7 @@
 //! requirement is checked before the engine starts, and every failed
 //! requirement names the way to fix it.
 
+use crate::cli::output::warn;
 mod device;
 mod model;
 mod params;
@@ -52,7 +53,6 @@ pub fn check(info: &MachineInfo) -> MachineCheck {
         access_requirement(),
         runtime_requirement(info),
     ];
-
     MachineCheck {
         requirements
     }
@@ -72,26 +72,22 @@ pub fn check(info: &MachineInfo) -> MachineCheck {
 /// Returns an error when the machine misses a requirement the engine needs.
 pub fn enforce(info: &MachineInfo) -> AppResult<()> {
     let result = check(info);
-
     if result.ready() {
         return Ok(());
     }
-
     let missing: Vec<&Requirement> = result
         .requirements
         .iter()
         .filter(|requirement| requirement.state == State::Missing)
         .collect();
-
-    crate::cli::output::warn("This machine cannot run Halogen Flash yet:");
+    warn("This machine cannot run Halogen Flash yet:");
     for requirement in &missing {
-        crate::cli::output::warn(&format!("  {} — {}", requirement.name, requirement.found));
+        warn(&format!("  {} — {}", requirement.name, requirement.found));
         if let Some(fix) = &requirement.fix {
             crate::cli::output::info(&format!("    {fix}"));
         }
     }
     crate::cli::output::info("Run `xenon system` for the full report.");
-
     Err(AppError::Generic {
         message: format!(
             "{} requirement(s) are missing — run `xenon system`",
@@ -151,7 +147,6 @@ mod tests {
     #[test]
     fn a_ready_machine_meets_every_requirement() {
         let result = check(&machine());
-
         assert!(result.ready());
         assert!(result.failures().is_empty());
     }
@@ -160,9 +155,7 @@ mod tests {
     fn a_small_memory_blocks_the_engine() {
         let mut info = machine();
         info.memory.total = 8 * 1024 * 1024 * 1024;
-
         let result = check(&info);
-
         assert!(!result.ready());
         assert!(
             result
@@ -176,9 +169,7 @@ mod tests {
     fn an_old_kernel_blocks_the_engine() {
         let mut info = machine();
         info.kernel.release = "6.12.0".to_string();
-
         let result = check(&info);
-
         assert!(!result.ready());
         assert!(
             result
@@ -192,9 +183,7 @@ mod tests {
     fn a_missing_accelerator_is_only_a_warning() {
         let mut info = machine();
         info.npu = None;
-
         let result = check(&info);
-
         assert!(result.ready());
         assert!(
             result

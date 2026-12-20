@@ -3,12 +3,16 @@
 
 //! Preflight checks — tools, sudo, GPU access, kernel, kernel params.
 
-use std::process::Command;
+use std::{fs::read_to_string, process::Command};
 
 use crate::{
     cli::output::{have, heading, ok, scheme},
     error::{AppError, AppResult},
-    system::check::{PARAM_GTT_SIZE, PARAM_IOMMU, PARAM_IOMMU_OFF, PARAM_TTM}
+    system::check::{
+        PARAM_GTT_SIZE, PARAM_IOMMU, PARAM_IOMMU_OFF, PARAM_TTM, cmdline_has_gtt,
+        cmdline_has_passthrough, cmdline_has_ttm, cmdline_hides_npu, device_access, kernel_ok,
+        kernel_version
+    }
 };
 
 /// Run all preflight checks.
@@ -18,17 +22,11 @@ use crate::{
 /// Returns an error when the operation fails.
 pub fn run_preflight() -> AppResult<()> {
     heading(scheme(), "Preflight");
-
     check_tools()?;
-
     check_sudo()?;
-
     check_gpu_access()?;
-
     check_kernel_version()?;
-
     check_kernel_params()?;
-
     ok("Every preflight check passed.");
     Ok(())
 }
@@ -39,7 +37,6 @@ fn check_tools() -> AppResult<()> {
         ("curl", "downloads and API calls"),
         ("podman", "container runtime")
     ];
-
     for (tool, purpose) in tools {
         if have(tool) {
             ok(&format!("{tool} — {purpose}"));
@@ -65,9 +62,7 @@ fn check_sudo() -> AppResult<()> {
                 Then log out, log back in, and run `xenon setup` again.".to_string(),
         });
     }
-
     let status = Command::new("sudo").arg("-v").status()?;
-
     if !status.success() {
         return Err(AppError::Generic {
             message:
@@ -75,28 +70,23 @@ fn check_sudo() -> AppResult<()> {
                     .to_string()
         });
     }
-
     ok("sudo — available");
     Ok(())
 }
 
 fn check_gpu_access() -> AppResult<()> {
     use crate::cli::output::{ok, warn};
-
-    let access = crate::system::check::device_access();
-
+    let access = device_access();
     if access.kfd {
         ok("/dev/kfd — accessible");
     } else {
         warn("/dev/kfd — not accessible");
     }
-
     if access.render {
         ok("/dev/dri/render* — accessible");
     } else {
         warn("/dev/dri/render* — not accessible");
     }
-
     if !access.complete() {
         warn(
             "The graphics device is out of reach. Your user is probably not in the 'render' and 'video' groups."
@@ -108,26 +98,19 @@ fn check_gpu_access() -> AppResult<()> {
                 .to_string()
         });
     }
-
     Ok(())
 }
 
 fn check_kernel_version() -> AppResult<()> {
     use crate::cli::output::{ok, warn};
-
     let output = Command::new("uname").args(["-r"]).output()?;
-
     let version_str = String::from_utf8_lossy(&output.stdout).trim().to_string();
-
-    let (major, minor) =
-        crate::system::check::kernel_version(&version_str).ok_or_else(|| AppError::Generic {
-            message: format!("Could not parse kernel version: {version_str}")
-        })?;
-
+    let (major, minor) = kernel_version(&version_str).ok_or_else(|| AppError::Generic {
+        message: format!("Could not parse kernel version: {version_str}")
+    })?;
     let minimum = crate::system::check::MINIMUM_KERNEL;
     let minimum_text = format!("{}.{}", minimum.0, minimum.1);
-    let enough = crate::system::check::kernel_ok(major, minor);
-
+    let enough = kernel_ok(major, minor);
     if enough {
         ok(&format!(
             "Kernel {major}.{minor} — the minimum is {minimum_text}"
@@ -148,40 +131,33 @@ fn check_kernel_version() -> AppResult<()> {
             )
         });
     }
-
     Ok(())
 }
 
 fn check_kernel_params() -> AppResult<()> {
     use crate::cli::output::{ok, warn};
-
-    let cmdline = std::fs::read_to_string("/proc/cmdline")?;
+    let cmdline = read_to_string("/proc/cmdline")?;
     let mut issues: Vec<String> = Vec::new();
-
-    if crate::system::check::cmdline_hides_npu(&cmdline) {
+    if cmdline_hides_npu(&cmdline) {
         issues.push(format!(
             "{PARAM_IOMMU_OFF} hides the NPU from its driver — use {PARAM_IOMMU}"
         ));
     }
-
-    if !crate::system::check::cmdline_has_passthrough(&cmdline) {
+    if !cmdline_has_passthrough(&cmdline) {
         issues.push(format!(
             "IOMMU passthrough is off — add {PARAM_IOMMU} for the best speed and NPU access"
         ));
     }
-
-    if !crate::system::check::cmdline_has_ttm(&cmdline) {
+    if !cmdline_has_ttm(&cmdline) {
         issues.push(format!(
             "ttm.pages_limit is not set — add {PARAM_TTM} (120 GiB for a 128 GB machine)"
         ));
     }
-
-    if !crate::system::check::cmdline_has_gtt(&cmdline) {
+    if !cmdline_has_gtt(&cmdline) {
         issues.push(format!(
             "amdgpu.gttsize is not set — add {PARAM_GTT_SIZE} (120 GiB)"
         ));
     }
-
     if issues.is_empty() {
         ok("Every recommended kernel parameter is in place.");
     } else {
@@ -191,6 +167,5 @@ fn check_kernel_params() -> AppResult<()> {
         }
         warn("`xenon setup` can add them; the machine needs a restart after that.");
     }
-
     Ok(())
 }

@@ -3,7 +3,12 @@
 
 //! The command that reads the machine and checks it against the engine.
 
-use crate::{config::Config, error::AppResult};
+use crate::{
+    cli::output::{hint, scheme},
+    config::Config,
+    error::AppResult,
+    system::report::{detect_and_check, print_system}
+};
 
 /// Show what this machine is made of and whether it can run the engine.
 ///
@@ -11,13 +16,9 @@ use crate::{config::Config, error::AppResult};
 ///
 /// Returns an error when the machine cannot be read.
 pub fn system(config: &Config) -> AppResult<()> {
-    let colors = crate::cli::output::scheme();
-    let (info, result) = crate::system::report::detect_and_check(config.models_dir.as_deref());
-
-    crate::system::report::print_system(&info, &result, colors);
-
-    crate::cli::output::hint(
-        "Next: set the machine up — `xenon init --yes`, the server — `xenon status`"
-    );
+    let colors = scheme();
+    let (info, result) = detect_and_check(config.models_dir.as_deref());
+    print_system(&info, &result, colors);
+    hint("Next: set the machine up — `xenon init --yes`, the server — `xenon status`");
     Ok(())
 }

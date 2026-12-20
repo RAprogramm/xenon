@@ -3,7 +3,10 @@
 
 //! The configuration type and the accessors over its fields.
 
-use std::path::{Path, PathBuf};
+use std::{
+    env::var,
+    path::{Path, PathBuf}
+};
 
 use serde::{Deserialize, Serialize};
 
@@ -201,6 +204,35 @@ pub struct Config {
     pub halogen_record_text: Option<String>,
     pub halogen_record_apis: Option<String>,
 
+    /// The widget refresh intervals in seconds
+    pub widget_open_secs:   Option<u64>,
+    pub widget_closed_secs: Option<u64>,
+
+    /// The voice and research settings: the wake word the daemon answers
+    /// to, the speaking voice, whether learn researches the upstream, and
+    /// the analyst model
+    pub wake_word: Option<String>,
+    pub voice:     Option<String>,
+
+    /// The audio devices the voice loop pins by name, and the language
+    /// the transcription is asked for
+    pub voice_input_device:  Option<String>,
+    pub voice_output_device: Option<String>,
+    pub asr_language:        Option<String>,
+
+    /// The seconds the assistant stays open for a follow-up after a
+    /// reply; zero keeps the dialogue open until the stop word
+    pub follow_up_secs: Option<u64>,
+
+    /// The patience after the last word before the turn ends, and whether
+    /// a person talking over the reply cuts it off
+    pub voice_silence_ms:    Option<u64>,
+    pub voice_min_record_ms: Option<u64>,
+    pub barge_in:            Option<bool>,
+    pub barge_delay_ms:      Option<u64>,
+    pub learn_upstream:      Option<bool>,
+    pub learn_analyst:       Option<String>,
+
     /// Source file path (for debugging)
     #[serde(skip)]
     pub source_path: Option<PathBuf>
@@ -226,7 +258,7 @@ impl Config {
     pub fn from_environment() -> AppResult<Self> {
         let mut config = Self::default();
         for key in fields::all_keys() {
-            let Ok(value) = std::env::var(key) else {
+            let Ok(value) = var(key) else {
                 continue;
             };
             loader::set_config_field(&mut config, key, &value, "environment")?;
@@ -254,7 +286,7 @@ impl Config {
 
     /// Get a setting with precedence: env var > config file > default.
     pub fn get<T: std::str::FromStr>(&self, key: &str, env_key: &str, default: T) -> T {
-        if let Ok(val) = std::env::var(env_key)
+        if let Ok(val) = var(env_key)
             && let Ok(parsed) = val.parse()
         {
             return parsed;
@@ -267,7 +299,7 @@ impl Config {
     /// Get a string setting with precedence.
     #[must_use]
     pub fn get_string(&self, key: &str, env_key: &str, default: &str) -> String {
-        if let Ok(val) = std::env::var(env_key)
+        if let Ok(val) = var(env_key)
             && !val.is_empty()
         {
             return val;
@@ -305,7 +337,7 @@ impl Config {
     /// Get a bool setting with precedence.
     #[must_use]
     pub fn get_bool(&self, key: &str, env_key: &str, default: bool) -> bool {
-        if let Ok(val) = std::env::var(env_key) {
+        if let Ok(val) = var(env_key) {
             let parsed = match val.as_str() {
                 "1" | "true" | "yes" | "on" => Some(true),
                 "0" | "false" | "no" | "off" => Some(false),
@@ -425,7 +457,6 @@ mod tests {
         .unwrap();
         writeln!(file, "MODELS_DIR=/home/user/models/halogen/qwen").unwrap();
         file.flush().unwrap();
-
         let config = Config::load(file.path()).unwrap();
         assert_eq!(config.bind_host, Some("127.0.0.1".to_string()));
         assert_eq!(config.port, Some(8731));
@@ -440,7 +471,6 @@ mod tests {
         let mut file = NamedTempFile::new().unwrap();
         writeln!(file, "UNKNOWN_KEY=value").unwrap();
         file.flush().unwrap();
-
         let result = Config::load(file.path());
         assert!(matches!(result, Err(AppError::UnknownKey { .. })));
     }
@@ -449,7 +479,6 @@ mod tests {
     fn test_validate_for_start() {
         let mut config = Config::default();
         assert!(config.validate_for_start().is_err());
-
         config.halogen_image = Some("test:image".to_string());
         config.port = Some(8731);
         config.bind_host = Some("127.0.0.1".to_string());

@@ -3,12 +3,17 @@
 
 //! NPU autostart management
 
-use std::path::PathBuf;
+use std::{
+    env::current_exe,
+    fs::{create_dir_all, read_to_string, write},
+    path::PathBuf
+};
 
 use crate::{
     cli::output::{info, ok},
     config::Config,
     error::{AppError, AppResult},
+    server::running_model_key,
     system::systemd::{remove_units, systemctl, unit_dir, user_systemd_reachable}
 };
 
@@ -26,11 +31,8 @@ fn unit_path() -> PathBuf {
 /// Returns an error when the operation fails.
 pub async fn autostart_status(_config: &Config) -> AppResult<()> {
     use crate::cli::output::{field, heading, scheme};
-
     let path = unit_path();
-
     heading(scheme(), "Autostart — the server at login");
-
     if !path.exists() {
         field(
             "Autostart",
@@ -38,15 +40,13 @@ pub async fn autostart_status(_config: &Config) -> AppResult<()> {
         );
         return Ok(());
     }
-
-    let content = std::fs::read_to_string(&path)?;
+    let content = read_to_string(&path)?;
     let target = content
         .lines()
         .find(|l| l.starts_with("ExecStart="))
         .and_then(|l| l.strip_prefix("ExecStart="))
         .and_then(|l| l.split_whitespace().next())
         .map(String::from);
-
     if let Some(target) = target
         && !std::path::Path::new(&target).exists()
     {
@@ -57,7 +57,6 @@ pub async fn autostart_status(_config: &Config) -> AppResult<()> {
         crate::cli::output::info("Rewrite it: `xenon model npu autostart on`");
         return Ok(());
     }
-
     if !user_systemd_reachable().await {
         field(
             "Autostart",
@@ -65,14 +64,12 @@ pub async fn autostart_status(_config: &Config) -> AppResult<()> {
         );
         return Ok(());
     }
-
     if systemctl(&["is-enabled", SERVICE_NAME]).await.is_ok() {
         field("Autostart", "on — the server starts at login");
     } else {
         field("Autostart", "the unit is there but not enabled");
         crate::cli::output::info("Enable it: `xenon model npu autostart on`");
     }
-
     Ok(())
 }
 
@@ -88,14 +85,10 @@ pub async fn autostart_enable(_config: &Config) -> AppResult<()> {
                 .to_string()
         });
     }
-
     let path = unit_path();
-
-    std::fs::create_dir_all(unit_dir())?;
-
-    let script_path = std::env::current_exe()?;
+    create_dir_all(unit_dir())?;
+    let script_path = current_exe()?;
     let script_path = script_path.to_string_lossy();
-
     let content = format!(
         "[Unit]
 Description=Halogen Flash (starts the server at login)
@@ -103,7 +96,6 @@ Wants=network-online.target
 After=network-online.target
 StartLimitIntervalSec=600
 StartLimitBurst=4
-
 [Service]
 Type=oneshot
 RemainAfterExit=yes
@@ -111,25 +103,20 @@ ExecStart={script_path} start
 TimeoutStartSec=900
 Restart=on-failure
 RestartSec=30
-
 [Install]
 WantedBy=default.target
 "
     );
-
-    std::fs::write(&path, content)?;
-
+    write(&path, content)?;
     systemctl(&["daemon-reload"]).await?;
     systemctl(&["enable", SERVICE_NAME]).await?;
-
-    if crate::server::running_model_key()?.is_some() {
+    if running_model_key()?.is_some() {
         info("The server starts at login now. Undo: `xenon model npu autostart off`");
         info("A full model runs now, so nothing changes until the next boot.");
     } else {
         systemctl(&["start", SERVICE_NAME]).await?;
         ok("The server is up now and at every login. Undo: `xenon model npu autostart off`");
     }
-
     Ok(())
 }
 
@@ -140,7 +127,6 @@ WantedBy=default.target
 /// Returns an error when the operation fails.
 pub async fn autostart_disable() -> AppResult<()> {
     remove_units(&[SERVICE_NAME], &[SERVICE_NAME]).await?;
-
     ok("Autostart is off.");
     Ok(())
 }

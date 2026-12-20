@@ -183,6 +183,8 @@ fn is_stable_tag(tag: &str) -> bool {
 
 #[cfg(test)]
 mod tests {
+    use std::fs::{create_dir_all, write};
+
     use super::*;
 
     #[test]
@@ -241,12 +243,12 @@ mod tests {
     fn files_complete_needs_every_file_at_its_size() {
         let dir = tempfile::tempdir().unwrap();
         let model = two_file_model();
-        std::fs::create_dir_all(dir.path().join("tokenizer")).unwrap();
-        std::fs::write(dir.path().join("checkpoint.hgn"), b"1234").unwrap();
+        create_dir_all(dir.path().join("tokenizer")).unwrap();
+        write(dir.path().join("checkpoint.hgn"), b"1234").unwrap();
         assert!(!model.files_complete(dir.path()));
-        std::fs::write(dir.path().join("tokenizer/tok.json"), b"ab").unwrap();
+        write(dir.path().join("tokenizer/tok.json"), b"ab").unwrap();
         assert!(model.files_complete(dir.path()));
-        std::fs::write(dir.path().join("checkpoint.hgn"), b"123").unwrap();
+        write(dir.path().join("checkpoint.hgn"), b"123").unwrap();
         assert!(!model.files_complete(dir.path()));
     }
 }

@@ -3,6 +3,7 @@
 
 //! CLI argument definitions — ergonomic, unified structure.
 
+use std::{env::var, fs::read_to_string, process::id};
 pub mod models;
 pub mod server;
 pub mod tools;
@@ -137,7 +138,11 @@ pub enum Commands {
 
         /// Apply without the questions.
         #[arg(long)]
-        yes: bool
+        yes: bool,
+
+        /// Print the upgrade plan without executing it.
+        #[arg(long)]
+        plan: bool
     },
 
     /// Show the newest log file and follow it as it grows.
@@ -167,6 +172,31 @@ pub enum Commands {
     #[command(subcommand)]
     Completions(CompletionsAction),
 
+    /// Talk to the server with your voice: the microphone in, the speaker
+    /// out, the Flash model between. The recording and the speech run on
+    /// the NPU models.
+    #[command(name = "voice")]
+    Voice {
+        /// The voice action; without it, the talk loop runs.
+        #[command(subcommand)]
+        action: Option<VoiceCommand>
+    },
+
+    /// Serve the model fleet over the Model Context Protocol, so an agent
+    /// on this machine calls every specialized model by task: images,
+    /// speech in and out, embeddings, rerank, decisions, moderation.
+    #[command(name = "mcp")]
+    Mcp,
+
+    /// Learn the server's official documentation: the author's agent map
+    /// lists every page, and the pages land in a local knowledge base the
+    /// `docs` MCP tool reads offline.
+    Learn {
+        /// Re-fetch every page even when the base is fresh.
+        #[arg(long)]
+        force: bool
+    },
+
     /// Show and change the settings.
     #[command(subcommand)]
     Config(ConfigCmd),
@@ -193,6 +223,27 @@ pub enum Commands {
 pub enum HookKind {
     /// The Claude Code `UserPromptSubmit` hook.
     Claude
+}
+
+/// The voice commands; without one, the talk loop runs.
+#[derive(Debug, Clone, Subcommand)]
+pub enum VoiceCommand {
+    /// Record, transcribe, chat, and speak the reply, until Ctrl-C or a
+    /// stop word.
+    Talk,
+    /// Stay on: the wake word starts every turn; «стоп» ends it.
+    Daemon,
+    /// Speak one text on the speaker.
+    Say {
+        /// The text to speak.
+        text:  String,
+        /// The preset voice: `aiden`, `dylan`, `eric`, `ono_anna`, `ryan`,
+        /// `serena`, `sohee`, `uncle_fu`, `vivian`.
+        #[arg(long, default_value = "serena")]
+        voice: String
+    },
+    /// Record, transcribe, and print what it hears.
+    Hear
 }
 
 /// The shells the completion registration exists for.
@@ -259,7 +310,7 @@ impl ShellKind {
     #[must_use]
     pub fn detect() -> Option<Self> {
         ancestor_shell().or_else(|| {
-            std::env::var("SHELL").ok().and_then(|shell| {
+            var("SHELL").ok().and_then(|shell| {
                 Self::from_env_name(shell.rsplit('/').next().unwrap_or_default())
             })
         })
@@ -268,9 +319,9 @@ impl ShellKind {
 
 /// The shell named by the closest ancestor process that is a shell.
 fn ancestor_shell() -> Option<ShellKind> {
-    let mut pid = std::process::id();
+    let mut pid = id();
     for _ in 0..16 {
-        let status = std::fs::read_to_string(format!("/proc/{pid}/status")).ok()?;
+        let status = read_to_string(format!("/proc/{pid}/status")).ok()?;
         let parent: u32 = status
             .lines()
             .find_map(|line| line.strip_prefix("PPid:"))?
@@ -280,7 +331,7 @@ fn ancestor_shell() -> Option<ShellKind> {
         if parent <= 1 {
             return None;
         }
-        let comm = std::fs::read_to_string(format!("/proc/{parent}/comm"))
+        let comm = read_to_string(format!("/proc/{parent}/comm"))
             .ok()?
             .trim()
             .to_string();
@@ -403,5 +454,21 @@ impl Cli {
         self.command
             .clone()
             .unwrap_or_else(|| Commands::Status(StatusArgs::default()))
+    }
+
+    /// Whether this invocation is a detached model runner.
+    ///
+    /// The detached child writes to a log file and is watched by the command
+    /// that spawned it, so its failures are reported there, not beside the
+    /// log.
+    #[must_use]
+    pub const fn runs_detached(&self) -> bool {
+        matches!(
+            self.command,
+            Some(Commands::Model(ModelsCmd::Use {
+                detach: true,
+                ..
+            }))
+        )
     }
 }

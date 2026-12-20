@@ -7,6 +7,7 @@
 //! every task: the pre-commit hook, a terminal, and CI all call the same
 //! command.
 
+use std::env::current_exe;
 pub mod changelog;
 pub mod check;
 pub mod ci;
@@ -51,7 +52,7 @@ fn git_root() -> Option<PathBuf> {
 
 /// The root the path of the binary points at.
 fn binary_root() -> PathBuf {
-    std::env::current_exe()
+    current_exe()
         .ok()
         .and_then(|path| {
             path.parent()
@@ -77,7 +78,6 @@ pub fn git(arguments: &[&str]) -> AppResult<bool> {
         .map_err(|error| AppError::Generic {
             message: format!("cannot run git {}: {error}", arguments.join(" "))
         })?;
-
     Ok(status.success())
 }
 
@@ -97,7 +97,6 @@ pub fn git_output(arguments: &[&str]) -> AppResult<(bool, String)> {
         .map_err(|error| AppError::Generic {
             message: format!("cannot run git {}: {error}", arguments.join(" "))
         })?;
-
     Ok((
         output.status.success(),
         String::from_utf8_lossy(&output.stdout).to_string()
@@ -118,6 +117,5 @@ pub fn run_command(program: &str, arguments: &[&str]) -> AppResult<bool> {
         .map_err(|error| AppError::Generic {
             message: format!("cannot run {program}: {error}")
         })?;
-
     Ok(status.success())
 }

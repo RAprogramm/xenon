@@ -3,10 +3,12 @@
 
 //! Weights download step for setup.
 
+use std::fs::create_dir_all;
+
 use crate::{
     config::Config,
     error::{AppError, AppResult},
-    weights::{download_weights, quant_download_gib, selected_checkpoint}
+    weights::{download_weights, progress::reporter, quant_download_gib, selected_checkpoint}
 };
 
 /// Download weights during setup.
@@ -16,21 +18,16 @@ use crate::{
 /// Returns an error when the operation fails.
 pub async fn download_weights_step(config: &Config) -> AppResult<()> {
     use crate::cli::output::{info, ok};
-
     let models_dir = config.configured_models_dir()?;
     let checkpoint = selected_checkpoint(config);
     let download_gib = quant_download_gib(&checkpoint);
-
     info(&format!(
         "Downloading the model files (~{download_gib} GiB)..."
     ));
     info("This is resumable — you can interrupt and re-run setup to continue.");
-
-    std::fs::create_dir_all(&models_dir)?;
-
+    create_dir_all(&models_dir)?;
     let vision = config.get_bool("HALOGEN_VISION_TOWER", "HALOGEN_VISION_TOWER", false);
-
-    let progress = Some(crate::weights::progress::reporter(&checkpoint));
+    let progress = Some(reporter(&checkpoint));
     match download_weights(
         &models_dir,
         config.halogen_image.as_deref(),
@@ -55,10 +52,8 @@ pub async fn download_weights_step(config: &Config) -> AppResult<()> {
             });
         }
     }
-
     info("Checking the downloaded model files...");
     verify_downloaded_weights(config)?;
-
     Ok(())
 }
 
@@ -67,19 +62,15 @@ fn verify_downloaded_weights(config: &Config) -> AppResult<()> {
         cli::output::{ok, warn},
         weights::weights_check_auto
     };
-
     let models_dir = config.configured_models_dir()?;
     let vision = config.get_bool("HALOGEN_VISION_TOWER", "HALOGEN_VISION_TOWER", false);
     let checkpoint = selected_checkpoint(config);
-
     let check = weights_check_auto(&models_dir, vision, &checkpoint)?;
-
     if check.has_errors {
         warn("Some model files failed their checks. Halogen Flash may fail to start.");
         check.print_status();
     } else {
         ok("All model files passed their checks.");
     }
-
     Ok(())
 }

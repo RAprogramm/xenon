@@ -3,13 +3,25 @@
 
 //! The commands that work with the running server.
 
-use std::io::Write;
+use std::io::{IsTerminal, Write, stdout};
 
 use crate::{
-    cli::args::{ModelsCmd, StatusArgs, server::EngineArgs},
+    cli::{
+        args::{ModelsCmd, StatusArgs, server::EngineArgs},
+        handlers::models::run,
+        output::{hint, info, scheme, warn},
+        report::{print_error_json, print_json, print_warnings}
+    },
     config::Config,
+    dev::install::staleness,
     error::AppResult,
-    server::server_status
+    registry::model_state,
+    server::{
+        last_used_model, running_model_key, server_status, start_server_only,
+        status::{build_status_report, collect_warnings, print_cli},
+        stop_server
+    },
+    system::report::{detect_and_check, print_machine_flat}
 };
 
 /// Show the server status.
@@ -44,10 +56,10 @@ pub async fn status(config: &Config, args: StatusArgs) -> AppResult<()> {
 ///
 /// Returns an error when the report cannot be built.
 async fn status_json(config: &Config) -> AppResult<()> {
-    match crate::server::status::build_status_report(config).await {
-        Ok(report) => crate::cli::report::print_json(&report),
+    match build_status_report(config).await {
+        Ok(report) => print_json(&report),
         Err(error) => {
-            crate::cli::report::print_error_json(&error);
+            print_error_json(&error);
             Err(error)
         }
     }
@@ -60,29 +72,21 @@ async fn status_json(config: &Config) -> AppResult<()> {
 ///
 /// Returns an error when the server status cannot be read.
 async fn status_human(config: &Config, args: StatusArgs) -> AppResult<()> {
-    let colors = crate::cli::output::scheme();
-    let (machine, check) = crate::system::report::detect_and_check(config.models_dir.as_deref());
-
+    let colors = scheme();
+    let (machine, check) = detect_and_check(config.models_dir.as_deref());
     let interval = args.watch.filter(|seconds| *seconds > 0);
     loop {
         let status = server_status(config).await?;
-        if interval.is_some() && atty::is(atty::Stream::Stdout) {
+        if interval.is_some() && std::io::stdout().is_terminal() {
             print!("\x1b[2J\x1b[H");
-            std::io::stdout().flush()?;
+            stdout().flush()?;
         }
-
-        crate::server::status::print_cli(colors);
-        let warnings = crate::server::status::collect_warnings(
-            &status,
-            &check,
-            crate::dev::install::staleness().as_deref()
-        );
-        crate::cli::report::print_warnings(&warnings, colors);
+        print_cli(colors);
+        let warnings = collect_warnings(&status, &check, staleness().as_deref());
+        print_warnings(&warnings, colors);
         println!();
-
-        crate::system::report::print_machine_flat(&machine, colors);
+        print_machine_flat(&machine, colors);
         println!();
-
         status.print(colors, args.detailed);
         let Some(seconds) = interval else {
             return Ok(());
@@ -99,11 +103,11 @@ async fn status_human(config: &Config, args: StatusArgs) -> AppResult<()> {
 /// Returns an error when the server cannot be started.
 pub async fn start(config: &Config) -> AppResult<()> {
     if let Some(key) = start_autoload_model(config)? {
-        crate::cli::output::info(&format!(
+        info(&format!(
             "Autoload: the server starts with {} — the last used model.",
             key.label()
         ));
-        return crate::cli::handlers::models::run(
+        return run(
             config,
             ModelsCmd::Use {
                 model:  Some(key.to_string()),
@@ -111,12 +115,11 @@ pub async fn start(config: &Config) -> AppResult<()> {
                 detach: false,
                 engine: EngineArgs::default()
             },
-            crate::cli::output::scheme()
+            scheme()
         )
         .await;
     }
-
-    crate::server::start_server_only(config).await
+    start_server_only(config).await
 }
 
 /// The model `xenon start` loads with the server, when it loads one.
@@ -130,31 +133,29 @@ pub async fn start(config: &Config) -> AppResult<()> {
 ///
 /// Returns an error when the running model cannot be read.
 fn start_autoload_model(config: &Config) -> AppResult<Option<crate::registry::ModelKey>> {
-    let running = crate::server::running_model_key()?;
-    let last_used = crate::server::last_used_model();
+    let running = running_model_key()?;
+    let last_used = last_used_model();
     let Some(key) = autoload_selected(config.halogen_autoload_model, running, last_used) else {
         return Ok(None);
     };
-
-    let state = crate::registry::model_state(key, config);
+    let state = model_state(key, config);
     if state == crate::registry::ModelState::Missing {
-        crate::cli::output::warn(&format!(
+        warn(&format!(
             "The last used model ({}) is not installed, so the server starts without it.",
             key.label()
         ));
-        crate::cli::output::hint(&format!("Install it: `xenon model install {key}`"));
+        hint(&format!("Install it: `xenon model install {key}`"));
         return Ok(None);
     }
     if state == crate::registry::ModelState::Partial {
-        crate::cli::output::warn(&format!(
+        warn(&format!(
             "The last used model ({}) misses a file the upstream lists; it starts with what is on disk.",
             key.label()
         ));
-        crate::cli::output::hint(&format!(
+        hint(&format!(
             "`xenon model install {key}` finishes the set when you want it complete."
         ));
     }
-
     Ok(Some(key))
 }
 
@@ -184,12 +185,12 @@ fn autoload_selected(
 ///
 /// Returns an error when the server cannot be stopped.
 pub async fn stop(_config: &Config) -> AppResult<()> {
-    crate::server::stop_server().await?;
-    match crate::server::last_used_model() {
-        Some(key) => crate::cli::output::hint(&format!(
+    stop_server().await?;
+    match last_used_model() {
+        Some(key) => hint(&format!(
             "Next: start the server with the last used model ({key}) — `xenon start`"
         )),
-        None => crate::cli::output::hint("Next: start the server — `xenon start`")
+        None => hint("Next: start the server — `xenon start`")
     }
     Ok(())
 }

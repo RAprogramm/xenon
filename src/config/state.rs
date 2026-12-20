@@ -6,12 +6,14 @@
 
 use std::{
     collections::HashSet,
+    fs::{create_dir_all, read_to_string},
     path::{Path, PathBuf}
 };
 
 use crate::{
-    config::{base_config_dir, set_private_permissions},
-    error::{AppError, AppResult}
+    config::{base_config_dir, loader::parse_line, set_private_permissions},
+    error::{AppError, AppResult},
+    paths::write_private_atomic
 };
 
 const STATE_FILE_NAME: &str = "state.env";
@@ -19,7 +21,8 @@ const ALLOWED_STATE_KEYS: &[&str] = &[
     "LAST_MODEL",
     "ACTIVE_PROFILE",
     "LAST_UPGRADE",
-    "NOTIFIED_ENGINE"
+    "NOTIFIED_ENGINE",
+    "NOTIFIED_ERROR"
 ];
 
 /// Get the state file path.
@@ -44,11 +47,11 @@ fn read_state_at(path: &Path, key: &str) -> Option<String> {
     if !path.exists() {
         return None;
     }
-    let content = std::fs::read_to_string(path).ok()?;
+    let content = read_to_string(path).ok()?;
     let allowed: HashSet<&str> = ALLOWED_STATE_KEYS.iter().copied().collect();
     for line in content.lines() {
         let line = line.trim();
-        if let Ok((parsed_key, value)) = crate::config::loader::parse_line(line, &allowed)
+        if let Ok((parsed_key, value)) = parse_line(line, &allowed)
             && parsed_key == key
         {
             return Some(value.to_string());
@@ -62,7 +65,6 @@ fn state_content(existing: Option<String>, key: &str, value: &str) -> String {
     let entry = format!("{key}={value}");
     let mut content = String::new();
     let mut replaced = false;
-
     for line in existing.unwrap_or_default().lines() {
         if line.trim().starts_with(&format!("{key}=")) {
             content.push_str(&entry);
@@ -73,12 +75,10 @@ fn state_content(existing: Option<String>, key: &str, value: &str) -> String {
             content.push('\n');
         }
     }
-
     if !replaced {
         content.push_str(&entry);
         content.push('\n');
     }
-
     content
 }
 
@@ -93,7 +93,6 @@ pub fn write_state(key: &str, value: &str) -> AppResult<()> {
             details: format!("unknown state key: {key}")
         });
     }
-
     if !value
         .chars()
         .all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '-'))
@@ -102,7 +101,6 @@ pub fn write_state(key: &str, value: &str) -> AppResult<()> {
             details: format!("invalid value for {key}: {value}")
         });
     }
-
     write_state_at(&state_file_path(), key, value)
 }
 
@@ -120,18 +118,15 @@ fn write_state_at(path: &Path, key: &str, value: &str) -> AppResult<()> {
         .parent()
         .unwrap_or_else(|| Path::new("."))
         .to_path_buf();
-
-    std::fs::create_dir_all(&dir)?;
+    create_dir_all(&dir)?;
     set_private_permissions(&dir)?;
-
     let existing = if path.exists() {
-        Some(std::fs::read_to_string(path)?)
+        Some(read_to_string(path)?)
     } else {
         None
     };
     let content = state_content(existing, key, value);
-
-    crate::paths::write_private_atomic(path, &content)
+    write_private_atomic(path, &content)
 }
 
 /// The record of the last successful upgrade, when there was one.
@@ -164,6 +159,21 @@ pub fn set_notified_engine(version: &str) -> AppResult<()> {
     write_state("NOTIFIED_ENGINE", version)
 }
 
+/// The error notice the desktop was last sent, as `{hash}-{stamp}`.
+#[must_use]
+pub fn notified_error() -> Option<String> {
+    read_state("NOTIFIED_ERROR").filter(|record| !record.is_empty())
+}
+
+/// Record the error notice the desktop was last sent.
+///
+/// # Errors
+///
+/// Returns an error when the state cannot be written.
+pub fn set_notified_error(record: &str) -> AppResult<()> {
+    write_state("NOTIFIED_ERROR", record)
+}
+
 /// Get the last used model key.
 #[must_use]
 pub fn last_used_model() -> Option<String> {
@@ -189,13 +199,11 @@ mod tests {
     fn test_state_roundtrip() {
         let temp_dir = TempDir::new().unwrap();
         let path = temp_dir.path().join("state.env");
-
         write_state_at(&path, "LAST_MODEL", "qwen3.8").unwrap();
         assert_eq!(
             read_state_at(&path, "LAST_MODEL"),
             Some("qwen3.8".to_string())
         );
-
         write_state_at(&path, "LAST_MODEL", "inkling").unwrap();
         assert_eq!(
             read_state_at(&path, "LAST_MODEL"),
@@ -213,5 +221,17 @@ mod tests {
     fn test_invalid_value_rejected() {
         let result = write_state("LAST_MODEL", "invalid@value");
         assert!(matches!(result, Err(AppError::InvalidArgument { .. })));
+    }
+
+    #[test]
+    fn the_error_notice_record_roundtrips() {
+        let temp_dir = TempDir::new().unwrap();
+        let path = temp_dir.path().join("state.env");
+        assert_eq!(read_state_at(&path, "NOTIFIED_ERROR"), None);
+        write_state_at(&path, "NOTIFIED_ERROR", "1a2b3f-1766200000").unwrap();
+        assert_eq!(
+            read_state_at(&path, "NOTIFIED_ERROR"),
+            Some("1a2b3f-1766200000".to_string())
+        );
     }
 }

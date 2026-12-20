@@ -3,6 +3,8 @@
 
 //! Reading the processor from `/proc/cpuinfo`.
 
+use std::fs::read_to_string;
+
 use super::info::CpuInfo;
 
 /// The processor of the machine.
@@ -12,7 +14,7 @@ use super::info::CpuInfo;
 /// The processor the kernel reports.
 #[must_use]
 pub fn cpu() -> CpuInfo {
-    let content = std::fs::read_to_string("/proc/cpuinfo").unwrap_or_default();
+    let content = read_to_string("/proc/cpuinfo").unwrap_or_default();
     let model = content
         .lines()
         .find_map(|line| {
@@ -28,7 +30,6 @@ pub fn cpu() -> CpuInfo {
         .lines()
         .filter(|line| line.starts_with("processor"))
         .count();
-
     CpuInfo {
         model,
         threads: threads.max(1)

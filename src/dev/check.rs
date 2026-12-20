@@ -7,7 +7,11 @@
 //! that passes here has passed everywhere, and a check added here is a check
 //! the hook and CI run the same day. Nothing here starts or stops the server.
 
-use crate::{cli::output::scheme, dev::run_command, error::AppResult};
+use crate::{
+    cli::output::scheme,
+    dev::{changelog::matches_history, run_command},
+    error::AppResult
+};
 
 /// The options the check run takes.
 #[derive(Debug, Clone, Copy, Default)]
@@ -59,12 +63,9 @@ const ALWAYS: &[(&str, &[&str])] = &[
 pub fn run(options: CheckOptions) -> AppResult<bool> {
     use crate::cli::output::ok;
     let colors = scheme();
-
     let mut failed = false;
-
     println!("{}", colors.colorize("bold", "Checks"));
     println!();
-
     for (name, arguments) in ALWAYS {
         if run_command("cargo", arguments)? {
             println!("  {} {name}", colors.colorize("green", "●"));
@@ -73,9 +74,8 @@ pub fn run(options: CheckOptions) -> AppResult<bool> {
             failed = true;
         }
     }
-
     if options.full {
-        if crate::dev::changelog::matches_history()? {
+        if matches_history()? {
             println!("  {} CHANGELOG.md", colors.colorize("green", "●"));
         } else {
             println!(
@@ -84,7 +84,6 @@ pub fn run(options: CheckOptions) -> AppResult<bool> {
             );
             failed = true;
         }
-
         if let Err(error) = crate::dev::readme::run(true) {
             println!("  {} {error}", colors.colorize("red", "✖"));
             failed = true;
@@ -92,13 +91,11 @@ pub fn run(options: CheckOptions) -> AppResult<bool> {
             println!("  {} README.md", colors.colorize("green", "●"));
         }
     }
-
     if failed {
         eprintln!();
         eprintln!("The checks failed, so nothing should be committed on top of this.");
         return Ok(false);
     }
-
     println!();
     ok("Every check passed.");
     Ok(true)

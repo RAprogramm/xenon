@@ -3,7 +3,7 @@
 
 //! The command that shows what the server logged, live.
 
-use std::{path::PathBuf, time::Duration};
+use std::{fs::read_dir, path::PathBuf, time::Duration};
 
 use tokio::{
     fs::File,
@@ -12,10 +12,11 @@ use tokio::{
 
 use crate::{
     cli::{
-        handlers::pretty_log::{Entry, Level, format_line},
+        handlers::pretty_log::{Entry, Level, format_line, is_served_request},
         output::{MARKER_OK, hint, scheme}
     },
-    error::{AppError, AppResult}
+    error::{AppError, AppResult},
+    server::log_dir
 };
 
 /// Show the newest log file, then follow it as it grows.
@@ -33,17 +34,14 @@ use crate::{
 /// Returns an error when the log folder or the newest log file cannot be read.
 pub async fn show(pretty: bool) -> AppResult<()> {
     let colors = scheme();
-    let Some(path) = newest_log_path(&crate::server::log_dir())? else {
+    let Some(path) = newest_log_path(&log_dir())? else {
         println!("Log — nothing has been written yet");
         println!("The logs live in: {}", crate::server::log_dir().display());
         return Ok(());
     };
-
     print_current(&path, pretty).await?;
     hint("Press Ctrl-C to stop following the log. The server keeps running.");
-
     follow(path, pretty, colors).await?;
-
     println!("Log — stopped following.");
     Ok(())
 }
@@ -61,14 +59,12 @@ pub(crate) fn newest_log_path(directory: &std::path::Path) -> AppResult<Option<P
     if !directory.exists() {
         return Ok(None);
     }
-
-    let entries = std::fs::read_dir(directory)?;
+    let entries = read_dir(directory)?;
     let mut files: Vec<_> = entries
         .filter_map(Result::ok)
         .filter(|entry| entry.file_type().is_ok_and(|ft| ft.is_file()))
         .collect();
     files.sort_by_key(|entry| entry.metadata().and_then(|meta| meta.modified()).ok());
-
     Ok(files.last().map(std::fs::DirEntry::path))
 }
 
@@ -91,7 +87,6 @@ const TAIL_WINDOW_BYTES: u64 = 64 * 1024;
 async fn print_current(path: &std::path::Path, pretty: bool) -> AppResult<()> {
     println!("Log — {}", path.display());
     println!();
-
     if pretty {
         let content = tokio::fs::read_to_string(path).await?;
         print_pretty_all(&content);
@@ -111,13 +106,11 @@ async fn print_current(path: &std::path::Path, pretty: bool) -> AppResult<()> {
 async fn print_plain_tail(path: &std::path::Path) -> AppResult<()> {
     let mut file = File::open(path).await?;
     let len = file.metadata().await?.len();
-
     let mut window = TAIL_WINDOW_BYTES.min(len);
     let lines = loop {
         file.seek(SeekFrom::Start(len - window)).await?;
         let mut buf = Vec::new();
         file.read_to_end(&mut buf).await?;
-
         let text = String::from_utf8_lossy(&buf);
         let text = if window < len {
             text.split_once('\n').map_or("", |(_, rest)| rest)
@@ -130,7 +123,6 @@ async fn print_plain_tail(path: &std::path::Path) -> AppResult<()> {
         }
         window = (window * 2).min(len);
     };
-
     let start = lines.len().saturating_sub(TAIL_LINES);
     for line in lines.iter().skip(start) {
         println!("{line}");
@@ -154,14 +146,12 @@ async fn follow(
             code:    source.raw_os_error().unwrap_or(-1),
             message: source.to_string()
         })?;
-
     file.seek(SeekFrom::End(0))
         .await
         .map_err(|source| AppError::IoError {
             code:    source.raw_os_error().unwrap_or(-1),
             message: source.to_string()
         })?;
-
     let mut position = file
         .stream_position()
         .await
@@ -169,11 +159,9 @@ async fn follow(
             code:    source.raw_os_error().unwrap_or(-1),
             message: source.to_string()
         })? as u64;
-
     let mut partial = String::new();
     let mut interval = tokio::time::interval(Duration::from_millis(500));
     let mut first_new = true;
-
     loop {
         tokio::select! {
             _ = tokio::signal::ctrl_c() => {
@@ -181,7 +169,6 @@ async fn follow(
             }
             _ = interval.tick() => {}
         }
-
         let len = match tokio::fs::metadata(&path).await {
             Ok(meta) => meta.len(),
             Err(_) => continue
@@ -198,14 +185,12 @@ async fn follow(
         if len <= position {
             continue;
         }
-
         file.seek(SeekFrom::Start(position))
             .await
             .map_err(|source| AppError::IoError {
                 code:    source.raw_os_error().unwrap_or(-1),
                 message: source.to_string()
             })?;
-
         let mut buf = Vec::new();
         file.read_to_end(&mut buf)
             .await
@@ -213,7 +198,6 @@ async fn follow(
                 code:    source.raw_os_error().unwrap_or(-1),
                 message: source.to_string()
             })?;
-
         position = file
             .stream_position()
             .await
@@ -221,11 +205,9 @@ async fn follow(
                 code:    source.raw_os_error().unwrap_or(-1),
                 message: source.to_string()
             })?;
-
         let text = String::from_utf8_lossy(&buf);
         let combined = format!("{partial}{text}");
         partial.clear();
-
         for line in combined.split_inclusive('\n') {
             if line.ends_with('\n') {
                 if first_new {
@@ -238,11 +220,9 @@ async fn follow(
             }
         }
     }
-
     if !partial.is_empty() {
         print_line(&partial, pretty);
     }
-
     Ok(())
 }
 
@@ -259,11 +239,9 @@ fn print_line(line: &str, pretty: bool) {
 fn print_pretty_all(content: &str) {
     let colors = scheme();
     let (requests, errors) = count_lines(content);
-
     for entry in crate::cli::handlers::pretty_log::entries(content) {
         println!("{}", styled_entry(colors, &entry));
     }
-
     println!();
     let summary = format!("requests served: {requests} · errors: {errors}");
     println!("{}", colors.colorize("dim", &summary));
@@ -276,23 +254,20 @@ fn print_pretty_all(content: &str) {
 fn count_lines(content: &str) -> (u64, u64) {
     let mut requests = 0u64;
     let mut errors = 0u64;
-
     for line in content.lines() {
-        if crate::cli::handlers::pretty_log::is_served_request(line) {
+        if is_served_request(line) {
             requests += 1;
         }
         if format_line(line).is_some_and(|entry| entry.level == Level::Error) {
             errors += 1;
         }
     }
-
     (requests, errors)
 }
 
 /// Print one line in pretty style, without the end summary.
 fn print_pretty_line(line: &str) {
     let colors = scheme();
-
     if let Some(entry) = format_line(line) {
         println!("{}", styled_entry(colors, &entry));
     } else {
@@ -315,7 +290,10 @@ fn styled_entry(colors: &crate::cli::output::ColorScheme, entry: &Entry) -> Stri
 
 #[cfg(test)]
 mod tests {
-    use std::time::UNIX_EPOCH;
+    use std::{
+        fs::{create_dir_all, write},
+        time::UNIX_EPOCH
+    };
 
     use super::*;
 
@@ -376,13 +354,11 @@ mod tests {
     fn test_newest_log_picks_newest_file() {
         let dir = tempfile::tempdir().expect("temp dir");
         let log_dir = dir.path().join("logs");
-        std::fs::create_dir_all(&log_dir).expect("log dir");
-
+        create_dir_all(&log_dir).expect("log dir");
         let old = log_dir.join("run-2026-01-01-00-00-00.log");
         let new = log_dir.join("run-2026-01-02-00-00-00.log");
-        std::fs::write(&old, "old line\n").expect("write old");
-        std::fs::write(&new, "new line\n").expect("write new");
-
+        write(&old, "old line\n").expect("write old");
+        write(&new, "new line\n").expect("write new");
         let old_time = UNIX_EPOCH + std::time::Duration::from_secs(1000);
         let new_time = UNIX_EPOCH + std::time::Duration::from_secs(2000);
         std::fs::File::open(&old)
@@ -393,7 +369,6 @@ mod tests {
             .expect("open new")
             .set_modified(new_time)
             .expect("set new mtime");
-
         let result = newest_log_path(&log_dir).expect("newest_log_path");
         let Some(path) = result else {
             panic!("expected a log file");
@@ -419,7 +394,6 @@ mod tests {
             access("404 Not Found")
         ]
         .join("\n");
-
         assert_eq!(count_lines(&content), (3, 1));
     }
 
@@ -427,7 +401,7 @@ mod tests {
     fn test_newest_log_none_when_empty_dir() {
         let dir = tempfile::tempdir().expect("temp dir");
         let log_dir = dir.path().join("logs");
-        std::fs::create_dir_all(&log_dir).expect("log dir");
+        create_dir_all(&log_dir).expect("log dir");
         let result = newest_log_path(&log_dir).expect("newest_log_path");
         assert!(result.is_none());
     }

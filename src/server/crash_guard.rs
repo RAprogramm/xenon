@@ -10,11 +10,16 @@
 //! the env `XENON_SKIP_CRASH_GUARD=1` bypasses the guard for a debugging
 //! session.
 
-use std::path::{Path, PathBuf};
+use std::{
+    env::var,
+    fs::{create_dir_all, read_to_string, remove_file, write},
+    path::{Path, PathBuf}
+};
 
 use crate::{
     error::{AppError, AppResult},
-    registry::models::ModelKey
+    registry::models::ModelKey,
+    server::paths::log_dir
 };
 
 /// The failures within the window that trip the guard.
@@ -25,7 +30,7 @@ const WINDOW_SECS: u64 = 600;
 
 /// The file the failed starts are recorded in.
 fn guard_file() -> PathBuf {
-    crate::server::paths::log_dir().join("crash-guard.log")
+    log_dir().join("crash-guard.log")
 }
 
 /// Whether the env bypasses the guard for this run.
@@ -50,7 +55,7 @@ fn now_secs() -> u64 {
 /// inside [`WINDOW_SECS`]; the error names the count, the window, and the
 /// logs to read.
 pub fn guard(model: ModelKey) -> AppResult<()> {
-    if bypassed(std::env::var("XENON_SKIP_CRASH_GUARD").ok().as_deref()) {
+    if bypassed(var("XENON_SKIP_CRASH_GUARD").ok().as_deref()) {
         return Ok(());
     }
     let path = guard_file();
@@ -93,8 +98,8 @@ pub fn clear(model: ModelKey) {
 pub fn record_failure_at(path: &Path, model: &str, now: u64) -> AppResult<()> {
     let mut lines = live_lines(path, now, WINDOW_SECS);
     lines.push(format!("{now} {model}"));
-    std::fs::create_dir_all(path.parent().unwrap_or_else(|| Path::new(".")))?;
-    std::fs::write(path, format!("{}\n", lines.join("\n")))?;
+    create_dir_all(path.parent().unwrap_or_else(|| Path::new(".")))?;
+    write(path, format!("{}\n", lines.join("\n")))?;
     Ok(())
 }
 
@@ -118,10 +123,10 @@ pub fn clear_at(path: &Path, model: &str, now: u64, window: u64) -> AppResult<()
         .filter(|line| !line.ends_with(&format!(" {model}")))
         .collect::<Vec<_>>();
     if lines.is_empty() {
-        let _ = std::fs::remove_file(path);
+        let _ = remove_file(path);
         return Ok(());
     }
-    std::fs::write(path, format!("{}\n", lines.join("\n")))?;
+    write(path, format!("{}\n", lines.join("\n")))?;
     Ok(())
 }
 
@@ -142,7 +147,7 @@ fn remaining_secs_at(path: &Path, model: &str, now: u64, window: u64) -> u64 {
 
 /// The records inside the window, oldest first.
 fn live_lines(path: &Path, now: u64, window: u64) -> Vec<String> {
-    let Ok(content) = std::fs::read_to_string(path) else {
+    let Ok(content) = read_to_string(path) else {
         return Vec::new();
     };
     content
@@ -158,12 +163,17 @@ fn live_lines(path: &Path, now: u64, window: u64) -> Vec<String> {
 
 #[cfg(test)]
 mod tests {
+    use std::{
+        env::temp_dir,
+        fs::{create_dir_all, remove_dir_all}
+    };
+
     use super::*;
 
     fn guard_path(tag: &str) -> PathBuf {
-        let dir = std::env::temp_dir().join(format!("xenon-guard-{tag}-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
-        std::fs::create_dir_all(&dir).expect("guard dir");
+        let dir = temp_dir().join(format!("xenon-guard-{tag}-{}", std::process::id()));
+        let _ = remove_dir_all(&dir);
+        create_dir_all(&dir).expect("guard dir");
         dir.join("crash-guard.log")
     }
 
@@ -176,7 +186,7 @@ mod tests {
         assert_eq!(recent_failures_at(&path, "qwen4-35b", 1_250, 600), 3);
         assert_eq!(recent_failures_at(&path, "qwen4-35b", 1_750, 600), 1);
         assert_eq!(recent_failures_at(&path, "qwen3.8", 1_750, 600), 0);
-        let _ = std::fs::remove_dir_all(path.parent().expect("parent"));
+        let _ = remove_dir_all(path.parent().expect("parent"));
     }
 
     #[test]
@@ -187,17 +197,19 @@ mod tests {
         clear_at(&path, "qwen4-35b", 1_050, 600).expect("clear");
         assert_eq!(recent_failures_at(&path, "qwen4-35b", 1_050, 600), 0);
         assert_eq!(recent_failures_at(&path, "qwen3.8", 1_050, 600), 1);
-        let _ = std::fs::remove_dir_all(path.parent().expect("parent"));
+        let _ = remove_dir_all(path.parent().expect("parent"));
     }
 
+    /// # Notes
+    ///
+    /// - the old record left the 600 s window by the second write
     #[test]
     fn the_records_prune_themselves() {
         let path = guard_path("prune");
         record_failure_at(&path, "qwen4-35b", 1).expect("record");
         record_failure_at(&path, "qwen4-35b", 5_000).expect("record");
-        // the old record left the 600 s window by the second write
         assert_eq!(recent_failures_at(&path, "qwen4-35b", 5_000, 600), 1);
-        let _ = std::fs::remove_dir_all(path.parent().expect("parent"));
+        let _ = remove_dir_all(path.parent().expect("parent"));
     }
 
     #[test]

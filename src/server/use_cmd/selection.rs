@@ -4,9 +4,11 @@
 //! The model a spec names, and the hints printed on start.
 
 use crate::{
+    cli::output::info,
     config::Config,
     error::{AppError, AppResult},
-    registry::models::ModelKey
+    registry::{model_dir, models::ModelKey, upstream::engine_update},
+    weights::freshness_for
 };
 
 /// The model a spec names.
@@ -43,18 +45,14 @@ pub fn resolve_model(spec: &str) -> AppResult<ModelKey> {
 
 /// Print the hints that may matter once a start begins.
 pub fn print_start_update_hints(config: &Config, model: ModelKey) {
-    if let Some(verdict) = crate::registry::upstream::engine_update(config).available() {
-        crate::cli::output::info(&verdict);
+    if let Some(verdict) = engine_update(config).available() {
+        info(&verdict);
     }
-
-    let freshness =
-        crate::weights::freshness_for(config, model, &crate::registry::model_dir(model, config));
+    let freshness = freshness_for(config, model, &model_dir(model, config));
     if let Ok(Some(freshness)) = freshness
         && freshness == "changed"
     {
-        crate::cli::output::info(
-            "The model files changed upstream. Run: `xenon upgrade --models`"
-        );
+        info("The model files changed upstream. Run: `xenon upgrade --models`");
     }
 }
 

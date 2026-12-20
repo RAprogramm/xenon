@@ -5,7 +5,7 @@
 use comfy_table::{Attribute, Cell, Color};
 
 use super::display::ModelDisplay;
-use crate::registry::ModelState;
+use crate::{config::images::tag_of, registry::ModelState};
 
 pub fn format_status_cell(model: &ModelDisplay) -> Cell {
     if model.running {
@@ -71,7 +71,6 @@ fn short_repo(url: &str) -> String {
 
 pub fn format_details_cell(model: &ModelDisplay) -> Cell {
     let mut parts = Vec::new();
-
     if let Some(ctx) = model.context {
         parts.push(format!("ctx={}", format_context(ctx)));
     }
@@ -87,11 +86,10 @@ pub fn format_details_cell(model: &ModelDisplay) -> Cell {
     if !model.description.is_empty() {
         parts.push(model.description.clone());
     }
-
     if parts.is_empty() {
         Cell::new("—").fg(Color::DarkGrey)
     } else {
-        Cell::new(parts.join(" · "))
+        Cell::new(parts.join(" · ")).fg(Color::DarkGrey)
     }
 }
 
@@ -121,7 +119,7 @@ pub fn format_context(ctx: u64) -> String {
 ///
 /// The version of the image.
 fn image_tag(image: &str) -> String {
-    let tag = crate::config::images::tag_of(image);
+    let tag = tag_of(image);
     tag.split('-').next().unwrap_or(tag).to_string()
 }
 

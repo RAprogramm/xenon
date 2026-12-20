@@ -4,9 +4,22 @@
 //! The command that reads and changes the settings.
 
 use crate::{
-    cli::output::{field, field_w, hint, info, ok, scheme, warn},
-    config::{Config, fields, source_path},
-    error::{AppError, AppResult}
+    cli::{
+        handlers::models::restart,
+        output::{field, field_w, hint, info, mask_secret, ok, scheme, warn}
+    },
+    config::{
+        Config, fields,
+        loader::{generate_api_key, remove_config_key, rewrite_config_key},
+        source_path
+    },
+    error::{AppError, AppResult},
+    integrations::{
+        claude::{settings_point_at_server, sync_claude_config, update_api_key},
+        shell_env::write_api_key
+    },
+    npu::{autostart_disable, autostart_enable},
+    setup::writer::write_config
 };
 
 /// The keys whose values print masked.
@@ -24,14 +37,12 @@ pub fn path() {
 /// Returns an error when the configuration cannot be read.
 pub fn list(config: &Config) -> AppResult<()> {
     let colors = scheme();
-
     println!(
         "{}",
         colors.colorize("bold", "Settings — the file they live in")
     );
     field("File", &source_path().display().to_string());
     println!();
-
     for key in fields::all_keys() {
         let value = masked(
             key,
@@ -39,7 +50,6 @@ pub fn list(config: &Config) -> AppResult<()> {
         );
         field_w(key, &value, 28);
     }
-
     hint(
         "Next: change one — `xenon config set <KEY> <VALUE>`, one value — `xenon config get <KEY>`"
     );
@@ -108,19 +118,16 @@ async fn apply_set(
         });
     }
     config.source_path = Some(path.to_path_buf());
-
     if value.is_empty() && key == "HALOGEN_CACHE_DIR" && path.exists() {
-        crate::config::loader::remove_config_key(path, key)?;
+        remove_config_key(path, key)?;
     } else if path.exists() {
-        crate::config::loader::rewrite_config_key(path, key, value)?;
+        rewrite_config_key(path, key, value)?;
     } else {
-        crate::setup::writer::write_config(config)?;
+        write_config(config)?;
     }
-
     if key == "HALOGEN_START_AT_BOOT" {
         reconcile_boot(config).await;
     }
-
     if matches!(key, "HALOGEN_CTX" | "HALOGEN_KV8")
         && previous.as_deref() != Some(value)
         && config
@@ -134,7 +141,6 @@ async fn apply_set(
              for a switch back."
         );
     }
-
     Ok(())
 }
 
@@ -145,11 +151,10 @@ async fn apply_set(
 /// * `config` — the configuration that holds the setting.
 async fn reconcile_boot(config: &Config) {
     let result = if config.halogen_start_at_boot.unwrap_or(false) {
-        crate::npu::autostart_enable(config).await
+        autostart_enable(config).await
     } else {
-        crate::npu::autostart_disable().await
+        autostart_disable().await
     };
-
     if let Err(error) = result {
         warn(&format!(
             "The setting is saved but the boot unit did not change: {error}"
@@ -164,9 +169,9 @@ async fn reconcile_boot(config: &Config) {
 /// Returns an error when the new key cannot be written to the settings file.
 pub async fn rotate_key(config: &mut Config) -> AppResult<()> {
     info("The server reads the API key when it starts. Rotating it restarts the server.");
-    let key = crate::config::loader::generate_api_key()?;
+    let key = generate_api_key()?;
     let path = source_path();
-    let backup = crate::config::loader::rewrite_config_key(&path, "HALOGEN_API_KEY", &key)?;
+    let backup = rewrite_config_key(&path, "HALOGEN_API_KEY", &key)?;
     config.halogen_api_key = Some(key.clone());
     ok(&format!("New API key: {}", masked("HALOGEN_API_KEY", &key)));
     info(&format!(
@@ -174,18 +179,16 @@ pub async fn rotate_key(config: &mut Config) -> AppResult<()> {
         path.display(),
         backup.display()
     ));
-
-    if crate::integrations::claude::settings_point_at_server() {
-        let synced = match crate::integrations::claude::sync_claude_config(config) {
+    if settings_point_at_server() {
+        let synced = match sync_claude_config(config) {
             Ok(_) => true,
-            Err(_) => crate::integrations::claude::update_api_key(&key).unwrap_or(false)
+            Err(_) => update_api_key(&key).unwrap_or(false)
         };
         if !synced {
             warn("xenon could not update Claude Code settings. Run `xenon integrations claude`.");
         }
     }
-
-    match crate::integrations::shell_env::write_api_key(&key) {
+    match write_api_key(&key) {
         Ok(Some(file)) => ok(&format!(
             "The key is in {} — new shells pick it up.",
             file.display()
@@ -197,8 +200,7 @@ pub async fn rotate_key(config: &mut Config) -> AppResult<()> {
             "xenon could not write the shell startup file: {e}"
         ))
     }
-
-    match crate::cli::handlers::models::restart(config).await {
+    match restart(config).await {
         Ok(()) => ok("The server is back and answers with the new key."),
         Err(e) => {
             warn(&format!("The restart failed: {e}"));
@@ -211,7 +213,7 @@ pub async fn rotate_key(config: &mut Config) -> AppResult<()> {
 /// Mask the secrets so a list never prints them.
 fn masked(key: &str, value: &str) -> String {
     if SECRET_MARKERS.iter().any(|marker| key.contains(marker)) && !value.is_empty() {
-        return crate::cli::output::mask_secret(value);
+        return mask_secret(value);
     }
     value.to_string()
 }
@@ -231,15 +233,20 @@ mod tests {
 
 #[cfg(test)]
 mod set_tests {
+    use std::{
+        env::temp_dir,
+        fs::{create_dir_all, read_to_string, remove_dir_all, write}
+    };
+
     use super::*;
 
     #[tokio::test]
     async fn a_set_preserves_the_lines_the_writer_does_not_own() {
-        let dir = std::env::temp_dir().join(format!("xenon-set-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
-        std::fs::create_dir_all(&dir).expect("temp dir");
+        let dir = temp_dir().join(format!("xenon-set-{}", std::process::id()));
+        let _ = remove_dir_all(&dir);
+        create_dir_all(&dir).expect("temp dir");
         let path = dir.join("config.env");
-        std::fs::write(
+        write(
             &path,
             "# machine settings\n\
              PORT=9999\n\
@@ -247,13 +254,11 @@ mod set_tests {
              BIND_HOST=127.0.0.1\n"
         )
         .expect("seed file");
-
         let mut config = Config::default();
         apply_set(&mut config, "PORT", "8731", &path)
             .await
             .expect("set runs");
-
-        let after = std::fs::read_to_string(&path).expect("read back");
+        let after = read_to_string(&path).expect("read back");
         assert!(after.contains("# machine settings"), "the comment survives");
         assert!(after.contains("PORT=8731"), "the key changes");
         assert!(
@@ -264,38 +269,33 @@ mod set_tests {
             after.contains("BIND_HOST=127.0.0.1"),
             "the other keys survive"
         );
-
-        std::fs::remove_dir_all(&dir).expect("cleanup");
+        remove_dir_all(&dir).expect("cleanup");
     }
 
     #[tokio::test]
     async fn a_new_key_is_appended_to_an_existing_file() {
-        let dir = std::env::temp_dir().join(format!("xenon-set-new-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
-        std::fs::create_dir_all(&dir).expect("temp dir");
+        let dir = temp_dir().join(format!("xenon-set-new-{}", std::process::id()));
+        let _ = remove_dir_all(&dir);
+        create_dir_all(&dir).expect("temp dir");
         let path = dir.join("config.env");
-        std::fs::write(&path, "PORT=9999\n").expect("seed file");
-
+        write(&path, "PORT=9999\n").expect("seed file");
         let mut config = Config::default();
         apply_set(&mut config, "HALOGEN_KV8", "1", &path)
             .await
             .expect("set runs");
-
-        let after = std::fs::read_to_string(&path).expect("read back");
+        let after = read_to_string(&path).expect("read back");
         assert!(after.contains("PORT=9999"));
         assert!(after.contains("HALOGEN_KV8=1"));
-
-        std::fs::remove_dir_all(&dir).expect("cleanup");
+        remove_dir_all(&dir).expect("cleanup");
     }
 
     #[tokio::test]
     async fn an_unknown_key_is_refused_without_writing() {
-        let dir = std::env::temp_dir().join(format!("xenon-set-bad-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
-        std::fs::create_dir_all(&dir).expect("temp dir");
+        let dir = temp_dir().join(format!("xenon-set-bad-{}", std::process::id()));
+        let _ = remove_dir_all(&dir);
+        create_dir_all(&dir).expect("temp dir");
         let path = dir.join("config.env");
-        std::fs::write(&path, "PORT=9999\n").expect("seed file");
-
+        write(&path, "PORT=9999\n").expect("seed file");
         let mut config = Config::default();
         let result = apply_set(&mut config, "NO_SUCH_KEY", "1", &path).await;
         assert!(result.is_err());
@@ -304,7 +304,6 @@ mod set_tests {
             "PORT=9999\n",
             "the file stays untouched"
         );
-
-        std::fs::remove_dir_all(&dir).expect("cleanup");
+        remove_dir_all(&dir).expect("cleanup");
     }
 }

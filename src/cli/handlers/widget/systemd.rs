@@ -4,7 +4,12 @@
 //! The refresh timer: the user systemd units that keep the widget files
 //! current, and the entry point of the command.
 
-use super::env::write_files;
+use std::{
+    env::current_exe,
+    fs::{create_dir_all, write}
+};
+
+use super::env::{OPEN_SECS_DEFAULT, widget_secs, write_files};
 use crate::{
     cli::output::{info, ok},
     config::Config,
@@ -23,7 +28,8 @@ const TIMER_NAME: &str = "xenon-widget.timer";
 /// # Arguments
 ///
 /// * `config` — the loaded configuration.
-/// * `timer` — install the timer that refreshes the files every 10 seconds.
+/// * `timer` — install the timer that refreshes the files at the cadence the
+///   widget contract asks for.
 /// * `no_timer` — remove the timer.
 ///
 /// # Errors
@@ -33,11 +39,9 @@ pub async fn run(config: &Config, timer: bool, no_timer: bool) -> AppResult<()> 
     if no_timer {
         return remove_timer().await;
     }
-
     write_files(config).await?;
-
     if timer {
-        install_timer().await
+        install_timer(config).await
     } else {
         ok(&format!(
             "The widget files are in {}.",
@@ -47,35 +51,41 @@ pub async fn run(config: &Config, timer: bool, no_timer: bool) -> AppResult<()> 
     }
 }
 
-/// Install the timer that refreshes the widget files every 10 seconds.
+/// Install the timer that refreshes the widget files at the open cadence
+/// from the configuration.
 ///
 /// # Errors
 ///
 /// Returns an error when systemd cannot be reached or the units cannot be
 /// written or enabled.
-async fn install_timer() -> AppResult<()> {
+async fn install_timer(config: &Config) -> AppResult<()> {
     if !user_systemd_reachable().await {
         return Err(AppError::Generic {
             message: "This machine has no user systemd, so the widget timer cannot be set up."
                 .to_string()
         });
     }
-
-    let exe = std::env::current_exe()?.to_string_lossy().to_string();
-    std::fs::create_dir_all(unit_dir())?;
-
+    let open_secs = widget_secs(config, "WIDGET_OPEN_SECS", OPEN_SECS_DEFAULT);
+    let exe = current_exe()?.to_string_lossy().to_string();
+    create_dir_all(unit_dir())?;
     let service = format!(
-        "[Unit]\nDescription=Xenon (writes the widget status files)\n\n[Service]\nType=oneshot\nExecStart={exe} widget\n"
+        "[Unit]\nDescription=Xenon (writes the widget status files)\n\
+         # The timer governs the cadence; the default rate limit would trip \
+         at one-second intervals.\n\
+         StartLimitIntervalSec=0\n\
+         StartLimitBurst=0\n\n\
+         [Service]\nType=oneshot\nExecStart={exe} widget\n"
     );
-    let timer = "[Unit]\nDescription=Xenon widget refresh\n\n[Timer]\nOnBootSec=10s\nOnUnitActiveSec=10s\nAccuracySec=1s\n\n[Install]\nWantedBy=timers.target\n";
-
-    std::fs::write(unit_dir().join(SERVICE_NAME), service)?;
-    std::fs::write(unit_dir().join(TIMER_NAME), timer)?;
-
+    let timer = format!(
+        "[Unit]\nDescription=Xenon widget refresh\n\n[Timer]\nOnBootSec={open_secs}s\nOnUnitActiveSec={open_secs}s\nAccuracySec=1s\n\n[Install]\nWantedBy=timers.target\n"
+    );
+    write(unit_dir().join(SERVICE_NAME), service)?;
+    write(unit_dir().join(TIMER_NAME), timer)?;
     systemctl(&["daemon-reload"]).await?;
     systemctl(&["enable", "--now", TIMER_NAME]).await?;
-
-    ok("The widget files refresh every 10 seconds. Undo: `xenon widget --no-timer`");
+    ok(&format!(
+        "The widget files refresh every {open_secs} seconds. Undo: `xenon widget --no-timer`"
+    ));
     Ok(())
 }
 
@@ -89,9 +99,7 @@ async fn remove_timer() -> AppResult<()> {
         info("The widget timer is not installed.");
         return Ok(());
     }
-
     remove_units(&[TIMER_NAME], &[SERVICE_NAME, TIMER_NAME]).await?;
-
     ok("The widget timer is removed. The files keep the last status they got.");
     Ok(())
 }

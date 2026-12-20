@@ -12,11 +12,12 @@ use crate::{
     cli::output::{info, scheme},
     config::Config,
     error::{AppError, AppResult},
-    registry::models::ModelKey,
+    integrations::claude::sync_claude_config,
+    registry::{model_dir, model_state, models::ModelKey},
     server::{
-        RunOptions, container_running, model_stop_name, new_log_file, run_model,
-        running_model_key, server_answers, server_without_checkpoint, set_last_used_model,
-        stop_model
+        RunOptions, container_running, crash_guard::guard, last_used_model, model_stop_name,
+        new_log_file, run_model, running_model_key, server_answers, server_without_checkpoint,
+        set_last_used_model, stop_model
     }
 };
 
@@ -34,14 +35,13 @@ pub async fn use_model(config: &Config, options: UseOptions) -> AppResult<()> {
     let spec = options
         .model
         .clone()
-        .or_else(|| crate::server::last_used_model().map(|key| key.to_string()));
+        .or_else(|| last_used_model().map(|key| key.to_string()));
     let Some(spec) = spec else {
         show_available(config)?;
         return Ok(());
     };
-
     let target = resolve_model(&spec)?;
-    crate::server::crash_guard::guard(target)?;
+    guard(target)?;
     start_target(config, target, &options).await
 }
 
@@ -52,15 +52,12 @@ pub async fn use_model(config: &Config, options: UseOptions) -> AppResult<()> {
 /// Returns an error when the state cannot be read.
 fn show_available(config: &Config) -> AppResult<()> {
     use crate::cli::output::hint;
-
     let colors = scheme();
     let running = running_model_key()?;
-    let selected = crate::server::last_used_model();
-
+    let selected = last_used_model();
     println!("{}", colors.colorize("bold", "Models — available to use"));
-
     for key in crate::registry::MODEL_KEYS {
-        if crate::registry::model_state(*key, config) != crate::registry::ModelState::Complete {
+        if model_state(*key, config) != crate::registry::ModelState::Complete {
             continue;
         }
         let state = if running == Some(*key) {
@@ -72,7 +69,6 @@ fn show_available(config: &Config) -> AppResult<()> {
         };
         println!("{key:<12} {state}  {}", key.label());
     }
-
     hint("Load one: `xenon model use <model>` — the name completes on TAB.");
     Ok(())
 }
@@ -95,29 +91,23 @@ async fn start_target(config: &Config, target: ModelKey, options: &UseOptions) -
         )
         .await;
     }
-
     let registry = crate::registry::models::ModelRegistry::from_key(target);
     ensure_installed(&registry, target, config)?;
     let port = server_port(config)?;
     let api_key = config.api_key_or_empty();
-
     set_last_used_model(target)?;
-
     if prepare_switch(&registry, target, port, &api_key, options.force).await? {
         return Ok(());
     }
-
     print_start_update_hints(config, target);
-
     info(&format!(
         "Starting {target}... waiting for it to answer (a cold start may take a few minutes)."
     ));
-
     let log_file = new_log_file(&format!("start-{target}"))?;
     let mut child = spawn_start(target, options.engine, &log_file)?;
     let started = wait_for_answer(target, &registry, port, &api_key, &mut child, &log_file).await;
     if started.is_ok() {
-        let _ = crate::integrations::claude::sync_claude_config(config);
+        let _ = sync_claude_config(config);
     }
     started
 }
@@ -132,11 +122,10 @@ fn ensure_installed(
     target: ModelKey,
     config: &Config
 ) -> AppResult<()> {
-    let dir = crate::registry::model_dir(target, config);
+    let dir = model_dir(target, config);
     if dir.exists() || registry.create_dir {
         return Ok(());
     }
-
     let shown = dir
         .strip_prefix(dirs::home_dir().unwrap_or_default())
         .unwrap_or(&dir);
@@ -181,7 +170,6 @@ async fn prepare_switch(
     force: bool
 ) -> AppResult<bool> {
     let container = registry.container.clone();
-
     if container_running(&container) {
         let checkpointless = server_without_checkpoint(&container);
         let running = if checkpointless {
@@ -228,6 +216,5 @@ async fn prepare_switch(
         ));
         stop_model(running_container)?;
     }
-
     Ok(false)
 }

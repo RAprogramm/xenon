@@ -12,7 +12,9 @@ use super::{
 };
 use crate::{
     cli::output::{ColorScheme, MARKER_OK, MARKER_WARN, field, fmt_count, fmt_num},
-    registry::models::ModelKey
+    dev::install::{installed_path, staleness},
+    registry::models::ModelKey,
+    server::setup_running
 };
 
 /// Print the section about the CLI itself: the version and the install.
@@ -21,9 +23,8 @@ pub fn print_cli(colors: &ColorScheme) {
         "{}",
         colors.colorize("bold", &format!("xenon {}", env!("CARGO_PKG_VERSION")))
     );
-
-    let install = crate::dev::install::installed_path().display().to_string();
-    let stale = crate::dev::install::staleness();
+    let install = installed_path().display().to_string();
+    let stale = staleness();
     let mark = if stale.is_none() {
         colors.colorize("green", MARKER_OK)
     } else {
@@ -72,9 +73,7 @@ impl StatusOutput {
             colors.colorize("bold", "Server"),
             self.server_state(colors)
         );
-
         field("Version", &self.version_line(colors));
-
         if self.is_running() {
             if let Some(text) = self.context_line() {
                 field("Context", &text);
@@ -95,7 +94,6 @@ impl StatusOutput {
                 self.push_detailed_fields();
             }
         }
-
         field("Update", &self.update_line(colors));
         field("Web search", &self.search_line(colors));
     }
@@ -107,32 +105,39 @@ impl StatusOutput {
         if rows.is_empty() {
             return;
         }
-
         let mut table = Table::new();
         table
             .load_style(presets::UTF8_FULL_CONDENSED)
-            .set_content_arrangement(ContentArrangement::Dynamic);
-        table.set_header(vec![
-            Cell::new("Model"),
-            Cell::new("State"),
-            Cell::new("Memory"),
-            Cell::new("Stop"),
-        ]);
+            .set_content_arrangement(ContentArrangement::Dynamic)
+            .set_header(vec![
+                Cell::new("MODEL")
+                    .fg(Color::Cyan)
+                    .add_attribute(comfy_table::Attribute::Bold),
+                Cell::new("STATE")
+                    .fg(Color::Cyan)
+                    .add_attribute(comfy_table::Attribute::Bold),
+                Cell::new("MEMORY")
+                    .fg(Color::Cyan)
+                    .add_attribute(comfy_table::Attribute::Bold),
+                Cell::new("STOP")
+                    .fg(Color::Cyan)
+                    .add_attribute(comfy_table::Attribute::Bold),
+            ]);
         for row in rows {
             let state = match row.state {
                 ModelRowState::Ready => "ready · answers",
                 ModelRowState::Served => "served"
             };
             table.add_row(vec![
-                Cell::new(row.label),
+                Cell::new(row.label).fg(Color::White),
                 Cell::new(state).fg(Color::Green),
                 size_cell(row.memory_bytes.map(crate::weights::gibibytes_f64)),
-                Cell::new(row.stop_command),
+                Cell::new(row.stop_command).fg(Color::DarkGrey),
             ]);
         }
         println!(
             "\n{}\n{table}",
-            colors.colorize("bold", "Models — loaded and ready")
+            colors.colorize("light_blue", "Models — loaded and ready")
         );
     }
 
@@ -310,7 +315,7 @@ impl StatusOutput {
     fn print_next_step(&self) {
         println!();
         if !self.is_running() {
-            if crate::server::setup_running() {
+            if setup_running() {
                 println!("The setup runs right now. Watch it: `xenon status`");
                 return;
             }

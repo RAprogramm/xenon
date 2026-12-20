@@ -86,7 +86,6 @@ impl PublishArgs {
     pub fn from_config(config: &Config) -> AppResult<Self> {
         let bind_host = config.get_string("BIND_HOST", "BIND_HOST", "127.0.0.1");
         let host_port = config.server_port();
-
         if bind_host != "0.0.0.0"
             && !LOOPBACK_NAMES.contains(&bind_host.as_str())
             && !is_local_ipv4(&bind_host)?
@@ -95,10 +94,8 @@ impl PublishArgs {
                 details: format!("BIND_HOST '{bind_host}' is not an address on this machine")
             });
         }
-
         let container_port =
             config.get::<u16>("HALOGEN_API_PORT", "HALOGEN_API_PORT", Config::DEFAULT_PORT);
-
         Ok(Self {
             bind_host,
             host_port,
@@ -203,7 +200,6 @@ mod tests {
             port: Some(8731),
             ..Config::default()
         };
-
         let pub_args = PublishArgs::from_config(&config).unwrap();
         assert_eq!(pub_args.bind_host, "127.0.0.1");
         assert_eq!(pub_args.to_podman_args(), vec!["-p", "127.0.0.1:8731:8731"]);
@@ -216,7 +212,6 @@ mod tests {
             port: Some(8731),
             ..Config::default()
         };
-
         let pub_args = PublishArgs::from_config(&config).unwrap();
         assert_eq!(pub_args.to_podman_args(), vec!["-p", "8731:8731"]);
     }
@@ -239,9 +234,7 @@ mod tests {
             port: Some(8731),
             ..Config::default()
         };
-
         let pub_args = PublishArgs::from_config(&config).unwrap();
-
         assert_eq!(pub_args.host_port, 8731);
         assert_eq!(pub_args.container_port, 9000);
     }
@@ -252,9 +245,7 @@ mod tests {
             port: Some(8731),
             ..Config::default()
         };
-
         let pub_args = PublishArgs::from_config(&config).unwrap();
-
         assert_eq!(pub_args.container_port, Config::DEFAULT_PORT);
     }
 }

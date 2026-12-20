@@ -5,10 +5,11 @@
 //!
 //! The application calls `podman` and `curl` as external programs. The
 //! integration tests need those calls to land somewhere harmless, so the
-//! binary answers them itself when it runs under one of those names: the test
-//! links the binary to a file called `podman` or `curl`, puts that folder on
-//! the search path, and the real server never notices the test.
+//! binary answers them itself when it runs under one of those names: the
+//! test links the binary to a file called `podman` or `curl`, puts that
+//! folder on the search path, and the real server never notices the test.
 
+use crate::dev::hooks::program_name;
 pub mod curl;
 pub mod podman;
 
@@ -20,8 +21,7 @@ pub mod podman;
 /// stand-in.
 #[must_use]
 pub fn run_stand_in() -> Option<std::process::ExitCode> {
-    let program = crate::dev::hooks::program_name()?;
-
+    let program = program_name()?;
     match program.as_str() {
         "podman" => Some(podman::run()),
         "curl" => Some(curl::run()),

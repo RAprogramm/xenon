@@ -3,7 +3,10 @@
 
 //! CLI entry point for the `xenon` binary.
 
-use std::{io::Write, process::ExitCode};
+use std::{
+    io::{IsTerminal, Write},
+    process::ExitCode
+};
 
 use clap::{CommandFactory, Parser};
 use xenon::cli::{args::Cli, main::run};
@@ -11,30 +14,39 @@ use xenon::cli::{args::Cli, main::run};
 #[tokio::main]
 async fn main() -> ExitCode {
     restore_sigpipe_default();
-
     clap_complete::CompleteEnv::with_factory(Cli::command)
         .completer("xenon")
         .complete();
-
     if let Some(code) = xenon::testing::run_stand_in() {
         return code;
     }
-
     if let Some(hook) = xenon::dev::hooks::invoked_hook() {
         return match xenon::dev::hooks::run(&hook) {
             Ok(_) => ExitCode::SUCCESS,
             Err(error) => fail(&error)
         };
     }
-
     let cli = Cli::parse();
+    let desktop = desktop_error_channel(&cli);
     match run(cli).await {
         Ok(()) => ExitCode::SUCCESS,
         Err(err) => {
-            xenon::notify::notify("Xenon", &format!("Error: {err}"));
+            if desktop {
+                xenon::notify::notify_error(&err);
+            }
             fail(&err)
         }
     }
+}
+
+/// Whether a failure belongs on the desktop.
+///
+/// A terminal command prints its error, so the popup would repeat what the
+/// user just read, and the detached runner reports through its spawner. A
+/// command without a terminal — the widget timer, the boot autoload — has
+/// stderr nobody watches, so the desktop notice is its channel.
+fn desktop_error_channel(cli: &Cli) -> bool {
+    !std::io::stdout().is_terminal() && !cli.runs_detached()
 }
 
 /// Report the failure on stderr and return the failure code.

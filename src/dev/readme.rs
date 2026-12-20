@@ -7,9 +7,16 @@
 //! argument hint of every command. The README table is built from them, so
 //! the table cannot drift from the commands that exist.
 
-use std::path::{Path, PathBuf};
+use std::{
+    fs::{read_dir, read_to_string, write},
+    path::{Path, PathBuf}
+};
 
-use crate::error::{AppError, AppResult};
+use crate::{
+    cli::output::ok,
+    dev::repo_root,
+    error::{AppError, AppResult}
+};
 
 /// The marker that opens the generated section.
 const MARK_OPEN: &str = "<!-- commands:start -->";
@@ -48,11 +55,9 @@ fn category_rank(category: &str) -> usize {
 fn parse_front_matter(content: &str) -> Vec<(String, String)> {
     let mut fields = Vec::new();
     let mut lines = content.lines();
-
     if lines.next().map(str::trim) != Some("---") {
         return fields;
     }
-
     for line in lines {
         if line.trim() == "---" {
             break;
@@ -61,26 +66,22 @@ fn parse_front_matter(content: &str) -> Vec<(String, String)> {
             fields.push((key.trim().to_string(), value.trim().to_string()));
         }
     }
-
     fields
 }
 
 /// Read one plugin command file.
 pub(crate) fn read_command(path: &Path) -> AppResult<PluginCommand> {
-    let content = std::fs::read_to_string(path)?;
+    let content = read_to_string(path)?;
     let fields = parse_front_matter(&content);
-
     let value = |key: &str| {
         fields
             .iter()
             .find(|(name, _)| name == key)
             .map(|(_, value)| value.clone())
     };
-
     let name = path
         .file_stem()
         .map_or_default(|stem| stem.to_string_lossy().to_string());
-
     Ok(PluginCommand {
         name,
         category: value("category").unwrap_or_else(|| "Other".to_string()),
@@ -100,10 +101,9 @@ pub(crate) fn read_command(path: &Path) -> AppResult<PluginCommand> {
 /// Returns an error when the operation fails.
 pub fn read_plugin_commands(root: &Path) -> AppResult<Vec<PluginCommand>> {
     let directory = root.join(".claude-plugin/commands");
-    let entries = std::fs::read_dir(&directory).map_err(|error| AppError::Generic {
+    let entries = read_dir(&directory).map_err(|error| AppError::Generic {
         message: format!("cannot read {}: {error}", directory.display())
     })?;
-
     let mut commands = Vec::new();
     for entry in entries.filter_map(Result::ok) {
         let path = entry.path();
@@ -111,14 +111,12 @@ pub fn read_plugin_commands(root: &Path) -> AppResult<Vec<PluginCommand>> {
             commands.push(read_command(&path)?);
         }
     }
-
     commands.sort_by(|left, right| {
         category_rank(&left.category)
             .cmp(&category_rank(&right.category))
             .then(left.order.cmp(&right.order))
             .then(left.name.cmp(&right.name))
     });
-
     Ok(commands)
 }
 
@@ -127,7 +125,6 @@ pub fn read_plugin_commands(root: &Path) -> AppResult<Vec<PluginCommand>> {
 pub fn build_table(commands: &[PluginCommand]) -> String {
     let mut table = String::from("| Category | Command | Description |\n");
     table.push_str("|---|---|---|\n");
-
     for command in commands {
         let mut usage = format!("/xenon:{}", command.name);
         if let Some(hint) = &command.argument_hint {
@@ -152,7 +149,6 @@ pub fn build_table(commands: &[PluginCommand]) -> String {
         );
         table.push_str(&row);
     }
-
     table
 }
 
@@ -163,7 +159,7 @@ pub fn build_table(commands: &[PluginCommand]) -> String {
 /// Returns an error when the operation fails.
 pub fn update_readme(root: &Path, table: &str) -> AppResult<bool> {
     let path = root.join("README.md");
-    let content = std::fs::read_to_string(&path)?;
+    let content = read_to_string(&path)?;
     let (Some(start), Some(end)) = (content.find(MARK_OPEN), content.find(MARK_CLOSE)) else {
         return Err(AppError::Generic {
             message: format!(
@@ -171,22 +167,18 @@ pub fn update_readme(root: &Path, table: &str) -> AppResult<bool> {
             )
         });
     };
-
     if end < start {
         return Err(AppError::Generic {
             message: "README.md has the command table markers in the wrong order.".to_string()
         });
     }
-
     let head = &content[..start + MARK_OPEN.len()];
     let tail = &content[end..];
     let updated = format!("{head}\n{table}\n{tail}");
-
     if updated == content {
         return Ok(false);
     }
-
-    std::fs::write(&path, updated)?;
+    write(&path, updated)?;
     Ok(true)
 }
 
@@ -202,18 +194,17 @@ pub fn update_readme(root: &Path, table: &str) -> AppResult<bool> {
 /// Returns an error when the operation fails.
 pub fn readme_matches(root: &Path, table: &str) -> AppResult<bool> {
     let path = root.join("README.md");
-    let content = std::fs::read_to_string(&path)?;
+    let content = read_to_string(&path)?;
     let (Some(start), Some(end)) = (content.find(MARK_OPEN), content.find(MARK_CLOSE)) else {
         return Ok(false);
     };
-
     let section = &content[start + MARK_OPEN.len()..end];
     Ok(section.trim() == table.trim())
 }
 
 /// The repository root that holds the plugin command files.
 fn root() -> PathBuf {
-    crate::dev::repo_root()
+    repo_root()
 }
 
 /// Rebuild the command table in README.md.
@@ -233,7 +224,6 @@ pub fn run(check: bool) -> AppResult<bool> {
     let root = root();
     let commands = read_plugin_commands(&root)?;
     let table = build_table(&commands);
-
     if check {
         let matches = readme_matches(&root, &table)?;
         if !matches {
@@ -242,14 +232,13 @@ pub fn run(check: bool) -> AppResult<bool> {
                     .to_string()
             });
         }
-        crate::cli::output::ok("The command table in README.md is in place.");
+        ok("The command table in README.md is in place.");
         return Ok(true);
     }
-
     if update_readme(&root, &table)? {
-        crate::cli::output::ok("The command table in README.md was rebuilt.");
+        ok("The command table in README.md was rebuilt.");
     } else {
-        crate::cli::output::ok("The command table in README.md is in place.");
+        ok("The command table in README.md is in place.");
     }
     Ok(true)
 }

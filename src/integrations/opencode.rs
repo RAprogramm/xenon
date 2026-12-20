@@ -6,11 +6,12 @@
 //! The provider is written under the `xenon` key, and the installed models are
 //! listed under it. Unrelated provider and model entries stay untouched.
 
-use std::path::PathBuf;
+use std::{env::var, path::PathBuf};
 
 use serde_json::{Map, Value};
 
 use crate::{
+    cli::output::{info, ok},
     config::Config,
     error::{AppError, AppResult},
     integrations::{
@@ -22,7 +23,7 @@ use crate::{
 
 /// The settings file `OpenCode` reads.
 fn settings_path() -> PathBuf {
-    if let Ok(custom) = std::env::var("OPENCODE_CONFIG") {
+    if let Ok(custom) = var("OPENCODE_CONFIG") {
         return PathBuf::from(custom);
     }
     dirs::config_dir()
@@ -54,11 +55,9 @@ fn provider_skeleton(base_url: &str) -> Map<String, Value> {
         "package".to_string(),
         Value::String("@opencode/ai/providers/openai-compatible".to_string())
     );
-
     let mut settings = Map::new();
     settings.insert("baseURL".to_string(), Value::String(base_url.to_string()));
     provider.insert("settings".to_string(), Value::Object(settings));
-
     provider
 }
 
@@ -71,7 +70,6 @@ fn provider_credentials(provider: &mut Map<String, Value>, api_key: &str) {
         .remove("headers")
         .and_then(|value| value.as_object().cloned())
         .unwrap_or_default();
-
     if api_key.is_empty() {
         headers.remove("Authorization");
     } else {
@@ -80,13 +78,11 @@ fn provider_credentials(provider: &mut Map<String, Value>, api_key: &str) {
             Value::String(format!("Bearer {{env:{API_KEY_ENV}}}"))
         );
     }
-
     if headers.is_empty() {
         provider.remove("headers");
     } else {
         provider.insert("headers".to_string(), Value::Object(headers));
     }
-
     if api_key.is_empty() {
         provider.remove("env");
     } else {
@@ -105,12 +101,10 @@ fn provider_credentials(provider: &mut Map<String, Value>, api_key: &str) {
 /// may not be serving.
 fn register_alias(root: &mut Map<String, Value>, models: &mut Map<String, Value>) {
     models.retain(|id, _| id == CLIENT_MODEL_ALIAS);
-
     let mut entry = models
         .get(CLIENT_MODEL_ALIAS)
         .and_then(|value| value.as_object().cloned())
         .unwrap_or_default();
-
     entry.insert(
         "name".to_string(),
         Value::String("Xenon (local server)".to_string())
@@ -123,7 +117,6 @@ fn register_alias(root: &mut Map<String, Value>, models: &mut Map<String, Value>
         })
     );
     models.insert(CLIENT_MODEL_ALIAS.to_string(), Value::Object(entry));
-
     root.insert(
         "model".to_string(),
         Value::String(format!("xenon/{CLIENT_MODEL_ALIAS}"))
@@ -141,12 +134,10 @@ fn unregister_model(
 ) -> bool {
     let id = key.as_str();
     let legacy = key.upstream_key();
-
     let mut removed = models.remove(id).is_some();
     if legacy != id {
         removed |= models.remove(legacy).is_some();
     }
-
     let active_gone = root
         .get("model")
         .and_then(Value::as_str)
@@ -159,7 +150,6 @@ fn unregister_model(
             Value::String(format!("xenon/{CLIENT_MODEL_ALIAS}"))
         );
     }
-
     removed
 }
 
@@ -187,51 +177,40 @@ pub fn sync_opencode_config(
     model: Option<&str>
 ) -> AppResult<bool> {
     let key = model.map(str::parse::<ModelKey>).transpose()?;
-
     let path = settings_path();
-
     let port = config.get::<u16>("PORT", "PORT", 0);
     if port == 0 {
         return Err(AppError::Generic {
             message: "Xenon is not configured yet. Run `xenon init` first.".to_string()
         });
     }
-
     let base_url = format!("http://{}:{port}/v1", config.client_host());
     let api_key = config.get_string("HALOGEN_API_KEY", "HALOGEN_API_KEY", "");
-
     let data = read_settings(&path)?;
     let mut root = data.as_object().cloned().ok_or_else(|| AppError::Generic {
         message: format!("{} is not a JSON object.", path.display())
     })?;
     let before = data;
-
     root.insert(
         "$schema".to_string(),
         Value::String("https://opencode.ai/config.json".to_string())
     );
-
     let mut providers = root
         .remove("providers")
         .and_then(|value| value.as_object().cloned())
         .unwrap_or_default();
-
     let mut provider = providers
         .remove("xenon")
         .and_then(|value| value.as_object().cloned())
         .unwrap_or_default();
-
     for (key, value) in provider_skeleton(&base_url) {
         provider.insert(key, value);
     }
-
     provider_credentials(&mut provider, &api_key);
-
     let mut models = provider
         .remove("models")
         .and_then(|value| value.as_object().cloned())
         .unwrap_or_default();
-
     let mut outcome: Option<String> = None;
     match action {
         SyncAction::Sync => {
@@ -244,42 +223,35 @@ pub fn sync_opencode_config(
                     message: "Usage: xenon integrations opencode remove <model>".to_string()
                 });
             };
-
             if unregister_model(&mut root, &mut models, remove_key) {
                 outcome = Some(format!(
                     "OpenCode no longer uses xenon/{}.",
                     remove_key.as_str()
                 ));
             } else {
-                crate::cli::output::info(&format!(
+                info(&format!(
                     "xenon/{} is not in the OpenCode settings.",
                     remove_key.as_str()
                 ));
             }
         }
     }
-
     provider.insert("models".to_string(), Value::Object(models));
     providers.insert("xenon".to_string(), Value::Object(provider));
     root.insert("providers".to_string(), Value::Object(providers));
-
     let data = Value::Object(root);
     if data == before {
-        crate::cli::output::info(&format!("{} needs no change.", path.display()));
+        info(&format!("{} needs no change.", path.display()));
         return Ok(false);
     }
-
     if path.exists() {
         backup_settings_announced(&path)?;
     }
-
     write_settings(&path, &data)?;
-
     if let Some(message) = outcome {
-        crate::cli::output::ok(&message);
+        ok(&message);
     }
-    crate::cli::output::info(&format!("The settings are in {}.", path.display()));
-
+    info(&format!("The settings are in {}.", path.display()));
     Ok(true)
 }
 
@@ -292,9 +264,7 @@ mod tests {
         let mut root = Map::new();
         let mut models = Map::new();
         models.insert("qwen3.8".to_string(), serde_json::json!({"name": "old"}));
-
         register_alias(&mut root, &mut models);
-
         assert_eq!(
             root.get("model").and_then(Value::as_str),
             Some(format!("xenon/{CLIENT_MODEL_ALIAS}").as_str())
@@ -319,9 +289,7 @@ mod tests {
             "model".to_string(),
             Value::String("xenon/qwen3.8".to_string())
         );
-
         let removed = unregister_model(&mut root, &mut models, ModelKey::Qwen);
-
         assert!(removed);
         assert!(!models.contains_key("qwen3.8"));
         assert_eq!(

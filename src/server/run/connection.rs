@@ -3,7 +3,12 @@
 
 //! Show how to reach the model once the container starts.
 
-use crate::{config::Config, registry::ContainerSpec, weights::selected_checkpoint};
+use crate::{
+    cli::output::mask_secret,
+    config::{Config, images::image_display},
+    registry::ContainerSpec,
+    weights::selected_checkpoint
+};
 
 /// The URL the chat endpoint answers on.
 ///
@@ -27,18 +32,14 @@ pub fn print_connection_info(
 ) {
     use crate::cli::output::{field, scheme};
     let colors = scheme();
-
     let bind_host = config.get_string("BIND_HOST", "BIND_HOST", "127.0.0.1");
     let port = config.server_port();
-
     let display_host = if bind_host == "0.0.0.0" {
         get_first_local_ip().unwrap_or_else(|| "0.0.0.0".to_string())
     } else {
         bind_host.clone()
     };
-
-    let version_display = crate::config::images::image_display(&spec.image);
-
+    let version_display = image_display(&spec.image);
     eprintln!();
     eprintln!(
         "Xenon — {}",
@@ -72,18 +73,15 @@ pub fn print_connection_info(
         }
     );
     field("KV cache", if kv8_on { "8-bit" } else { "16-bit" });
-
     if let Some(models) = npu_models {
         field("NPU models", models);
     }
-
     eprintln!();
     field("Endpoint", &chat_endpoint(&display_host, port));
     field("Health", &format!("http://{display_host}:{port}/health"));
-
     if let Some(key) = &config.halogen_api_key {
         if !key.is_empty() {
-            field("API key", &crate::cli::output::mask_secret(key));
+            field("API key", &mask_secret(key));
             eprintln!("  Clients send it as   Authorization: Bearer <key>");
             eprintln!("                   or  x-api-key: <key>");
         }
@@ -94,19 +92,16 @@ pub fn print_connection_info(
         );
         eprintln!("  Run `xenon upgrade --models` to add one.");
     }
-
     eprintln!();
     eprintln!("  Stop:      Ctrl + C");
     eprintln!("             OR run `xenon stop` from another terminal");
     eprintln!();
-
     if weights_status.has_errors {
         eprintln!(
             "  The model files are not complete: this start downloads them (~{download_gib} GiB,"
         );
         eprintln!("  resumes if interrupted) and then loads them for minutes.");
     }
-
     eprintln!();
 }
 

@@ -41,7 +41,6 @@ pub fn parse_human_size(text: &str) -> AppResult<u64> {
         .iter()
         .find_map(|(suffix, unit)| text.strip_suffix(*suffix).map(|num| (num, *unit)))
         .unwrap_or((text, 1));
-
     scale_decimal(num_str.trim(), unit, text)
 }
 
@@ -51,7 +50,6 @@ pub fn parse_human_size(text: &str) -> AppResult<u64> {
 /// floating-point rounding takes place.
 fn scale_decimal(value: &str, unit: u64, original: &str) -> AppResult<u64> {
     let (whole_str, frac_str) = value.split_once('.').unwrap_or((value, ""));
-
     let whole: u64 = whole_str.parse().map_err(|_| AppError::ParseError {
         message: format!("Invalid size: {original}")
     })?;
@@ -60,7 +58,6 @@ fn scale_decimal(value: &str, unit: u64, original: &str) -> AppResult<u64> {
         .ok_or_else(|| AppError::ParseError {
             message: format!("Size out of range: {original}")
         })?;
-
     if frac_str.is_empty() {
         return Ok(whole_bytes);
     }
@@ -69,7 +66,6 @@ fn scale_decimal(value: &str, unit: u64, original: &str) -> AppResult<u64> {
             message: format!("Invalid size: {original}")
         });
     }
-
     let scale = u32::try_from(frac_str.len())
         .ok()
         .and_then(|digits| 10_u64.checked_pow(digits))
@@ -85,7 +81,6 @@ fn scale_decimal(value: &str, unit: u64, original: &str) -> AppResult<u64> {
             message: format!("Size out of range: {original}")
         })?
         / scale;
-
     whole_bytes
         .checked_add(fraction_bytes)
         .ok_or_else(|| AppError::ParseError {

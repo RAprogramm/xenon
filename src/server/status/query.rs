@@ -10,11 +10,13 @@ use reqwest::Client;
 use super::output::SearchStatus;
 use crate::{
     error::{AppError, AppResult},
-    server::{SEARCH_CONTAINER, container_running}
+    http::get,
+    podman::podman_stdout,
+    server::{SEARCH_CONTAINER, container_exists, container_running}
 };
 
 pub fn container_status(name: &str) -> AppResult<String> {
-    crate::podman::podman_stdout(&[
+    podman_stdout(&[
         "ps",
         "--format",
         "{{.Status}}",
@@ -38,15 +40,13 @@ pub struct HealthResponse {
 
 pub async fn query_health(client: &Client, port: u16, api_key: &str) -> AppResult<HealthResponse> {
     let url = format!("http://127.0.0.1:{port}/health");
-    let response = crate::http::get(client, &url, api_key).await?;
+    let response = get(client, &url, api_key).await?;
     if !response.status().is_success() {
         return Err(AppError::NetworkError {
             message: format!("Health check failed: {}", response.status())
         });
     }
-
     let json: serde_json::Value = response.json().await?;
-
     Ok(HealthResponse {
         context:           json.get("context").and_then(serde_json::Value::as_u64),
         vision:            json
@@ -86,7 +86,7 @@ pub async fn query_health(client: &Client, port: u16, api_key: &str) -> AppResul
 /// pool: the pool is the shared storage, the context is what a slot fills.
 pub async fn query_slots(client: &Client, port: u16, api_key: &str) -> AppResult<Option<u64>> {
     let url = format!("http://127.0.0.1:{port}/slots");
-    let response = crate::http::get(client, &url, api_key).await?;
+    let response = get(client, &url, api_key).await?;
     if !response.status().is_success() {
         return Err(AppError::NetworkError {
             message: format!("Slot check failed: {}", response.status())
@@ -133,7 +133,7 @@ pub async fn query_metrics(
     api_key: &str
 ) -> AppResult<MetricsResponse> {
     let url = format!("http://127.0.0.1:{port}/metrics");
-    let response = crate::http::get(client, &url, api_key).await?;
+    let response = get(client, &url, api_key).await?;
     if !response.status().is_success() {
         return Ok(MetricsResponse {
             decode_tok_s:           None,
@@ -150,10 +150,8 @@ pub async fn query_metrics(
             kv_used_positions:      None
         });
     }
-
     let text = response.text().await?;
     let mut metrics = HashMap::new();
-
     for line in text.lines() {
         if line.starts_with("llamacpp:") || line.starts_with("halogen:") {
             let parts: Vec<&str> = line.split_whitespace().collect();
@@ -162,7 +160,6 @@ pub async fn query_metrics(
             }
         }
     }
-
     let gt = metrics
         .get("llamacpp:tokens_predicted_total")
         .and_then(|s| s.parse::<f64>().ok());
@@ -198,7 +195,6 @@ pub async fn query_metrics(
             compact += value;
         }
     }
-
     Ok(MetricsResponse {
         decode_tok_s:           gt
             .zip(gs)
@@ -224,7 +220,7 @@ pub async fn query_metrics(
 pub fn search_status() -> SearchStatus {
     if container_running(SEARCH_CONTAINER) {
         SearchStatus::Running
-    } else if crate::server::container_exists(SEARCH_CONTAINER) {
+    } else if container_exists(SEARCH_CONTAINER) {
         SearchStatus::Stopped
     } else {
         SearchStatus::NotSetup

@@ -11,7 +11,7 @@
 use serde::{Deserialize, Serialize};
 
 use super::{docs::DOCS_ROOT, model::UpstreamFile};
-use crate::error::AppResult;
+use crate::{error::AppResult, weights::gibibytes_f64};
 
 /// The root of the Hugging Face model API.
 const HF_API: &str = "https://huggingface.co/api/models";
@@ -49,7 +49,6 @@ pub async fn fetch(client: &reqwest::Client) -> AppResult<Vec<UpstreamNpu>> {
         .text()
         .await?;
     let mut models = parse_doc(&text);
-
     let account: Vec<serde_json::Value> = client
         .get(format!("{HF_API}?author=peonist-ai&limit=100"))
         .send()
@@ -62,7 +61,6 @@ pub async fn fetch(client: &reqwest::Client) -> AppResult<Vec<UpstreamNpu>> {
         .filter(|repo| repo.starts_with(&format!("peonist-ai/{NPU_REPO_PREFIX}")))
         .map(|repo| repo.trim_start_matches("peonist-ai/").to_string())
         .collect();
-
     for repo in repos {
         let name = repo.trim_start_matches(NPU_REPO_PREFIX).to_string();
         if models.iter().any(|model: &UpstreamNpu| model.name == name) {
@@ -76,7 +74,6 @@ pub async fn fetch(client: &reqwest::Client) -> AppResult<Vec<UpstreamNpu>> {
             known: false
         });
     }
-
     models.sort_by(|a, b| a.name.cmp(&b.name));
     Ok(models)
 }
@@ -150,7 +147,7 @@ async fn fetch_files(client: &reqwest::Client, repo: &str) -> AppResult<Vec<Upst
 /// The disk size of a file set, in GiB.
 fn files_gib(files: &[UpstreamFile]) -> f64 {
     let bytes: u64 = files.iter().map(|file| file.size).sum();
-    crate::weights::gibibytes_f64(bytes)
+    gibibytes_f64(bytes)
 }
 
 #[cfg(test)]

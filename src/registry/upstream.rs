@@ -20,6 +20,8 @@
 mod cache;
 mod catalog;
 mod docs;
+
+pub use docs::DOCS_ROOT;
 mod engine;
 mod image;
 mod model;
@@ -29,7 +31,7 @@ pub use cache::{current, current_model, embedded, fresh_cache, load_cache, now_s
 pub use catalog::{ensure_fresh, fetch_catalog, refresh, refresh_in_background};
 pub use engine::{EngineUpdate, engine_update, notify_due, notify_engine_update_if_new};
 pub use model::{IMAGE_REPOSITORY, UpstreamFile, UpstreamImage, UpstreamModel, UpstreamRegistry};
-pub use npu::UpstreamNpu;
+pub use npu::{UpstreamNpu, fetch as fetch_npu};
 
 use crate::error::{AppError, AppResult};
 

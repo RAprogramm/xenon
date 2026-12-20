@@ -24,7 +24,6 @@ fn home_relative(rel: impl AsRef<std::path::Path>) -> std::path::PathBuf {
 #[must_use]
 pub fn model_dir(key: ModelKey, config: &Config) -> PathBuf {
     let named = config.get_string("MODELS_DIR", "MODELS_DIR", "");
-
     if key == ModelKey::Qwen {
         return if named.is_empty() {
             home_relative("models/halogen/qwen")
@@ -32,7 +31,6 @@ pub fn model_dir(key: ModelKey, config: &Config) -> PathBuf {
             PathBuf::from(named)
         };
     }
-
     let named_path = PathBuf::from(&named);
     if let Some(parent) = named_path
         .parent()
@@ -40,7 +38,6 @@ pub fn model_dir(key: ModelKey, config: &Config) -> PathBuf {
     {
         return parent.join(key.as_str());
     }
-
     home_relative(format!("models/halogen/{}", key.as_str()))
 }
 
@@ -62,7 +59,6 @@ mod tests {
             models_dir: Some("/big/disk/weights/qwen".into()),
             ..Config::default()
         };
-
         assert_eq!(
             model_dir(ModelKey::Qwen, &config).display().to_string(),
             "/big/disk/weights/qwen"

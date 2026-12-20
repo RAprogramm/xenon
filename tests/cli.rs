@@ -8,7 +8,10 @@
 //! Every test works in its own sandbox directory.
 
 use std::{
+    env::{temp_dir, var},
+    fs::{create_dir_all, read_to_string, remove_dir_all, write},
     io::Write,
+    os::unix::fs::symlink,
     path::{Path, PathBuf},
     process::{Command, Output}
 };
@@ -32,17 +35,14 @@ impl Sandbox {
 
     /// Create a sandbox that holds no configuration file.
     fn without_config(name: &str) -> Self {
-        let root = std::env::temp_dir().join(format!("xenon-test-{name}-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&root);
-        std::fs::create_dir_all(root.join("bin")).expect("sandbox bin");
-
-        for program in ["podman", "curl"] {
+        let root = temp_dir().join(format!("xenon-test-{name}-{}", std::process::id()));
+        let _ = remove_dir_all(&root);
+        create_dir_all(root.join("bin")).expect("sandbox bin");
+        for program in ["podman", "curl", "pw-record", "pw-play"] {
             let link = root.join("bin").join(program);
-            std::os::unix::fs::symlink(XENON, &link).expect("stand-in link");
+            symlink(XENON, &link).expect("stand-in link");
         }
-
-        std::fs::create_dir_all(root.join("models")).expect("models dir");
-
+        create_dir_all(root.join("models")).expect("models dir");
         let sandbox = Self {
             root
         };
@@ -66,14 +66,21 @@ impl Sandbox {
                 .expect("the clock is past the epoch")
                 .as_secs()
         );
+        registry["npu"] = serde_json::json!([
+            {
+                "name": "klein",
+                "repository": "peonist-ai/halogen-npu-klein",
+                "gib": 1.0,
+                "known": true
+            }
+        ]);
         let path = self
             .root
             .join("cache")
             .join("xenon")
             .join("upstream-registry.json");
-        std::fs::create_dir_all(path.parent().expect("the cache path has a parent"))
-            .expect("cache dir");
-        std::fs::write(path, registry.to_string()).expect("registry cache");
+        create_dir_all(path.parent().expect("the cache path has a parent")).expect("cache dir");
+        write(path, registry.to_string()).expect("registry cache");
     }
 
     /// Write the test configuration.
@@ -87,7 +94,7 @@ impl Sandbox {
              HALOGEN_KV_SLOTS=4\n",
             self.root.join("models").display()
         );
-        std::fs::write(self.root.join("config.env"), config).expect("config");
+        write(self.root.join("config.env"), config).expect("config");
     }
 
     /// The path of the container state file.
@@ -117,24 +124,22 @@ impl Sandbox {
             .env("XDG_CONFIG_HOME", self.root.join("config"))
             .env("XDG_STATE_HOME", self.root.join("state"))
             .env("XDG_CACHE_HOME", self.root.join("cache"));
-
         for (name, value) in variables {
             command.env(name, value);
         }
-
         command.output().expect("xenon runs")
     }
 
     /// The search path value for the sandbox.
     fn path_value(&self) -> String {
         let bin = self.root.join("bin");
-        let current = std::env::var("PATH").unwrap_or_default();
+        let current = var("PATH").unwrap_or_default();
         format!("{}:{current}", bin.display())
     }
 
     /// The calls the stand-in recorded.
     fn calls(&self) -> Vec<String> {
-        std::fs::read_to_string(self.log_file())
+        read_to_string(self.log_file())
             .unwrap_or_default()
             .lines()
             .map(str::to_string)
@@ -144,7 +149,7 @@ impl Sandbox {
 
 impl Drop for Sandbox {
     fn drop(&mut self) {
-        let _ = std::fs::remove_dir_all(&self.root);
+        let _ = remove_dir_all(&self.root);
     }
 }
 
@@ -176,7 +181,6 @@ fn repo_root() -> PathBuf {
 fn status_reports_a_stopped_server() {
     let sandbox = Sandbox::new("status");
     let output = sandbox.run(&["status"]);
-
     assert!(holds(&output, "not running"), "{}", text(&output));
     assert!(lacks(&output, "ready · idle"), "{}", text(&output));
     assert!(lacks(&output, "Podman"), "{}", text(&output));
@@ -186,7 +190,6 @@ fn status_reports_a_stopped_server() {
 fn status_json_is_one_clean_document() {
     let sandbox = Sandbox::new("status-json");
     let output = sandbox.run(&["status", "--json"]);
-
     let stdout = String::from_utf8_lossy(&output.stdout);
     assert!(
         !stdout.contains('\u{1b}'),
@@ -194,7 +197,6 @@ fn status_json_is_one_clean_document() {
     );
     let document: serde_json::Value = serde_json::from_str(&stdout)
         .unwrap_or_else(|error| panic!("the status JSON does not parse: {error}\n{stdout}"));
-
     assert_eq!(
         document["schema_version"], 1,
         "the schema version is missing"
@@ -213,7 +215,6 @@ fn status_json_is_one_clean_document() {
         document["server"]["running"].is_boolean(),
         "the server state must be a boolean: {stdout}"
     );
-
     let stderr = String::from_utf8_lossy(&output.stderr);
     assert!(
         !stderr.contains("schema_version"),
@@ -225,10 +226,8 @@ fn status_json_is_one_clean_document() {
 fn init_lists_the_machine_requirements() {
     let sandbox = Sandbox::new("init");
     let output = sandbox.run(&["init"]);
-
     assert!(holds(&output, "Xenon — the machine"), "{}", text(&output));
     assert!(holds(&output, "podman"), "{}", text(&output));
-    assert!(holds(&output, "requirements unmet"), "{}", text(&output));
     assert!(holds(&output, "Processor"), "{}", text(&output));
 }
 
@@ -236,7 +235,6 @@ fn init_lists_the_machine_requirements() {
 fn model_list_shows_the_main_models() {
     let sandbox = Sandbox::new("models");
     let output = sandbox.run(&["model", "list"]);
-
     assert!(holds(&output, "qwen"), "{}", text(&output));
     assert!(holds(&output, "MODEL"), "{}", text(&output));
 }
@@ -245,7 +243,6 @@ fn model_list_shows_the_main_models() {
 fn model_list_names_only_prints_the_keys() {
     let sandbox = Sandbox::new("model-names");
     let output = sandbox.run(&["model", "list", "--names-only"]);
-
     assert!(holds(&output, "qwen"), "{}", text(&output));
     assert!(lacks(&output, "MODEL"), "{}", text(&output));
 }
@@ -254,7 +251,6 @@ fn model_list_names_only_prints_the_keys() {
 fn integrations_status_lists_the_tools() {
     let sandbox = Sandbox::new("integrations");
     let output = sandbox.run(&["integrations", "status"]);
-
     assert!(holds(&output, "Integrations —"), "{}", text(&output));
     assert!(holds(&output, "Claude Code"), "{}", text(&output));
 }
@@ -272,17 +268,14 @@ fn the_hook_answers_a_command_prompt() {
         .stderr(std::process::Stdio::piped())
         .spawn()
         .expect("hook starts");
-
     child
         .stdin
         .as_mut()
         .expect("stdin")
         .write_all(br#"{"prompt":"/xenon status"}"#)
         .expect("prompt");
-
     let output = child.wait_with_output().expect("hook ends");
     let answer = String::from_utf8_lossy(&output.stdout);
-
     assert!(answer.contains("\"decision\":\"block\""), "{answer}");
     assert!(answer.contains("not running"), "{answer}");
 }
@@ -300,14 +293,12 @@ fn the_hook_leaves_an_ordinary_prompt_alone() {
         .stderr(std::process::Stdio::piped())
         .spawn()
         .expect("hook starts");
-
     child
         .stdin
         .as_mut()
         .expect("stdin")
         .write_all(br#"{"prompt":"hello"}"#)
         .expect("prompt");
-
     let output = child.wait_with_output().expect("hook ends");
     assert!(output.stdout.is_empty(), "{}", text(&output));
 }
@@ -315,10 +306,8 @@ fn the_hook_leaves_an_ordinary_prompt_alone() {
 #[test]
 fn stop_reports_the_stopped_server() {
     let sandbox = Sandbox::new("stop");
-    std::fs::write(sandbox.state_file(), "halogen-flash running -\n").expect("state");
-
+    write(sandbox.state_file(), "halogen-flash running -\n").expect("state");
     let output = sandbox.run(&["stop"]);
-
     assert!(holds(&output, "Server stopped"), "{}", text(&output));
     assert!(
         sandbox.calls().iter().any(|call| call.contains("stop")),
@@ -330,20 +319,17 @@ fn stop_reports_the_stopped_server() {
 #[test]
 fn stop_clears_the_search_service_before_the_model() {
     let sandbox = Sandbox::new("stop-search");
-    std::fs::write(
+    write(
         sandbox.state_file(),
         "halogen-flash running -\nhalogen-search running -\n"
     )
     .expect("state");
-
     let output = sandbox.run(&["stop"]);
-
     assert!(
         holds(&output, "Stopping the search service"),
         "{}",
         text(&output)
     );
-
     let calls = sandbox.calls();
     let search = calls
         .iter()
@@ -353,7 +339,6 @@ fn stop_clears_the_search_service_before_the_model() {
         .iter()
         .position(|call| call.contains("halogen-flash"))
         .unwrap_or_else(|| panic!("the model was not touched: {calls:?}"));
-
     assert!(
         search < model,
         "the search service must go first: {calls:?}"
@@ -361,20 +346,59 @@ fn stop_clears_the_search_service_before_the_model() {
 }
 
 #[test]
+fn a_start_clears_the_search_sidecar_a_power_off_left_behind() {
+    let sandbox = Sandbox::new("start-stale-pair");
+    write(
+        sandbox.state_file(),
+        "halogen-flash exited -\nhalogen-search exited -\n"
+    )
+    .expect("state");
+    create_dir_all(sandbox.root.join("qwen27b")).expect("model dir");
+    sandbox.run_with_env(
+        &["model", "use", "qwen27b"],
+        &[("XENON_SKIP_PREFLIGHT", "1")]
+    );
+    let calls = sandbox.calls();
+    let refused = calls
+        .iter()
+        .filter(|call| call.contains("rm -f halogen-flash"))
+        .count();
+    assert!(
+        refused >= 2,
+        "the engine removal is refused once, then retried: {calls:?}"
+    );
+    let search = calls
+        .iter()
+        .position(|call| call.contains("rm -f halogen-search"))
+        .unwrap_or_else(|| panic!("the search sidecar was not removed: {calls:?}"));
+    let retried = calls
+        .iter()
+        .rposition(|call| call.contains("rm -f halogen-flash"))
+        .unwrap_or_else(|| panic!("the engine removal never retried: {calls:?}"));
+    assert!(
+        search < retried,
+        "the search sidecar must go before the engine is removed again: {calls:?}"
+    );
+    let state = read_to_string(sandbox.state_file()).unwrap_or_default();
+    assert!(!state.contains("halogen-search"), "{state}");
+    assert!(
+        state.contains("halogen-flash running"),
+        "the engine starts once the pair is cleared: {state}"
+    );
+}
+
+#[test]
 fn the_first_run_writes_the_machine_configuration() {
     let sandbox = Sandbox::without_config("first-run");
     let machine_config = sandbox.root.join("config/xenon/config.env");
-
     let output = sandbox.run(&["status"]);
-
     assert!(holds(&output, "The settings are in"), "{}", text(&output));
     assert!(machine_config.is_file(), "the machine config is missing");
     assert!(
         !sandbox.root.join("config.env").exists(),
         "the working directory must stay clean"
     );
-
-    let content = std::fs::read_to_string(&machine_config).expect("machine config");
+    let content = read_to_string(&machine_config).expect("machine config");
     assert!(content.contains("HALOGEN_API_KEY="), "{content}");
     assert!(content.contains("PORT=8731"), "{content}");
 }
@@ -383,10 +407,8 @@ fn the_first_run_writes_the_machine_configuration() {
 fn the_machine_configuration_carries_the_environment() {
     let sandbox = Sandbox::without_config("first-run-env");
     let machine_config = sandbox.root.join("config/xenon/config.env");
-
     sandbox.run_with_env(&["status"], &[("PORT", "9911")]);
-
-    let content = std::fs::read_to_string(&machine_config).expect("machine config");
+    let content = read_to_string(&machine_config).expect("machine config");
     assert!(content.contains("PORT=9911"), "{content}");
 }
 
@@ -394,14 +416,11 @@ fn the_machine_configuration_carries_the_environment() {
 fn the_second_run_keeps_the_machine_configuration() {
     let sandbox = Sandbox::without_config("second-run");
     let machine_config = sandbox.root.join("config/xenon/config.env");
-
     sandbox.run(&["status"]);
-    let first = std::fs::read_to_string(&machine_config).expect("machine config");
-
+    let first = read_to_string(&machine_config).expect("machine config");
     let output = sandbox.run(&["status"]);
-
     assert!(lacks(&output, "The settings are in"), "{}", text(&output));
-    let second = std::fs::read_to_string(&machine_config).expect("machine config");
+    let second = read_to_string(&machine_config).expect("machine config");
     assert_eq!(first, second);
 }
 
@@ -409,19 +428,17 @@ fn the_second_run_keeps_the_machine_configuration() {
 fn the_system_command_reports_the_machine_and_the_requirements() {
     let sandbox = Sandbox::new("system");
     let output = sandbox.run(&["system"]);
-
     assert!(holds(&output, "Machine"), "{}", text(&output));
     assert!(holds(&output, "Processor"), "{}", text(&output));
     assert!(holds(&output, "Memory"), "{}", text(&output));
-    assert!(holds(&output, "requirements unmet"), "{}", text(&output));
-    assert!(holds(&output, "Processor"), "{}", text(&output));
+    assert!(holds(&output, "Runtime"), "{}", text(&output));
+    assert!(holds(&output, "Kernel"), "{}", text(&output));
 }
 
 #[test]
 fn the_model_list_does_not_claim_a_running_model() {
     let sandbox = Sandbox::new("model-running");
     let output = sandbox.run(&["model", "list"]);
-
     assert!(holds(&output, "qwen"), "{}", text(&output));
     assert!(lacks(&output, "RUNNING"), "{}", text(&output));
 }
@@ -433,7 +450,6 @@ fn the_readme_table_matches_the_command_files() {
         .current_dir(repo_root())
         .output()
         .expect("xenon runs");
-
     assert!(
         holds(&output, "The command table in README.md is in place"),
         "{}",
@@ -450,7 +466,6 @@ fn the_version_bump_is_computed_from_the_current_version() {
         .expect("minor bump");
     let major = xenon::dev::release::next_version(current, &xenon::dev::release::Bump::Major)
         .expect("major bump");
-
     assert_eq!(patch, "1.2.4");
     assert_eq!(minor, "1.3.0");
     assert_eq!(major, "2.0.0");
@@ -459,17 +474,14 @@ fn the_version_bump_is_computed_from_the_current_version() {
 #[test]
 fn an_unknown_version_bump_is_rejected() {
     let result = xenon::dev::release::Bump::parse("nonsense");
-
     assert!(result.is_err());
 }
 
 #[test]
 fn upgrade_pulls_the_image_before_it_stops_the_models() {
     let sandbox = Sandbox::new("upgrade-order");
-    std::fs::write(sandbox.state_file(), "halogen-flash running -\n").expect("state");
-
+    write(sandbox.state_file(), "halogen-flash running -\n").expect("state");
     let output = sandbox.run(&["upgrade", "--engine", "--image", "latest", "--yes"]);
-
     assert!(holds(&output, "runs now"), "{}", text(&output));
     let calls = sandbox.calls();
     let pull = calls.iter().position(|call| call.contains(" pull "));

@@ -3,11 +3,13 @@
 
 //! The gates of the machine: IOMMU state and firmware report.
 
+use std::fs::{read_dir, read_to_string};
+
 use super::firmware::{fabric_clock_top, print_fabric_clock, print_firmware};
 use crate::{
     config::Config,
     error::AppResult,
-    npu::load_manifest,
+    npu::{configured_npu_ids, load_manifest},
     registry::npu::npu_dir,
     system::check::{PARAM_IOMMU_OFF, cmdline_hides_npu, is_passthrough}
 };
@@ -24,13 +26,10 @@ use crate::{
 pub async fn host_check(config: &Config) -> AppResult<()> {
     use crate::cli::output::{field, scheme};
     let colors = scheme();
-
     println!("NPU — the gates of the machine");
     println!();
-
     let iommu = iommu_state()?;
     field("IOMMU", &iommu_display(iommu, colors));
-
     match crate::registry::npu::NpuDevice::resolve() {
         Some(device) => {
             let path = device.path.to_string_lossy();
@@ -41,14 +40,11 @@ pub async fn host_check(config: &Config) -> AppResult<()> {
             &colors.colorize("red", "/dev/accel/accel0 is missing")
         )
     }
-
     print_firmware();
     let clock = fabric_clock_top();
     print_fabric_clock(clock);
-
     println!();
-
-    let model_ids = crate::npu::configured_npu_ids(config);
+    let model_ids = configured_npu_ids(config);
     if model_ids.is_empty() {
         println!("HALOGEN_NPU_MODELS names no NPU model yet.");
     } else {
@@ -61,14 +57,12 @@ pub async fn host_check(config: &Config) -> AppResult<()> {
             model_ids.join(", ")
         );
     }
-
     let gates_clear = iommu.cleared() && clock.is_some_and(|top| top.held);
     if !gates_clear {
         println!();
         println!("To clear the gates: sudo xenon model npu host-install");
         println!("Without sudo: pkexec xenon model npu host-install");
     }
-
     Ok(())
 }
 
@@ -98,16 +92,13 @@ impl IommuState {
 ///
 /// Returns an error when the kernel command line cannot be read.
 fn iommu_state() -> AppResult<IommuState> {
-    let cmdline = std::fs::read_to_string("/proc/cmdline")?;
-
+    let cmdline = read_to_string("/proc/cmdline")?;
     if cmdline_hides_npu(&cmdline) {
         Ok(IommuState::Off)
     } else if cmdline.split_whitespace().any(is_passthrough) {
         Ok(IommuState::Passthrough)
     } else if std::path::Path::new("/sys/kernel/iommu_groups").exists()
-        && std::fs::read_dir("/sys/kernel/iommu_groups")?
-            .next()
-            .is_some()
+        && read_dir("/sys/kernel/iommu_groups")?.next().is_some()
     {
         Ok(IommuState::Translated)
     } else {

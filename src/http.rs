@@ -115,7 +115,6 @@ pub async fn first_model_id(port: u16, api_key: &str) -> AppResult<Option<String
     if !response.status().is_success() {
         return Ok(None);
     }
-
     let json: serde_json::Value = response.json().await?;
     Ok(json
         .get("data")
@@ -124,6 +123,43 @@ pub async fn first_model_id(port: u16, api_key: &str) -> AppResult<Option<String
         .and_then(|model| model.get("id"))
         .and_then(|id| id.as_str())
         .map(String::from))
+}
+
+/// The boundary of the multipart bodies this crate builds.
+pub const MULTIPART_BOUNDARY: &str = "xenon-multipart-form";
+
+/// Build a two-field multipart body: one named field and one file.
+///
+/// # Arguments
+///
+/// * `field` — the name of the first form field.
+/// * `value` — the value of the first form field.
+/// * `filename` — the name the file carries in the form.
+/// * `kind` — the content type of the file.
+/// * `content` — the bytes of the file.
+///
+/// # Returns
+///
+/// The body bytes, ready to send with the `multipart/form-data` content
+/// type and [`MULTIPART_BOUNDARY`].
+#[must_use]
+pub fn multipart(field: &str, value: &str, filename: &str, kind: &str, content: &[u8]) -> Vec<u8> {
+    let mut body = Vec::new();
+    body.extend_from_slice(format!("--{MULTIPART_BOUNDARY}\r\n").as_bytes());
+    body.extend_from_slice(
+        format!("Content-Disposition: form-data; name=\"{field}\"\r\n\r\n{value}\r\n").as_bytes()
+    );
+    body.extend_from_slice(format!("--{MULTIPART_BOUNDARY}\r\n").as_bytes());
+    body.extend_from_slice(
+        format!(
+            "Content-Disposition: form-data; name=\"file\"; filename=\"{filename}\"\r\n\
+             Content-Type: {kind}\r\n\r\n"
+        )
+        .as_bytes()
+    );
+    body.extend_from_slice(content);
+    body.extend_from_slice(format!("\r\n--{MULTIPART_BOUNDARY}--\r\n").as_bytes());
+    body
 }
 
 #[cfg(test)]

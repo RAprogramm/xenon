@@ -4,6 +4,8 @@
 //! The download tools: the hf ladder children and the progress parsers.
 
 use std::{
+    env::var,
+    io::IsTerminal,
     path::Path,
     process::Stdio,
     sync::{
@@ -19,7 +21,10 @@ use tokio::{
 };
 
 use super::ladder::{DownloadResult, ProgressCallback};
-use crate::error::{AppError, AppResult};
+use crate::{
+    error::{AppError, AppResult},
+    size::parse_human_size
+};
 
 /// Seconds a download tool may stay silent before xenon calls it stuck.
 ///
@@ -42,10 +47,8 @@ async fn run_hf_child(
     tool: &'static str
 ) -> AppResult<DownloadResult> {
     let mut child = cmd.stdout(Stdio::piped()).stderr(Stdio::piped()).spawn()?;
-
     let anchor = Instant::now();
     let beat = Arc::new(AtomicU64::new(0));
-
     let mut stderr = child.stderr.take().ok_or_else(|| AppError::Generic {
         message: "the download process has no error stream".to_string()
     })?;
@@ -67,7 +70,6 @@ async fn run_hf_child(
         }
         collected
     });
-
     let stdout = child.stdout.take().ok_or_else(|| AppError::Generic {
         message: "the download process has no output stream".to_string()
     })?;
@@ -79,7 +81,6 @@ async fn run_hf_child(
             report_progress(&line, progress.as_ref());
         }
     });
-
     let mut stalled = false;
     let status = loop {
         tokio::select! {
@@ -96,7 +97,6 @@ async fn run_hf_child(
         }
     };
     let stderr = stderr_task.await.unwrap_or_default();
-
     if status.success() {
         Ok(DownloadResult::Success)
     } else if stalled {
@@ -149,7 +149,6 @@ async fn run_hf_download(
     }
     cmd.env("HF_HUB_OFFLINE", "0");
     cmd.env("HF_HUB_DOWNLOAD_TIMEOUT", "30");
-
     run_hf_child(cmd, progress, tool).await
 }
 
@@ -163,23 +162,18 @@ pub async fn download_with_podman_hf(
     let mut cmd = Command::new("podman");
     cmd.args(["run", "--rm", "--entrypoint", "/usr/local/bin/hf"]);
     cmd.args(["-e", "HF_HUB_OFFLINE=0", "-e", "HF_HUB_DOWNLOAD_TIMEOUT=30"]);
-
-    if atty::is(atty::Stream::Stdout) {
+    if std::io::stdout().is_terminal() {
         cmd.arg("-t");
     }
-
-    if let Ok(token) = std::env::var("HF_TOKEN") {
+    if let Ok(token) = var("HF_TOKEN") {
         cmd.args(["-e", &format!("HF_TOKEN={token}")]);
     }
-
     cmd.args(["-v", &format!("{}:{}", dir.to_string_lossy(), "/models")]);
     cmd.arg(image);
     cmd.args(["download", repo, "--local-dir", "/models"]);
-
     for excl in excludes {
         cmd.args(["--exclude", excl]);
     }
-
     run_hf_child(cmd, progress, "podman").await
 }
 
@@ -209,7 +203,7 @@ fn parse_hf_progress(line: &str) -> Option<(u64, u64)> {
 
 /// The size in bytes of a size the downloader reports.
 fn parse_size(text: &str) -> u64 {
-    crate::size::parse_human_size(text).unwrap_or(0)
+    parse_human_size(text).unwrap_or(0)
 }
 
 #[cfg(test)]
@@ -229,7 +223,6 @@ mod tests {
     #[test]
     fn test_parse_hf_progress_from_tqdm_line() {
         let line = "Downloading data:  34%|███▍      | 35.0M/103M [00:12<00:25, 2.83MB/s]";
-
         assert_eq!(
             parse_hf_progress(line),
             Some((35 * 1024_u64.pow(2), 103 * 1024_u64.pow(2)))

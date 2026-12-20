@@ -5,12 +5,14 @@
 //! where the shell finds it.
 
 use std::{
+    fs::{copy, create_dir_all, metadata, read_dir, remove_file, rename},
     path::{Path, PathBuf},
     time::SystemTime
 };
 
 use crate::{
-    dev::run_command,
+    cli::output::ok,
+    dev::{repo_root, run_command},
     error::{AppError, AppResult}
 };
 
@@ -29,18 +31,16 @@ pub fn installed_path() -> PathBuf {
 #[must_use]
 pub fn staleness() -> Option<String> {
     let dest = installed_path();
-    let Ok(dest_mtime) = std::fs::metadata(&dest).and_then(|meta| meta.modified()) else {
+    let Ok(dest_mtime) = metadata(&dest).and_then(|meta| meta.modified()) else {
         return Some("not installed — `xenon dev install` puts it in ~/.local/bin".to_string());
     };
-
-    let root = crate::dev::repo_root();
+    let root = repo_root();
     let mut newest = None;
     newest_in(&root.join("src"), &mut newest);
     for file in ["Cargo.toml", "Cargo.lock"] {
         newest_touch(&root.join(file), &mut newest);
     }
     newest_touch(&root.join("target/release/xenon"), &mut newest);
-
     if newest.is_some_and(|mtime| mtime > dest_mtime) {
         Some("older than the repository — run `xenon dev install`".to_string())
     } else {
@@ -50,7 +50,7 @@ pub fn staleness() -> Option<String> {
 
 /// Track the newest modification time inside a directory tree.
 fn newest_in(dir: &Path, newest: &mut Option<SystemTime>) {
-    let Ok(entries) = std::fs::read_dir(dir) else {
+    let Ok(entries) = read_dir(dir) else {
         return;
     };
     for entry in entries.flatten() {
@@ -69,7 +69,7 @@ fn newest_in(dir: &Path, newest: &mut Option<SystemTime>) {
 
 /// Track the modification time of a single file when it is the newest.
 fn newest_touch(path: &Path, newest: &mut Option<SystemTime>) {
-    if let Ok(mtime) = std::fs::metadata(path).and_then(|meta| meta.modified())
+    if let Ok(mtime) = metadata(path).and_then(|meta| meta.modified())
         && newest.is_none_or(|current| mtime > current)
     {
         *newest = Some(mtime);
@@ -91,28 +91,88 @@ pub fn run() -> AppResult<()> {
             message: "the release build failed".to_string()
         });
     }
-
-    let built = crate::dev::repo_root().join("target/release/xenon");
+    let built = repo_root().join("target/release/xenon");
     let dest = installed_path();
     let dest_dir = dest.parent().map_or_else(
         || std::path::PathBuf::from("/"),
         std::path::Path::to_path_buf
     );
-    std::fs::create_dir_all(&dest_dir)?;
+    create_dir_all(&dest_dir)?;
     let temp = dest_dir.join("xenon.tmp");
-
-    std::fs::copy(&built, &temp)?;
-
-    if let Err(error) = std::fs::rename(&temp, &dest) {
-        let _ = std::fs::remove_file(&temp);
+    copy(&built, &temp)?;
+    if let Err(error) = rename(&temp, &dest) {
+        let _ = remove_file(&temp);
         return Err(AppError::Generic {
             message: format!("cannot install the binary into {}: {error}", dest.display())
         });
     }
-
-    crate::cli::output::ok(&format!(
+    ok(&format!(
         "xenon is in {} now. The build stays in target/release.",
         dest.display()
     ));
+    install_widget();
     Ok(())
+}
+
+/// The folder the Mandara development widgets are deployed into.
+fn widget_dev_dir() -> Option<PathBuf> {
+    dirs::data_dir().map(|data| data.join("mandara/plugins-dev/xenon-status"))
+}
+
+/// The wasm32-wasip2 target, when the toolchain has it.
+fn wasm_target_installed() -> bool {
+    std::process::Command::new("rustup")
+        .args(["target", "list", "--installed"])
+        .output()
+        .is_ok_and(|output| String::from_utf8_lossy(&output.stdout).contains("wasm32-wasip2"))
+}
+
+/// Build the Mandara widget and deploy it next to the plugin the host
+/// loads from `plugins-dev`.
+///
+/// The widget is optional: a machine without the wasm toolchain or without
+/// the Mandara plugins folder skips the step with a note, never an error.
+fn install_widget() {
+    let Some(dest_dir) = widget_dev_dir().filter(|dir| dir.exists()) else {
+        return;
+    };
+    if !wasm_target_installed() {
+        crate::cli::output::warn(
+            "The widget was not built: wasm32-wasip2 is not in the toolchain."
+        );
+        return;
+    }
+    let Ok(built_ok) = run_command(
+        "cargo",
+        &[
+            "build",
+            "--release",
+            "--target",
+            "wasm32-wasip2",
+            "-p",
+            "mandara-hfh",
+            "--quiet"
+        ]
+    ) else {
+        crate::cli::output::warn("The widget was not built: the wasm build failed.");
+        return;
+    };
+    if !built_ok {
+        crate::cli::output::warn("The widget was not built: the wasm build failed.");
+        return;
+    }
+    let built = repo_root().join("target/wasm32-wasip2/release/mandara_hfh.wasm");
+    let temp = dest_dir.join("plugin.wasm.tmp");
+    if copy(&built, &temp).is_err() {
+        crate::cli::output::warn("The widget could not be copied into the plugins folder.");
+        let _ = remove_file(&temp);
+        return;
+    }
+    let dest_name = dest_dir.join("plugin.wasm");
+    if rename(&temp, &dest_name).is_err() {
+        let _ = remove_file(&temp);
+        crate::cli::output::warn("The widget could not replace the deployed plugin.");
+        return;
+    }
+    ok("The Mandara widget is updated in plugins-dev.");
 }

@@ -346,7 +346,6 @@ pub fn rule_violations(models: &[String]) -> Vec<Rule> {
         }
         seen.push(entry.name);
     }
-
     let transcribers = models
         .iter()
         .filter(|name| info(name).is_some_and(|entry| entry.serves(Task::SpeechToText)));
@@ -359,7 +358,6 @@ pub fn rule_violations(models: &[String]) -> Vec<Rule> {
     if talkers.count() > 1 {
         violations.push(Rule::TwoTextToSpeech);
     }
-
     for name in models {
         let Some(entry) = info(name) else {
             continue;

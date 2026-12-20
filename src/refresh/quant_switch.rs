@@ -3,15 +3,20 @@
 
 //! Quant switch — prompt to move from w4b to v2.
 
+use std::fs::remove_file;
+
 use crate::{
     config::{
         Config,
-        images::{V2_MIN_IMAGE, image_tag_ge, image_version_local}
+        images::{V2_MIN_IMAGE, image_tag_ge, image_version_local},
+        loader::rewrite_config_key
     },
     error::{AppError, AppResult},
+    server::{server_running, stop_all_model_containers},
     weights::{
         CHECKPOINT_FILE_LEGACY, CHECKPOINT_FILE_V2, LEGACY_OVERLAY_FILE,
-        checker::weights_check_auto, downloader::download_weights, quant_download_gib
+        checker::weights_check_auto, downloader::download_weights, progress::reporter,
+        quant_download_gib, report_download
     }
 };
 
@@ -25,19 +30,16 @@ use crate::{
 /// The function does not panic.
 pub async fn prompt_quant_switch(config: &mut Config, image: &str) -> AppResult<()> {
     use crate::cli::output::{info, ok, warn};
-
     let local_v = image_version_local(image);
     let supports_v2 = local_v
         .as_ref()
         .map_or(true, |v| image_tag_ge(&format!(":{v}"), V2_MIN_IMAGE));
-
     if !supports_v2 {
         info(
             "This Halogen Flash version predates v2 support (0.15.0). Skipping the model switch."
         );
         return Ok(());
     }
-
     let models_dir = config
         .models_dir
         .as_ref()
@@ -48,32 +50,26 @@ pub async fn prompt_quant_switch(config: &mut Config, image: &str) -> AppResult<
                 .map_or_default(|p| p.display().to_string()),
             reason: "MODELS_DIR not set".to_string()
         })?;
-
     let has_w4b = models_dir.join(CHECKPOINT_FILE_LEGACY).exists();
     let has_v2 = models_dir.join(CHECKPOINT_FILE_V2).exists();
-
     if !has_w4b {
         return Ok(());
     }
-
     if has_v2 {
         info("Both the v2 and w4b model files are present. No switch needed.");
         return Ok(());
     }
-
     if !switch_confirmed()? {
         info("Model switch declined. Keeping the w4b files.");
         return Ok(());
     }
-
-    if crate::server::server_running() {
+    if server_running() {
         info("Stopping the server to switch the model...");
-        crate::server::stop_all_model_containers()?;
+        stop_all_model_containers()?;
     }
-
     let vision = config.get_bool("HALOGEN_VISION_TOWER", "HALOGEN_VISION_TOWER", false);
-    let progress = Some(crate::weights::progress::reporter(CHECKPOINT_FILE_V2));
-    crate::weights::report_download(
+    let progress = Some(reporter(CHECKPOINT_FILE_V2));
+    report_download(
         "v2 model files",
         download_weights(
             models_dir,
@@ -84,23 +80,20 @@ pub async fn prompt_quant_switch(config: &mut Config, image: &str) -> AppResult<
         )
         .await?
     )?;
-
     info("Deleting the w4b model files...");
     for file in [CHECKPOINT_FILE_LEGACY, LEGACY_OVERLAY_FILE] {
         let path = models_dir.join(file);
         if path.exists() {
-            std::fs::remove_file(&path)?;
+            remove_file(&path)?;
             ok(&format!("Deleted: {file}"));
         }
     }
-
     config.halogen_checkpoint = Some("/models/qwen38-flash-next-v2.hgn".to_string());
-    crate::config::loader::rewrite_config_key(
+    rewrite_config_key(
         config.configured_source_path()?,
         "HALOGEN_CHECKPOINT",
         "/models/qwen38-flash-next-v2.hgn"
     )?;
-
     let check = weights_check_auto(models_dir, vision, CHECKPOINT_FILE_V2)?;
     if check.has_errors {
         warn("The model file checks found issues:");
@@ -108,7 +101,6 @@ pub async fn prompt_quant_switch(config: &mut Config, image: &str) -> AppResult<
     } else {
         ok("Model switch complete. Run `xenon model use` to start v2.");
     }
-
     Ok(())
 }
 
@@ -119,10 +111,8 @@ pub async fn prompt_quant_switch(config: &mut Config, image: &str) -> AppResult<
 /// Returns an error when the question cannot be asked.
 fn switch_confirmed() -> AppResult<bool> {
     use crate::cli::output::{ask_yes_no, warn};
-
     warn("The disk still has the old w4b model files.");
     warn("v2 is the current model (since Halogen Flash 0.15.0) with better quality and size.");
-
     let download_gib = quant_download_gib(CHECKPOINT_FILE_V2);
     ask_yes_no(
         &format!(

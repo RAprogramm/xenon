@@ -3,7 +3,11 @@
 
 //! The install side: IOMMU boot fixes and the fabric clock unit.
 
-use std::{os::unix::fs::PermissionsExt, process::Command};
+use std::{
+    fs::{copy, metadata, read_to_string, set_permissions},
+    os::unix::fs::PermissionsExt,
+    process::Command
+};
 
 use crate::{
     error::{AppError, AppResult},
@@ -29,29 +33,23 @@ const SDBOOT_MANAGE_CONF: &str = "/etc/sdboot-manage.conf";
 /// Returns an error when the operation fails.
 pub async fn host_install() -> AppResult<()> {
     use crate::cli::output::{field, info};
-
     ensure_root()?;
-
     println!("NPU — the gates of the machine");
     println!();
     info("  The kernel command line");
-
     if !install_iommu_fix()? {
         println!(
             "  No systemd-boot, grubby or grub config was found — set {IOMMU_ARGUMENT} by hand before rebooting"
         );
     }
-
     info("  The fabric clock unit");
     install_fabric_clock_unit()?;
-
     println!();
     println!("The gates are set. Restart the machine, then run `xenon model npu host-check`.");
     field(
         "Next",
         "`xenon model npu probe` measures what the NPU answers"
     );
-
     Ok(())
 }
 
@@ -86,18 +84,15 @@ fn install_iommu_fix() -> AppResult<bool> {
     if patch_grubby()? {
         return Ok(true);
     }
-
     let cleaned = patch_sdboot_manage()?;
     if cleaned {
         println!("  {PARAM_IOMMU_OFF} removed from LINUX_OPTIONS in {SDBOOT_MANAGE_CONF}");
     }
-
     let repaired = repair_kernel_cmdline(&[IOMMU_ARGUMENT.to_string()])?;
     let changed = matches!(
         repaired,
         CmdlineRepair::Grub { .. } | CmdlineRepair::CmdlineFile { .. }
     );
-
     match repaired {
         CmdlineRepair::Grub {
             rebuilt
@@ -122,7 +117,6 @@ fn install_iommu_fix() -> AppResult<bool> {
         }
         CmdlineRepair::NoGrubKey | CmdlineRepair::NotFound => {}
     }
-
     Ok(cleaned || changed)
 }
 
@@ -139,15 +133,12 @@ fn patch_grubby() -> AppResult<bool> {
     if which::which("grubby").is_err() {
         return Ok(false);
     }
-
     let output = Command::new("grubby").args(["--info=ALL"]).output()?;
     if !output.status.success() {
         return Ok(false);
     }
-
     let info = String::from_utf8_lossy(&output.stdout);
     let mut fixed = false;
-
     for kernel in kernels_hiding_iommu(&info) {
         let output = Command::new("grubby")
             .args(["--update-kernel", kernel, "--args", IOMMU_ARGUMENT])
@@ -157,7 +148,6 @@ fn patch_grubby() -> AppResult<bool> {
             fixed = true;
         }
     }
-
     Ok(fixed)
 }
 
@@ -177,7 +167,6 @@ fn patch_grubby() -> AppResult<bool> {
 fn kernels_hiding_iommu(info: &str) -> Vec<&str> {
     let mut kernel: Option<&str> = None;
     let mut found = Vec::new();
-
     for line in info.lines() {
         if let Some(path) = line.strip_prefix("kernel=") {
             kernel = Some(path.trim().trim_matches('"'));
@@ -190,7 +179,6 @@ fn kernels_hiding_iommu(info: &str) -> Vec<&str> {
             found.push(path);
         }
     }
-
     found
 }
 
@@ -211,14 +199,11 @@ pub fn patch_sdboot_manage() -> AppResult<bool> {
     if !std::path::Path::new(SDBOOT_MANAGE_CONF).exists() {
         return Ok(false);
     }
-
-    let content = std::fs::read_to_string(SDBOOT_MANAGE_CONF)?;
+    let content = read_to_string(SDBOOT_MANAGE_CONF)?;
     let Some(stripped) = strip_iommu_off(&content) else {
         return Ok(false);
     };
-
     backup_and_write(std::path::Path::new(SDBOOT_MANAGE_CONF), &stripped)?;
-
     Ok(true)
 }
 
@@ -235,17 +220,14 @@ pub fn patch_sdboot_manage() -> AppResult<bool> {
 fn strip_iommu_off(content: &str) -> Option<String> {
     let mut changed = false;
     let mut out = String::with_capacity(content.len());
-
     for line in content.split_inclusive('\n') {
         let (body, eol) = line
             .strip_suffix('\n')
             .map_or((line, ""), |body| (body, "\n"));
-
         let Some(assigned) = body.strip_prefix("LINUX_OPTIONS=") else {
             out.push_str(line);
             continue;
         };
-
         let quoted = assigned.starts_with('"');
         let inner = assigned.trim_start_matches('"').trim_end_matches('"');
         let tokens: Vec<&str> = inner.split_whitespace().collect();
@@ -254,12 +236,10 @@ fn strip_iommu_off(content: &str) -> Option<String> {
             .copied()
             .filter(|token| *token != PARAM_IOMMU_OFF)
             .collect();
-
         if kept.len() == tokens.len() {
             out.push_str(line);
             continue;
         }
-
         changed = true;
         out.push_str("LINUX_OPTIONS=");
         if quoted {
@@ -271,7 +251,6 @@ fn strip_iommu_off(content: &str) -> Option<String> {
         }
         out.push_str(eol);
     }
-
     changed.then_some(out)
 }
 
@@ -282,7 +261,6 @@ fn strip_iommu_off(content: &str) -> Option<String> {
 /// Returns an error when the operation fails.
 fn install_fabric_clock_unit() -> AppResult<()> {
     let tmp_dir = tempfile::tempdir()?;
-
     for file in ["halogen-fabric-clock", "halogen-fabric-clock.service"] {
         let url = format!("{UPSTREAM}/{file}");
         let dest = tmp_dir.path().join(file);
@@ -296,39 +274,33 @@ fn install_fabric_clock_unit() -> AppResult<()> {
             });
         }
     }
-
-    let script_content = std::fs::read_to_string(tmp_dir.path().join("halogen-fabric-clock"))?;
+    let script_content = read_to_string(tmp_dir.path().join("halogen-fabric-clock"))?;
     if !script_content.starts_with("#!") {
         return Err(AppError::Generic {
             message: "The fetched clock script is not a script.".to_string()
         });
     }
-
-    std::fs::copy(
+    copy(
         tmp_dir.path().join("halogen-fabric-clock"),
         "/usr/local/sbin/halogen-fabric-clock"
     )?;
-    std::fs::copy(
+    copy(
         tmp_dir.path().join("halogen-fabric-clock.service"),
         "/etc/systemd/system/halogen-fabric-clock.service"
     )?;
-
-    let mut perms = std::fs::metadata("/usr/local/sbin/halogen-fabric-clock")?.permissions();
+    let mut perms = metadata("/usr/local/sbin/halogen-fabric-clock")?.permissions();
     perms.set_mode(0o755);
-    std::fs::set_permissions("/usr/local/sbin/halogen-fabric-clock", perms)?;
-
+    set_permissions("/usr/local/sbin/halogen-fabric-clock", perms)?;
     Command::new("systemctl").args(["daemon-reload"]).status()?;
     Command::new("systemctl")
         .args(["enable", "--now", "halogen-fabric-clock.service"])
         .status()?;
-
     let output = Command::new("/usr/local/sbin/halogen-fabric-clock")
         .args(["status"])
         .output()?;
     for line in String::from_utf8_lossy(&output.stdout).lines() {
         println!("  {line}");
     }
-
     Ok(())
 }
 

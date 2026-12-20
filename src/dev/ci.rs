@@ -15,7 +15,8 @@
 //! matches the history when the checks run.
 
 use crate::{
-    dev::{git, git_output},
+    cli::output::{info, ok},
+    dev::{git, git_output, release::current_version},
     error::{AppError, AppResult}
 };
 
@@ -44,10 +45,8 @@ fn payload_changed() -> bool {
     let Some(commit) = last_version_commit() else {
         return true;
     };
-
     let mut arguments = vec!["diff", "--name-only", &commit, "HEAD", "--"];
     arguments.extend_from_slice(PAYLOAD);
-
     git_output(&arguments).map_or(true, |(_, output)| !output.trim().is_empty())
 }
 
@@ -67,7 +66,6 @@ fn payload_changed() -> bool {
 /// Returns an error when the operation fails.
 fn commit(paths: &[&str], message: &str) -> AppResult<bool> {
     ensure_identity()?;
-
     let mut add = vec!["add", "--"];
     add.extend_from_slice(paths);
     if !git(&add)? {
@@ -75,12 +73,10 @@ fn commit(paths: &[&str], message: &str) -> AppResult<bool> {
             message: format!("git add failed for {}", paths.join(", "))
         });
     }
-
     let (_, staged) = git_output(&["diff", "--cached", "--name-only"])?;
     if staged.trim().is_empty() {
         return Ok(false);
     }
-
     if !git(&["commit", "-m", message])? {
         return Err(AppError::Generic {
             message: "git commit failed — nothing was committed".to_string()
@@ -113,12 +109,10 @@ fn ensure_identity() -> AppResult<()> {
     if email.trim().is_empty() {
         git(&["config", "user.email", "xenon@localhost"])?;
     }
-
     let (_, name) = git_output(&["config", "user.name"])?;
     if name.trim().is_empty() {
         git(&["config", "user.name", "xenon"])?;
     }
-
     Ok(())
 }
 
@@ -133,21 +127,18 @@ fn ensure_identity() -> AppResult<()> {
 /// Returns an error when the operation fails.
 fn bump_version() -> AppResult<bool> {
     if !payload_changed() {
-        crate::cli::output::info("The plugin payload did not change; the version stays.");
+        info("The plugin payload did not change; the version stays.");
         return Ok(false);
     }
-
     crate::dev::release::run(&crate::dev::release::Bump::Patch, true)?;
-    let version = crate::dev::release::current_version()?;
-
+    let version = current_version()?;
     let message = format!("ci: bump the xenon plugin to {version} [skip ci]");
     if !commit(BUMP_FILES, &message)? {
-        crate::cli::output::info("The version did not change; nothing was committed.");
+        info("The version did not change; nothing was committed.");
         return Ok(false);
     }
-
     push()?;
-    crate::cli::output::ok(&format!("The plugin version is now {version}."));
+    ok(&format!("The plugin version is now {version}."));
     Ok(true)
 }
 
@@ -162,12 +153,10 @@ fn bump_version() -> AppResult<bool> {
 /// Returns an error when the operation fails.
 fn rebuild_changelog() -> AppResult<bool> {
     crate::dev::changelog::run()?;
-
     if !commit(&["CHANGELOG.md"], "docs: regenerate changelog [skip ci]")? {
-        crate::cli::output::info("CHANGELOG.md is up to date.");
+        info("CHANGELOG.md is up to date.");
         return Ok(false);
     }
-
     push()?;
     Ok(true)
 }
@@ -184,6 +173,5 @@ fn rebuild_changelog() -> AppResult<bool> {
 pub fn run() -> AppResult<bool> {
     let bumped = bump_version()?;
     let changelog = rebuild_changelog()?;
-
     Ok(bumped || changelog)
 }

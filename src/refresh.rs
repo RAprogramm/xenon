@@ -12,7 +12,7 @@ pub mod quant_switch;
 pub mod sidecars;
 pub mod weights_recheck;
 
-pub use engine::upgrade_engine;
+pub use engine::{engine_changed, upgrade_engine};
 pub use models::upgrade_models;
 pub use sidecars::upgrade_npu;
 
@@ -37,5 +37,7 @@ pub struct UpgradeOptions {
     /// A specific image tag to pull.
     pub image_override: Option<String>,
     /// Apply without the questions.
-    pub yes:            bool
+    pub yes:            bool,
+    /// Print the upgrade plan without executing it.
+    pub plan:           bool
 }

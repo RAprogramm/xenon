@@ -29,7 +29,6 @@ pub const MODEL_PAGES: &[(&str, &str, &str)] = &[
 /// The repository, or `None` when the text names none.
 pub fn find_hf_repo(text: &str) -> Option<String> {
     let mut candidates: Vec<String> = Vec::new();
-
     let mut rest = text;
     while let Some(position) = rest.find("huggingface.co/") {
         let after = &rest[position + "huggingface.co/".len()..];
@@ -37,7 +36,6 @@ pub fn find_hf_repo(text: &str) -> Option<String> {
         candidates.push(after[..end].trim_end_matches('/').to_string());
         rest = &after[end..];
     }
-
     for marker in [
         "hf download ",
         "huggingface-cli download ",
@@ -51,7 +49,6 @@ pub fn find_hf_repo(text: &str) -> Option<String> {
             search = &after[end..];
         }
     }
-
     candidates
         .into_iter()
         .filter(|candidate| candidate.contains('/'))
@@ -77,11 +74,9 @@ pub fn find_checkpoint(text: &str) -> Option<String> {
             return Some(name);
         }
     }
-
     if let Some(name) = after_marker(text, "HALOGEN_CHECKPOINT=/models/") {
         return Some(name);
     }
-
     let folder_marker = "into `~/halogen-models/";
     if let Some(position) = text.find(folder_marker) {
         let after = &text[position + folder_marker.len()..];
@@ -91,7 +86,6 @@ pub fn find_checkpoint(text: &str) -> Option<String> {
             return Some(name);
         }
     }
-
     None
 }
 
@@ -172,7 +166,6 @@ pub fn find_context(text: &str) -> Option<u64> {
             return Some(value);
         }
     }
-
     if let Some(position) = text.find("up to ") {
         let rest = &text[position + "up to ".len()..];
         let digits: String = rest
@@ -183,7 +176,6 @@ pub fn find_context(text: &str) -> Option<u64> {
             return Some(value);
         }
     }
-
     None
 }
 

@@ -3,11 +3,18 @@
 
 //! Shared JSON settings access for the tool integrations.
 
-use std::path::{Path, PathBuf};
+use std::{
+    fs::{copy, create_dir_all, read_to_string, set_permissions},
+    path::{Path, PathBuf}
+};
 
 use serde_json::{Map, Value};
 
-use crate::error::{AppError, AppResult};
+use crate::{
+    cli::output::info,
+    error::{AppError, AppResult},
+    paths::write_private_atomic
+};
 
 /// Read the settings file, or an empty document when it does not exist.
 ///
@@ -18,8 +25,7 @@ pub fn read_settings(path: &Path) -> AppResult<Value> {
     if !path.exists() {
         return Ok(Value::Object(Map::new()));
     }
-
-    let content = std::fs::read_to_string(path)?;
+    let content = read_to_string(path)?;
     serde_json::from_str(&content).map_err(|_| AppError::Generic {
         message: format!(
             "{} is not valid JSON. Fix it first; nothing was changed.",
@@ -35,13 +41,11 @@ pub fn read_settings(path: &Path) -> AppResult<Value> {
 /// Returns an error when the file cannot be written.
 pub fn write_settings(path: &Path, data: &Value) -> AppResult<()> {
     let directory = path.parent().unwrap_or_else(|| Path::new("."));
-    std::fs::create_dir_all(directory)?;
-
+    create_dir_all(directory)?;
     let content = serde_json::to_string_pretty(data).map_err(|error| AppError::Generic {
         message: format!("cannot serialize the settings: {error}")
     })?;
-
-    crate::paths::write_private_atomic(path, &format!("{content}\n"))
+    write_private_atomic(path, &format!("{content}\n"))
 }
 
 /// Copy the settings file to a private backup.
@@ -51,14 +55,12 @@ pub fn write_settings(path: &Path, data: &Value) -> AppResult<()> {
 /// Returns an error when the copy fails.
 pub fn backup_settings(path: &Path) -> AppResult<PathBuf> {
     let backup = path.with_extension("json.bak");
-    std::fs::copy(path, &backup)?;
-
+    copy(path, &backup)?;
     #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt;
-        std::fs::set_permissions(&backup, std::fs::Permissions::from_mode(0o600))?;
+        set_permissions(&backup, std::fs::Permissions::from_mode(0o600))?;
     }
-
     Ok(backup)
 }
 
@@ -69,6 +71,6 @@ pub fn backup_settings(path: &Path) -> AppResult<PathBuf> {
 /// Returns an error when the copy fails.
 pub fn backup_settings_announced(path: &Path) -> AppResult<()> {
     let backup = backup_settings(path)?;
-    crate::cli::output::info(&format!("The old settings are in {}.", backup.display()));
+    info(&format!("The old settings are in {}.", backup.display()));
     Ok(())
 }

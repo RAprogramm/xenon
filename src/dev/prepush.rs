@@ -12,7 +12,7 @@
 //! the remote is work this branch did not build on, so the push stops and says
 //! to pull by hand. Uncommitted changes are never rebased over.
 
-use std::io::Read;
+use std::io::{Read, stdin};
 
 use crate::{dev::git_output, error::AppResult};
 
@@ -31,7 +31,6 @@ fn current_branch() -> Option<String> {
     if !success {
         return None;
     }
-
     let branch = output.trim().to_string();
     if branch.is_empty() || branch == "HEAD" {
         return None;
@@ -45,7 +44,6 @@ fn tracked_remote(branch: &str) -> Option<String> {
     if !success {
         return None;
     }
-
     let remote = output.trim().to_string();
     if remote.is_empty() {
         return None;
@@ -58,7 +56,6 @@ fn missing_commits(upstream: &str) -> Vec<String> {
     let Ok((_, output)) = git_output(&["rev-list", &format!("HEAD..{upstream}")]) else {
         return Vec::new();
     };
-
     output
         .lines()
         .map(str::to_string)
@@ -71,7 +68,6 @@ fn changed_files(commit: &str) -> Vec<String> {
     let Ok((_, output)) = git_output(&["show", "--pretty=format:", "--name-only", commit]) else {
         return Vec::new();
     };
-
     output
         .lines()
         .map(str::trim)
@@ -114,17 +110,13 @@ impl Gate {
         let Some(branch) = current_branch() else {
             return Ok(Decision::Allow);
         };
-
         if !pushes_own_branch(&branch, refs) {
             return Ok(Decision::Allow);
         }
-
         let Some(remote) = tracked_remote(&branch) else {
             return Ok(Decision::Allow);
         };
-
         let _ = git_output(&["fetch", "-q", &remote, &branch]);
-
         let upstream = format!("refs/remotes/{remote}/{branch}");
         let Ok((success, _)) = git_output(&["rev-parse", "-q", "--verify", &upstream]) else {
             return Ok(Decision::Allow);
@@ -132,23 +124,19 @@ impl Gate {
         if !success {
             return Ok(Decision::Allow);
         }
-
         let missing = missing_commits(&upstream);
         if missing.is_empty() {
             return Ok(Decision::Allow);
         }
-
         for commit in &missing {
             let files = changed_files(commit);
             let other: Vec<&String> = files
                 .iter()
                 .filter(|file| file.as_str() != "CHANGELOG.md")
                 .collect();
-
             if !files.is_empty() && other.is_empty() {
                 continue;
             }
-
             let reason = if other.is_empty() {
                 format!("a commit that touches no files ({commit})")
             } else {
@@ -158,19 +146,16 @@ impl Gate {
                     .collect::<Vec<&str>>()
                     .join("\n  ")
             };
-
             eprintln!("The remote has work this branch was not built on:");
             eprintln!("  {reason}");
             eprintln!("Pull deliberately, then push: git pull --rebase && git push");
             return Ok(Decision::Stop);
         }
-
         if has_uncommitted_changes() {
             eprintln!("You have uncommitted changes, and the remote only carries the");
             eprintln!("generated changelog commit. Commit or stash, then push again.");
             return Ok(Decision::Stop);
         }
-
         let rebased = git_output(&["rebase", "-q", &upstream]).is_ok_and(|(success, _)| success);
         if rebased {
             eprintln!(
@@ -180,7 +165,6 @@ impl Gate {
         } else {
             eprintln!("The rebase did not finish. Sort it out, then push.");
         }
-
         Ok(Decision::Stop)
     }
 
@@ -195,14 +179,13 @@ impl Gate {
     /// Returns an error when the operation fails.
     pub fn run_from_stdin() -> AppResult<Decision> {
         let mut raw = String::new();
-        std::io::stdin().read_to_string(&mut raw)?;
+        stdin().read_to_string(&mut raw)?;
         let refs: Vec<String> = raw
             .lines()
             .map(str::trim)
             .filter(|line| !line.is_empty())
             .map(String::from)
             .collect();
-
         Self::run(&refs)
     }
 }

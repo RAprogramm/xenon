@@ -8,7 +8,10 @@ use std::{fmt, str::FromStr};
 
 use serde::{Deserialize, Serialize};
 
-use crate::error::{AppError, AppResult};
+use crate::{
+    error::{AppError, AppResult},
+    registry::upstream::{current, current_model}
+};
 
 /// Known model keys — matches server's `HALOGEN_CHECKPOINT` detection.
 /// See: <https://github.com/peonist-ai/halogen-flash-server/blob/main/docs/FLAGS.md>
@@ -72,12 +75,10 @@ impl ModelKey {
     /// name answers when the catalog holds no entry for it.
     #[must_use]
     pub fn source_repo(&self) -> String {
-        crate::registry::upstream::current()
-            .model(self.upstream_key())
-            .map_or_else(
-                || format!("peonist-ai/halogen-{}", self.as_str()),
-                |entry| entry.hf_repo.clone()
-            )
+        current().model(self.upstream_key()).map_or_else(
+            || format!("peonist-ai/halogen-{}", self.as_str()),
+            |entry| entry.hf_repo.clone()
+        )
     }
 
     #[must_use]
@@ -252,8 +253,7 @@ impl ModelRegistry {
             image: key.default_image().map(String::from),
             context: context_for(
                 key,
-                crate::registry::upstream::current_model(key.upstream_key())
-                    .and_then(|model| model.context)
+                current_model(key.upstream_key()).and_then(|model| model.context)
             ),
             serve_model: key.serve_model().map(String::from),
             mount_readonly: key.mount_readonly(),
@@ -267,6 +267,7 @@ impl ModelRegistry {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::registry::upstream::embedded;
 
     #[test]
     fn the_context_the_catalog_names_wins() {
@@ -334,8 +335,7 @@ mod tests {
 
     #[test]
     fn every_model_has_a_catalog_entry() {
-        let registry =
-            crate::registry::upstream::embedded().expect("the embedded snapshot parses");
+        let registry = embedded().expect("the embedded snapshot parses");
         for key in MODEL_KEYS {
             assert!(
                 registry.model(key.upstream_key()).is_some(),

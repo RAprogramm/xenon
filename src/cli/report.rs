@@ -109,7 +109,6 @@ pub fn print_warnings(warnings: &[Warning], colors: &crate::cli::output::ColorSc
     if warnings.is_empty() {
         return;
     }
-
     let count = warnings.len();
     let noun = if count == 1 { "problem" } else { "problems" };
     println!(

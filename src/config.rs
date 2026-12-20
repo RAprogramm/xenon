@@ -7,6 +7,7 @@
 //! and machine-level fallback.
 //! All flags match halogen-flash-server's FLAGS.md exactly.
 
+use std::fs::{copy, create_dir_all, metadata, set_permissions};
 pub mod fields;
 pub mod images;
 pub mod loader;
@@ -73,9 +74,9 @@ pub(crate) fn set_private_permissions(path: &Path) -> AppResult<()> {
     #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt;
-        let mut perms = std::fs::metadata(path)?.permissions();
+        let mut perms = metadata(path)?.permissions();
         perms.set_mode(if path.is_dir() { 0o700 } else { 0o600 });
-        std::fs::set_permissions(path, perms)?;
+        set_permissions(path, perms)?;
     }
     Ok(())
 }
@@ -104,20 +105,23 @@ pub(crate) fn backup_config_file(path: &Path) -> AppResult<PathBuf> {
             reason: "no parent directory".to_string()
         })?
         .join("backups");
-    std::fs::create_dir_all(&backup_dir)?;
+    create_dir_all(&backup_dir)?;
     set_private_permissions(&backup_dir)?;
     let backup_path = backup_dir.join(format!(
         "config.env-{}-{}.bak",
         chrono::Local::now().format("%Y-%m-%d-%H-%M-%S"),
         uuid::Uuid::new_v4().simple()
     ));
-    std::fs::copy(path, &backup_path)?;
+    copy(path, &backup_path)?;
     Ok(backup_path)
 }
 
 #[cfg(test)]
 mod tests {
-    use std::io::Write;
+    use std::{
+        fs::{metadata, write},
+        io::Write
+    };
 
     use tempfile::NamedTempFile;
 
@@ -126,7 +130,6 @@ mod tests {
     #[test]
     fn the_machine_files_share_one_directory() {
         let base = base_config_dir();
-
         assert_eq!(base.file_name().unwrap(), "xenon");
         assert_eq!(config_fallback_path(), base.join("config.env"));
     }
@@ -135,16 +138,13 @@ mod tests {
     #[test]
     fn a_private_path_keeps_only_its_owner() {
         use std::os::unix::fs::PermissionsExt;
-
         let temp = tempfile::TempDir::new().unwrap();
         let dir = temp.path();
         let file = dir.join("state.env");
-        std::fs::write(&file, "LAST_MODEL=qwen3.8\n").unwrap();
-
+        write(&file, "LAST_MODEL=qwen3.8\n").unwrap();
         set_private_permissions(&file).unwrap();
         set_private_permissions(dir).unwrap();
-
-        let mode = |path: &Path| std::fs::metadata(path).unwrap().permissions().mode() & 0o777;
+        let mode = |path: &Path| metadata(path).unwrap().permissions().mode() & 0o777;
         assert_eq!(mode(&file), 0o600);
         assert_eq!(mode(dir), 0o700);
     }
@@ -162,7 +162,6 @@ mod tests {
         let mut file = NamedTempFile::new().unwrap();
         writeln!(file, "PORT=8731").unwrap();
         file.flush().unwrap();
-
         let config = loader::load_config_with_env(file.path(), |key| {
             if key == "PORT" {
                 Some("9999".to_string())
