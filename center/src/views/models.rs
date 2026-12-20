@@ -199,6 +199,84 @@ fn card_view(card: &ModelCard, ringing: bool, sc: Scale) -> Div {
     card
 }
 
+/// One KV preset button: writes the pool size it names on click.
+fn kv_button(option: &KvOption, sc: Scale) -> PressedButton {
+    let positions = option.positions;
+    PressedButton::new(option.label.clone())
+        .family(MONO_FONT)
+        .size(sc.txt(12.0))
+        .weight(FontWeight::BOLD)
+        .pad_x(sc.px(10.0))
+        .active(option.on)
+        .accent(KV_ON_FG)
+        .on_bg(KV_ON_BG)
+        .on_fg(KV_ON_FG)
+        .on_click(move |_, _, _| {
+            actions::run(Action::SetField {
+                key:   "halogen_kv_pool_positions".to_string(),
+                value: positions.to_string()
+            });
+        })
+}
+
+/// One engine toggle button: writes the config key it carries, flipped.
+fn toggle_button(toggle: &Toggle, sc: Scale) -> PressedButton {
+    let key = toggle.key.to_string();
+    let on = toggle.on;
+    PressedButton::new(toggle.label.clone())
+        .size(sc.txt(12.0))
+        .weight(FontWeight::SEMIBOLD)
+        .pad_x(sc.px(10.0))
+        .active(toggle.on)
+        .accent(TEXT)
+        .on_bg(TOGGLE_ON_BG)
+        .on_fg(TEXT)
+        .on_click(move |_, _, _| {
+            actions::run(Action::SetField {
+                key:   key.clone(),
+                value: (!on).to_string()
+            });
+        })
+}
+
+/// The control cluster of the header: the KV presets, a hairline
+/// divider, and the engine toggles wrapped as one group so a narrow
+/// panel moves the whole group to the next line instead of splitting it.
+fn control_row(kv: &[KvOption], engine: &[Toggle], sc: Scale) -> Div {
+    div()
+        .flex()
+        .flex_row()
+        .flex_wrap()
+        .justify_end()
+        .gap(sc.px(6.0))
+        .children(kv.iter().map(|option| kv_button(option, sc)))
+        .child(div().w(sc.px(1.0)).h(sc.px(28.0)).bg(PANEL_BORDER))
+        .child(
+            div()
+                .flex()
+                .flex_row()
+                .flex_wrap()
+                .justify_end()
+                .gap(sc.px(6.0))
+                .children(engine.iter().map(|toggle| toggle_button(toggle, sc)))
+        )
+}
+
+/// The grid of model cards: the card a running switch heads for rings
+/// amber while the switch runs.
+fn card_grid(cards: &[ModelCard], sc: Scale) -> Div {
+    let busy = actions::busy();
+    let target = actions::busy_target();
+    div()
+        .flex()
+        .flex_row()
+        .gap(sc.px(8.0))
+        .children(cards.iter().map(|card| {
+            let ringing = busy && target.as_deref().is_some_and(|key| key == card.key);
+            card_view(card, ringing, sc)
+        }))
+}
+
 /// The main model panel: the header row with the KV presets and the
 /// toggles, then the grid of model cards.
 #[must_use]
@@ -244,64 +322,9 @@ pub fn models_panel(s: &Snapshot, sc: Scale) -> impl IntoElement {
                                 .child(SharedString::from(subtitle))
                         )
                 )
-                .child(
-                    div()
-                        .flex()
-                        .flex_row()
-                        .flex_wrap()
-                        .justify_end()
-                        .gap(sc.px(6.0))
-                        .children(kv.iter().map(|option| {
-                            let positions = option.positions;
-                            PressedButton::new(option.label.clone())
-                                .family(MONO_FONT)
-                                .size(sc.txt(12.0))
-                                .weight(FontWeight::BOLD)
-                                .pad_x(sc.px(10.0))
-                                .active(option.on)
-                                .accent(KV_ON_FG)
-                                .on_bg(KV_ON_BG)
-                                .on_fg(KV_ON_FG)
-                                .on_click(move |_, _, _| {
-                                    actions::run(Action::SetField {
-                                        key:   "halogen_kv_pool_positions".to_string(),
-                                        value: positions.to_string()
-                                    });
-                                })
-                        }))
-                        .child(div().w(sc.px(1.0)).h(sc.px(28.0)).bg(PANEL_BORDER))
-                        .children(engine.iter().map(|toggle| {
-                            let key = toggle.key.to_string();
-                            let on = toggle.on;
-                            PressedButton::new(toggle.label.clone())
-                                .size(sc.txt(12.0))
-                                .weight(FontWeight::SEMIBOLD)
-                                .pad_x(sc.px(10.0))
-                                .active(toggle.on)
-                                .accent(TEXT)
-                                .on_bg(TOGGLE_ON_BG)
-                                .on_fg(TEXT)
-                                .on_click(move |_, _, _| {
-                                    actions::run(Action::SetField {
-                                        key:   key.clone(),
-                                        value: (!on).to_string()
-                                    });
-                                })
-                        }))
-                )
+                .child(control_row(&kv, &engine, sc))
         )
-        .child({
-            let busy = actions::busy();
-            let target = actions::busy_target();
-            div()
-                .flex()
-                .flex_row()
-                .gap(sc.px(8.0))
-                .children(cards.iter().map(|card| {
-                    let ringing = busy && target.as_deref().is_some_and(|key| key == card.key);
-                    card_view(card, ringing, sc)
-                }))
-        })
+        .child(card_grid(&cards, sc))
 }
 
 #[cfg(test)]
