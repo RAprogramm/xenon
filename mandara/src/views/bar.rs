@@ -11,9 +11,8 @@ use crate::{
 };
 
 /// The bar item.
-pub(crate) fn bar(s: &State) -> ui::View {
+pub fn bar(s: &State) -> ui::View {
     let mut t = Tree::default();
-
     let (text, tone, hint) = match &s.status {
         Some(status) if status.running() => {
             let text = running_label(status);
@@ -35,7 +34,6 @@ pub(crate) fn bar(s: &State) -> ui::View {
             "Xenon — waiting for the status files".to_string()
         )
     };
-
     let label = t.text(&text, 0.0);
     t.tone(label, tone);
     t.node(label).hint = hint;

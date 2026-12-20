@@ -1,27 +1,31 @@
 //! The figures the views read: rates, counters, shares and ages as text.
 
+use std::fmt::Write as _;
+
+use num_traits::ToPrimitive;
+
 use crate::{files::Status, mandara::plugin::host};
 
 /// Whether the server serves at least one request right now.
-pub(crate) fn active(status: &Status) -> bool {
+pub fn active(status: &Status) -> bool {
     status.number("IN_FLIGHT") > 0.0 || status.number("QUEUED") > 0.0
 }
 
 /// The activity caption: how many chats run right now, and how many wait.
-pub(crate) fn activity_caption(status: &Status) -> String {
-    let chats = status.number("IN_FLIGHT") as u32;
-    let queued = status.number("QUEUED") as u32;
+pub fn activity_caption(status: &Status) -> String {
+    let chats = status.number("IN_FLIGHT").to_u32().unwrap_or(0);
+    let queued = status.number("QUEUED").to_u32().unwrap_or(0);
     let plural = if chats == 1 { "chat" } else { "chats" };
     let mut text = format!("Working · {chats} {plural}");
     if queued > 0 {
         let kind = if queued == 1 { "request" } else { "requests" };
-        text.push_str(&format!(" · {queued} {kind} queued"));
+        let _ = write!(text, " · {queued} {kind} queued");
     }
     text
 }
 
 /// How long the oldest request in flight has been running.
-pub(crate) fn busy_text(status: &Status) -> String {
+pub fn busy_text(status: &Status) -> String {
     if !active(status) {
         return "—".to_string();
     }
@@ -39,7 +43,7 @@ pub(crate) fn busy_text(status: &Status) -> String {
 }
 
 /// Whether the vision tower carries the model.
-pub(crate) fn vision_text(status: &Status) -> String {
+pub fn vision_text(status: &Status) -> String {
     if status.get("VISION") == "1" {
         "in use".to_string()
     } else {
@@ -50,7 +54,7 @@ pub(crate) fn vision_text(status: &Status) -> String {
 /// The context a conversation holds right now, beside the window the model
 /// carries: the live positions over the most one request may use. The KV pool
 /// is a separate figure and lives on the status tab.
-pub(crate) fn context_used(status: &Status) -> String {
+pub fn context_used(status: &Status) -> String {
     let window = status.number("CONTEXT");
     if window <= 0.0 {
         return "—".to_string();
@@ -68,7 +72,7 @@ pub(crate) fn context_used(status: &Status) -> String {
 
 /// The speculative drafter with the share of its tokens the engine
 /// accepted, such as `mtp · 62%`.
-pub(crate) fn drafter_text(status: &Status) -> String {
+pub fn drafter_text(status: &Status) -> String {
     let drafter = status.get("DRAFTER");
     if drafter.is_empty() {
         return "—".to_string();
@@ -83,7 +87,7 @@ pub(crate) fn drafter_text(status: &Status) -> String {
 
 /// The compaction count with the moment of the newest one, when the widget
 /// timer saw it happen.
-pub(crate) fn compactions_text(status: &Status) -> String {
+pub fn compactions_text(status: &Status) -> String {
     let count = status.number("COMPACT");
     if count <= 0.0 {
         return "none yet".to_string();
@@ -101,7 +105,7 @@ pub(crate) fn compactions_text(status: &Status) -> String {
 }
 
 /// The generated counter, or a dash.
-pub(crate) fn generated(status: &Status) -> String {
+pub fn generated(status: &Status) -> String {
     let generated = grouped(status.get("GENERATED"));
     if generated.is_empty() {
         "—".to_string()
@@ -111,7 +115,7 @@ pub(crate) fn generated(status: &Status) -> String {
 }
 
 /// The chats figure: in flight over the slots.
-pub(crate) fn chats(status: &Status) -> String {
+pub fn chats(status: &Status) -> String {
     format!(
         "{} / {}",
         or_zero(status.get("IN_FLIGHT")),
@@ -120,7 +124,7 @@ pub(crate) fn chats(status: &Status) -> String {
 }
 
 /// The KV share as a percent.
-pub(crate) fn kv_share(status: &Status) -> String {
+pub fn kv_share(status: &Status) -> String {
     let used = status.number("KV_USED");
     let total = status.number("KV_TOTAL");
     if total <= 0.0 {
@@ -130,17 +134,17 @@ pub(crate) fn kv_share(status: &Status) -> String {
 }
 
 /// An empty value reads as a dash.
-pub(crate) fn or_dash(value: &str) -> &str {
+pub const fn or_dash(value: &str) -> &str {
     if value.is_empty() { "—" } else { value }
 }
 
 /// "0" for an empty count.
-pub(crate) fn or_zero(value: &str) -> &str {
+pub const fn or_zero(value: &str) -> &str {
     if value.is_empty() { "0" } else { value }
 }
 
 /// A rate with its unit.
-pub(crate) fn rate(value: &str) -> String {
+pub fn rate(value: &str) -> String {
     if value.is_empty() {
         "—".to_string()
     } else {
@@ -150,7 +154,7 @@ pub(crate) fn rate(value: &str) -> String {
 
 /// The speed of the window that just ran as a row value: a dash while the
 /// server serves no request.
-pub(crate) fn rate_now(status: &Status, key: &str) -> String {
+pub fn rate_now(status: &Status, key: &str) -> String {
     if active(status) {
         rate(status.get(key))
     } else {
@@ -160,12 +164,12 @@ pub(crate) fn rate_now(status: &Status, key: &str) -> String {
 
 /// The lifetime average of a rate as a row value: one stable figure that
 /// reads as a dash only until the engine holds no seconds yet.
-pub(crate) fn rate_avg(status: &Status, key: &str) -> String {
+pub fn rate_avg(status: &Status, key: &str) -> String {
     rate(status.get(key))
 }
 
 /// Digits with thousands separators.
-pub(crate) fn grouped(value: &str) -> String {
+pub fn grouped(value: &str) -> String {
     let digits: String = value.chars().filter(char::is_ascii_digit).collect();
     if digits.is_empty() {
         return String::new();
@@ -181,7 +185,7 @@ pub(crate) fn grouped(value: &str) -> String {
 }
 
 /// A counter grouped with thousands separators, or a dash when unknown.
-pub(crate) fn counter_grouped(status: &Status, key: &str) -> String {
+pub fn counter_grouped(status: &Status, key: &str) -> String {
     let grouped = grouped(status.get(key));
     if grouped.is_empty() {
         "—".to_string()
@@ -191,7 +195,7 @@ pub(crate) fn counter_grouped(status: &Status, key: &str) -> String {
 }
 
 /// The seconds or minutes an age reads as.
-pub(crate) fn ago(ms: u64) -> String {
+pub fn ago(ms: u64) -> String {
     if ms < 60_000 {
         format!("{} s", ms / 1000)
     } else if ms < 3_600_000 {

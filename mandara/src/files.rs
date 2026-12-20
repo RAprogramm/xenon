@@ -1,7 +1,7 @@
 //! Reading the widget files: the parsed status document, the small JSON
 //! helpers for broker replies, and the base64 decoder for file bodies.
 
-use std::collections::HashMap;
+use std::{collections::HashMap, fmt::Write as _};
 
 /// One parsed `status.env` document: `KEY=value` lines.
 #[derive(Clone, Default)]
@@ -26,7 +26,7 @@ impl Status {
 
     /// The value of `key`, empty when missing.
     pub fn get(&self, key: &str) -> &str {
-        self.fields.get(key).map(String::as_str).unwrap_or("")
+        self.fields.get(key).map_or("", String::as_str)
     }
 
     /// Whether the server runs.
@@ -130,7 +130,7 @@ pub fn json_objects(json: &str) -> Vec<String> {
                 if depth == 0
                     && let Some(begin) = start
                 {
-                    objects.push(json[open + begin..open + at + 1].to_string());
+                    objects.push(json[open + begin..=open + at].to_string());
                 }
             }
             ']' if !in_string && depth == 0 => break,
@@ -147,9 +147,8 @@ pub fn base64_decode(body: &str) -> Option<Vec<u8>> {
         .iter()
         .enumerate()
     {
-        table[letter as usize] = index as u8;
+        table[usize::from(letter)] = u8::try_from(index).unwrap_or(0);
     }
-
     let mut out = Vec::new();
     let mut window = 0u32;
     let mut bits = 0u32;
@@ -168,7 +167,7 @@ pub fn base64_decode(body: &str) -> Option<Vec<u8>> {
         bits += 6;
         if bits >= 8 {
             bits -= 8;
-            out.push((window >> bits) as u8);
+            out.push(u8::try_from((window >> bits) & 0xFF).unwrap_or(0));
         }
     }
     Some(out)
@@ -208,7 +207,10 @@ fn quote(s: &str) -> String {
         match letter {
             '"' => out.push_str("\\\""),
             '\\' => out.push_str("\\\\"),
-            letter if (letter as u32) < 0x20 => out.push_str(&format!("\\u{:04x}", letter as u32)),
+            letter if u32::from(letter) < 0x20 => {
+                let code = u32::from(letter);
+                let _ = write!(out, "\\u{code:04x}");
+            }
             letter => out.push(letter)
         }
     }
@@ -229,7 +231,7 @@ mod tests {
         assert!(status.running());
         assert_eq!(status.get("MODEL"), "qwen4-35b");
         assert!((status.number("DECODE_TOK_S") - 71.5).abs() < f64::EPSILON);
-        assert_eq!(status.updated_ms(), 1765900000000);
+        assert_eq!(status.updated_ms(), 1_765_900_000_000);
         assert_eq!(status.get("MISSING"), "");
         assert!(!Status::parse("RUNNING=0").running());
     }
@@ -251,7 +253,7 @@ mod tests {
             json_objects(r#"{"folders":[{"id":"f1","name":"widget"},{"id":"f2","name":"home"}]}"#);
         assert_eq!(folders.len(), 2);
         assert_eq!(json_id(&folders[0], "id").as_deref(), Some("f1"));
-        assert!(json_objects("no array here").is_empty());
+        assert_eq!(json_objects("no array here"), Vec::<String>::new());
     }
 
     #[test]

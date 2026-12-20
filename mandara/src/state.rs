@@ -2,11 +2,13 @@
 
 use std::cell::RefCell;
 
+use num_traits::ToPrimitive;
+
 use crate::{files::Status, mandara::plugin::host};
 
 /// Where the file pipeline is: one broker request in flight at a time.
 #[derive(Clone, Default)]
-pub(crate) enum Stage {
+pub enum Stage {
     /// Nothing in flight.
     #[default]
     Idle,
@@ -30,7 +32,7 @@ pub(crate) enum Stage {
 
 /// Which half of a surface is on screen.
 #[derive(Clone, Copy, PartialEq, Eq, Default)]
-pub(crate) enum Tab {
+pub enum Tab {
     #[default]
     Status,
     Model,
@@ -38,7 +40,7 @@ pub(crate) enum Tab {
 }
 
 /// The tab a choice value names.
-pub(crate) fn tab_of(value: &str) -> Tab {
+pub fn tab_of(value: &str) -> Tab {
     match value {
         "log" => Tab::Log,
         "model" => Tab::Model,
@@ -47,7 +49,7 @@ pub(crate) fn tab_of(value: &str) -> Tab {
 }
 
 /// The choice value of a tab.
-pub(crate) fn tab_name(tab: Tab) -> &'static str {
+pub const fn tab_name(tab: Tab) -> &'static str {
     match tab {
         Tab::Status => "status",
         Tab::Model => "model",
@@ -57,42 +59,45 @@ pub(crate) fn tab_name(tab: Tab) -> &'static str {
 
 /// Everything the views remember between calls: small, nothing that grows.
 #[derive(Default)]
-pub(crate) struct State {
+pub struct State {
     /// The last status document, cached across restarts in storage.
-    pub(crate) status:     Option<Status>,
+    pub status:     Option<Status>,
     /// The last log tail.
-    pub(crate) log:        String,
+    pub log:        String,
     /// The pipeline stage.
-    pub(crate) stage:      Stage,
+    pub stage:      Stage,
     /// The request the pipeline waits for.
-    pub(crate) pending:    Option<u64>,
+    pub pending:    Option<u64>,
     /// When the last full fetch finished.
-    pub(crate) fetched_ms: u64,
+    pub fetched_ms: u64,
     /// When the pipeline may ask again after a problem.
-    pub(crate) retry_at:   u64,
+    pub retry_at:   u64,
     /// The last problem or hint for the footer.
-    pub(crate) note:       String,
+    pub note:       String,
     /// The open desktop widget tab.
-    pub(crate) tab:        Tab,
+    pub tab:        Tab,
     /// The open panel tab.
-    pub(crate) panel_tab:  Tab,
+    pub panel_tab:  Tab,
     /// Whether the NPU sidecar list is expanded.
-    pub(crate) npu_open:   bool
+    pub npu_open:   bool
 }
 
 thread_local! {
-    pub(crate) static STATE: RefCell<State> = RefCell::new(State::default());
+    pub static STATE: RefCell<State> = RefCell::new(State::default());
 }
 
-pub(crate) fn with<R>(f: impl FnOnce(&mut State) -> R) -> R {
+pub fn with<R>(f: impl FnOnce(&mut State) -> R) -> R {
     STATE.with(|s| f(&mut s.borrow_mut()))
 }
 
 /// The refresh interval from the `refresh_s` setting, in milliseconds.
-pub(crate) fn interval_ms() -> u32 {
+pub fn interval_ms() -> u32 {
     let seconds = host::setting("refresh_s")
         .as_deref()
         .and_then(|value| value.trim().parse::<f64>().ok())
         .unwrap_or(5.0);
-    (seconds.clamp(2.0, 60.0) * 1000.0) as u32
+    (seconds.clamp(2.0, 60.0) * 1000.0)
+        .round()
+        .to_u32()
+        .unwrap_or(0)
 }

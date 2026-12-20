@@ -46,7 +46,7 @@ impl Tree {
             disabled: false
         };
         self.nodes.push(node);
-        (self.nodes.len() - 1) as u32
+        u32::try_from(self.nodes.len() - 1).unwrap_or(u32::MAX)
     }
 
     /// The node at `index`, for its fields.
@@ -105,6 +105,13 @@ impl Tree {
     /// An inset grouped section: its children read as separated rows.
     pub fn group(&mut self, kids: &[u32]) -> u32 {
         let node = self.add(Kind::Group, "");
+        self.children(node, kids);
+        node
+    }
+
+    /// A rounded surface card around its children.
+    pub fn card(&mut self, kids: &[u32]) -> u32 {
+        let node = self.add(Kind::Card, "");
         self.children(node, kids);
         node
     }

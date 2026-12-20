@@ -1,6 +1,8 @@
 //! The file pipeline: one broker request in flight at a time, from the
 //! granted folders to the status document and the log tail.
 
+use std::mem::replace;
+
 use crate::{
     files::{
         PayloadValue, Status, base64_decode, json_id, json_objects, json_str, json_u64, payload
@@ -19,7 +21,7 @@ const LOG_TAIL_BYTES: u64 = 8192;
 const RETRY_MS: u64 = 60_000;
 
 /// Queues one broker request and records what the pipeline waits for.
-pub(crate) fn submit(stage: Stage, capability: &str, operation: &str, body: &str) {
+pub fn submit(stage: Stage, capability: &str, operation: &str, body: &str) {
     let request = broker::Request {
         capability: capability.to_string(),
         operation:  operation.to_string(),
@@ -36,7 +38,7 @@ pub(crate) fn submit(stage: Stage, capability: &str, operation: &str, body: &str
 }
 
 /// What the footer says when a request was refused.
-pub(crate) fn fail(why: &str) {
+pub fn fail(why: &str) {
     let note = if why.contains("grant") {
         format!("Allow the files for this plugin in Studio → Plugins → Xenon status ({why})")
     } else {
@@ -51,15 +53,12 @@ pub(crate) fn fail(why: &str) {
 }
 
 /// Starts a fetch when the data is missing or old.
-pub(crate) fn kick() {
+pub fn kick() {
     let now = host::now_unix_ms();
     let due = with(|s| {
         matches!(s.stage, Stage::Idle)
             && now >= s.retry_at
-            && match s.status {
-                None => true,
-                Some(_) => now.saturating_sub(s.fetched_ms) >= u64::from(interval_ms())
-            }
+            && (s.status.is_none() || now.saturating_sub(s.fetched_ms) >= u64::from(interval_ms()))
     });
     if due {
         submit(Stage::Folders, "files.folders", "folders", "{}");
@@ -68,10 +67,10 @@ pub(crate) fn kick() {
 
 /// One payload field: all digits become a number, anything else stays text.
 fn field(value: &str) -> PayloadValue {
-    match value.parse::<u64>() {
-        Ok(number) => PayloadValue::Number(number),
-        Err(_) => PayloadValue::Text(value.to_string())
-    }
+    value.parse::<u64>().map_or_else(
+        |_| PayloadValue::Text(value.to_string()),
+        PayloadValue::Number
+    )
 }
 
 /// The folders arrived: try the first one.
@@ -132,7 +131,6 @@ fn on_entries(body: &str, queue: Vec<String>) {
             log_file = Some((handle, size));
         }
     }
-
     match status_file {
         Some(handle) => {
             let (log_handle, log_size) = log_file.unwrap_or((0, 0));
@@ -218,7 +216,7 @@ fn decoded(body: &str) -> Option<String> {
 }
 
 /// Opens the folder chooser where the widget folder gets granted.
-pub(crate) fn choose_folder() -> Result<String, String> {
+pub fn choose_folder() -> Result<String, String> {
     let request = broker::Request {
         capability: "files.folders".to_string(),
         operation:  "choose".to_string(),
@@ -243,8 +241,8 @@ pub(crate) fn choose_folder() -> Result<String, String> {
 }
 
 /// Routes one broker reply through the pipeline.
-pub(crate) fn handle_reply(body: &str) {
-    let stage = with(|s| std::mem::replace(&mut s.stage, Stage::Idle));
+pub fn handle_reply(body: &str) {
+    let stage = with(|s| replace(&mut s.stage, Stage::Idle));
     match stage {
         Stage::Folders => on_folders(body),
         Stage::Entries {

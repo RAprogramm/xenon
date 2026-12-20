@@ -21,7 +21,7 @@ use crate::{
 
 /// The panel: the header, the segmented tabs, the active tab's body and the
 /// footer.
-pub(crate) fn panel(s: &State) -> ui::View {
+pub fn panel(s: &State) -> ui::View {
     let mut t = Tree::default();
     let choice = tab_choice(&mut t, s.panel_tab, "panel");
     let mut rows = vec![header(&mut t, s), choice];
@@ -89,7 +89,6 @@ fn npu_row(t: &mut Tree, status: &Status, open: bool) -> u32 {
     } else {
         (sidecars.split(',').count()).to_string()
     };
-
     let glyph = t.icon("cpu", ICON_PX);
     t.tone(glyph, Tone::Muted);
     let label = t.text("NPU sidecars", 0.0);
@@ -101,7 +100,6 @@ fn npu_row(t: &mut Tree, status: &Status, open: bool) -> u32 {
     let chevron = t.icon(if open { "chevron-up" } else { "chevron-down" }, ICON_PX);
     t.tone(chevron, Tone::Muted);
     t.node(chevron).action = "npu".into();
-
     let row = t.row(ROW_GAP, &[glyph, label, spacer, count, chevron]);
     t.grow(row);
     row
@@ -124,7 +122,7 @@ fn sidecar_grid(t: &mut Tree, status: &Status) -> u32 {
 /// The model tab: what the loaded model is and what it carries — its
 /// context occupancy, its drafter, and the compactions its KV pool went
 /// through.
-pub(crate) fn model_group(t: &mut Tree, status: &Status) -> u32 {
+pub fn model_group(t: &mut Tree, status: &Status) -> u32 {
     let rows = vec![
         line(t, "package", "Model", or_dash(status.get("MODEL"))),
         line(t, "layers", "Context", &context_used(status)),

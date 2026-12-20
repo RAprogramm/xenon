@@ -1,10 +1,10 @@
 //! The views: the shared row helpers and the sizes on Mandara's rhythm,
 //! with the three surfaces in their own modules.
 
-pub(crate) mod bar;
-pub(crate) mod desktop;
-pub(crate) mod log;
-pub(crate) mod panel;
+pub mod bar;
+pub mod desktop;
+pub mod log;
+pub mod panel;
 
 use crate::{
     format::{active, activity_caption, ago},
@@ -18,54 +18,54 @@ use crate::{
 };
 
 /// Spacing and sizes on Mandara's 4 px rhythm.
-pub(crate) const SECTION_GAP: f32 = 16.0;
-pub(crate) const ROW_GAP: f32 = 8.0;
-pub(crate) const TIGHT_GAP: f32 = 4.0;
+pub const SECTION_GAP: f32 = 16.0;
+pub const ROW_GAP: f32 = 8.0;
+pub const TIGHT_GAP: f32 = 4.0;
 /// The hero number of the widget, readable from across the room.
-pub(crate) const HERO_PX: f32 = 28.0;
+pub const HERO_PX: f32 = 28.0;
 /// The value size of a tile and of the hero's unit.
-pub(crate) const VALUE_PX: f32 = 16.0;
-pub(crate) const TITLE_PX: f32 = 20.0;
-pub(crate) const CAPTION_PX: f32 = 13.0;
+pub const VALUE_PX: f32 = 16.0;
+pub const TITLE_PX: f32 = 20.0;
+pub const CAPTION_PX: f32 = 13.0;
 /// The icon of one status row, in px.
-pub(crate) const ICON_PX: f32 = 16.0;
+pub const ICON_PX: f32 = 16.0;
 /// The indent of a nested row: the icon width plus the gap, so a nested
 /// icon sits under the label of the row above it.
-pub(crate) const INDENT_PX: f32 = ICON_PX + ROW_GAP;
+pub const INDENT_PX: f32 = ICON_PX + ROW_GAP;
 /// The sidecar names: one step smaller than the captions, so the longest
 /// name stays on one line in a two-column grid.
-pub(crate) const SIDECAR_PX: f32 = 12.0;
+pub const SIDECAR_PX: f32 = 12.0;
 /// The header icon, beside the title, in px.
-pub(crate) const HEADER_ICON_PX: f32 = 22.0;
+pub const HEADER_ICON_PX: f32 = 22.0;
 /// The icon of one widget tile, in px.
-pub(crate) const TILE_ICON_PX: f32 = 14.0;
+pub const TILE_ICON_PX: f32 = 14.0;
 /// The widest the KV meter of the widget gets.
-pub(crate) const METER_MAX_PX: f32 = 300.0;
+pub const METER_MAX_PX: f32 = 300.0;
 /// The log lines the widget shows while the host sizes it by content.
-pub(crate) const LOG_LINES_SIZED: usize = 6;
+pub const LOG_LINES_SIZED: usize = 6;
 /// The most log lines the widget shows at any height.
-pub(crate) const LOG_LINES_MAX: usize = 20;
+pub const LOG_LINES_MAX: usize = 20;
 /// The chrome above the log lines of the widget, in px.
-pub(crate) const LOG_CHROME_PX: f32 = 120.0;
+pub const LOG_CHROME_PX: f32 = 120.0;
 /// The height one log line of the widget takes, in px.
-pub(crate) const LOG_ENTRY_PX: f32 = 21.0;
+pub const LOG_ENTRY_PX: f32 = 21.0;
 /// The characters that fit one log line of the widget.
-pub(crate) const WIDGET_LOG_CHARS: usize = 44;
+pub const WIDGET_LOG_CHARS: usize = 44;
 /// How old the status may get before the footer says so.
-pub(crate) const STALE_MS: u64 = 60_000;
+pub const STALE_MS: u64 = 60_000;
 /// The height of the panel in logical px, as declared in plugin.toml.
-pub(crate) const PANEL_HEIGHT_PX: f32 = 740.0;
+pub const PANEL_HEIGHT_PX: f32 = 740.0;
 /// The panel chrome around the log lines, in px: header, tabs, footer,
 /// padding and the plugin line the host draws.
-pub(crate) const LOG_PANEL_CHROME_PX: f32 = 224.0;
+pub const LOG_PANEL_CHROME_PX: f32 = 224.0;
 /// The height one wrapped log line of the panel takes, in px.
-pub(crate) const LOG_PANEL_LINE_PX: f32 = 21.0;
+pub const LOG_PANEL_LINE_PX: f32 = 21.0;
 /// The most characters one log line of the panel may keep.
-pub(crate) const LOG_PANEL_CHARS: usize = 50;
+pub const LOG_PANEL_CHARS: usize = 50;
 
 /// A settings-list row: an icon, a muted label, then its value at the
 /// trailing edge.
-pub(crate) fn line(t: &mut Tree, icon: &str, label: &str, value: &str) -> u32 {
+pub fn line(t: &mut Tree, icon: &str, label: &str, value: &str) -> u32 {
     let glyph = t.icon(icon, ICON_PX);
     t.tone(glyph, Tone::Muted);
     let label = t.text(label, 0.0);
@@ -78,10 +78,9 @@ pub(crate) fn line(t: &mut Tree, icon: &str, label: &str, value: &str) -> u32 {
 }
 
 /// The header: the title and the current activity status under it.
-pub(crate) fn header(t: &mut Tree, s: &State) -> u32 {
+pub fn header(t: &mut Tree, s: &State) -> u32 {
     let title = t.text("Xenon", TITLE_PX);
     t.bold(title);
-
     let (caption, tone) = match &s.status {
         Some(status) if status.running() => {
             if active(status) {
@@ -95,7 +94,6 @@ pub(crate) fn header(t: &mut Tree, s: &State) -> u32 {
     };
     let caption = t.text(&caption, CAPTION_PX);
     t.tone(caption, tone);
-
     let words = t.column(TIGHT_GAP, &[title, caption]);
     t.grow(words);
     let glyph = t.icon("server", HEADER_ICON_PX);
@@ -104,7 +102,7 @@ pub(crate) fn header(t: &mut Tree, s: &State) -> u32 {
 }
 
 /// The quiet hint for a tab that has no status yet.
-pub(crate) fn no_data(t: &mut Tree) -> u32 {
+pub fn no_data(t: &mut Tree) -> u32 {
     let hint = t.text("No data yet", CAPTION_PX);
     t.tone(hint, Tone::Muted);
     hint
@@ -112,7 +110,7 @@ pub(crate) fn no_data(t: &mut Tree) -> u32 {
 
 /// The segmented control that switches a surface between status and log.
 /// `prefix` keeps the widget's and the panel's controls apart.
-pub(crate) fn tab_choice(t: &mut Tree, tab: crate::state::Tab, prefix: &str) -> u32 {
+pub fn tab_choice(t: &mut Tree, tab: crate::state::Tab, prefix: &str) -> u32 {
     let node = t.add(K::Choice, "");
     let n = t.node(node);
     n.id = format!("{prefix}-tab");
@@ -140,14 +138,12 @@ pub(crate) fn tab_choice(t: &mut Tree, tab: crate::state::Tab, prefix: &str) -> 
 }
 
 /// "Updated … ago", or a warning when the data stopped coming.
-pub(crate) fn footer(t: &mut Tree, s: &State) -> u32 {
-    let age = match &s.status {
-        Some(status) => host::now_unix_ms().saturating_sub(status.updated_ms()),
-        None => 0
-    };
+pub fn footer(t: &mut Tree, s: &State) -> u32 {
+    let age = s.status.as_ref().map_or(0, |status| {
+        host::now_unix_ms().saturating_sub(status.updated_ms())
+    });
     let note = s.note.as_str();
     let have_status = s.status.is_some();
-
     let had_note = !note.is_empty();
     let summary = if had_note {
         note.to_string()
@@ -164,7 +160,6 @@ pub(crate) fn footer(t: &mut Tree, s: &State) -> u32 {
     let warning = had_note || age > STALE_MS;
     t.tone(text, if warning { Tone::Warning } else { Tone::Muted });
     kids.push(text);
-
     if !have_status {
         let hint = t.text(
             "Pick the folder ~/.local/state/xenon/widget in the chooser.",
@@ -179,6 +174,5 @@ pub(crate) fn footer(t: &mut Tree, s: &State) -> u32 {
         n.style.tone = Tone::Muted;
         kids.push(button);
     }
-
     t.column(TIGHT_GAP, &kids)
 }

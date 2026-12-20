@@ -1,7 +1,9 @@
 //! The desktop widget: the segmented tabs, the active half and the footer.
 
+use num_traits::ToPrimitive;
+
 use super::{
-    CAPTION_PX, HERO_PX, METER_MAX_PX, ROW_GAP, TIGHT_GAP, TILE_ICON_PX, VALUE_PX, footer,
+    CAPTION_PX, HERO_PX, METER_MAX_PX, ROW_GAP, TIGHT_GAP, TILE_ICON_PX, VALUE_PX, footer, line,
     log::log_body, no_data, tab_choice
 };
 use crate::{
@@ -16,7 +18,7 @@ use crate::{
 };
 
 /// The desktop widget: the segmented tabs, the active half and the footer.
-pub(crate) fn desktop(s: &State, context: &ui::Context) -> ui::View {
+pub fn desktop(s: &State, context: &ui::Context) -> ui::View {
     let mut t = Tree::default();
     let choice = tab_choice(&mut t, s.tab, "widget");
     let body = match s.tab {
@@ -32,11 +34,10 @@ pub(crate) fn desktop(s: &State, context: &ui::Context) -> ui::View {
     t.view(root, "")
 }
 
-/// The status half of the widget: one large glanceable number, the model
-/// under it, a grid of tiles and the KV meter.
+/// The status half of the widget: the engine card with the glanceable
+/// number, the tiles grid, and the hardware telemetry group.
 fn status_body(t: &mut Tree, s: &State, context: &ui::Context) -> u32 {
     let mut rows = Vec::new();
-
     let (hero, unit, tone) = match &s.status {
         Some(status) if status.running() => {
             let decode = status.number("DECODE_AVG_TOK_S");
@@ -51,7 +52,6 @@ fn status_body(t: &mut Tree, s: &State, context: &ui::Context) -> u32 {
         Some(_) => ("Down".to_string(), "", Tone::Error),
         None => ("No data".to_string(), "", Tone::Muted)
     };
-
     let hero = t.text(&hero, HERO_PX);
     t.bold(hero);
     t.tone(hero, tone);
@@ -61,20 +61,24 @@ fn status_body(t: &mut Tree, s: &State, context: &ui::Context) -> u32 {
         t.tone(unit, Tone::Muted);
         hero_row.push(unit);
     }
-    rows.push(t.row(TIGHT_GAP, &hero_row));
-
-    let caption = match &s.status {
-        Some(status) => format!(
-            "{} · v{}",
-            or_dash(status.get("MODEL")),
-            or_dash(status.get("VERSION"))
-        ),
-        None => "Waiting for the status files".to_string()
-    };
+    let hero_row = t.row(TIGHT_GAP, &hero_row);
+    let caption = s.status.as_ref().map_or_else(
+        || "Waiting for the status files".to_string(),
+        |status| {
+            format!(
+                "{} · v{}",
+                or_dash(status.get("MODEL")),
+                or_dash(status.get("VERSION"))
+            )
+        }
+    );
     let caption = t.text(&caption, CAPTION_PX);
     t.tone(caption, Tone::Muted);
-    rows.push(caption);
-
+    let mut meter_card_rows = vec![hero_row, caption];
+    if let Some(status) = &s.status {
+        meter_card_rows.push(meter_row(&mut *t, status, context.width));
+    }
+    rows.push(t.card(&meter_card_rows));
     if let Some(status) = &s.status {
         let cols = if context.width >= 280.0 || context.width == 0.0 {
             2
@@ -92,10 +96,53 @@ fn status_body(t: &mut Tree, s: &State, context: &ui::Context) -> u32 {
         let generated = tile(&mut *t, "sparkles", "Generated", &generated(status));
         let tiles = t.grid(cols, ROW_GAP, &[kv, chats, queued, generated]);
         rows.push(tiles);
-        rows.push(meter_row(&mut *t, status, context.width));
+        let temperature = line(
+            t,
+            "layers",
+            "Temperature",
+            &degrees(status.get("GPU_TEMP_C"))
+        );
+        let power = line(t, "bolt", "Power", &watts(status.get("GPU_POWER_W")));
+        let busy = line(t, "sparkles", "GPU busy", &percent(status.get("GPU_BUSY")));
+        let gtt = line(
+            t,
+            "memory",
+            "Unified memory",
+            &gib_both(status.get("GTT_USED_GIB"), status.get("GTT_TOTAL_GIB"))
+        );
+        let telemetry = t.group(&[temperature, power, busy, gtt]);
+        rows.push(telemetry);
     }
-
     t.column(ROW_GAP, &rows)
+}
+
+/// The degrees a Celsius reading turns into, empty when missing.
+fn degrees(celsius: &str) -> String {
+    celsius
+        .parse::<f64>()
+        .map_or_else(|_| String::new(), |value| format!("{value:.0} °C"))
+}
+
+/// The watts a watt reading turns into, empty when missing.
+fn watts(watts: &str) -> String {
+    watts
+        .parse::<f64>()
+        .map_or_else(|_| String::new(), |value| format!("{value:.0} W"))
+}
+
+/// The percent a 0..100 reading turns into, empty when missing.
+fn percent(value: &str) -> String {
+    value
+        .parse::<f64>()
+        .map_or_else(|_| String::new(), |value| format!("{value:.0} %"))
+}
+
+/// The used and total GiB as one readable pair, empty when either misses.
+fn gib_both(used: &str, total: &str) -> String {
+    match (used.parse::<f64>(), total.parse::<f64>()) {
+        (Ok(used), Ok(total)) => format!("{used:.1} of {total:.0} GiB"),
+        _ => String::new()
+    }
 }
 
 /// One stat tile: an icon beside a muted label, over its bold value.
@@ -115,11 +162,10 @@ fn meter_row(t: &mut Tree, status: &Status, width: f32) -> u32 {
     let used = status.number("KV_USED");
     let total = status.number("KV_TOTAL");
     let share = if total > 0.0 {
-        (used / total).clamp(0.0, 1.0) as f32
+        (used / total).clamp(0.0, 1.0).to_f32().unwrap_or(0.0)
     } else {
         0.0
     };
-
     let node = t.add(K::Meter, "");
     let n = t.node(node);
     n.value = share;

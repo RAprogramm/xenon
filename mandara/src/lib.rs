@@ -3,6 +3,12 @@
 //! `xenon widget` command writes; the plugin reads them through the
 //! `files.read` capability, so the person grants the folder once in Studio.
 
+#![allow(
+    clippy::same_length_and_capacity,
+    reason = "the lint fires inside the wit-bindgen generated bindings, \
+              which are not ours to restyle"
+)]
+
 mod files;
 mod format;
 mod pipeline;
