@@ -7,8 +7,8 @@
 use std::rc::Rc;
 
 use gpui::{
-    App, ClickEvent, FontWeight, InteractiveElement, IntoElement, ParentElement, PathBuilder,
-    Pixels, RenderOnce, Rgba, SharedString, Styled, Window, canvas, div, font, point, px
+    App, ClickEvent, FontWeight, InteractiveElement, IntoElement, ParentElement, Pixels,
+    RenderOnce, Rgba, SharedString, Styled, Window, div, font, px
 };
 
 use crate::{
@@ -17,8 +17,7 @@ use crate::{
         BAR_RADIUS, BORDER_BTN, BORDER_SOFT, CHIP_ON_BG, CONTROL_HEIGHT, CONTROL_RADIUS, LB_SIZE,
         MEMORY_BAR_HEIGHT, MONO_FONT, MONO_SIZE, MUTED, NPU, PANEL_BG, PANEL_BORDER,
         PANEL_PADDING, PANEL_RADIUS, PILL_RADIUS, SPARKLINE_FILL_OPACITY, SPARKLINE_HEIGHT,
-        SPARKLINE_STROKE, SPARKLINE_VIEWBOX_HEIGHT, SPARKLINE_VIEWBOX_WIDTH, TEXT, TOGGLE_ON_BG,
-        UI_FONT
+        SPARKLINE_STROKE, SPARKLINE_VIEWBOX_HEIGHT, TEXT, TOGGLE_ON_BG, UI_FONT
     }
 };
 
@@ -339,8 +338,12 @@ impl RenderOnce for SegBar {
     }
 }
 
-/// The load sparkline: a filled area under a 2px polyline, drawn on a
-/// 280×48 viewBox stretched to the element.
+/// The load sparkline: one column per sample, the capped area fill of
+/// the mockup's polygon.
+///
+/// Each column carries the line as a two pixel cap over the translucent
+/// area; an empty history collapses every column to the cap, the flat
+/// baseline.
 #[derive(IntoElement)]
 pub struct Sparkline {
     /// The points in viewBox coordinates, oldest first.
@@ -351,49 +354,32 @@ pub struct Sparkline {
 
 impl RenderOnce for Sparkline {
     fn render(self, _window: &mut Window, _cx: &mut App) -> impl IntoElement {
-        let points = self.points;
         let color = self.color;
-        canvas(
-            move |bounds, _window, _cx| {
-                if points.is_empty() {
-                    return None;
-                }
-                let w = f32::from(bounds.size.width);
-                let h = f32::from(bounds.size.height);
-                let sx = w / SPARKLINE_VIEWBOX_WIDTH;
-                let sy = h / SPARKLINE_VIEWBOX_HEIGHT;
-                let scaled: Vec<(f32, f32)> = points
-                    .iter()
-                    .map(|(x, y)| (narrow(*x) * sx, narrow(*y) * sy))
-                    .collect();
-                let mut area = PathBuilder::fill();
-                area.move_to(point(px(0.0), px(h)));
-                for (x, y) in &scaled {
-                    area.line_to(point(px(*x), px(*y)));
-                }
-                area.line_to(point(px(w), px(h)));
-                let area = area.build().ok()?;
-                let mut line = PathBuilder::stroke(SPARKLINE_STROKE);
-                for (i, (x, y)) in scaled.iter().enumerate() {
-                    let at = point(px(*x), px(*y));
-                    if i == 0 {
-                        line.move_to(at);
-                    } else {
-                        line.line_to(at);
-                    }
-                }
-                let line = line.build().ok()?;
-                Some((area, line))
-            },
-            move |_bounds, paths, window, _cx| {
-                if let Some((area, line)) = paths {
-                    window.paint_path(area, color.opacity(SPARKLINE_FILL_OPACITY));
-                    window.paint_path(line, color);
-                }
-            }
-        )
-        .h(SPARKLINE_HEIGHT)
-        .w_full()
+        let band = f32::from(SPARKLINE_HEIGHT);
+        div()
+            .flex()
+            .flex_row()
+            .items_end()
+            .h(SPARKLINE_HEIGHT)
+            .w_full()
+            .overflow_hidden()
+            .children(self.points.iter().map(|(_, y)| {
+                let share = ((SPARKLINE_VIEWBOX_HEIGHT - narrow(*y)) / SPARKLINE_VIEWBOX_HEIGHT)
+                    .clamp(0.0, 1.0);
+                let height = (band * share).max(f32::from(SPARKLINE_STROKE));
+                div()
+                    .flex()
+                    .flex_col()
+                    .flex_grow(1.0)
+                    .h(px(height))
+                    .overflow_hidden()
+                    .child(div().h(SPARKLINE_STROKE).bg(color))
+                    .child(
+                        div()
+                            .flex_grow(1.0)
+                            .bg(color.opacity(SPARKLINE_FILL_OPACITY))
+                    )
+            }))
     }
 }
 

@@ -14,12 +14,15 @@ use xenon::config::load_machine_settings;
 use xenon_center::{
     assets, poll,
     snapshot::{self, Snapshot},
-    strings::t,
+    strings::{self, t},
     theme::{
         COLUMN_GAP, HEADER_HEIGHT, LEFT_COLUMN, PAGE_BG, PAGE_PADDING, PANEL_BG, PANEL_BORDER,
         PANEL_PADDING, PANEL_RADIUS, UI_FONT, WINDOW_HEIGHT, WINDOW_WIDTH
     },
-    views::topbar::top_bar
+    views::{
+        hardware::{self, History},
+        topbar::top_bar
+    }
 };
 
 const POLL_INTERVAL: Duration = Duration::from_secs(1);
@@ -28,7 +31,30 @@ const STALE_DIM: f32 = 0.45;
 
 #[derive(Default)]
 struct CenterView {
-    snapshot: Option<Arc<Snapshot>>
+    snapshot: Option<Arc<Snapshot>>,
+    gpu_load: History
+}
+
+/// The placeholder panel the body shows while the center waits for its
+/// first snapshot.
+fn placeholder() -> gpui::Div {
+    div()
+        .flex_grow(1.0)
+        .bg(PANEL_BG)
+        .border_1()
+        .border_color(PANEL_BORDER)
+        .rounded(PANEL_RADIUS)
+        .p(PANEL_PADDING)
+        .h(px(400.0))
+}
+
+/// The busy share of the graphics card, read on the poll tick and fed
+/// into the GPU load history.
+fn gpu_busy() -> Option<f64> {
+    fleet_models::telemetry::first_device()
+        .map(|device| fleet_models::telemetry::read(&device))
+        .and_then(|telemetry| telemetry.gpu)
+        .and_then(|gpu| gpu.busy)
 }
 
 impl Render for CenterView {
@@ -46,6 +72,28 @@ impl Render for CenterView {
                     .into_any_element()
             }
         );
+        let body = self.snapshot.as_ref().map_or_else(
+            || {
+                div()
+                    .w(LEFT_COLUMN)
+                    .opacity(dim)
+                    .child(placeholder())
+                    .into_any_element()
+            },
+            |snapshot| {
+                div()
+                    .flex()
+                    .flex_row()
+                    .gap(COLUMN_GAP)
+                    .child(hardware::hardware_column(
+                        snapshot,
+                        &self.gpu_load,
+                        strings::locale()
+                    ))
+                    .child(placeholder())
+                    .into_any_element()
+            }
+        );
         div()
             .size_full()
             .bg(PAGE_BG)
@@ -55,17 +103,7 @@ impl Render for CenterView {
             .gap(COLUMN_GAP)
             .p(PAGE_PADDING)
             .child(header)
-            .child(
-                div()
-                    .bg(PANEL_BG)
-                    .border_1()
-                    .border_color(PANEL_BORDER)
-                    .rounded(PANEL_RADIUS)
-                    .p(PANEL_PADDING)
-                    .w(LEFT_COLUMN)
-                    .h(px(180.0))
-                    .opacity(dim)
-            )
+            .child(body)
     }
 }
 
@@ -88,6 +126,9 @@ fn spawn_poll(view: Entity<CenterView>, cx: &App) {
                 latest = newer;
             }
             cx.update_entity(&view, move |v, cx| {
+                if let Some(busy) = gpu_busy() {
+                    v.gpu_load.push(busy);
+                }
                 v.snapshot = Some(latest);
                 cx.notify();
             });

@@ -23,10 +23,15 @@ use crate::{
 
 /// Rounds a value to a number of decimal places the way the mockup's
 /// script does, then swaps the decimal point for a comma.
-fn fmt(value: f64, decimals: usize) -> String {
+pub(crate) fn fmt(value: f64, decimals: usize) -> String {
     let factor = 10f64.powi(i32::try_from(decimals).unwrap_or(i32::MAX));
     format!("{:.*}", decimals, (value * factor).round() / factor).replace('.', ",")
 }
+
+/// The width of a KPI value span: wide enough for four digits of the
+/// big mono face plus a pair like `3 / 1`, so single-digit and four-digit
+/// readings occupy the same column.
+const KPI_VALUE_WIDTH: Pixels = px(70.0);
 
 /// One KPI value: the rounded number, or the em dash when the server
 /// carries none.
@@ -66,6 +71,8 @@ fn version_block(
 /// One KPI column: the caps label, the big value, and the small unit
 /// beside it on the same baseline. The minimum width holds the column
 /// open on the wide layout; compact windows let it sit at its content.
+/// The value carries a fixed minimum width of its own, so the unit and
+/// every sibling stay put when the number gains or loses a digit.
 fn kpi_block(label: &str, value: &str, unit: &str, min: Pixels) -> Div {
     let value = SharedString::from(value);
     let unit = SharedString::from(unit);
@@ -87,6 +94,7 @@ fn kpi_block(label: &str, value: &str, unit: &str, min: Pixels) -> Div {
                         .font_weight(FontWeight::BOLD)
                         .text_color(TEXT)
                         .whitespace_nowrap()
+                        .min_w(KPI_VALUE_WIDTH)
                         .child(value)
                 )
                 .child(
