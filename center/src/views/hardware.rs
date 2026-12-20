@@ -106,7 +106,7 @@ fn stat(label: &str, value: &str, sc: Scale) -> Div {
                 .font(font(MONO_FONT))
                 .text_size(sc.txt(13.0))
                 .font_weight(FontWeight::BOLD)
-                .text_color(TEXT)
+                .text_color(if value == "—" { MUTED } else { TEXT })
                 .whitespace_nowrap()
                 .min_w(sc.px(STAT_VALUE_WIDTH))
                 .child(SharedString::from(value))
@@ -187,7 +187,7 @@ fn device_card(
                                 .font(font(MONO_FONT))
                                 .text_size(sc.txt(28.0))
                                 .font_weight(FontWeight::BOLD)
-                                .text_color(color)
+                                .text_color(if load.is_some() { color } else { MUTED })
                                 .whitespace_nowrap()
                                 .min_w(sc.px(LOAD_WIDTH))
                                 .child(SharedString::from(load_text))
@@ -440,7 +440,7 @@ pub fn hardware_column(
             compact,
             sc
         ))
-        .child(memory_panel(&s.mem, locale, sc))
+        .child(memory_panel(&s.mem, locale, sc).flex_grow(1.0))
 }
 
 #[cfg(test)]
