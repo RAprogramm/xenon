@@ -1,0 +1,924 @@
+<!DOCTYPE html>
+<html lang="ru"><head>
+<meta charset="utf-8">
+<title>Xenon — командный центр</title>
+<script src="e6ccc36c-1ba5-4f76-95f0-d66cf90d88c9"></script>
+<meta name="hz:slide-selector" content="[data-canvas-width]"><meta name="hz:canvas-width" content="1440"><meta name="hz:canvas-height" content="900"></head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<style>/* cyrillic-ext */
+@font-face {
+  font-family: 'JetBrains Mono';
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url(https://fonts.gstatic.com/s/jetbrainsmono/v24/tDbv2o-flEEny0FZhsfKu5WU4zr3E_BX0PnT8RD8yKwBNntkaToggR7BYRbKPx3cwhsk.woff2) format('woff2');
+  unicode-range: U+0460-052F, U+1C80-1C8A, U+20B4, U+2DE0-2DFF, U+A640-A69F, U+FE2E-FE2F;
+}
+/* cyrillic */
+@font-face {
+  font-family: 'JetBrains Mono';
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url("ad6e8cfd-4b94-471f-bebb-29363af33661") format('woff2');
+  unicode-range: U+0301, U+0400-045F, U+0490-0491, U+04B0-04B1, U+2116;
+}
+/* greek */
+@font-face {
+  font-family: 'JetBrains Mono';
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url(https://fonts.gstatic.com/s/jetbrainsmono/v24/tDbv2o-flEEny0FZhsfKu5WU4zr3E_BX0PnT8RD8yKwBNntkaToggR7BYRbKPxPcwhsk.woff2) format('woff2');
+  unicode-range: U+0370-0377, U+037A-037F, U+0384-038A, U+038C, U+038E-03A1, U+03A3-03FF;
+}
+/* vietnamese */
+@font-face {
+  font-family: 'JetBrains Mono';
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url(https://fonts.gstatic.com/s/jetbrainsmono/v24/tDbv2o-flEEny0FZhsfKu5WU4zr3E_BX0PnT8RD8yKwBNntkaToggR7BYRbKPx_cwhsk.woff2) format('woff2');
+  unicode-range: U+0102-0103, U+0110-0111, U+0128-0129, U+0168-0169, U+01A0-01A1, U+01AF-01B0, U+0300-0301, U+0303-0304, U+0308-0309, U+0323, U+0329, U+1EA0-1EF9, U+20AB;
+}
+/* latin-ext */
+@font-face {
+  font-family: 'JetBrains Mono';
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url(https://fonts.gstatic.com/s/jetbrainsmono/v24/tDbv2o-flEEny0FZhsfKu5WU4zr3E_BX0PnT8RD8yKwBNntkaToggR7BYRbKPx7cwhsk.woff2) format('woff2');
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+/* latin */
+@font-face {
+  font-family: 'JetBrains Mono';
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url("3383f332-fb14-40c4-b7e8-968cee5a0335") format('woff2');
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+/* cyrillic-ext */
+@font-face {
+  font-family: 'JetBrains Mono';
+  font-style: normal;
+  font-weight: 500;
+  font-display: swap;
+  src: url(https://fonts.gstatic.com/s/jetbrainsmono/v24/tDbv2o-flEEny0FZhsfKu5WU4zr3E_BX0PnT8RD8yKwBNntkaToggR7BYRbKPx3cwhsk.woff2) format('woff2');
+  unicode-range: U+0460-052F, U+1C80-1C8A, U+20B4, U+2DE0-2DFF, U+A640-A69F, U+FE2E-FE2F;
+}
+/* cyrillic */
+@font-face {
+  font-family: 'JetBrains Mono';
+  font-style: normal;
+  font-weight: 500;
+  font-display: swap;
+  src: url("ad6e8cfd-4b94-471f-bebb-29363af33661") format('woff2');
+  unicode-range: U+0301, U+0400-045F, U+0490-0491, U+04B0-04B1, U+2116;
+}
+/* greek */
+@font-face {
+  font-family: 'JetBrains Mono';
+  font-style: normal;
+  font-weight: 500;
+  font-display: swap;
+  src: url(https://fonts.gstatic.com/s/jetbrainsmono/v24/tDbv2o-flEEny0FZhsfKu5WU4zr3E_BX0PnT8RD8yKwBNntkaToggR7BYRbKPxPcwhsk.woff2) format('woff2');
+  unicode-range: U+0370-0377, U+037A-037F, U+0384-038A, U+038C, U+038E-03A1, U+03A3-03FF;
+}
+/* vietnamese */
+@font-face {
+  font-family: 'JetBrains Mono';
+  font-style: normal;
+  font-weight: 500;
+  font-display: swap;
+  src: url(https://fonts.gstatic.com/s/jetbrainsmono/v24/tDbv2o-flEEny0FZhsfKu5WU4zr3E_BX0PnT8RD8yKwBNntkaToggR7BYRbKPx_cwhsk.woff2) format('woff2');
+  unicode-range: U+0102-0103, U+0110-0111, U+0128-0129, U+0168-0169, U+01A0-01A1, U+01AF-01B0, U+0300-0301, U+0303-0304, U+0308-0309, U+0323, U+0329, U+1EA0-1EF9, U+20AB;
+}
+/* latin-ext */
+@font-face {
+  font-family: 'JetBrains Mono';
+  font-style: normal;
+  font-weight: 500;
+  font-display: swap;
+  src: url(https://fonts.gstatic.com/s/jetbrainsmono/v24/tDbv2o-flEEny0FZhsfKu5WU4zr3E_BX0PnT8RD8yKwBNntkaToggR7BYRbKPx7cwhsk.woff2) format('woff2');
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+/* latin */
+@font-face {
+  font-family: 'JetBrains Mono';
+  font-style: normal;
+  font-weight: 500;
+  font-display: swap;
+  src: url("3383f332-fb14-40c4-b7e8-968cee5a0335") format('woff2');
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+/* cyrillic-ext */
+@font-face {
+  font-family: 'JetBrains Mono';
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+  src: url(https://fonts.gstatic.com/s/jetbrainsmono/v24/tDbv2o-flEEny0FZhsfKu5WU4zr3E_BX0PnT8RD8yKwBNntkaToggR7BYRbKPx3cwhsk.woff2) format('woff2');
+  unicode-range: U+0460-052F, U+1C80-1C8A, U+20B4, U+2DE0-2DFF, U+A640-A69F, U+FE2E-FE2F;
+}
+/* cyrillic */
+@font-face {
+  font-family: 'JetBrains Mono';
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+  src: url("ad6e8cfd-4b94-471f-bebb-29363af33661") format('woff2');
+  unicode-range: U+0301, U+0400-045F, U+0490-0491, U+04B0-04B1, U+2116;
+}
+/* greek */
+@font-face {
+  font-family: 'JetBrains Mono';
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+  src: url(https://fonts.gstatic.com/s/jetbrainsmono/v24/tDbv2o-flEEny0FZhsfKu5WU4zr3E_BX0PnT8RD8yKwBNntkaToggR7BYRbKPxPcwhsk.woff2) format('woff2');
+  unicode-range: U+0370-0377, U+037A-037F, U+0384-038A, U+038C, U+038E-03A1, U+03A3-03FF;
+}
+/* vietnamese */
+@font-face {
+  font-family: 'JetBrains Mono';
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+  src: url(https://fonts.gstatic.com/s/jetbrainsmono/v24/tDbv2o-flEEny0FZhsfKu5WU4zr3E_BX0PnT8RD8yKwBNntkaToggR7BYRbKPx_cwhsk.woff2) format('woff2');
+  unicode-range: U+0102-0103, U+0110-0111, U+0128-0129, U+0168-0169, U+01A0-01A1, U+01AF-01B0, U+0300-0301, U+0303-0304, U+0308-0309, U+0323, U+0329, U+1EA0-1EF9, U+20AB;
+}
+/* latin-ext */
+@font-face {
+  font-family: 'JetBrains Mono';
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+  src: url(https://fonts.gstatic.com/s/jetbrainsmono/v24/tDbv2o-flEEny0FZhsfKu5WU4zr3E_BX0PnT8RD8yKwBNntkaToggR7BYRbKPx7cwhsk.woff2) format('woff2');
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+/* latin */
+@font-face {
+  font-family: 'JetBrains Mono';
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+  src: url("3383f332-fb14-40c4-b7e8-968cee5a0335") format('woff2');
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+/* cyrillic-ext */
+@font-face {
+  font-family: 'Onest';
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url(https://fonts.gstatic.com/s/onest/v11/gNMKW3F-SZuj7xmS-HY6EQ.woff2) format('woff2');
+  unicode-range: U+0460-052F, U+1C80-1C8A, U+20B4, U+2DE0-2DFF, U+A640-A69F, U+FE2E-FE2F;
+}
+/* cyrillic */
+@font-face {
+  font-family: 'Onest';
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url("709fb5d1-cb5e-4c49-80c0-db90fab59e46") format('woff2');
+  unicode-range: U+0301, U+0400-045F, U+0490-0491, U+04B0-04B1, U+2116;
+}
+/* math */
+@font-face {
+  font-family: 'Onest';
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url("79f9da57-7314-4bdf-b479-02cf4e6cdaa7") format('woff2');
+  unicode-range: U+0302-0303, U+0305, U+0307-0308, U+0310, U+0312, U+0315, U+031A, U+0326-0327, U+032C, U+032F-0330, U+0332-0333, U+0338, U+033A, U+0346, U+034D, U+0391-03A1, U+03A3-03A9, U+03B1-03C9, U+03D1, U+03D5-03D6, U+03F0-03F1, U+03F4-03F5, U+2016-2017, U+2034-2038, U+203C, U+2040, U+2043, U+2047, U+2050, U+2057, U+205F, U+2070-2071, U+2074-209F, U+20D0-20DC, U+20E1, U+20E5-20EF, U+2100-2112, U+2114-2115, U+2117-2121, U+2123-214F, U+2190, U+2192, U+2194-21AE, U+21B0-21E5, U+21F1-21F2, U+21F4-2211, U+2213-2214, U+2216-22FF, U+2308-230B, U+2310, U+2319, U+231C-2321, U+2336-237A, U+237C, U+2395, U+239B-23B7, U+23D0, U+23DC-23E1, U+2474-2475, U+25AF, U+25B3, U+25B7, U+25BD, U+25C1, U+25CA, U+25CC, U+25FB, U+266D-266F, U+27C0-27FF, U+2900-2AFF, U+2B0E-2B11, U+2B30-2B4C, U+2BFE, U+3030, U+FF5B, U+FF5D, U+1D400-1D7FF, U+1EE00-1EEFF;
+}
+/* symbols */
+@font-face {
+  font-family: 'Onest';
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url("1936e54f-5809-4c8d-92f5-16867ccc1a37") format('woff2');
+  unicode-range: U+0001-000C, U+000E-001F, U+007F-009F, U+20DD-20E0, U+20E2-20E4, U+2150-218F, U+2190, U+2192, U+2194-2199, U+21AF, U+21E6-21F0, U+21F3, U+2218-2219, U+2299, U+22C4-22C6, U+2300-243F, U+2440-244A, U+2460-24FF, U+25A0-27BF, U+2800-28FF, U+2921-2922, U+2981, U+29BF, U+29EB, U+2B00-2BFF, U+4DC0-4DFF, U+FFF9-FFFB, U+10140-1018E, U+10190-1019C, U+101A0, U+101D0-101FD, U+102E0-102FB, U+10E60-10E7E, U+1D2C0-1D2D3, U+1D2E0-1D37F, U+1F000-1F0FF, U+1F100-1F1AE, U+1F1E6-1F1FF, U+1F30D-1F30F, U+1F315, U+1F31C, U+1F31E, U+1F320-1F32C, U+1F336, U+1F378, U+1F37D, U+1F382, U+1F393-1F39F, U+1F3A7-1F3A8, U+1F3AC-1F3AF, U+1F3C2, U+1F3C4-1F3C6, U+1F3CA-1F3CE, U+1F3D4-1F3E0, U+1F3ED, U+1F3F1-1F3F3, U+1F3F5-1F3F7, U+1F408, U+1F415, U+1F41F, U+1F426, U+1F43F, U+1F441-1F442, U+1F444, U+1F446-1F449, U+1F44C-1F44E, U+1F453, U+1F46A, U+1F47D, U+1F4A3, U+1F4B0, U+1F4B3, U+1F4B9, U+1F4BB, U+1F4BF, U+1F4C8-1F4CB, U+1F4D6, U+1F4DA, U+1F4DF, U+1F4E3-1F4E6, U+1F4EA-1F4ED, U+1F4F7, U+1F4F9-1F4FB, U+1F4FD-1F4FE, U+1F503, U+1F507-1F50B, U+1F50D, U+1F512-1F513, U+1F53E-1F54A, U+1F54F-1F5FA, U+1F610, U+1F650-1F67F, U+1F687, U+1F68D, U+1F691, U+1F694, U+1F698, U+1F6AD, U+1F6B2, U+1F6B9-1F6BA, U+1F6BC, U+1F6C6-1F6CF, U+1F6D3-1F6D7, U+1F6E0-1F6EA, U+1F6F0-1F6F3, U+1F6F7-1F6FC, U+1F700-1F80B, U+1F810-1F847, U+1F850-1F859, U+1F860-1F887, U+1F890-1F8AD, U+1F8B0-1F8BB, U+1F8C0-1F8C1, U+1F8D0-1F8D8, U+1F900-1F90B, U+1F93B, U+1F946, U+1F984, U+1F996, U+1F9E9, U+1FA00-1FA6F, U+1FA70-1FA7C, U+1FA80-1FAC6, U+1FAC8, U+1FACC-1FADD, U+1FADF-1FAEB, U+1FAEF-1FAFA, U+1FB00-1FBFF;
+}
+/* vietnamese */
+@font-face {
+  font-family: 'Onest';
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url(https://fonts.gstatic.com/s/onest/v11/gNMKW3F-SZuj7xmQ-HY6EQ.woff2) format('woff2');
+  unicode-range: U+0102-0103, U+0110-0111, U+0128-0129, U+0168-0169, U+01A0-01A1, U+01AF-01B0, U+0300-0301, U+0303-0304, U+0308-0309, U+0323, U+0329, U+1EA0-1EF9, U+20AB;
+}
+/* latin-ext */
+@font-face {
+  font-family: 'Onest';
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url(https://fonts.gstatic.com/s/onest/v11/gNMKW3F-SZuj7xmR-HY6EQ.woff2) format('woff2');
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+/* latin */
+@font-face {
+  font-family: 'Onest';
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url("907ffebf-0520-4f42-9d83-6a54655e0f00") format('woff2');
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+/* cyrillic-ext */
+@font-face {
+  font-family: 'Onest';
+  font-style: normal;
+  font-weight: 500;
+  font-display: swap;
+  src: url(https://fonts.gstatic.com/s/onest/v11/gNMKW3F-SZuj7xmS-HY6EQ.woff2) format('woff2');
+  unicode-range: U+0460-052F, U+1C80-1C8A, U+20B4, U+2DE0-2DFF, U+A640-A69F, U+FE2E-FE2F;
+}
+/* cyrillic */
+@font-face {
+  font-family: 'Onest';
+  font-style: normal;
+  font-weight: 500;
+  font-display: swap;
+  src: url("709fb5d1-cb5e-4c49-80c0-db90fab59e46") format('woff2');
+  unicode-range: U+0301, U+0400-045F, U+0490-0491, U+04B0-04B1, U+2116;
+}
+/* math */
+@font-face {
+  font-family: 'Onest';
+  font-style: normal;
+  font-weight: 500;
+  font-display: swap;
+  src: url("79f9da57-7314-4bdf-b479-02cf4e6cdaa7") format('woff2');
+  unicode-range: U+0302-0303, U+0305, U+0307-0308, U+0310, U+0312, U+0315, U+031A, U+0326-0327, U+032C, U+032F-0330, U+0332-0333, U+0338, U+033A, U+0346, U+034D, U+0391-03A1, U+03A3-03A9, U+03B1-03C9, U+03D1, U+03D5-03D6, U+03F0-03F1, U+03F4-03F5, U+2016-2017, U+2034-2038, U+203C, U+2040, U+2043, U+2047, U+2050, U+2057, U+205F, U+2070-2071, U+2074-209F, U+20D0-20DC, U+20E1, U+20E5-20EF, U+2100-2112, U+2114-2115, U+2117-2121, U+2123-214F, U+2190, U+2192, U+2194-21AE, U+21B0-21E5, U+21F1-21F2, U+21F4-2211, U+2213-2214, U+2216-22FF, U+2308-230B, U+2310, U+2319, U+231C-2321, U+2336-237A, U+237C, U+2395, U+239B-23B7, U+23D0, U+23DC-23E1, U+2474-2475, U+25AF, U+25B3, U+25B7, U+25BD, U+25C1, U+25CA, U+25CC, U+25FB, U+266D-266F, U+27C0-27FF, U+2900-2AFF, U+2B0E-2B11, U+2B30-2B4C, U+2BFE, U+3030, U+FF5B, U+FF5D, U+1D400-1D7FF, U+1EE00-1EEFF;
+}
+/* symbols */
+@font-face {
+  font-family: 'Onest';
+  font-style: normal;
+  font-weight: 500;
+  font-display: swap;
+  src: url("1936e54f-5809-4c8d-92f5-16867ccc1a37") format('woff2');
+  unicode-range: U+0001-000C, U+000E-001F, U+007F-009F, U+20DD-20E0, U+20E2-20E4, U+2150-218F, U+2190, U+2192, U+2194-2199, U+21AF, U+21E6-21F0, U+21F3, U+2218-2219, U+2299, U+22C4-22C6, U+2300-243F, U+2440-244A, U+2460-24FF, U+25A0-27BF, U+2800-28FF, U+2921-2922, U+2981, U+29BF, U+29EB, U+2B00-2BFF, U+4DC0-4DFF, U+FFF9-FFFB, U+10140-1018E, U+10190-1019C, U+101A0, U+101D0-101FD, U+102E0-102FB, U+10E60-10E7E, U+1D2C0-1D2D3, U+1D2E0-1D37F, U+1F000-1F0FF, U+1F100-1F1AE, U+1F1E6-1F1FF, U+1F30D-1F30F, U+1F315, U+1F31C, U+1F31E, U+1F320-1F32C, U+1F336, U+1F378, U+1F37D, U+1F382, U+1F393-1F39F, U+1F3A7-1F3A8, U+1F3AC-1F3AF, U+1F3C2, U+1F3C4-1F3C6, U+1F3CA-1F3CE, U+1F3D4-1F3E0, U+1F3ED, U+1F3F1-1F3F3, U+1F3F5-1F3F7, U+1F408, U+1F415, U+1F41F, U+1F426, U+1F43F, U+1F441-1F442, U+1F444, U+1F446-1F449, U+1F44C-1F44E, U+1F453, U+1F46A, U+1F47D, U+1F4A3, U+1F4B0, U+1F4B3, U+1F4B9, U+1F4BB, U+1F4BF, U+1F4C8-1F4CB, U+1F4D6, U+1F4DA, U+1F4DF, U+1F4E3-1F4E6, U+1F4EA-1F4ED, U+1F4F7, U+1F4F9-1F4FB, U+1F4FD-1F4FE, U+1F503, U+1F507-1F50B, U+1F50D, U+1F512-1F513, U+1F53E-1F54A, U+1F54F-1F5FA, U+1F610, U+1F650-1F67F, U+1F687, U+1F68D, U+1F691, U+1F694, U+1F698, U+1F6AD, U+1F6B2, U+1F6B9-1F6BA, U+1F6BC, U+1F6C6-1F6CF, U+1F6D3-1F6D7, U+1F6E0-1F6EA, U+1F6F0-1F6F3, U+1F6F7-1F6FC, U+1F700-1F80B, U+1F810-1F847, U+1F850-1F859, U+1F860-1F887, U+1F890-1F8AD, U+1F8B0-1F8BB, U+1F8C0-1F8C1, U+1F8D0-1F8D8, U+1F900-1F90B, U+1F93B, U+1F946, U+1F984, U+1F996, U+1F9E9, U+1FA00-1FA6F, U+1FA70-1FA7C, U+1FA80-1FAC6, U+1FAC8, U+1FACC-1FADD, U+1FADF-1FAEB, U+1FAEF-1FAFA, U+1FB00-1FBFF;
+}
+/* vietnamese */
+@font-face {
+  font-family: 'Onest';
+  font-style: normal;
+  font-weight: 500;
+  font-display: swap;
+  src: url(https://fonts.gstatic.com/s/onest/v11/gNMKW3F-SZuj7xmQ-HY6EQ.woff2) format('woff2');
+  unicode-range: U+0102-0103, U+0110-0111, U+0128-0129, U+0168-0169, U+01A0-01A1, U+01AF-01B0, U+0300-0301, U+0303-0304, U+0308-0309, U+0323, U+0329, U+1EA0-1EF9, U+20AB;
+}
+/* latin-ext */
+@font-face {
+  font-family: 'Onest';
+  font-style: normal;
+  font-weight: 500;
+  font-display: swap;
+  src: url(https://fonts.gstatic.com/s/onest/v11/gNMKW3F-SZuj7xmR-HY6EQ.woff2) format('woff2');
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+/* latin */
+@font-face {
+  font-family: 'Onest';
+  font-style: normal;
+  font-weight: 500;
+  font-display: swap;
+  src: url("907ffebf-0520-4f42-9d83-6a54655e0f00") format('woff2');
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+/* cyrillic-ext */
+@font-face {
+  font-family: 'Onest';
+  font-style: normal;
+  font-weight: 600;
+  font-display: swap;
+  src: url(https://fonts.gstatic.com/s/onest/v11/gNMKW3F-SZuj7xmS-HY6EQ.woff2) format('woff2');
+  unicode-range: U+0460-052F, U+1C80-1C8A, U+20B4, U+2DE0-2DFF, U+A640-A69F, U+FE2E-FE2F;
+}
+/* cyrillic */
+@font-face {
+  font-family: 'Onest';
+  font-style: normal;
+  font-weight: 600;
+  font-display: swap;
+  src: url("709fb5d1-cb5e-4c49-80c0-db90fab59e46") format('woff2');
+  unicode-range: U+0301, U+0400-045F, U+0490-0491, U+04B0-04B1, U+2116;
+}
+/* math */
+@font-face {
+  font-family: 'Onest';
+  font-style: normal;
+  font-weight: 600;
+  font-display: swap;
+  src: url("79f9da57-7314-4bdf-b479-02cf4e6cdaa7") format('woff2');
+  unicode-range: U+0302-0303, U+0305, U+0307-0308, U+0310, U+0312, U+0315, U+031A, U+0326-0327, U+032C, U+032F-0330, U+0332-0333, U+0338, U+033A, U+0346, U+034D, U+0391-03A1, U+03A3-03A9, U+03B1-03C9, U+03D1, U+03D5-03D6, U+03F0-03F1, U+03F4-03F5, U+2016-2017, U+2034-2038, U+203C, U+2040, U+2043, U+2047, U+2050, U+2057, U+205F, U+2070-2071, U+2074-209F, U+20D0-20DC, U+20E1, U+20E5-20EF, U+2100-2112, U+2114-2115, U+2117-2121, U+2123-214F, U+2190, U+2192, U+2194-21AE, U+21B0-21E5, U+21F1-21F2, U+21F4-2211, U+2213-2214, U+2216-22FF, U+2308-230B, U+2310, U+2319, U+231C-2321, U+2336-237A, U+237C, U+2395, U+239B-23B7, U+23D0, U+23DC-23E1, U+2474-2475, U+25AF, U+25B3, U+25B7, U+25BD, U+25C1, U+25CA, U+25CC, U+25FB, U+266D-266F, U+27C0-27FF, U+2900-2AFF, U+2B0E-2B11, U+2B30-2B4C, U+2BFE, U+3030, U+FF5B, U+FF5D, U+1D400-1D7FF, U+1EE00-1EEFF;
+}
+/* symbols */
+@font-face {
+  font-family: 'Onest';
+  font-style: normal;
+  font-weight: 600;
+  font-display: swap;
+  src: url("1936e54f-5809-4c8d-92f5-16867ccc1a37") format('woff2');
+  unicode-range: U+0001-000C, U+000E-001F, U+007F-009F, U+20DD-20E0, U+20E2-20E4, U+2150-218F, U+2190, U+2192, U+2194-2199, U+21AF, U+21E6-21F0, U+21F3, U+2218-2219, U+2299, U+22C4-22C6, U+2300-243F, U+2440-244A, U+2460-24FF, U+25A0-27BF, U+2800-28FF, U+2921-2922, U+2981, U+29BF, U+29EB, U+2B00-2BFF, U+4DC0-4DFF, U+FFF9-FFFB, U+10140-1018E, U+10190-1019C, U+101A0, U+101D0-101FD, U+102E0-102FB, U+10E60-10E7E, U+1D2C0-1D2D3, U+1D2E0-1D37F, U+1F000-1F0FF, U+1F100-1F1AE, U+1F1E6-1F1FF, U+1F30D-1F30F, U+1F315, U+1F31C, U+1F31E, U+1F320-1F32C, U+1F336, U+1F378, U+1F37D, U+1F382, U+1F393-1F39F, U+1F3A7-1F3A8, U+1F3AC-1F3AF, U+1F3C2, U+1F3C4-1F3C6, U+1F3CA-1F3CE, U+1F3D4-1F3E0, U+1F3ED, U+1F3F1-1F3F3, U+1F3F5-1F3F7, U+1F408, U+1F415, U+1F41F, U+1F426, U+1F43F, U+1F441-1F442, U+1F444, U+1F446-1F449, U+1F44C-1F44E, U+1F453, U+1F46A, U+1F47D, U+1F4A3, U+1F4B0, U+1F4B3, U+1F4B9, U+1F4BB, U+1F4BF, U+1F4C8-1F4CB, U+1F4D6, U+1F4DA, U+1F4DF, U+1F4E3-1F4E6, U+1F4EA-1F4ED, U+1F4F7, U+1F4F9-1F4FB, U+1F4FD-1F4FE, U+1F503, U+1F507-1F50B, U+1F50D, U+1F512-1F513, U+1F53E-1F54A, U+1F54F-1F5FA, U+1F610, U+1F650-1F67F, U+1F687, U+1F68D, U+1F691, U+1F694, U+1F698, U+1F6AD, U+1F6B2, U+1F6B9-1F6BA, U+1F6BC, U+1F6C6-1F6CF, U+1F6D3-1F6D7, U+1F6E0-1F6EA, U+1F6F0-1F6F3, U+1F6F7-1F6FC, U+1F700-1F80B, U+1F810-1F847, U+1F850-1F859, U+1F860-1F887, U+1F890-1F8AD, U+1F8B0-1F8BB, U+1F8C0-1F8C1, U+1F8D0-1F8D8, U+1F900-1F90B, U+1F93B, U+1F946, U+1F984, U+1F996, U+1F9E9, U+1FA00-1FA6F, U+1FA70-1FA7C, U+1FA80-1FAC6, U+1FAC8, U+1FACC-1FADD, U+1FADF-1FAEB, U+1FAEF-1FAFA, U+1FB00-1FBFF;
+}
+/* vietnamese */
+@font-face {
+  font-family: 'Onest';
+  font-style: normal;
+  font-weight: 600;
+  font-display: swap;
+  src: url(https://fonts.gstatic.com/s/onest/v11/gNMKW3F-SZuj7xmQ-HY6EQ.woff2) format('woff2');
+  unicode-range: U+0102-0103, U+0110-0111, U+0128-0129, U+0168-0169, U+01A0-01A1, U+01AF-01B0, U+0300-0301, U+0303-0304, U+0308-0309, U+0323, U+0329, U+1EA0-1EF9, U+20AB;
+}
+/* latin-ext */
+@font-face {
+  font-family: 'Onest';
+  font-style: normal;
+  font-weight: 600;
+  font-display: swap;
+  src: url(https://fonts.gstatic.com/s/onest/v11/gNMKW3F-SZuj7xmR-HY6EQ.woff2) format('woff2');
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+/* latin */
+@font-face {
+  font-family: 'Onest';
+  font-style: normal;
+  font-weight: 600;
+  font-display: swap;
+  src: url("907ffebf-0520-4f42-9d83-6a54655e0f00") format('woff2');
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+/* cyrillic-ext */
+@font-face {
+  font-family: 'Onest';
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+  src: url(https://fonts.gstatic.com/s/onest/v11/gNMKW3F-SZuj7xmS-HY6EQ.woff2) format('woff2');
+  unicode-range: U+0460-052F, U+1C80-1C8A, U+20B4, U+2DE0-2DFF, U+A640-A69F, U+FE2E-FE2F;
+}
+/* cyrillic */
+@font-face {
+  font-family: 'Onest';
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+  src: url("709fb5d1-cb5e-4c49-80c0-db90fab59e46") format('woff2');
+  unicode-range: U+0301, U+0400-045F, U+0490-0491, U+04B0-04B1, U+2116;
+}
+/* math */
+@font-face {
+  font-family: 'Onest';
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+  src: url("79f9da57-7314-4bdf-b479-02cf4e6cdaa7") format('woff2');
+  unicode-range: U+0302-0303, U+0305, U+0307-0308, U+0310, U+0312, U+0315, U+031A, U+0326-0327, U+032C, U+032F-0330, U+0332-0333, U+0338, U+033A, U+0346, U+034D, U+0391-03A1, U+03A3-03A9, U+03B1-03C9, U+03D1, U+03D5-03D6, U+03F0-03F1, U+03F4-03F5, U+2016-2017, U+2034-2038, U+203C, U+2040, U+2043, U+2047, U+2050, U+2057, U+205F, U+2070-2071, U+2074-209F, U+20D0-20DC, U+20E1, U+20E5-20EF, U+2100-2112, U+2114-2115, U+2117-2121, U+2123-214F, U+2190, U+2192, U+2194-21AE, U+21B0-21E5, U+21F1-21F2, U+21F4-2211, U+2213-2214, U+2216-22FF, U+2308-230B, U+2310, U+2319, U+231C-2321, U+2336-237A, U+237C, U+2395, U+239B-23B7, U+23D0, U+23DC-23E1, U+2474-2475, U+25AF, U+25B3, U+25B7, U+25BD, U+25C1, U+25CA, U+25CC, U+25FB, U+266D-266F, U+27C0-27FF, U+2900-2AFF, U+2B0E-2B11, U+2B30-2B4C, U+2BFE, U+3030, U+FF5B, U+FF5D, U+1D400-1D7FF, U+1EE00-1EEFF;
+}
+/* symbols */
+@font-face {
+  font-family: 'Onest';
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+  src: url("1936e54f-5809-4c8d-92f5-16867ccc1a37") format('woff2');
+  unicode-range: U+0001-000C, U+000E-001F, U+007F-009F, U+20DD-20E0, U+20E2-20E4, U+2150-218F, U+2190, U+2192, U+2194-2199, U+21AF, U+21E6-21F0, U+21F3, U+2218-2219, U+2299, U+22C4-22C6, U+2300-243F, U+2440-244A, U+2460-24FF, U+25A0-27BF, U+2800-28FF, U+2921-2922, U+2981, U+29BF, U+29EB, U+2B00-2BFF, U+4DC0-4DFF, U+FFF9-FFFB, U+10140-1018E, U+10190-1019C, U+101A0, U+101D0-101FD, U+102E0-102FB, U+10E60-10E7E, U+1D2C0-1D2D3, U+1D2E0-1D37F, U+1F000-1F0FF, U+1F100-1F1AE, U+1F1E6-1F1FF, U+1F30D-1F30F, U+1F315, U+1F31C, U+1F31E, U+1F320-1F32C, U+1F336, U+1F378, U+1F37D, U+1F382, U+1F393-1F39F, U+1F3A7-1F3A8, U+1F3AC-1F3AF, U+1F3C2, U+1F3C4-1F3C6, U+1F3CA-1F3CE, U+1F3D4-1F3E0, U+1F3ED, U+1F3F1-1F3F3, U+1F3F5-1F3F7, U+1F408, U+1F415, U+1F41F, U+1F426, U+1F43F, U+1F441-1F442, U+1F444, U+1F446-1F449, U+1F44C-1F44E, U+1F453, U+1F46A, U+1F47D, U+1F4A3, U+1F4B0, U+1F4B3, U+1F4B9, U+1F4BB, U+1F4BF, U+1F4C8-1F4CB, U+1F4D6, U+1F4DA, U+1F4DF, U+1F4E3-1F4E6, U+1F4EA-1F4ED, U+1F4F7, U+1F4F9-1F4FB, U+1F4FD-1F4FE, U+1F503, U+1F507-1F50B, U+1F50D, U+1F512-1F513, U+1F53E-1F54A, U+1F54F-1F5FA, U+1F610, U+1F650-1F67F, U+1F687, U+1F68D, U+1F691, U+1F694, U+1F698, U+1F6AD, U+1F6B2, U+1F6B9-1F6BA, U+1F6BC, U+1F6C6-1F6CF, U+1F6D3-1F6D7, U+1F6E0-1F6EA, U+1F6F0-1F6F3, U+1F6F7-1F6FC, U+1F700-1F80B, U+1F810-1F847, U+1F850-1F859, U+1F860-1F887, U+1F890-1F8AD, U+1F8B0-1F8BB, U+1F8C0-1F8C1, U+1F8D0-1F8D8, U+1F900-1F90B, U+1F93B, U+1F946, U+1F984, U+1F996, U+1F9E9, U+1FA00-1FA6F, U+1FA70-1FA7C, U+1FA80-1FAC6, U+1FAC8, U+1FACC-1FADD, U+1FADF-1FAEB, U+1FAEF-1FAFA, U+1FB00-1FBFF;
+}
+/* vietnamese */
+@font-face {
+  font-family: 'Onest';
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+  src: url(https://fonts.gstatic.com/s/onest/v11/gNMKW3F-SZuj7xmQ-HY6EQ.woff2) format('woff2');
+  unicode-range: U+0102-0103, U+0110-0111, U+0128-0129, U+0168-0169, U+01A0-01A1, U+01AF-01B0, U+0300-0301, U+0303-0304, U+0308-0309, U+0323, U+0329, U+1EA0-1EF9, U+20AB;
+}
+/* latin-ext */
+@font-face {
+  font-family: 'Onest';
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+  src: url(https://fonts.gstatic.com/s/onest/v11/gNMKW3F-SZuj7xmR-HY6EQ.woff2) format('woff2');
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+/* latin */
+@font-face {
+  font-family: 'Onest';
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+  src: url("907ffebf-0520-4f42-9d83-6a54655e0f00") format('woff2');
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+/* cyrillic-ext */
+@font-face {
+  font-family: 'Onest';
+  font-style: normal;
+  font-weight: 800;
+  font-display: swap;
+  src: url(https://fonts.gstatic.com/s/onest/v11/gNMKW3F-SZuj7xmS-HY6EQ.woff2) format('woff2');
+  unicode-range: U+0460-052F, U+1C80-1C8A, U+20B4, U+2DE0-2DFF, U+A640-A69F, U+FE2E-FE2F;
+}
+/* cyrillic */
+@font-face {
+  font-family: 'Onest';
+  font-style: normal;
+  font-weight: 800;
+  font-display: swap;
+  src: url("709fb5d1-cb5e-4c49-80c0-db90fab59e46") format('woff2');
+  unicode-range: U+0301, U+0400-045F, U+0490-0491, U+04B0-04B1, U+2116;
+}
+/* math */
+@font-face {
+  font-family: 'Onest';
+  font-style: normal;
+  font-weight: 800;
+  font-display: swap;
+  src: url("79f9da57-7314-4bdf-b479-02cf4e6cdaa7") format('woff2');
+  unicode-range: U+0302-0303, U+0305, U+0307-0308, U+0310, U+0312, U+0315, U+031A, U+0326-0327, U+032C, U+032F-0330, U+0332-0333, U+0338, U+033A, U+0346, U+034D, U+0391-03A1, U+03A3-03A9, U+03B1-03C9, U+03D1, U+03D5-03D6, U+03F0-03F1, U+03F4-03F5, U+2016-2017, U+2034-2038, U+203C, U+2040, U+2043, U+2047, U+2050, U+2057, U+205F, U+2070-2071, U+2074-209F, U+20D0-20DC, U+20E1, U+20E5-20EF, U+2100-2112, U+2114-2115, U+2117-2121, U+2123-214F, U+2190, U+2192, U+2194-21AE, U+21B0-21E5, U+21F1-21F2, U+21F4-2211, U+2213-2214, U+2216-22FF, U+2308-230B, U+2310, U+2319, U+231C-2321, U+2336-237A, U+237C, U+2395, U+239B-23B7, U+23D0, U+23DC-23E1, U+2474-2475, U+25AF, U+25B3, U+25B7, U+25BD, U+25C1, U+25CA, U+25CC, U+25FB, U+266D-266F, U+27C0-27FF, U+2900-2AFF, U+2B0E-2B11, U+2B30-2B4C, U+2BFE, U+3030, U+FF5B, U+FF5D, U+1D400-1D7FF, U+1EE00-1EEFF;
+}
+/* symbols */
+@font-face {
+  font-family: 'Onest';
+  font-style: normal;
+  font-weight: 800;
+  font-display: swap;
+  src: url("1936e54f-5809-4c8d-92f5-16867ccc1a37") format('woff2');
+  unicode-range: U+0001-000C, U+000E-001F, U+007F-009F, U+20DD-20E0, U+20E2-20E4, U+2150-218F, U+2190, U+2192, U+2194-2199, U+21AF, U+21E6-21F0, U+21F3, U+2218-2219, U+2299, U+22C4-22C6, U+2300-243F, U+2440-244A, U+2460-24FF, U+25A0-27BF, U+2800-28FF, U+2921-2922, U+2981, U+29BF, U+29EB, U+2B00-2BFF, U+4DC0-4DFF, U+FFF9-FFFB, U+10140-1018E, U+10190-1019C, U+101A0, U+101D0-101FD, U+102E0-102FB, U+10E60-10E7E, U+1D2C0-1D2D3, U+1D2E0-1D37F, U+1F000-1F0FF, U+1F100-1F1AE, U+1F1E6-1F1FF, U+1F30D-1F30F, U+1F315, U+1F31C, U+1F31E, U+1F320-1F32C, U+1F336, U+1F378, U+1F37D, U+1F382, U+1F393-1F39F, U+1F3A7-1F3A8, U+1F3AC-1F3AF, U+1F3C2, U+1F3C4-1F3C6, U+1F3CA-1F3CE, U+1F3D4-1F3E0, U+1F3ED, U+1F3F1-1F3F3, U+1F3F5-1F3F7, U+1F408, U+1F415, U+1F41F, U+1F426, U+1F43F, U+1F441-1F442, U+1F444, U+1F446-1F449, U+1F44C-1F44E, U+1F453, U+1F46A, U+1F47D, U+1F4A3, U+1F4B0, U+1F4B3, U+1F4B9, U+1F4BB, U+1F4BF, U+1F4C8-1F4CB, U+1F4D6, U+1F4DA, U+1F4DF, U+1F4E3-1F4E6, U+1F4EA-1F4ED, U+1F4F7, U+1F4F9-1F4FB, U+1F4FD-1F4FE, U+1F503, U+1F507-1F50B, U+1F50D, U+1F512-1F513, U+1F53E-1F54A, U+1F54F-1F5FA, U+1F610, U+1F650-1F67F, U+1F687, U+1F68D, U+1F691, U+1F694, U+1F698, U+1F6AD, U+1F6B2, U+1F6B9-1F6BA, U+1F6BC, U+1F6C6-1F6CF, U+1F6D3-1F6D7, U+1F6E0-1F6EA, U+1F6F0-1F6F3, U+1F6F7-1F6FC, U+1F700-1F80B, U+1F810-1F847, U+1F850-1F859, U+1F860-1F887, U+1F890-1F8AD, U+1F8B0-1F8BB, U+1F8C0-1F8C1, U+1F8D0-1F8D8, U+1F900-1F90B, U+1F93B, U+1F946, U+1F984, U+1F996, U+1F9E9, U+1FA00-1FA6F, U+1FA70-1FA7C, U+1FA80-1FAC6, U+1FAC8, U+1FACC-1FADD, U+1FADF-1FAEB, U+1FAEF-1FAFA, U+1FB00-1FBFF;
+}
+/* vietnamese */
+@font-face {
+  font-family: 'Onest';
+  font-style: normal;
+  font-weight: 800;
+  font-display: swap;
+  src: url(https://fonts.gstatic.com/s/onest/v11/gNMKW3F-SZuj7xmQ-HY6EQ.woff2) format('woff2');
+  unicode-range: U+0102-0103, U+0110-0111, U+0128-0129, U+0168-0169, U+01A0-01A1, U+01AF-01B0, U+0300-0301, U+0303-0304, U+0308-0309, U+0323, U+0329, U+1EA0-1EF9, U+20AB;
+}
+/* latin-ext */
+@font-face {
+  font-family: 'Onest';
+  font-style: normal;
+  font-weight: 800;
+  font-display: swap;
+  src: url(https://fonts.gstatic.com/s/onest/v11/gNMKW3F-SZuj7xmR-HY6EQ.woff2) format('woff2');
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+/* latin */
+@font-face {
+  font-family: 'Onest';
+  font-style: normal;
+  font-weight: 800;
+  font-display: swap;
+  src: url("907ffebf-0520-4f42-9d83-6a54655e0f00") format('woff2');
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+</style>
+<style>
+body{margin:0;font-family:'Onest',system-ui,sans-serif;background:#0E0F0C;color:#ECE9DD}
+button{font-family:inherit;cursor:pointer}
+button:focus-visible{outline:2px solid #ECE9DD;outline-offset:2px}
+.mono{font-family:'JetBrains Mono',ui-monospace,monospace}
+.p{background:#161814;border:1px solid #2C2F28;border-radius:14px;padding:14px;box-sizing:border-box;display:flex;flex-direction:column;gap:10px;min-height:0;overflow:hidden}
+.lb{font-family:'JetBrains Mono',ui-monospace,monospace;font-size:12px;letter-spacing:0.08em;color:#9A978B}
+.chip:hover,.gm:hover,.tg:hover,.ps:hover{border-color:#ECE9DD!important}
+.upd:hover{filter:brightness(1.1)}
+</style>
+</helmet>
+<div style="width:1440px;height:900px;box-sizing:border-box;padding:16px;background:#0E0F0C;color:#ECE9DD;display:flex;flex-direction:column;gap:12px;overflow:hidden" data-canvas-width="1440" data-canvas-height="900" data-document-role="page" data-label="Xenon — командный центр">
+
+<!-- top bar -->
+<header class="p" style="flex:none;height:64px;flex-direction:row;align-items:center;gap:16px;padding:0 14px">
+<div style="display:flex;align-items:center;gap:10px;min-width:0">
+<svg width="34" height="34" sc-camel-view-box="0 0 44 44" aria-hidden="true"><rect x="1.5" y="1.5" width="41" height="41" rx="12" fill="#ECE9DD"></rect><circle cx="12" cy="14" r="4" fill="#FF7A1A"></circle><circle cx="32" cy="14" r="4" fill="#0E0F0C"></circle><circle cx="22" cy="31" r="4" fill="#0E0F0C"></circle><path d="M12 14 C 12 26, 22 20, 22 31" stroke="#FF7A1A" stroke-width="2.5" fill="none"></path></svg>
+<div style="display:flex;flex-direction:column;gap:1px"><span style="font-size:19px;font-weight:800;letter-spacing:-0.02em;line-height:1.1">Xenon</span><span style="font-size:12px;color:#9A978B">Halogen Flash Server · Strix Halo · 128 ГиБ</span></div>
+</div>
+<span style="display:inline-flex;align-items:center;gap:8px;font-size:14px;font-weight:600;padding:8px 14px;border-radius:999px;background:{{statusBg}};white-space:nowrap">
+<span style="width:10px;height:10px;border-radius:50%;background:{{statusDot}}"></span>{{statusText}}
+</span>
+<div style="display:flex;flex-direction:column;gap:1px"><span class="lb">СЕРВЕР</span><span class="mono" style="font-size:15px;font-weight:700">v{{srvVer}}</span><span style="font-size:12px;color:{{verNoteColor}}">{{verNote}}</span></div>
+<div style="flex:1"></div>
+<sc-for list="{{kpis}}" as="k" hint-placeholder-count="4">
+<div style="display:flex;flex-direction:column;gap:1px;min-width:92px"><span class="lb">{{k.label}}</span><div style="display:flex;align-items:baseline;gap:4px"><span class="mono" style="font-size:22px;font-weight:700;letter-spacing:-0.03em;line-height:1.1">{{k.val}}</span><span class="mono" style="font-size:12px;color:#9A978B">{{k.unit}}</span></div></div>
+</sc-for>
+<button sc-camel-on-click="{{restart}}" style="height:44px;padding:0 16px;border-radius:10px;border:1px solid #4a4d43;background:transparent;color:#ECE9DD;font-size:14px;font-weight:600">Перезапуск</button>
+<button sc-camel-on-click="{{toggleRun}}" style="height:44px;padding:0 18px;border-radius:10px;border:1px solid {{btnBorder}};background:{{btnBg}};color:{{btnFg}};font-size:14px;font-weight:700">{{btnText}}</button>
+</header>
+
+<div style="flex:1;min-height:0;display:grid;grid-template-columns:280px minmax(0,1fr) 330px;gap:12px">
+
+<!-- left: hardware -->
+<div style="display:flex;flex-direction:column;gap:12px;min-height:0">
+<sc-for list="{{hw}}" as="d" hint-placeholder-count="3">
+<section class="p" style="flex:1;gap:6px">
+<div style="display:flex;justify-content:space-between;align-items:baseline">
+<div style="display:flex;align-items:baseline;gap:8px"><span style="width:10px;height:10px;border-radius:3px;background:{{d.color}};align-self:center"></span><span class="mono" style="font-size:18px;font-weight:700">{{d.label}}</span></div>
+<div style="display:flex;align-items:baseline;gap:2px"><span class="mono" style="font-size:28px;font-weight:700;letter-spacing:-0.03em;color:{{d.color}}">{{d.load}}</span><span class="mono" style="font-size:13px;color:#9A978B">%</span></div>
+</div>
+<span style="font-size:12px;color:#9A978B">{{d.spec}}</span>
+<svg sc-camel-view-box="0 0 280 48" sc-camel-preserve-aspect-ratio="none" style="width:100%;height:40px;display:block" role="img" aria-label="График нагрузки {{d.label}}"><polygon points="{{d.area}}" fill="{{d.color}}" fill-opacity="0.16"></polygon><polyline points="{{d.spark}}" fill="none" stroke="{{d.color}}" stroke-width="2" stroke-linejoin="round"></polyline></svg>
+<div style="display:flex;justify-content:space-between;gap:6px">
+<sc-for list="{{d.stats}}" as="st" hint-placeholder-count="3">
+<div style="display:flex;flex-direction:column;gap:1px"><span class="lb">{{st.l}}</span><span class="mono" style="font-size:13px;font-weight:700">{{st.v}}</span></div>
+</sc-for>
+</div>
+</section>
+</sc-for>
+
+<section class="p" style="flex:none;gap:8px">
+<div style="display:flex;justify-content:space-between;align-items:baseline"><span class="lb">ПАМЯТЬ</span><span class="mono" style="font-size:14px;font-weight:700">{{memUsed}} / 128 ГиБ</span></div>
+<div style="display:flex;height:20px;border-radius:6px;overflow:hidden;background:#2C2F28" aria-hidden="true">
+<sc-for list="{{memSegs}}" as="s" hint-placeholder-count="5">
+<div style="height:100%;width:{{s.w}};background:{{s.c}}"></div>
+</sc-for>
+</div>
+<div style="display:flex;flex-wrap:wrap;gap:3px 12px">
+<sc-for list="{{memSegs}}" as="s" hint-placeholder-count="6">
+<span style="display:inline-flex;align-items:center;gap:5px;font-size:12px;color:#9A978B"><span style="width:9px;height:9px;border-radius:2px;background:{{s.c}}"></span>{{s.label}} {{s.gb}}</span>
+</sc-for>
+</div>
+<div style="font-size:12px;line-height:1.35;padding:6px 8px;border-radius:8px;background:{{memWarnBg}};color:{{memWarnFg}}">{{memWarn}}</div>
+</section>
+</div>
+
+<!-- center -->
+<div style="display:flex;flex-direction:column;gap:12px;min-height:0;min-width:0">
+
+<section class="p" style="flex:none;gap:10px">
+<div style="display:flex;align-items:center;justify-content:space-between;gap:10px;height:44px">
+<div style="display:flex;flex-direction:column;gap:1px"><span class="lb">iGPU · ГЛАВНАЯ МОДЕЛЬ</span><span class="mono" style="font-size:12px;color:#9A978B">chat · messages · responses · порт 8731</span></div>
+<div style="display:flex;gap:6px;align-items:center">
+<sc-for list="{{kvOpts}}" as="o" hint-placeholder-count="3">
+<button class="ps" sc-camel-on-click="{{o.set}}" aria-pressed="{{o.on}}" style="height:44px;padding:0 10px;border-radius:10px;border:1px solid {{o.border}};background:{{o.bg}};color:{{o.fg}};font-family:'JetBrains Mono',monospace;font-size:12px;font-weight:700">{{o.label}}</button>
+</sc-for>
+<span style="width:1px;height:28px;background:#2C2F28"></span>
+<sc-for list="{{gtoggles}}" as="t" hint-placeholder-count="3">
+<button class="tg" sc-camel-on-click="{{t.set}}" aria-pressed="{{t.on}}" style="height:44px;padding:0 10px;border-radius:10px;border:1px solid {{t.border}};background:{{t.bg}};color:#ECE9DD;font-size:12px;font-weight:600">{{t.label}}</button>
+</sc-for>
+</div>
+</div>
+<div style="display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px">
+<sc-for list="{{gpuModels}}" as="g" hint-placeholder-count="5">
+<button class="gm" sc-camel-on-click="{{g.set}}" aria-pressed="{{g.on}}" style="text-align:left;padding:8px 10px;border-radius:10px;border:1px solid {{g.border}};background:{{g.bg}};color:#ECE9DD;display:flex;flex-direction:column;gap:3px;min-height:76px;box-sizing:border-box;min-width:0">
+<span class="mono" style="font-size:12px;font-weight:700;overflow-wrap:anywhere;line-height:1.25">{{g.name}}</span>
+<span style="font-size:12px;color:{{g.subColor}};line-height:1.25">{{g.sub}}</span>
+<span class="mono" style="font-size:12px;color:{{g.accent}};margin-top:auto">{{g.speed}}</span>
+</button>
+</sc-for>
+</div>
+</section>
+
+<section class="p" style="flex:1;gap:8px">
+<div style="display:flex;align-items:center;justify-content:space-between;gap:10px">
+<div style="display:flex;flex-direction:column;gap:1px"><span class="lb">NPU · СПЕЦИАЛИСТЫ · {{npuCount}} ИЗ 20 ЗАГРУЖЕНО</span><span style="font-size:12px;color:#9A978B">◆ — веса ставите вы · ASR и TTS работают по одному</span></div>
+<div style="display:flex;gap:6px">
+<sc-for list="{{presets}}" as="p" hint-placeholder-count="4">
+<button class="ps" sc-camel-on-click="{{p.set}}" style="height:44px;padding:0 12px;border-radius:10px;border:1px solid #4a4d43;background:transparent;color:#ECE9DD;font-size:13px;font-weight:600">{{p.label}}</button>
+</sc-for>
+</div>
+</div>
+<div style="display:flex;flex-direction:column;flex:1;min-height:0;justify-content:space-between;opacity:{{npuOpacity}}">
+<sc-for list="{{cats}}" as="c" hint-placeholder-count="8">
+<div style="display:grid;grid-template-columns:118px minmax(0,1fr);gap:10px;align-items:start;border-top:1px solid #2C2F28;padding-top:4px">
+<div style="display:flex;flex-direction:column;gap:1px;padding-top:2px"><span style="font-size:13px;font-weight:700;line-height:1.2">{{c.label}}</span><span class="mono" style="font-size:12px;color:#9A978B;line-height:1.25">{{c.ep}}</span></div>
+<div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px">
+<sc-for list="{{c.chips}}" as="x" hint-placeholder-count="3">
+<button class="chip" sc-camel-on-click="{{x.set}}" aria-pressed="{{x.on}}" style="height:44px;padding:0 8px;border-radius:10px;border:1px solid {{x.border}};background:{{x.bg}};color:{{x.fg}};display:flex;align-items:center;gap:7px;text-align:left;min-width:0">
+<span style="flex:none;width:9px;height:9px;border-radius:50%;border:2px solid {{x.dot}};background:{{x.dotFill}};box-sizing:border-box"></span>
+<span class="mono" style="font-size:12px;font-weight:700;line-height:1.2;overflow-wrap:anywhere">{{x.name}}</span>
+</button>
+</sc-for>
+</div>
+</div>
+</sc-for>
+</div>
+</section>
+</div>
+
+<!-- right -->
+<div style="display:flex;flex-direction:column;gap:12px;min-height:0">
+<section class="p" style="flex:none;gap:4px">
+<div style="display:flex;justify-content:space-between;align-items:baseline"><span class="lb">ОБНОВЛЕНИЯ</span><span style="font-size:12px;color:{{updCountColor}}">{{updCount}}</span></div>
+<sc-for list="{{updates}}" as="u" hint-placeholder-count="5">
+<div style="display:grid;grid-template-columns:minmax(0,1fr) 92px;gap:8px;align-items:center;border-top:1px solid #2C2F28;padding-top:2px">
+<div style="display:flex;flex-direction:column;gap:1px;min-width:0"><span style="font-size:13px;font-weight:700;line-height:1.2">{{u.name}}</span><span class="mono" style="font-size:12px;color:{{u.subColor}};line-height:1.25">{{u.sub}}</span></div>
+<button class="upd" sc-camel-on-click="{{u.act}}" style="height:44px;border-radius:10px;border:1px solid {{u.border}};background:{{u.bg}};color:{{u.fg}};font-size:13px;font-weight:700;padding:0">{{u.btn}}</button>
+</div>
+</sc-for>
+<span style="font-size:12px;color:#9A978B;line-height:1.3">Источники: CHANGELOG, Hugging Face. Статусы в макете — пример.</span>
+</section>
+
+<section class="p" style="flex:none;gap:3px">
+<div style="display:flex;justify-content:space-between;align-items:baseline"><span class="lb">API · ЭНДПОИНТЫ</span><span class="lb">ЗАПР/МИН</span></div>
+<sc-for list="{{api}}" as="a" hint-placeholder-count="8">
+<div style="display:flex;align-items:center;gap:8px;height:24px">
+<span style="flex:none;width:8px;height:8px;border-radius:50%;background:{{a.dot}}"></span>
+<span class="mono" style="flex:1;font-size:12px;color:{{a.fg}};overflow:hidden;white-space:nowrap;text-overflow:ellipsis">{{a.ep}}</span>
+<span class="mono" style="font-size:12px;font-weight:700;color:{{a.fg}}">{{a.n}}</span>
+</div>
+</sc-for>
+</section>
+
+<section class="p" style="flex:1;gap:6px">
+<span class="lb">ЖУРНАЛ</span>
+<div class="mono" style="display:flex;flex-direction:column;gap:5px;font-size:12px;line-height:1.3;color:#C9C6B8">
+<sc-for list="{{log}}" as="l" hint-placeholder-count="7">
+<span><span style="color:#9A978B">{{l.t}}</span> <span style="color:{{l.c}}">{{l.tag}}</span> {{l.msg}}</span>
+</sc-for>
+</div>
+</section>
+</div>
+
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script="" data-props="{&quot;$preview&quot;:{&quot;width&quot;:1440,&quot;height&quot;:900}}">
+class Component extends DCLogic {
+componentDidMount() {
+this._mq = window.matchMedia ? window.matchMedia('(prefers-reduced-motion: reduce)') : null;
+this._start = () => {
+if (this._iv) return;
+this._iv = setInterval(() => {
+this.setState({ tick: ((this.state && this.state.tick) || 0) + 1 });
+}, 1000);
+};
+this._stop = () => {
+if (this._iv) { clearInterval(this._iv); this._iv = null; }
+};
+this._onMq = () => { if (this._mq && this._mq.matches) this._stop(); else this._start(); };
+if (this._mq && this._mq.addEventListener) this._mq.addEventListener('change', this._onMq);
+this._onMq();
+}
+componentWillUnmount() {
+if (this._stop) this._stop();
+if (this._mq && this._mq.removeEventListener && this._onMq) this._mq.removeEventListener('change', this._onMq);
+}
+renderVals() {
+const s = this.state || {};
+const running = s.running ?? true;
+const t = s.tick ?? 0;
+const gpu = s.gpu || 'flash';
+const kv = s.kv || '512K';
+const gt = s.gt || { think: true, vision: false, pcache: true };
+const npu = s.npu || { dec08: true, emb06: true, rr06: true, gg06: true, gs06: true, q352: true, asr06: true, tts06: true };
+const upd = s.upd || {};
+
+const INK = '#0E0F0C', TEXT = '#ECE9DD', MUTED = '#9A978B';
+const C = { gpu: '#FF7A1A', npu: '#3DD6C6', cpu: '#B7B2A0' };
+const fmt = (n, d) => (Math.round(n * Math.pow(10, d || 0)) / Math.pow(10, d || 0)).toString().replace('.', ',');
+const wob = (a, f, p) => a * Math.sin(t * f + (p || 0));
+
+const GPUM = {
+flash: { name: 'Qwen3.8-Flash-Next', sub: 'по умолчанию · MoE', w: 62, kvK: 1, work: 8.1, dec: 70, pre: 1876, load: 82, preview: false },
+q27: { name: 'Qwen3.8-27B', sub: '12,8 ГиБ · плотная', w: 12.8, kvK: 0.4, work: 4, dec: 38, pre: null, load: 74, preview: false },
+q4: { name: 'Qwen4-35B-A3B', sub: '18,4 ГБ · MoE A3B', w: 17.1, kvK: 0.4, work: 4, dec: 161, pre: 3300, load: 66, preview: false },
+flint: { name: 'Flint', sub: '40B MoE · ~25 ГБ', w: 23.3, kvK: 0.5, work: 4, dec: null, pre: null, load: 78, preview: true },
+inkling: { name: 'Inkling-2-Mini', sub: '~19 ГБ · контекст 1M', w: 17.7, kvK: 0.6, work: 4, dec: null, pre: null, load: 72, preview: true }
+};
+const gm = GPUM[gpu];
+const KV = { '256K': 7.2, '512K': 14.4, '1M': 28.8 };
+
+const NPU = [
+{ id: 'dec08', cat: 'dec', name: 'decider-0.8b', gb: 0.9 },
+{ id: 'd3lite', cat: 'dec', name: 'd3-lite', gb: 1.2 },
+{ id: 'd3nano', cat: 'dec', name: 'd3-nano', gb: 0.5 },
+{ id: 'd12b', cat: 'dec', name: 'd1-2B ◆', gb: 2.2 },
+{ id: 'emb06', cat: 'emb', name: 'qwen3-embedding-0.6b', gb: 0.7 },
+{ id: 'embg2', cat: 'emb', name: 'embeddinggemma-2', gb: 1.0 },
+{ id: 'rr06', cat: 'rr', name: 'qwen3-reranker-0.6b', gb: 0.7 },
+{ id: 'gg06', cat: 'mod', name: 'qwen3guard-gen-0.6b', gb: 0.7 },
+{ id: 'gs06', cat: 'mod', name: 'qwen3guard-stream-0.6b', gb: 0.7 },
+{ id: 'q352', cat: 'txt', name: 'qwen3.5-2b', gb: 2.2 },
+{ id: 'lfm17', cat: 'txt', name: 'LFM3-1.7B ◆', gb: 1.9 },
+{ id: 'vl2', cat: 'vis', name: 'LFM3-VL-2B ◆', gb: 2.4 },
+{ id: 'omni2', cat: 'vis', name: 'LFM3-Omni-2B ◆', gb: 2.4 },
+{ id: 'aud2', cat: 'sp', name: 'LFM3-Audio-2B ◆', gb: 2.2 },
+{ id: 'asr06', cat: 'sp', name: 'qwen3-asr-0.6b', gb: 0.7, grp: 'asr' },
+{ id: 'asr17', cat: 'sp', name: 'qwen3-asr-1.7b', gb: 1.9, grp: 'asr' },
+{ id: 'tts06', cat: 'sp', name: 'qwen3-tts-0.6b', gb: 0.8, grp: 'tts' },
+{ id: 'tts17', cat: 'sp', name: 'qwen3-tts-1.7b', gb: 2.0, grp: 'tts' },
+{ id: 'ocr', cat: 'doc', name: 'OvisOCR3 ◆', gb: 2.0 },
+{ id: 'flux', cat: 'doc', name: 'flux2-klein-4b', gb: 4.2 }
+];
+const CATS = [
+{ k: 'dec', label: 'Решения', ep: '/v1/systemone' },
+{ k: 'emb', label: 'Эмбеддинги', ep: '/v1/embeddings' },
+{ k: 'rr', label: 'Реранк', ep: '/v1/rerank' },
+{ k: 'mod', label: 'Модерация', ep: '/v1/moderations' },
+{ k: 'txt', label: 'Текст', ep: '/v1/chat' },
+{ k: 'vis', label: 'Зрение · омни', ep: '/v1/chat · /messages' },
+{ k: 'sp', label: 'Речь', ep: '/v1/audio/*' },
+{ k: 'doc', label: 'Документы · картинки', ep: '/v1/chat · /images' }
+];
+const on = (id) => !!npu[id];
+const toggleNpu = (m) => () => {
+const cur = { ...npu };
+if (cur[m.id]) { delete cur[m.id]; } else {
+if (m.grp) NPU.filter((x) => x.grp === m.grp).forEach((x) => { delete cur[x.id]; });
+cur[m.id] = true;
+}
+this.setState({ npu: cur });
+};
+const cats = CATS.map((c) => ({
+label: c.label, ep: c.ep,
+chips: NPU.filter((m) => m.cat === c.k).map((m) => {
+const o = on(m.id);
+return {
+name: m.name, set: toggleNpu(m), on: o,
+bg: o ? '#12302E' : 'transparent',
+fg: o ? TEXT : MUTED,
+border: o ? C.npu : '#3a3d34',
+dot: o ? C.npu : '#6a6d62',
+dotFill: o ? C.npu : 'transparent'
+};
+})
+}));
+const npuCount = NPU.filter((m) => on(m.id)).length;
+const setPreset = (ids) => () => { const o = {}; ids.forEach((i) => { o[i] = true; }); this.setState({ npu: o }); };
+const presets = [
+{ label: 'Всё выкл', set: setPreset([]) },
+{ label: 'Голос', set: setPreset(['asr06', 'tts06', 'aud2']) },
+{ label: 'RAG', set: setPreset(['emb06', 'rr06', 'gg06', 'gs06']) },
+{ label: 'Всё', set: setPreset(NPU.filter((m) => m.id !== 'asr17' && m.id !== 'tts17').map((m) => m.id)) }
+];
+
+const gpuModels = Object.keys(GPUM).map((k) => {
+const m = GPUM[k];
+const o = k === gpu;
+const sp = m.dec ? m.dec + ' ток/с' : 'нет данных';
+return {
+name: m.name, sub: m.sub + (m.preview ? ' · preview' : ''), speed: sp, on: o,
+set: () => this.setState({ gpu: k }),
+bg: o ? '#2A1A0E' : 'transparent',
+border: o ? C.gpu : '#3a3d34',
+subColor: MUTED, accent: o ? C.gpu : MUTED
+};
+});
+const kvOpts = ['256K', '512K', '1M'].map((k) => {
+const o = k === kv;
+return { label: 'KV ' + k, on: o, set: () => this.setState({ kv: k }), bg: o ? TEXT : 'transparent', fg: o ? INK : TEXT, border: o ? TEXT : '#4a4d43' };
+});
+const mkG = (key, label) => {
+const o = !!gt[key];
+return { label: (o ? '● ' : '○ ') + label, on: o, set: () => this.setState({ gt: { ...gt, [key]: !o } }), bg: o ? '#2A2D24' : 'transparent', border: o ? TEXT : '#4a4d43' };
+};
+const gtoggles = [mkG('think', 'Thinking'), mkG('vision', 'Vision'), mkG('pcache', 'Кэш')];
+
+// memory
+const kvGiB = KV[kv] * gm.kvK;
+const npuGiB = NPU.reduce((a, m) => a + (on(m.id) ? m.gb : 0), 0);
+const wGiB = gm.w + (gt.vision ? 0.84 : 0);
+const sysGiB = 6;
+const used = running ? wGiB + kvGiB + gm.work + npuGiB + sysGiB : sysGiB;
+const free = 128 - used;
+const den = Math.max(128, used);
+const seg = (label, gb, c) => ({ label, gb: fmt(running || label === 'система' ? gb : 0, 1), c, w: ((running || label === 'система' ? gb : 0) / den * 100) + '%' });
+const memSegs = [
+seg('веса', wGiB, '#FF7A1A'),
+seg('KV', kvGiB, '#E3C04A'),
+seg('рабочая', gm.work, '#A5502A'),
+seg('NPU ≈', npuGiB, '#3DD6C6'),
+seg('система', sysGiB, '#6a6d62')
+];
+memSegs.push({ label: 'свободно', gb: fmt(Math.max(0, free), 1), c: '#2C2F28', w: '0%' });
+const memLow = free < 10;
+const memWarn = memLow
+? 'Свободно меньше 10 ГиБ — возможны подвисания. Уменьшите KV-пул или выгрузите специалистов.'
+: 'Запас в норме: ' + fmt(free, 0) + ' ГиБ свободно. Оценка, не замер.';
+
+// hardware
+const clamp = (v) => Math.max(2, Math.min(98, v));
+const gpuBase = running ? gm.load : 3;
+const npuBase = running ? 4 + npuCount * 2.5 : 1;
+const cpuBase = running ? 16 : 3;
+const mkSpark = (base, idx, amp) => {
+const val = (tt) => clamp(base + (running ? amp * Math.sin(tt * 0.7 + idx * 2) + amp * 0.6 * Math.sin(tt * 1.9 + idx * 3) : 0));
+const pts = [];
+for (let i = 0; i < 30; i++) pts.push((i * (280 / 29)).toFixed(1) + ',' + (46 - val(t - 29 + i) / 100 * 44).toFixed(1));
+return { now: Math.round(val(t)), spark: pts.join(' '), area: '0,48 ' + pts.join(' ') + ' 280,48' };
+};
+const g = mkSpark(gpuBase, 0, 7), n = mkSpark(npuBase, 1, 5), c = mkSpark(cpuBase, 2, 4);
+const gClock = Math.round(600 + g.now / 100 * 2300);
+const gPow = Math.round(5 + g.now * 0.95);
+const hw = [
+{ label: 'iGPU', color: C.gpu, spec: 'Radeon 8060S · gfx1151 · ROCm', load: g.now, spark: g.spark, area: g.area,
+stats: [{ l: 'ЧАСТОТА', v: gClock + ' МГц' }, { l: 'МОЩН.', v: gPow + ' Вт' }, { l: 'ТЕМП.', v: Math.round(38 + g.now * 0.45) + '°C' }] },
+{ label: 'NPU', color: C.npu, spec: 'XDNA 2 · малые модели', load: n.now, spark: n.spark, area: n.area,
+stats: [{ l: 'МОДЕЛЕЙ', v: String(npuCount) }, { l: 'МОЩН.', v: fmt(1.5 + n.now * 0.12, 1) + ' Вт' }, { l: 'ТЕМП.', v: Math.round(36 + n.now * 0.3) + '°C' }] },
+{ label: 'CPU', color: C.cpu, spec: 'Zen 5 · 16 ядер / 32 потока', load: c.now, spark: c.spark, area: c.area,
+stats: [{ l: 'ЧАСТОТА', v: fmt(3.2 + c.now * 0.02, 1) + ' ГГц' }, { l: 'МОЩН.', v: Math.round(8 + c.now * 0.6) + ' Вт' }, { l: 'ТЕМП.', v: Math.round(40 + c.now * 0.4) + '°C' }] }
+];
+
+// kpis
+const dec = running && gm.dec ? String(Math.round(gm.dec + wob(2.5, 0.8))) : '—';
+const pre = running && gm.pre ? String(Math.round(gm.pre + wob(30, 0.5))) : '—';
+const inflight = running ? Math.max(0, Math.round(1.6 + wob(1.2, 0.6))) : 0;
+const queued = running ? Math.max(0, Math.round(0.4 + wob(0.6, 0.9, 2))) : 0;
+const hit = running ? Math.round(71 + wob(4, 0.4)) : 0;
+const kpis = [
+{ label: 'ДЕКОД', val: dec, unit: 'ток/с' },
+{ label: 'ПРЕФИЛЛ', val: pre, unit: 'ток/с' },
+{ label: 'В РАБОТЕ', val: inflight + ' / ' + queued, unit: 'очередь' },
+{ label: 'КЭШ', val: running ? String(hit) : '—', unit: '%' }
+];
+
+// updates
+const UPD = [
+{ id: 'srv', name: 'Сервер · образ', inst: '0.21.0', latest: '0.23.4', kind: 'upd' },
+{ id: 'ckpt', name: 'Flash-Next · чекпоинт', inst: 'v1', latest: 'v2', kind: 'upd' },
+{ id: 'q4', name: 'Qwen4-35B-A3B · ht4', inst: 'ht4', latest: 'ht4', kind: 'ok' },
+{ id: 'flint', name: 'Flint · preview', inst: '0.21.0', latest: '', kind: 'pin' },
+{ id: 'lfm', name: 'Веса LFM3 · OvisOCR3', inst: 'свои', latest: '', kind: 'own' }
+];
+let pending = 0;
+const updates = UPD.map((u) => {
+const done = !!upd[u.id];
+if (u.kind === 'upd' && !done) pending++;
+let sub, subColor, btn, bg, fg, border, act = () => {};
+if (u.kind === 'upd' && !done) {
+sub = u.inst + ' → ' + u.latest; subColor = '#F5B04A'; btn = 'Обновить'; bg = C.gpu; fg = INK; border = C.gpu;
+act = () => this.setState({ upd: { ...upd, [u.id]: true } });
+} else if (u.kind === 'upd' || u.kind === 'ok') {
+sub = (u.kind === 'upd' ? u.latest : u.inst) + ' · актуально'; subColor = '#7BE07B'; btn = 'Актуально'; bg = 'transparent'; fg = MUTED; border = '#3a3d34';
+} else if (u.kind === 'pin') {
+sub = 'закреплён на ' + u.inst; subColor = MUTED; btn = 'Закреплён'; bg = 'transparent'; fg = MUTED; border = '#3a3d34';
+} else {
+sub = 'лицензии у авторов весов'; subColor = MUTED; btn = 'Вручную'; bg = 'transparent'; fg = MUTED; border = '#3a3d34';
+}
+return { name: u.name, sub, subColor, btn, bg, fg, border, act };
+});
+const srvDone = !!upd.srv;
+const srvVer = srvDone ? '0.23.4' : '0.21.0';
+const verNote = srvDone ? 'актуальная' : 'есть 0.23.4';
+const verNoteColor = srvDone ? '#7BE07B' : '#F5B04A';
+
+// api
+const any = (ids) => ids.some((i) => on(i));
+const mk = (ep, ok, base, i) => ({
+ep,
+dot: running && ok ? '#7BE07B' : '#4a4d43',
+fg: running && ok ? TEXT : '#6a6d62',
+n: running && ok ? String(Math.max(0, Math.round(base + wob(base * 0.3, 0.6, i)))) : '—'
+});
+const api = [
+mk('/v1/chat · messages · responses', true, 11, 0),
+mk('/v1/embeddings', any(['emb06', 'embg2']), 24, 1),
+mk('/v1/rerank', any(['rr06']), 9, 2),
+mk('/v1/moderations', any(['gg06', 'gs06']), 13, 3),
+mk('/v1/systemone', any(['dec08', 'd3lite', 'd3nano', 'd12b']), 17, 4),
+mk('/v1/audio/transcriptions', any(['asr06', 'asr17', 'aud2']), 3, 5),
+mk('/v1/audio/speech', any(['tts06', 'tts17', 'aud2', 'omni2']), 3, 6),
+mk('/v1/images/generations', any(['flux']), 1, 7)
+];
+
+// log
+const used2 = Math.round(kvGiB > 0 ? 41 + wob(3, 0.3) : 0);
+const logs = [
+['11:02:14', 'serve_api', '#FF7A1A', 'req 412 prefill 8192/8192 tok, кэш ' + hit + '%'],
+['11:02:16', 'flash_serve', '#FF7A1A', 'req 412 generated 214 tokens'],
+['11:02:16', 'kv pool', '#E3C04A', 'занято ' + used2 + '% · ' + kv],
+['11:02:17', 'npu', '#3DD6C6', on('rr06') ? 'qwen3-reranker-0.6b: 24 док., 38 мс' : 'реранк выгружен'],
+['11:02:17', 'npu', '#3DD6C6', on('gs06') ? 'qwen3guard-stream-0.6b: помечено 0' : 'guard-stream выгружен'],
+['11:02:18', 'health', '#7BE07B', 'capability_probe ok · busy false'],
+['11:02:19', 'xenon', '#9A978B', 'doctor ok · сервер ' + srvVer + ' · xenon-local']
+].map((l) => ({ t: l[0], tag: l[1], c: l[2], msg: l[3] }));
+
+const up = 8057 + t;
+return {
+statusText: running ? 'Сервер работает' : 'Сервер остановлен',
+statusBg: running ? '#1E3A21' : '#2C2F28',
+statusDot: running ? '#7BE07B' : '#8a8472',
+btnText: running ? 'Остановить' : 'Запустить',
+btnBg: running ? 'transparent' : '#FF7A1A',
+btnFg: running ? TEXT : INK,
+btnBorder: running ? '#4a4d43' : '#FF7A1A',
+toggleRun: () => this.setState({ running: !running }),
+restart: () => this.setState({ tick: 0 }),
+srvVer, verNote, verNoteColor,
+kpis, hw, gpuModels, kvOpts, gtoggles, cats, presets, npuCount,
+npuOpacity: running ? 1 : 0.45,
+memSegs, memUsed: fmt(used, 0), memWarn,
+memWarnBg: memLow ? '#3a1a14' : '#1D1F1A',
+memWarnFg: memLow ? '#FFB199' : MUTED,
+updates, updCount: pending ? 'ждут: ' + pending : 'всё актуально',
+updCountColor: pending ? '#F5B04A' : '#7BE07B',
+api, log: logs
+};
+}
+}
+</script>
+
+
+</body></html>
