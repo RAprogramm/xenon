@@ -97,7 +97,8 @@ mod tests {
             mem:      MemPlan::default(),
             updates:  vec![],
             log:      vec![],
-            rates:    Rates::default()
+            rates:    Rates::default(),
+            theme:    crate::theme::Theme::default()
         }
     }
 

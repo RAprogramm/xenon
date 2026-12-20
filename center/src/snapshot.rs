@@ -23,12 +23,7 @@ use xenon::{
     weights::gibibytes_f64
 };
 
-use crate::{
-    strings::t,
-    theme::{
-        GPU, GREEN, MUTED, NPU, SEG_FREE, SEG_KV, SEG_NPU, SEG_SYSTEM, SEG_WEIGHTS, SEG_WORK
-    }
-};
+use crate::{strings::t, theme::Theme};
 
 /// The bytes of one gibibyte.
 const GIB: f64 = 1024.0 * 1024.0 * 1024.0;
@@ -178,7 +173,10 @@ pub struct Snapshot {
     /// The journal lines.
     pub log:      Vec<LogRow>,
     /// The windowed rates.
-    pub rates:    Rates
+    pub rates:    Rates,
+    /// The theme the views paint with: the mockup palette, or the
+    /// desktop colors palette when a shell wrote one.
+    pub theme:    Theme
 }
 
 /// The four KPIs of one status document. The cache KPI stays `None`: the
@@ -232,7 +230,8 @@ pub fn mem_plan(
     config: &Config,
     status: &StatusOutput,
     machine: &MachineInfo,
-    fleet: &[FleetModel]
+    fleet: &[FleetModel],
+    theme: &Theme
 ) -> MemPlan {
     let total_gib = gibibytes_f64(machine.memory.total);
     let used_gib = gibibytes_f64(
@@ -277,12 +276,12 @@ pub fn mem_plan(
     let free_gib = total_gib - used_gib;
     MemPlan {
         segments: vec![
-            segment("mem.weights", weights_gib, SEG_WEIGHTS),
-            segment("mem.kv", kv_gib, SEG_KV),
-            segment("mem.working", work, SEG_WORK),
-            segment("mem.npu", npu_gib, SEG_NPU),
-            segment("mem.system", system_gib, SEG_SYSTEM),
-            segment("mem.free", free_gib, SEG_FREE),
+            segment("mem.weights", weights_gib, theme.seg_weights),
+            segment("mem.kv", kv_gib, theme.seg_kv),
+            segment("mem.working", work, theme.seg_work),
+            segment("mem.npu", npu_gib, theme.seg_npu),
+            segment("mem.system", system_gib, theme.seg_system),
+            segment("mem.free", free_gib, theme.seg_free),
         ],
         used_gib,
         total_gib,
@@ -354,30 +353,30 @@ fn facts_of(status: &StatusOutput) -> Vec<UpdateFact> {
 
 /// The tag and colour one log line carries: the tags the mockup names
 /// draw in their colours, every other line stays muted.
-fn tag_of(text: &str) -> (&'static str, Rgba) {
+fn tag_of(text: &str, theme: &Theme) -> (&'static str, Rgba) {
     if text.contains("serve_api") {
-        ("serve_api", GPU)
+        ("serve_api", theme.gpu)
     } else if text.contains("flash_serve") {
-        ("flash_serve", GPU)
+        ("flash_serve", theme.gpu)
     } else if text.contains("kv") {
-        ("kv", SEG_KV)
+        ("kv", theme.seg_kv)
     } else if text.contains("npu") {
-        ("npu", NPU)
+        ("npu", theme.npu)
     } else if text.contains("health") {
-        ("health", GREEN)
+        ("health", theme.green)
     } else {
-        ("", MUTED)
+        ("", theme.muted)
     }
 }
 
 /// The journal rows of the log entries. The lines carry no timestamps: the
 /// lib's pretty log strips them while it cleans the text.
 #[must_use]
-pub fn log_rows(entries: &[Entry]) -> Vec<LogRow> {
+pub fn log_rows(entries: &[Entry], theme: &Theme) -> Vec<LogRow> {
     entries
         .iter()
         .map(|entry| {
-            let (tag, color) = tag_of(&entry.text);
+            let (tag, color) = tag_of(&entry.text, theme);
             LogRow {
                 tag: tag.to_string(),
                 message: entry.text.clone(),
@@ -449,9 +448,10 @@ pub async fn build(config: &Config) -> AppResult<Snapshot> {
     let fleet = view(config, status.model);
     let machine = machine::detect(None);
     let kpis = kpis_of(&status);
-    let mem = mem_plan(config, &status, &machine, &fleet);
+    let theme = Theme::live();
+    let mem = mem_plan(config, &status, &machine, &fleet, &theme);
     let updates = updates_of(&facts_of(&status));
-    let log = log_rows(&entries(&log_tail()));
+    let log = log_rows(&entries(&log_tail()), &theme);
     let rates = window_rates();
     Ok(Snapshot {
         taken_ms: now_ms(),
@@ -463,7 +463,8 @@ pub async fn build(config: &Config) -> AppResult<Snapshot> {
         mem,
         updates,
         log,
-        rates
+        rates,
+        theme
     })
 }
 
@@ -483,7 +484,7 @@ mod tests {
     use crate::{
         strings::t,
         theme,
-        theme::{SEG_FREE, SEG_KV, SEG_NPU, SEG_SYSTEM, SEG_WEIGHTS, SEG_WORK}
+        theme::{SEG_FREE, SEG_KV, SEG_NPU, SEG_SYSTEM, SEG_WEIGHTS, SEG_WORK, Theme}
     };
 
     const GIB_BYTES: u64 = 1 << 30;
@@ -543,7 +544,7 @@ mod tests {
         };
         let machine = machine(128, 37);
         let fleet = vec![big("qwen3.8", FleetState::Running, true)];
-        let plan = mem_plan(&config, &status, &machine, &fleet);
+        let plan = mem_plan(&config, &status, &machine, &fleet, &Theme::default());
 
         assert_eq!(plan.segments.len(), 6);
         assert_eq!(plan.segments[0].label, t("mem.weights"));
@@ -589,8 +590,8 @@ mod tests {
         };
         let machine = machine(128, 37);
         let fleet = vec![big("qwen3.8", FleetState::Running, true)];
-        let full = mem_plan(&off, &status, &machine, &fleet);
-        let half = mem_plan(&on, &status, &machine, &fleet);
+        let full = mem_plan(&off, &status, &machine, &fleet, &Theme::default());
+        let half = mem_plan(&on, &status, &machine, &fleet, &Theme::default());
 
         assert!((full.segments[1].gib - 14.4).abs() < 0.1, "kv baseline");
         assert!(
@@ -610,7 +611,7 @@ mod tests {
         };
         let machine = machine(128, 100);
         let fleet = vec![big("qwen3.8", FleetState::Running, true)];
-        let plan = mem_plan(&config, &status, &machine, &fleet);
+        let plan = mem_plan(&config, &status, &machine, &fleet, &Theme::default());
 
         assert!(
             (plan.segments[4].gib).abs() < 0.01,
@@ -636,7 +637,7 @@ mod tests {
             npu_installed("qwen3-embedding-0.6b"),
             npu_installed("qwen3-reranker-0.6b"),
         ];
-        let plan = mem_plan(&config, &status, &machine, &fleet);
+        let plan = mem_plan(&config, &status, &machine, &fleet, &Theme::default());
         assert!(
             (plan.segments[3].gib - 1.6).abs() < 0.01,
             "npu segment sums the installed specialists, the catalog carries 0.8 GiB each"
@@ -648,7 +649,7 @@ mod tests {
         let config = Config::default();
         let status = StatusOutput::default();
         let machine = machine(128, 122);
-        let plan = mem_plan(&config, &status, &machine, &[]);
+        let plan = mem_plan(&config, &status, &machine, &[], &Theme::default());
 
         assert!((plan.segments[0].gib).abs() < 0.01, "weights");
         assert!((plan.segments[1].gib).abs() < 0.01, "kv");
@@ -672,7 +673,7 @@ mod tests {
         let config = Config::default();
         let status = StatusOutput::default();
         let machine = machine(128, 5);
-        let plan = mem_plan(&config, &status, &machine, &[]);
+        let plan = mem_plan(&config, &status, &machine, &[], &Theme::default());
         assert!(plan.low);
     }
 
@@ -745,32 +746,35 @@ mod tests {
 
     #[test]
     fn log_rows_colour_each_tag_the_mockup_names() {
-        let rows = log_rows(&[
-            Entry {
-                level: Level::Info,
-                text:  "serve_api POST /v1/chat/completions".to_string()
-            },
-            Entry {
-                level: Level::Info,
-                text:  "flash_serve ready".to_string()
-            },
-            Entry {
-                level: Level::Info,
-                text:  "kv pool compacted 12 positions".to_string()
-            },
-            Entry {
-                level: Level::Info,
-                text:  "npu sidecar listening".to_string()
-            },
-            Entry {
-                level: Level::Success,
-                text:  "health: all probes ok".to_string()
-            },
-            Entry {
-                level: Level::Info,
-                text:  "weights loaded".to_string()
-            }
-        ]);
+        let rows = log_rows(
+            &[
+                Entry {
+                    level: Level::Info,
+                    text:  "serve_api POST /v1/chat/completions".to_string()
+                },
+                Entry {
+                    level: Level::Info,
+                    text:  "flash_serve ready".to_string()
+                },
+                Entry {
+                    level: Level::Info,
+                    text:  "kv pool compacted 12 positions".to_string()
+                },
+                Entry {
+                    level: Level::Info,
+                    text:  "npu sidecar listening".to_string()
+                },
+                Entry {
+                    level: Level::Success,
+                    text:  "health: all probes ok".to_string()
+                },
+                Entry {
+                    level: Level::Info,
+                    text:  "weights loaded".to_string()
+                }
+            ],
+            &Theme::default()
+        );
         assert_eq!(rows.len(), 6);
         assert_eq!(rows[0].color, theme::GPU);
         assert_eq!(rows[1].color, theme::GPU);

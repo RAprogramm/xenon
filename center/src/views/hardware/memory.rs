@@ -157,7 +157,13 @@ mod tests {
     fn plan_with_free(available_gib: u64) -> MemPlan {
         let config = Config::default();
         let machine = machine(available_gib);
-        snapshot::mem_plan(&config, &StatusOutput::default(), &machine, &[])
+        snapshot::mem_plan(
+            &config,
+            &StatusOutput::default(),
+            &machine,
+            &[],
+            &crate::theme::Theme::default()
+        )
     }
 
     #[test]
