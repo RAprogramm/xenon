@@ -5,5 +5,6 @@
 //! window and the Halogen Flash machine from Task 3 of the plan on.
 
 pub mod assets;
+pub mod snapshot;
 pub mod strings;
 pub mod theme;

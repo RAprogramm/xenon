@@ -10,11 +10,8 @@ description = "The GPUI command center for the Halogen Flash machine"
 [dependencies]
 gpui = { version = "0.3.0", default-features = false }
 gpui_platform = { version = "0.3.0", default-features = false, features = ["wayland"] }
-
-# The path deps land with Task 3 of center/PLAN.md: the shared microcrate is
-# uncommitted and the lib is mid-refactor in the tree until then.
-# xenon = { path = ".." }
-# fleet-models = { path = "../crates/fleet-models" }
+xenon = { path = ".." }
+fleet-models = { path = "../crates/fleet-models" }
 
 [lints.clippy]
 pedantic = "warn"
