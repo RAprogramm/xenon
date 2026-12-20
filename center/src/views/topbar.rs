@@ -23,6 +23,12 @@ use crate::{
     widgets::{Lb, PressedButton}
 };
 
+/// The CPU model without the GPU suffix: the subtitle keeps the chip
+/// name whole, so the ellipsis never lands inside the suffix.
+fn cpu_short(model: &str) -> &str {
+    model.split(" w/").next().unwrap_or(model)
+}
+
 /// Rounds a value to a number of decimal places the way the mockup's
 /// script does, then swaps the decimal point for a comma.
 pub(crate) fn fmt(value: f64, decimals: usize) -> String {
@@ -353,7 +359,7 @@ pub fn top_bar(s: &Snapshot, width: Pixels, sc: Scale) -> impl IntoElement {
         format!(
             "{} · {} · {} {}",
             t_in("subtitle.product", locale),
-            s.machine.cpu.model,
+            cpu_short(&s.machine.cpu.model),
             fmt(s.mem.total_gib, 0),
             t_in("unit.gib", locale)
         )
@@ -395,6 +401,14 @@ pub fn top_bar(s: &Snapshot, width: Pixels, sc: Scale) -> impl IntoElement {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn the_cpu_model_stops_before_the_gpu_suffix() {
+        assert_eq!(
+            super::cpu_short("AMD RYZEN AI MAX+ 395 w/ Radeon 8060S"),
+            "AMD RYZEN AI MAX+ 395"
+        );
+        assert_eq!(super::cpu_short("Plain Chip"), "Plain Chip");
+    }
     use crate::{strings::Locale, theme::AMBER};
 
     #[test]
