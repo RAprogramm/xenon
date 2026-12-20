@@ -209,6 +209,16 @@ pub fn exclusion_toggle<S: std::hash::BuildHasher + Clone>(
     next
 }
 
+/// Splits the endpoint hint at its separators, one endpoint per line, so
+/// the middle dot never dangles at the end of a wrapped line.
+fn ep_lines(ep: &str) -> Vec<String> {
+    ep.split('·')
+        .map(str::trim)
+        .filter(|part| !part.is_empty())
+        .map(String::from)
+        .collect()
+}
+
 /// One category row: the label and endpoint beside the chip grid. The
 /// label column keeps its share of the row width. Every chip writes the
 /// NPU selection it asks for when clicked.
@@ -239,13 +249,16 @@ fn category_row(
                         .text_color(TEXT)
                         .child(SharedString::from(category.label.clone()))
                 )
-                .child(
+                .children(ep_lines(&category.ep).into_iter().map(|part| {
                     div()
                         .font(font(MONO_FONT))
                         .text_size(sc.txt(12.0))
                         .text_color(MUTED)
-                        .child(SharedString::from(category.ep.clone()))
-                )
+                        .whitespace_nowrap()
+                        .text_ellipsis()
+                        .overflow_hidden()
+                        .child(SharedString::from(part))
+                }))
         )
         .child(
             div()
@@ -487,5 +500,15 @@ mod tests {
         let current: HashSet<String> = HashSet::from(["qwen3-embedding-0.6b".to_string()]);
         let next = exclusion_toggle(&current, "qwen3-embedding-0.6b", &fleet);
         assert!(next.is_empty());
+    }
+
+    #[test]
+    fn the_endpoint_hint_splits_at_every_separator() {
+        assert_eq!(
+            super::ep_lines("/v1/chat · /messages"),
+            vec!["/v1/chat".to_string(), "/messages".to_string()]
+        );
+        assert_eq!(super::ep_lines("/v1/chat"), vec!["/v1/chat".to_string()]);
+        assert_eq!(super::ep_lines(" · "), Vec::<String>::new());
     }
 }
