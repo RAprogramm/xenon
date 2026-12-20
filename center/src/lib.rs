@@ -6,6 +6,7 @@
 
 pub mod actions;
 pub mod assets;
+pub mod palette;
 pub mod poll;
 pub mod snapshot;
 pub mod strings;
