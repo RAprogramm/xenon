@@ -1,0 +1,9 @@
+[package]
+name = "fleet-models"
+description = "The shared model-fleet data layer: the catalog by task, the status document, rate-window math, and hardware telemetry"
+version = "1.5.0"
+edition = "2024"
+license = "MIT"
+
+[dependencies]
+num-traits = "0.2.19"

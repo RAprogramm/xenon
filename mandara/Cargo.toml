@@ -1,6 +1,6 @@
 [package]
 name = "mandara-hfh"
-version = "0.1.0"
+version = "1.5.0"
 edition = "2024"
 description = "The Xenon server status and log as a Mandara bar item and desktop widget"
 
@@ -8,13 +8,9 @@ description = "The Xenon server status and log as a Mandara bar item and desktop
 crate-type = ["cdylib"]
 
 [dependencies]
+num-traits = "0.2"
 wit-bindgen = { version = "0.64", default-features = false, features = [
   "macros",
   "realloc",
   "std",
 ] }
-
-[profile.release]
-opt-level = "s"
-lto = true
-strip = true

@@ -6,6 +6,16 @@
   "commands": "./.claude-plugin/commands/",
   "description": "Run and manage the Halogen Flash server from Claude Code: status, start, stop, restart, model table, model switching, install, delete, setup, and NPU controls",
   "hooks": "./.claude/hooks/hooks.json",
+  "mcpServers": {
+    "xenon": {
+      "args": [
+        "mcp"
+      ],
+      "command": "xenon",
+      "env": {},
+      "type": "stdio"
+    }
+  },
   "name": "xenon",
-  "version": "1.1.7"
+  "version": "1.5.0"
 }
