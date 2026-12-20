@@ -102,7 +102,7 @@ pub fn toggle_panels() -> bool {
 /// Hands one command to the control layer on a thread of its own, away
 /// from the render loop and from the poll thread.
 pub fn run(command: Command) {
-    thread::spawn(move || control::apply(command));
+    thread::spawn(move || control::apply(&command));
 }
 
 #[cfg(test)]
