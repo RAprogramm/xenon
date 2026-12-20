@@ -16,6 +16,7 @@ config_group! {
         "VOICE_OUTPUT_DEVICE" : string => voice_output_device,
         "ASR_LANGUAGE" : string => asr_language,
         "FOLLOW_UP_SECS" : u64 => follow_up_secs,
+        "VOICE_SLEEP_SECS" : u64 => voice_sleep_secs,
         "VOICE_SILENCE_MS" : u64 => voice_silence_ms,
         "VOICE_MIN_RECORD_MS" : u64 => voice_min_record_ms,
         "BARGE_IN" : bool => barge_in,

@@ -222,7 +222,9 @@ pub struct Config {
 
     /// The seconds the assistant stays open for a follow-up after a
     /// reply; zero keeps the dialogue open until the stop word
-    pub follow_up_secs: Option<u64>,
+    pub follow_up_secs:   Option<u64>,
+    /// The silence that puts the daemon to sleep; the wake word wakes it.
+    pub voice_sleep_secs: Option<u64>,
 
     /// The patience after the last word before the turn ends, and whether
     /// a person talking over the reply cuts it off

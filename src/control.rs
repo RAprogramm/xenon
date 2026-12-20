@@ -173,13 +173,17 @@ pub fn last_error() -> Option<String> {
 /// Runs one command through the serialized executor with `op`, marking the
 /// executor busy for the duration and remembering the outcome as the last
 /// error.
+///
+/// # Errors
+///
+/// Returns whatever `op` returns.
 pub fn run_serialized(
-    command: Command,
+    command: &Command,
     op: impl Fn(&Command) -> Result<(), String>
 ) -> Result<(), String> {
     let _guard = APPLY_LOCK.lock().unwrap_or_else(PoisonError::into_inner);
     BUSY.store(true, Ordering::Release);
-    let result = op(&command);
+    let result = op(command);
     BUSY.store(false, Ordering::Release);
     *LAST_ERROR.lock().unwrap_or_else(PoisonError::into_inner) = result.as_ref().err().cloned();
     result
@@ -207,9 +211,7 @@ fn domain(command: &Command) -> Result<(), String> {
     match command {
         Command::Serve(model) => serve_model(model.clone()),
         Command::Restart => serve_model(None),
-        Command::Stop => stop_all_model_containers()
-            .map(|_| ())
-            .map_err(|error| error.to_string()),
+        Command::Stop => stop_all_model_containers().map_err(|error| error.to_string()),
         Command::SetField {
             key,
             value
@@ -221,8 +223,8 @@ fn domain(command: &Command) -> Result<(), String> {
 }
 
 /// Applies one command through the real domain operations.
-pub fn apply(command: Command) {
-    let _ = run_serialized(command, &domain);
+pub fn apply(command: &Command) {
+    let _ = run_serialized(command, domain);
 }
 
 #[cfg(test)]
@@ -303,7 +305,7 @@ mod tests {
         let queued = drain_from(&path).expect("the queue reads");
         assert_eq!(queued, commands);
         let empty = drain_from(&path).expect("the queue clears");
-        assert!(empty.is_empty());
+        assert_eq!(empty, Vec::new());
         let broken = Command::Serve(Some("two\nlines".to_string()));
         assert!(enqueue_to(&path, &broken).is_err());
         let _ = fs::remove_file(&path);
@@ -319,7 +321,7 @@ mod tests {
                 let inside = Arc::clone(&inside);
                 let peak = Arc::clone(&peak);
                 thread::spawn(move || {
-                    let _: Result<(), String> = run_serialized(Command::Stop, |_| {
+                    let _: Result<(), String> = run_serialized(&Command::Stop, |_| {
                         let now = inside.fetch_add(1, Ordering::SeqCst) + 1;
                         peak.fetch_max(now, Ordering::SeqCst);
                         thread::sleep(Duration::from_millis(20));
@@ -337,17 +339,17 @@ mod tests {
 
     #[test]
     fn the_executor_marks_busy_and_remembers_the_last_error() {
-        let running: Result<(), String> = run_serialized(Command::Stop, |_| {
+        let running: Result<(), String> = run_serialized(&Command::Stop, |_| {
             assert!(busy(), "the executor reports busy while the command runs");
             Ok(())
         });
         assert!(running.is_ok());
         assert!(!busy());
-        let ok: Result<(), String> = run_serialized(Command::Stop, |_| Ok(()));
+        let ok: Result<(), String> = run_serialized(&Command::Stop, |_| Ok(()));
         assert!(ok.is_ok());
         assert_eq!(last_error(), None);
         let failed: Result<(), String> =
-            run_serialized(Command::Stop, |_| Err("boom".to_string()));
+            run_serialized(&Command::Stop, |_| Err("boom".to_string()));
         assert!(failed.is_err());
         assert_eq!(last_error(), Some("boom".to_string()));
     }

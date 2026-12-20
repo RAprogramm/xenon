@@ -8,6 +8,7 @@
 //! turn: a turn ends after [`END_SILENCE_MS`] of silence that follows
 //! speech, or at [`MAX_RECORD_MS`] however it went.
 
+use num_traits::ToPrimitive;
 use silero_vad_rust::silero_vad::model::{OnnxModel, load_silero_vad};
 
 use crate::error::{AppError, AppResult};
@@ -20,7 +21,10 @@ pub const END_SILENCE_MS: u64 = 900;
 pub const MIN_RECORD_MS: u64 = 2_500;
 
 /// The longest a recording may run however it went.
-pub const MAX_RECORD_MS: u64 = 300_000;
+///
+/// A spoken turn rarely outlives half a minute; a longer cap only
+/// collects the room, and the room is not addressed to anyone.
+pub const MAX_RECORD_MS: u64 = 45_000;
 
 /// The sample rate the detector wants; the recording is folded down to it.
 pub const VAD_RATE: u32 = 16_000;
@@ -33,6 +37,11 @@ pub const VOICE_FLOOR: u64 = 300;
 
 /// The probability of speech at which a detector chunk counts as voice.
 pub const VOICE_PROBABILITY: f32 = 0.5;
+
+/// How far above the measured room noise a frame must sit to count as
+/// voice, so a television across the room is heard as the room, not as
+/// the speaker.
+pub const NOISE_MARGIN: f64 = 3.0;
 
 /// The length of one detector chunk, in samples at [`VAD_RATE`]; the
 /// Silero model reads exactly this window.
@@ -151,7 +160,8 @@ pub struct SpeechGate {
     vad:    OnnxModel,
     buffer: Vec<f32>,
     voiced: bool,
-    warned: bool
+    warned: bool,
+    floor:  NoiseFloor
 }
 
 impl SpeechGate {
@@ -169,7 +179,8 @@ impl SpeechGate {
             vad,
             buffer: Vec::new(),
             voiced: false,
-            warned: false
+            warned: false,
+            floor: NoiseFloor::default()
         })
     }
 
@@ -200,7 +211,45 @@ impl SpeechGate {
                 }
             }
         }
-        mean_abs >= VOICE_FLOOR && self.voiced
+        self.floor.observe(mean_abs, self.voiced);
+        self.floor.passes(mean_abs) && self.voiced
+    }
+}
+
+/// The room noise the gate has heard, and whether a frame rises above it.
+///
+/// The floor follows the frames the detector calls non-voice, so a quiet
+/// room keeps the [`VOICE_FLOOR`] bar and a noisy one raises the bar to
+/// [`NOISE_MARGIN`] times the noise, where a speaking voice at speaking
+/// distance still clears it.
+#[derive(Debug, Default)]
+pub struct NoiseFloor {
+    mean: f64
+}
+
+impl NoiseFloor {
+    /// Fold one frame's energy into the estimate.
+    ///
+    /// A frame the detector calls voice is data about the voice, not the
+    /// room, and is skipped; the rest pull the estimate toward them.
+    pub fn observe(&mut self, mean_abs: u64, voiced: bool) {
+        if voiced {
+            return;
+        }
+        let Some(mean_abs) = mean_abs.to_f64() else {
+            return;
+        };
+        self.mean = self.mean.mul_add(0.9, mean_abs * 0.1);
+    }
+
+    /// Whether a frame carries real voice energy over the room.
+    #[must_use]
+    pub fn passes(&self, mean_abs: u64) -> bool {
+        let Some(mean_abs) = mean_abs.to_f64() else {
+            return false;
+        };
+        let bar = (self.mean * NOISE_MARGIN).max(VOICE_FLOOR.to_f64().unwrap_or(f64::MAX));
+        mean_abs >= bar
     }
 }
 
@@ -269,6 +318,26 @@ mod tests {
             assert_ne!(endpointer.feed_frame(true), TurnState::Ended);
         }
         assert_eq!(endpointer.feed_frame(true), TurnState::Ended);
+    }
+
+    #[test]
+    fn the_room_noise_raises_the_bar() {
+        let mut floor = NoiseFloor::default();
+        assert!(floor.passes(VOICE_FLOOR));
+        for _ in 0..200 {
+            floor.observe(200, false);
+        }
+        assert!(!floor.passes(300), "the room murmur must not pass");
+        assert!(floor.passes(2_000), "a speaking voice must pass");
+    }
+
+    #[test]
+    fn voice_frames_do_not_pull_the_floor() {
+        let mut floor = NoiseFloor::default();
+        for _ in 0..100 {
+            floor.observe(5_000, true);
+        }
+        assert!(floor.passes(VOICE_FLOOR), "the bar stays at the silence");
     }
 
     #[test]

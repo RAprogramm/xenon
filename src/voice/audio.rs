@@ -38,7 +38,7 @@ pub struct Recording {
 
 /// The mean absolute sample the barge-in monitor needs; the speaker's own
 /// voice sits below it, a person talking over it above.
-const BARGE_FLOOR: u64 = 2 * 300;
+pub(crate) const BARGE_FLOOR: u64 = 2 * 300;
 
 /// The resampler's chunk hint; `process_all_into_buffer` buffers any
 /// length around it.
@@ -46,13 +46,13 @@ const RESAMPLE_CHUNK: usize = 1_024;
 
 /// The milliseconds of sustained voice the barge-in monitor needs, so a
 /// click or a syllable of echo does not cut the assistant off.
-const BARGE_ONSET_MS: u64 = 300;
+pub(crate) const BARGE_ONSET_MS: u64 = 300;
 
 /// The cap of one barge-in capture, however long the interrupter talks.
-const BARGE_MAX_MS: u64 = 15_000;
+pub(crate) const BARGE_MAX_MS: u64 = 15_000;
 
 /// The silence after the interrupter stopped that ends the capture.
-const BARGE_END_SILENCE_MS: u64 = 900;
+pub(crate) const BARGE_END_SILENCE_MS: u64 = 900;
 
 /// Record one turn; `None` when nobody starts speaking within `wait`.
 ///
@@ -193,7 +193,22 @@ fn capture_interrupt(
 
 /// One frame of the barge monitor: feed the echo canceller the render
 /// side and clean the capture, return the cleaned frame.
-fn listen_frame(
+/// The audio processing the echo canceller runs on: canceller, noise
+/// suppression, gain control and the high pass, at their defaults.
+#[must_use]
+pub(crate) fn echo_processing() -> sonora::AudioProcessing {
+    sonora::AudioProcessing::builder()
+        .config(sonora::Config {
+            echo_canceller: Some(sonora::config::EchoCanceller::default()),
+            noise_suppression: Some(sonora::config::NoiseSuppression::default()),
+            gain_controller2: Some(sonora::config::GainController2::default()),
+            high_pass_filter: Some(sonora::config::HighPassFilter::default()),
+            ..sonora::Config::default()
+        })
+        .build()
+}
+
+pub(crate) fn listen_frame(
     processing: &mut sonora::AudioProcessing,
     render: &Mutex<Vec<i16>>,
     frame: &[i16],
@@ -236,7 +251,7 @@ fn listen_frame(
 }
 
 /// The mean absolute sample of a frame.
-fn frame_level(samples: &[i16]) -> u64 {
+pub(crate) fn frame_level(samples: &[i16]) -> u64 {
     samples
         .iter()
         .map(|s| u64::try_from(s.abs()).unwrap_or(0))
@@ -278,15 +293,7 @@ pub fn listen_during_playback(
     use std::sync::atomic::Ordering;
 
     use crate::voice::vad::{FRAME_MS, VAD_RATE};
-    let mut processing = sonora::AudioProcessing::builder()
-        .config(sonora::Config {
-            echo_canceller: Some(sonora::config::EchoCanceller::default()),
-            noise_suppression: Some(sonora::config::NoiseSuppression::default()),
-            gain_controller2: Some(sonora::config::GainController2::default()),
-            high_pass_filter: Some(sonora::config::HighPassFilter::default()),
-            ..sonora::Config::default()
-        })
-        .build();
+    let mut processing = echo_processing();
     let config = device
         .default_input_config()
         .map_err(|error| device_error("microphone", &error))?;
@@ -510,7 +517,7 @@ pub fn downmix(data: &[i16], channels: usize) -> Vec<i16> {
 }
 
 /// The samples of one detector frame at the device's rate.
-fn frame_sample_count(rate: u32) -> usize {
+pub(crate) fn frame_sample_count(rate: u32) -> usize {
     let count = u64::from(rate) * 30 / 1000;
     usize::try_from(count).unwrap_or(480)
 }
@@ -608,7 +615,7 @@ fn output_device() -> AppResult<cpal::Device> {
 }
 
 /// Lock a shared sample queue, naming the failure.
-fn lock<T>(shared: &Mutex<T>) -> AppResult<std::sync::MutexGuard<'_, T>> {
+pub(crate) fn lock<T>(shared: &Mutex<T>) -> AppResult<std::sync::MutexGuard<'_, T>> {
     shared.lock().map_err(|_| AppError::Generic {
         message: "The audio stream locked up.".to_string()
     })
@@ -620,7 +627,7 @@ fn device_missing(what: &str) -> AppError {
     }
 }
 
-fn device_error(what: &str, error: &impl std::fmt::Display) -> AppError {
+pub(crate) fn device_error(what: &str, error: &impl std::fmt::Display) -> AppError {
     AppError::Generic {
         message: format!("The {what} did not answer: {error}")
     }

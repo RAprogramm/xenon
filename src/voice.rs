@@ -12,6 +12,7 @@
 
 pub mod agent;
 pub mod audio;
+pub mod duplex;
 pub mod vad;
 
 use std::{path::PathBuf, time::Duration};
@@ -82,6 +83,14 @@ const STOP_WORDS: &[&str] = &["stop", "exit", "quit", "стоп", "выход", 
 
 /// How long a transcription may take.
 const TRANSCRIBE_TIMEOUT: Duration = Duration::from_secs(120);
+
+/// The sample rate the speech-to-text model reads; the recording folds
+/// down to it before the upload.
+const ASR_RATE: u32 = 16_000;
+
+/// The longest one upload runs; a longer recording is transcribed in
+/// chunks, so the engine's body limit never trips.
+const UPLOAD_CHUNK_SECS: u64 = 180;
 
 /// How long a chat reply may take.
 const CHAT_TIMEOUT: Duration = Duration::from_secs(300);
@@ -158,14 +167,28 @@ async fn talk(config: &Config) -> AppResult<()> {
     info("Talking. Press Ctrl-C to leave, or say stop.");
     let mut history: Vec<(String, String)> = Vec::new();
     loop {
-        let heard = session.listen().await?;
+        let heard = match session.listen().await {
+            Ok(heard) => heard,
+            Err(error) => {
+                crate::cli::output::warn(&format!(
+                    "The listening failed, I keep talking: {error}"
+                ));
+                continue;
+            }
+        };
         if stop_word(&heard) {
             ok("Stopped.");
             return Ok(());
         }
         info(&format!("Heard: {heard}"));
         let (task, forced) = extract_thinking(&heard);
-        let reply = session.respond(&task, &history, forced).await?;
+        let reply = match session.respond(&task, &history, forced).await {
+            Ok(reply) => reply,
+            Err(error) => {
+                crate::cli::output::warn(&format!("The turn failed, I keep talking: {error}"));
+                continue;
+            }
+        };
         history.push((heard, reply.clone()));
         history.truncate(HISTORY_TURNS);
         let voice = session.voice.clone();
@@ -205,6 +228,7 @@ struct Session {
     mic:                cpal::Device,
     speaker:            String,
     source:             std::path::PathBuf,
+    links:              Option<duplex::Links>,
     asr_language:       String,
     work_dir:           PathBuf
 }
@@ -258,6 +282,7 @@ impl Session {
             mic: mic.clone(),
             speaker: speaker_name,
             source: crate::config::source_path(),
+            links: None,
             asr_language: config
                 .get_string("ASR_LANGUAGE", "ASR_LANGUAGE", "")
                 .trim()
@@ -379,41 +404,6 @@ impl Session {
         Ok(transcript)
     }
 
-    /// The follow-up listen: the window after a reply, no wake word.
-    ///
-    /// `None` means nobody spoke within the window; an empty transcript
-    /// counts the same way.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error when the recording or the transcription fails.
-    async fn listen_follow_up(&self, secs: u64) -> AppResult<Option<String>> {
-        let recording = self.work_dir.join("follow-up.wav");
-        let wait = match secs {
-            0 => None,
-            secs => Some(Duration::from_secs(secs))
-        };
-        let silence = self.end_silence_ms;
-        let floor_ms = self.min_record_ms;
-        let mic = self.mic.clone();
-        let recorded = spawn_blocking(move || audio::record_turn(&mic, wait, silence, floor_ms))
-            .await
-            .map_err(|error| AppError::Generic {
-                message: format!("The recording task failed: {error}")
-            })??;
-        let Some(recorded) = recorded else {
-            return Ok(None);
-        };
-        write_wav(&recording, &recorded)?;
-        let transcript = self.transcribe(&recording).await?;
-        let _ = std::fs::remove_file(&recording);
-        Ok(if transcript.is_empty() {
-            None
-        } else {
-            Some(transcript)
-        })
-    }
-
     /// Transcribe captured samples: the speech a person spoke over the
     /// assistant's own reply.
     ///
@@ -429,7 +419,47 @@ impl Session {
     }
 
     /// Send the recording to the speech-to-text model.
+    ///
+    /// The recording folds to [`ASR_RATE`] first, so the upload is three
+    /// times lighter, and a long recording is transcribed in
+    /// [`UPLOAD_CHUNK_SECS`] pieces, so the engine's body limit never
+    /// trips; the pieces join with a space.
     async fn transcribe(&self, recording: &std::path::Path) -> AppResult<String> {
+        let mut reader = hound::WavReader::open(recording).map_err(|error| AppError::Generic {
+            message: format!("The recording cannot be read: {error}")
+        })?;
+        let rate = reader.spec().sample_rate;
+        let samples: Vec<i16> = reader
+            .samples::<i16>()
+            .collect::<Result<Vec<i16>, _>>()
+            .map_err(|error| AppError::Generic {
+                message: format!("The recording cannot be read: {error}")
+            })?;
+        drop(reader);
+        let folded = audio::resample(&samples, rate, ASR_RATE)?;
+        let chunk_samples =
+            usize::try_from(u64::from(ASR_RATE) * UPLOAD_CHUNK_SECS).unwrap_or(usize::MAX);
+        let mut parts: Vec<String> = Vec::new();
+        for (index, chunk) in folded.chunks(chunk_samples).enumerate() {
+            let path = self.work_dir.join(format!("upload-{index}.wav"));
+            write_wav(
+                &path,
+                &audio::Recording {
+                    samples:     chunk.to_vec(),
+                    sample_rate: ASR_RATE
+                }
+            )?;
+            let text = self.upload(&path).await?;
+            let _ = std::fs::remove_file(&path);
+            if !text.is_empty() {
+                parts.push(text);
+            }
+        }
+        Ok(parts.join(" "))
+    }
+
+    /// Upload one WAV file to the speech-to-text model.
+    async fn upload(&self, recording: &std::path::Path) -> AppResult<String> {
         let client = client_with_timeout(TRANSCRIBE_TIMEOUT)?;
         let url = format!("http://127.0.0.1:{}/v1/audio/transcriptions", self.port);
         let body = build_multipart(&self.asr, recording, &self.asr_language)?;
@@ -512,6 +542,28 @@ impl Session {
         let (sender, receiver) = std::sync::mpsc::sync_channel::<AppResult<Vec<u8>>>(32);
         let player = spawn_blocking(move || audio::play_stream(receiver.into_iter()));
         info("Speaking...");
+        if let Some(links) = &self.links {
+            use std::sync::atomic::Ordering;
+            links.mode.store(duplex::SPEAKING, Ordering::Relaxed);
+            links.barge.store(false, Ordering::Relaxed);
+            while let Some(chunk) = response.chunk().await? {
+                if let Ok(mut queue) = links.render.lock() {
+                    queue.extend(pcm_of(&chunk));
+                }
+                if sender.send(Ok(chunk.to_vec())).is_err() {
+                    break;
+                }
+                if links.barge.load(Ordering::Relaxed) {
+                    break;
+                }
+            }
+            drop(sender);
+            player.await.map_err(|error| AppError::Generic {
+                message: format!("The playback task failed: {error}")
+            })??;
+            links.mode.store(duplex::PROCESSING, Ordering::Relaxed);
+            return Ok(None);
+        }
         if self.barge {
             use std::sync::{
                 Arc, Mutex,
@@ -671,6 +723,7 @@ async fn daemon(config: &Config) -> AppResult<()> {
         .get_string("WAKE_WORD", "WAKE_WORD", "xenon")
         .trim()
         .to_lowercase();
+    let sleep_secs = config.get("VOICE_SLEEP_SECS", "VOICE_SLEEP_SECS", 60);
     info(&format!(
         "Daemon on. Address me: {wake_word}, then the task; «стоп» ends."
     ));
@@ -680,66 +733,164 @@ async fn daemon(config: &Config) -> AppResult<()> {
         session.speaker
     ));
     let follow_up_secs = config.get("FOLLOW_UP_SECS", "FOLLOW_UP_SECS", 0);
-    let mut history: Vec<(String, String)> = Vec::new();
-    loop {
-        let heard = session.listen().await?;
-        let Some(command) = strip_wake_word(&heard, &wake_word) else {
-            info(&format!("Heard: {heard} — not addressed to me."));
-            continue;
+    let mut listener =
+        match duplex::start(&session.mic, session.min_record_ms, session.end_silence_ms) {
+            Ok(listener) => listener,
+            Err(error) => {
+                return Err(AppError::Generic {
+                    message: format!("The listener failed to start: {error}")
+                });
+            }
         };
-        let mut turn = if command.is_empty() {
+    session.links = Some(listener.links());
+    let mut history: Vec<(String, String)> = Vec::new();
+    let mut dialogue = false;
+    loop {
+        let wait = match dialogue {
+            true if follow_up_secs > 0 => Some(Duration::from_secs(follow_up_secs)),
+            true => Some(Duration::from_secs(sleep_secs.max(1))),
+            false => None
+        };
+        let recording = match listener.turn(wait) {
+            Ok(Some(recording)) => recording,
+            Ok(None) => {
+                info("Asleep. Call me by name to wake me.");
+                dialogue = false;
+                continue;
+            }
+            Err(error) => {
+                crate::cli::output::warn(&format!("The listener stopped: {error}"));
+                return Err(error);
+            }
+        };
+        let command = match heard_turn(&session, &recording, &wake_word, dialogue).await {
+            Ok(Some(command)) => command,
+            Ok(None) => continue,
+            Err(error) => {
+                crate::cli::output::warn(&format!("The turn failed, I keep listening: {error}"));
+                continue;
+            }
+        };
+        dialogue = true;
+        if command.is_empty() {
             info("Listening.");
             let voice = session.voice.clone();
             session.speak(&voice, "Слушаю").await?;
-            match session.listen_follow_up(follow_up_secs).await? {
-                Some(next) => next,
-                None => continue
-            }
-        } else {
-            command
-        };
+            continue;
+        }
+        let mut turn = command;
         loop {
             if stop_word(&turn) {
                 ok("Daemon stopped.");
                 return Ok(());
             }
-            info(&format!("Heard: {turn}"));
-            let (task, forced) = extract_thinking(&turn);
-            let task = if task.is_empty() { turn.clone() } else { task };
-            let turn_began = std::time::Instant::now();
-            let reply = session.respond(&task, &history, forced).await?;
-            info(&format!(
-                "Reply in {:.1} s.",
-                turn_began.elapsed().as_secs_f32()
-            ));
-            history.push((turn.clone(), reply.clone()));
-            history.truncate(HISTORY_TURNS);
-            let voice = session.voice.clone();
-            let interrupted = session.speak(&voice, &reply).await?;
-            let spoken_over = match interrupted {
-                Some(captured) => {
-                    info("Interrupted — listening.");
-                    session.transcribe_samples(&captured).await?
+            match answer_turn(&mut session, &mut listener, &mut history, &turn).await {
+                Ok(Some(over)) => turn = over,
+                Ok(None) => {
+                    listener.set_mode(duplex::IDLE);
+
+                    if follow_up_secs == 0 {
+                        info(
+                            "Speak anytime without the wake word; a minute of silence puts me to \
+                             sleep."
+                        );
+                    } else {
+                        info(&format!(
+                            "Speak within {follow_up_secs} s without the wake word."
+                        ));
+                    }
+                    break;
                 }
-                None => String::new()
-            };
-            if spoken_over.is_empty() {
-                match follow_up_secs {
-                    0 => info(
-                        "Follow-up: speak anytime without the wake word; the stop word ends the daemon."
-                    ),
-                    secs => info(&format!(
-                        "Follow-up: speak within {secs} s without the wake word."
-                    ))
+                Err(error) => {
+                    crate::cli::output::warn(&format!(
+                        "The turn failed, I keep listening: {error}"
+                    ));
+                    listener.set_mode(duplex::IDLE);
+                    break;
                 }
-                match session.listen_follow_up(follow_up_secs).await? {
-                    Some(next) => turn = next,
-                    None => break
-                }
-            } else {
-                turn = spoken_over;
             }
         }
+    }
+}
+
+/// Transcribe one captured recording and gate it by the wake word.
+///
+/// A recording with no speech in it reads as no command; while the
+/// dialogue is open, every turn is addressed, and while it sleeps only
+/// the wake word opens it.
+async fn heard_turn(
+    session: &Session,
+    recording: &audio::Recording,
+    wake_word: &str,
+    dialogue: bool
+) -> AppResult<Option<String>> {
+    let heard = session.transcribe_samples(recording).await?;
+    if heard.is_empty() {
+        crate::cli::output::warn(
+            "The recording carried no recognizable speech; it is kept in the work directory."
+        );
+        return Ok(None);
+    }
+    if dialogue {
+        return Ok(Some(heard));
+    }
+    let Some(command) = strip_wake_word(&heard, wake_word) else {
+        return Ok(None);
+    };
+    Ok(Some(if command.is_empty() { heard } else { command }))
+}
+
+/// Answer one spoken turn and hand back the words said over the reply.
+///
+/// The model works in [`duplex::PROCESSING`], the reply streams in
+/// [`duplex::SPEAKING`], and a person talking over becomes the next
+/// turn; a failed turn leaves the dialogue open.
+async fn answer_turn(
+    session: &mut Session,
+    listener: &mut duplex::Listener,
+    history: &mut Vec<(String, String)>,
+    turn: &str
+) -> AppResult<Option<String>> {
+    info(&format!("Heard: {turn}"));
+    let (task, forced) = extract_thinking(turn);
+    let task = if task.is_empty() {
+        turn.to_string()
+    } else {
+        task
+    };
+    listener.set_mode(duplex::PROCESSING);
+    let turn_began = std::time::Instant::now();
+    let reply = match session.respond(&task, history, forced).await {
+        Ok(reply) => reply,
+        Err(error) => {
+            crate::cli::output::warn(&format!("The turn failed, I keep listening: {error}"));
+            listener.set_mode(duplex::IDLE);
+            return Ok(None);
+        }
+    };
+    info(&format!(
+        "Reply in {:.1} s.",
+        turn_began.elapsed().as_secs_f32()
+    ));
+    history.push((turn.to_string(), reply.clone()));
+    history.truncate(HISTORY_TURNS);
+    let voice = session.voice.clone();
+    session.speak(&voice, &reply).await?;
+    match listener.try_turn() {
+        Some(captured) => match session.transcribe_samples(&captured).await {
+            Ok(over) if !over.is_empty() => {
+                info("Interrupted — the words over the reply are the next turn.");
+                Ok(Some(over))
+            }
+            Ok(_) => Ok(None),
+            Err(error) => {
+                crate::cli::output::warn(&format!(
+                    "The interruption failed to transcribe: {error}"
+                ));
+                Ok(None)
+            }
+        },
+        None => Ok(None)
     }
 }
 
@@ -766,11 +917,20 @@ fn strip_wake_word(heard: &str, wake_word: &str) -> Option<String> {
 /// and, for the machine's own name, its Cyrillic and Latin forms.
 fn wake_variants(wake_word: &str) -> Vec<String> {
     match wake_word {
-        "xenon" | "ксенон" | "ksenon" => vec![
-            "xenon".to_string(),
-            "ксенон".to_string(),
-            "ksenon".to_string(),
-        ],
+        "xenon" | "ксенон" | "ksenon" => [
+            "xenon",
+            "ксенон",
+            "ksenon",
+            "зенон",
+            "zenon",
+            "зен",
+            "zen",
+            "зено",
+            "zeno"
+        ]
+        .map(String::from)
+        .into_iter()
+        .collect(),
         other => vec![other.to_string()]
     }
 }
