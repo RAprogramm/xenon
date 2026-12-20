@@ -10,7 +10,6 @@ use gpui::{
     WindowBounds, WindowOptions, div, font, prelude::*, px, size
 };
 use tokio::sync::mpsc;
-use xenon::config::load_machine_settings;
 use xenon_center::{
     actions, assets, poll,
     snapshot::{self, Snapshot},
@@ -206,11 +205,10 @@ impl Render for CenterView {
 }
 
 fn spawn_poll(view: Entity<CenterView>, cx: &App) {
-    let config = load_machine_settings().unwrap_or_default();
     let (tx, mut rx) = mpsc::channel::<Arc<Snapshot>>(8);
     let handle = poll::spawn(
         POLL_INTERVAL,
-        move |runtime| runtime.block_on(snapshot::build(&config)),
+        move |runtime| runtime.block_on(snapshot::build()),
         tx
     );
     drop(handle);

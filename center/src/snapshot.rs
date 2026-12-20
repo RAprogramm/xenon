@@ -14,7 +14,7 @@ use fleet_models::status::StatusDocument;
 use gpui::Rgba;
 use xenon::{
     cli::handlers::pretty_log::{Entry, entries},
-    config::Config,
+    config::{self, Config},
     error::AppResult,
     fleet::{FleetModel, FleetState, view},
     model_catalog::{self, Device},
@@ -436,6 +436,13 @@ fn now_ms() -> u64 {
         .map_or(0, |elapsed| u64::try_from(elapsed.as_millis()).unwrap_or(0))
 }
 
+/// The machine settings read fresh from disk: every poll tick asks again,
+/// so a config written elsewhere reaches the views on the next tick.
+#[must_use]
+pub fn current_config() -> Config {
+    config::load_machine_settings().unwrap_or_default()
+}
+
 /// One snapshot of everything the center shows, assembled from the live
 /// machine. Runs on the poll thread; the UI only ever reads the result.
 ///
@@ -443,13 +450,14 @@ fn now_ms() -> u64 {
 ///
 /// Propagates the status query: the poll thread keeps the last good
 /// snapshot and retries on the next tick.
-pub async fn build(config: &Config) -> AppResult<Snapshot> {
-    let status = server_status(config).await?;
-    let fleet = view(config, status.model);
+pub async fn build() -> AppResult<Snapshot> {
+    let config = current_config();
+    let status = server_status(&config).await?;
+    let fleet = view(&config, status.model);
     let machine = machine::detect(None);
     let kpis = kpis_of(&status);
     let theme = Theme::live();
-    let mem = mem_plan(config, &status, &machine, &fleet, &theme);
+    let mem = mem_plan(&config, &status, &machine, &fleet, &theme);
     let updates = updates_of(&facts_of(&status));
     let log = log_rows(&entries(&log_tail()), &theme);
     let rates = window_rates();
@@ -570,6 +578,24 @@ mod tests {
         assert!((plan.used_gib - 91.0).abs() < 0.1);
         assert!((plan.total_gib - 128.0).abs() < 0.01);
         assert!(!plan.low);
+    }
+
+    #[test]
+    fn the_config_reads_fresh_every_call() {
+        let dir_a = std::env::temp_dir().join("xenon-center-fresh-a");
+        let dir_b = std::env::temp_dir().join("xenon-center-fresh-b");
+        std::fs::create_dir_all(&dir_a).expect("temp dir");
+        std::fs::create_dir_all(&dir_b).expect("temp dir");
+        std::fs::write(dir_a.join("config.env"), "HALOGEN_KV8=true\n").expect("write");
+        std::fs::write(dir_b.join("config.env"), "").expect("write");
+        let original = std::env::current_dir().expect("the cwd");
+        std::env::set_current_dir(&dir_a).expect("enter a");
+        let on = current_config().halogen_kv8;
+        std::env::set_current_dir(&dir_b).expect("enter b");
+        let off = current_config().halogen_kv8;
+        std::env::set_current_dir(original).expect("restore");
+        assert_eq!(on, Some(true));
+        assert_eq!(off, None);
     }
 
     #[test]
