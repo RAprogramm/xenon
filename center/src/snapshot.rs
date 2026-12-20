@@ -252,9 +252,15 @@ pub fn mem_plan(
                 .kv_pool_positions
                 .or(config.halogen_kv_pool_positions)
                 .unwrap_or(DEFAULT_KV_POSITIONS);
+            let kv8 = if config.halogen_kv8 == Some(true) {
+                0.5
+            } else {
+                1.0
+            };
             let kv = f64::from(u32::try_from(positions).unwrap_or(u32::MAX))
                 * KV_POSITION_BYTES
                 * kv_factor(name)
+                * kv8
                 / GIB;
             let npu = fleet
                 .iter()
@@ -563,6 +569,34 @@ mod tests {
         assert!((plan.used_gib - 91.0).abs() < 0.1);
         assert!((plan.total_gib - 128.0).abs() < 0.01);
         assert!(!plan.low);
+    }
+
+    #[test]
+    fn the_eight_bit_kv_cache_halves_the_kv_segment() {
+        let off = Config {
+            halogen_kv8: Some(false),
+            ..Default::default()
+        };
+        let on = Config {
+            halogen_kv8: Some(true),
+            ..Default::default()
+        };
+        let status = StatusOutput {
+            model: Some(ModelKey::Qwen),
+            kv_pool_positions: Some(524_288),
+            vision: Some(false),
+            ..Default::default()
+        };
+        let machine = machine(128, 37);
+        let fleet = vec![big("qwen3.8", FleetState::Running, true)];
+        let full = mem_plan(&off, &status, &machine, &fleet);
+        let half = mem_plan(&on, &status, &machine, &fleet);
+
+        assert!((full.segments[1].gib - 14.4).abs() < 0.1, "kv baseline");
+        assert!(
+            (half.segments[1].gib - 7.2).abs() < 0.1,
+            "the 8-bit cache keeps 8-bit keys and values, nearly half the memory"
+        );
     }
 
     #[test]
