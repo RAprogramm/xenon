@@ -1,22 +1,22 @@
 // SPDX-FileCopyrightText: 2026 RAprogramm <andrey.rozanov.vl@gmail.com>
 // SPDX-License-Identifier: MIT
 
-//! The right column: the updates panel, the API endpoint rows, and the
-//! journal.
+//! The updates panel: the row view data, the row itself, and the panel
+//! with its pending counter and footnote.
 
 use gpui::{
-    Div, FontWeight, IntoElement, ParentElement, Pixels, Rgba, SharedString, Styled, div, font, px
+    Div, FontWeight, IntoElement, ParentElement, Rgba, SharedString, Styled, div, font, px
 };
 
-use super::Scale;
 use crate::{
     actions,
     snapshot::{Snapshot, UpdateKind, UpdateRow},
     strings::{Locale, t_in},
     theme::{
-        AMBER, BORDER_BTN, BORDER_SOFT, GREEN, JOURNAL_TEXT, MONO_FONT, MUTED, PANEL_BG,
-        PANEL_BORDER, PANEL_PADDING, PANEL_RADIUS, TEXT
+        AMBER, BORDER_BTN, BORDER_SOFT, GREEN, MONO_FONT, MUTED, PANEL_BG, PANEL_BORDER,
+        PANEL_PADDING, PANEL_RADIUS, TEXT
     },
+    views::Scale,
     widgets::{Lb, PressedButton}
 };
 
@@ -193,219 +193,8 @@ pub fn updates_panel(s: &Snapshot, sc: Scale) -> impl IntoElement {
         )
 }
 
-/// One endpoint row: the state dot, the endpoint string, and the rate.
-/// The rate reads «—» until the windowed counters land in the snapshot.
-fn endpoint_row(ep: &str, live: bool, sc: Scale) -> Div {
-    let (dot, fg) = if live {
-        (GREEN, TEXT)
-    } else {
-        (BORDER_BTN, crate::theme::DIM)
-    };
-    div()
-        .flex()
-        .flex_row()
-        .items_center()
-        .gap(sc.px(8.0))
-        .h(sc.px(24.0))
-        .child(
-            div()
-                .size(sc.px(8.0))
-                .rounded(sc.px(4.0))
-                .bg(dot)
-                .flex_none()
-        )
-        .child(
-            div()
-                .font(font(MONO_FONT))
-                .text_size(sc.txt(12.0))
-                .text_color(fg)
-                .flex_grow(1.0)
-                .min_w(px(0.0))
-                .whitespace_nowrap()
-                .text_ellipsis()
-                .overflow_hidden()
-                .child(SharedString::from(ep))
-        )
-        .child(
-            div()
-                .font(font(MONO_FONT))
-                .text_size(sc.txt(12.0))
-                .font_weight(FontWeight::BOLD)
-                .text_color(fg)
-                .child(SharedString::from(t_in(
-                    "value.missing",
-                    crate::strings::locale()
-                )))
-        )
-}
-
-/// The eight endpoints the API answers on, in the mockup's order.
-const ENDPOINTS: [&str; 8] = [
-    "/v1/chat · messages · responses",
-    "/v1/embeddings",
-    "/v1/rerank",
-    "/v1/moderations",
-    "/v1/systemone",
-    "/v1/audio/transcriptions",
-    "/v1/audio/speech",
-    "/v1/images/generations"
-];
-
-/// The API panel: the header pair and the eight endpoint rows. The main
-/// endpoint is live while the server runs; the specialist endpoints are
-/// live while their sidecar stays resident.
-#[must_use]
-pub fn api_panel(s: &Snapshot, sc: Scale) -> impl IntoElement {
-    let running = s.status.model.is_some();
-    let sidecars: Vec<&str> = s.status.npu_sidecars.iter().map(String::as_str).collect();
-    let live = [
-        running,
-        sidecar_live(&sidecars, "embedding"),
-        sidecar_live(&sidecars, "rerank"),
-        sidecar_live(&sidecars, "guard"),
-        sidecar_live(&sidecars, "decide"),
-        sidecar_live(&sidecars, "asr"),
-        sidecar_live(&sidecars, "tts"),
-        sidecar_live(&sidecars, "image")
-    ];
-    div()
-        .flex()
-        .flex_col()
-        .gap(sc.px(3.0))
-        .bg(PANEL_BG)
-        .border_1()
-        .border_color(PANEL_BORDER)
-        .rounded(sc.px(f32::from(PANEL_RADIUS)))
-        .p(sc.px(f32::from(PANEL_PADDING)))
-        .overflow_hidden()
-        .child(
-            div()
-                .flex()
-                .flex_row()
-                .justify_between()
-                .items_baseline()
-                .child(Lb::new(t_in("api.title", crate::strings::locale())))
-                .child(Lb::new(t_in("api.rate", crate::strings::locale())))
-        )
-        .children(
-            ENDPOINTS
-                .iter()
-                .zip(live)
-                .map(|(ep, is_live)| endpoint_row(ep, is_live, sc))
-        )
-}
-
-/// Whether any resident sidecar name carries the task fragment.
-fn sidecar_live(sidecars: &[&str], fragment: &str) -> bool {
-    sidecars
-        .iter()
-        .any(|name| name.to_ascii_lowercase().contains(fragment))
-}
-
-/// Keeps the tail of a journal line and drops the head: the useful part
-/// of a log line is its end, so the cut takes from the front.
-fn head_cut(message: &str, keep: usize) -> String {
-    let count = message.chars().count();
-    if count <= keep {
-        return message.to_string();
-    }
-    let tail: String = message.chars().skip(count - keep).collect();
-    format!("…{tail}")
-}
-
-/// The character budget the journal line has: the column width less the
-/// padding and the widest tag, in mono character widths.
-fn keep_budget(s: &Snapshot, width: Pixels, sc: Scale) -> usize {
-    let char_w = f64::from(f32::from(sc.txt(12.0))) * 0.6;
-    let pad = f64::from(f32::from(sc.px(f32::from(PANEL_PADDING))));
-    let gap = f64::from(f32::from(sc.px(4.0)));
-    let tag_chars = f64::from(
-        u32::try_from(
-            s.log
-                .iter()
-                .map(|row| row.tag.chars().count())
-                .max()
-                .unwrap_or(0)
-        )
-        .unwrap_or(u32::MAX)
-    );
-    let budget =
-        f64::from(f32::from(width)) / char_w - (pad + pad + gap) / char_w - tag_chars - 2.0;
-    format!("{budget:.0}").parse::<usize>().unwrap_or(8).max(8)
-}
-
-/// The journal panel: the header and the log lines, each with its
-/// coloured tag.
-#[must_use]
-pub fn journal_panel(s: &Snapshot, width: Pixels, sc: Scale) -> impl IntoElement {
-    let keep = keep_budget(s, width, sc);
-    div()
-        .flex()
-        .flex_col()
-        .gap(sc.px(6.0))
-        .bg(PANEL_BG)
-        .border_1()
-        .border_color(PANEL_BORDER)
-        .rounded(sc.px(f32::from(PANEL_RADIUS)))
-        .p(sc.px(f32::from(PANEL_PADDING)))
-        .overflow_hidden()
-        .flex_grow(1.0)
-        .child(Lb::new(t_in("log.title", crate::strings::locale())))
-        .child(
-            div()
-                .font(font(MONO_FONT))
-                .text_size(sc.txt(12.0))
-                .line_height(sc.px(16.0))
-                .flex()
-                .flex_col()
-                .gap(sc.px(5.0))
-                .overflow_hidden()
-                .children(s.log.iter().map(|row| {
-                    div()
-                        .flex()
-                        .flex_row()
-                        .gap(sc.px(4.0))
-                        .child(
-                            div()
-                                .text_color(row.color)
-                                .whitespace_nowrap()
-                                .child(SharedString::from(format!("[{}]", row.tag)))
-                        )
-                        .child(
-                            div()
-                                .flex_grow(1.0)
-                                .min_w(px(0.0))
-                                .overflow_hidden()
-                                .whitespace_nowrap()
-                                .text_ellipsis()
-                                .text_color(JOURNAL_TEXT)
-                                .child(SharedString::from(head_cut(&row.message, keep)))
-                        )
-                }))
-        )
-}
-
-/// The right column: updates on top, the endpoint rows in the middle,
-/// and the journal filling the rest.
-#[must_use]
-pub fn side_column(s: &Snapshot, width: Pixels, sc: Scale) -> impl IntoElement {
-    div()
-        .flex()
-        .flex_col()
-        .gap(sc.px(f32::from(crate::theme::COLUMN_GAP)))
-        .child(updates_panel(s, sc))
-        .child(api_panel(s, sc))
-        .child(journal_panel(s, width, sc))
-}
-
 #[cfg(test)]
 mod tests {
-    #[test]
-    fn the_journal_keeps_the_tail_and_drops_the_head() {
-        assert_eq!(super::head_cut("abcdefghij", 3), "…hij");
-        assert_eq!(super::head_cut("abc", 5), "abc");
-        assert_eq!(super::head_cut("ab", 2), "ab");
-    }
     use super::{pending_count, update_view};
     use crate::{
         snapshot::{UpdateKind, UpdateRow},

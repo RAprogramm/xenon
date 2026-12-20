@@ -1,28 +1,24 @@
 // SPDX-FileCopyrightText: 2026 RAprogramm <andrey.rozanov.vl@gmail.com>
 // SPDX-License-Identifier: MIT
 
-//! The specialists panel: the NPU header with its counter, the four
-//! presets, and the category rows with their chips.
+//! The category rows: their view data, the fleet grouping behind them,
+//! and the row view with its endpoint hints and chips.
 
-use std::{collections::HashSet, rc::Rc};
+use std::rc::Rc;
 
-use gpui::{Div, FontWeight, IntoElement, ParentElement, SharedString, Styled, div, font, px};
+use gpui::{Div, FontWeight, ParentElement, SharedString, Styled, div, font, px};
 use xenon::{
     fleet::{FleetModel, FleetState},
     model_catalog,
     model_catalog::Task
 };
 
-use super::Scale;
 use crate::{
-    actions::{self, Action, join_npu, split_npu},
-    snapshot::Snapshot,
+    actions::{self, Action, join_npu},
     strings::{Locale, t_in},
-    theme::{
-        CHIP_ON_BG, DIM, GPU, MONO_FONT, MONO_SIZE, MUTED, NPU, PANEL_BG, PANEL_BORDER,
-        PANEL_PADDING, PANEL_RADIUS, TEXT
-    },
-    widgets::{Chip, Lb, PressedButton}
+    theme::{DIM, MONO_FONT, MONO_SIZE, MUTED, NPU, PANEL_BORDER, TEXT},
+    views::Scale,
+    widgets::Chip
 };
 
 /// One specialist chip: the name and where the model sits.
@@ -73,7 +69,7 @@ const CATEGORY_TASKS: [&[Task]; 8] = [
 ];
 
 /// Whether a model sits on disk or runs.
-const fn loaded(state: FleetState) -> bool {
+pub(super) const fn loaded(state: FleetState) -> bool {
     matches!(state, FleetState::Running | FleetState::Installed)
 }
 
@@ -113,102 +109,6 @@ pub fn categories(fleet: &[FleetModel], locale: Locale) -> Vec<Category> {
         .collect()
 }
 
-/// The largest model of one task, when the fleet carries any. The «Всё»
-/// preset skips it, the way the mockup skips the heavy ASR/TTS variant.
-fn largest_of(fleet: &[FleetModel], task: Task) -> Option<String> {
-    fleet
-        .iter()
-        .filter(|model| model.serves(task))
-        .max_by(|a, b| {
-            let size = |model: &&FleetModel| {
-                model_catalog::info(&model.name).map_or(0.0, |info| info.gib)
-            };
-            size(a).total_cmp(&size(b))
-        })
-        .map(|model| model.name.clone())
-}
-
-/// The four presets: everything off, the voice pair, the RAG stack, and
-/// everything but the largest ASR/TTS variant.
-#[must_use]
-pub fn presets(fleet: &[FleetModel], locale: Locale) -> Vec<(String, Vec<String>)> {
-    let names: Vec<String> = fleet
-        .iter()
-        .filter(|model| model.device == xenon::model_catalog::Device::Npu)
-        .map(|model| model.name.clone())
-        .collect();
-    let voice: Vec<String> = names
-        .iter()
-        .filter(|name| {
-            model_catalog::info(name).is_some_and(|info| {
-                info.serves(Task::SpeechToText) || info.serves(Task::TextToSpeech)
-            })
-        })
-        .cloned()
-        .collect();
-    let rag: Vec<String> = names
-        .iter()
-        .filter(|name| {
-            model_catalog::info(name).is_some_and(|info| {
-                info.serves(Task::Embedding)
-                    || info.serves(Task::Rerank)
-                    || info.serves(Task::Moderation)
-                    || info.serves(Task::Guard)
-            })
-        })
-        .cloned()
-        .collect();
-    let heaviest: HashSet<String> = [Task::SpeechToText, Task::TextToSpeech]
-        .iter()
-        .filter_map(|task| largest_of(fleet, *task))
-        .collect();
-    let all: Vec<String> = names
-        .iter()
-        .filter(|name| !heaviest.contains(*name))
-        .cloned()
-        .collect();
-    vec![
-        (t_in("preset.off", locale), vec![]),
-        (t_in("preset.voice", locale), voice),
-        (t_in("preset.rag", locale), rag),
-        (t_in("preset.all", locale), all),
-    ]
-}
-
-/// The selection after one chip click: turning a model off drops it;
-/// turning it on also drops the other variant of the same speech task,
-/// the way ASR and TTS run one at a time.
-#[must_use]
-pub fn exclusion_toggle<S: std::hash::BuildHasher + Clone>(
-    current: &HashSet<String, S>,
-    id: &str,
-    fleet: &[FleetModel]
-) -> HashSet<String, S> {
-    let mut next = (*current).clone();
-    if !next.insert(id.to_string()) {
-        next.remove(id);
-        return next;
-    }
-    let Some(model) = fleet.iter().find(|candidate| candidate.name == id) else {
-        return next;
-    };
-    let task = if model.serves(Task::SpeechToText) {
-        Some(Task::SpeechToText)
-    } else if model.serves(Task::TextToSpeech) {
-        Some(Task::TextToSpeech)
-    } else {
-        None
-    };
-    if let Some(task) = task {
-        next.retain(|name| {
-            !fleet
-                .iter()
-                .any(|other| other.name == *name && other.name != id && other.serves(task))
-        });
-    }
-    next
-}
-
 /// Splits the endpoint hint at its separators, one endpoint per line, so
 /// the middle dot never dangles at the end of a wrapped line.
 fn ep_lines(ep: &str) -> Vec<String> {
@@ -222,9 +122,9 @@ fn ep_lines(ep: &str) -> Vec<String> {
 /// One category row: the label and endpoint beside the chip grid. The
 /// label column keeps its share of the row width. Every chip writes the
 /// NPU selection it asks for when clicked.
-fn category_row(
+pub(super) fn category_row(
     category: &Category,
-    current: &HashSet<String>,
+    current: &std::collections::HashSet<String>,
     fleet: &[FleetModel],
     sc: Scale
 ) -> Div {
@@ -287,7 +187,8 @@ fn category_row(
                                 active: chip.on,
                                 size: sc.txt(f32::from(MONO_SIZE)),
                                 on_click: Rc::new(move |_, _, _| {
-                                    let next = exclusion_toggle(&current, &id, &fleet);
+                                    let next =
+                                        super::selection::exclusion_toggle(&current, &id, &fleet);
                                     actions::run(Action::SetField {
                                         key:   "halogen_npu_models".to_string(),
                                         value: join_npu(&next)
@@ -299,107 +200,14 @@ fn category_row(
         )
 }
 
-/// The specialists panel: the header with the loaded counter and the
-/// note, the preset row, and the category rows.
-#[must_use]
-pub fn specialists_panel(s: &Snapshot, sc: Scale) -> impl IntoElement {
-    let locale = crate::strings::locale();
-    let npu: Vec<&FleetModel> = s
-        .fleet
-        .iter()
-        .filter(|model| model.device == xenon::model_catalog::Device::Npu)
-        .collect();
-    let loaded_count = npu.iter().filter(|model| loaded(model.state)).count();
-    let header = t_in("spec.header", locale)
-        .replace("%n%", &loaded_count.to_string())
-        .replace("%m%", &npu.len().to_string());
-    let cats = categories(&s.fleet, locale);
-    let presets = presets(&s.fleet, locale);
-    let current = split_npu(s.config.halogen_npu_models.as_deref().unwrap_or(""));
-    let opacity = if s.status.model.is_some() { 1.0 } else { 0.45 };
-    div()
-        .flex()
-        .flex_col()
-        .gap(sc.px(8.0))
-        .bg(PANEL_BG)
-        .border_1()
-        .border_color(PANEL_BORDER)
-        .rounded(sc.px(f32::from(PANEL_RADIUS)))
-        .p(sc.px(f32::from(PANEL_PADDING)))
-        .overflow_hidden()
-        .flex_grow(1.0)
-        .min_h(px(0.0))
-        .child(
-            div()
-                .flex()
-                .flex_row()
-                .items_center()
-                .justify_between()
-                .gap(sc.px(10.0))
-                .child(
-                    div()
-                        .flex()
-                        .flex_col()
-                        .gap(sc.px(1.0))
-                        .child(Lb::new(header))
-                        .child(
-                            div()
-                                .text_size(sc.txt(12.0))
-                                .text_color(MUTED)
-                                .child(SharedString::from(t_in("spec.note", locale)))
-                        )
-                )
-                .child(
-                    div()
-                        .flex()
-                        .flex_row()
-                        .flex_wrap()
-                        .justify_end()
-                        .gap(sc.px(6.0))
-                        .children(presets.iter().map(|(label, names)| {
-                            let names: HashSet<String> = names.iter().cloned().collect();
-                            PressedButton::new(label.clone())
-                                .size(sc.txt(13.0))
-                                .weight(FontWeight::SEMIBOLD)
-                                .pad_x(sc.px(12.0))
-                                .accent(GPU)
-                                .on_bg(CHIP_ON_BG)
-                                .on_fg(TEXT)
-                                .on_click(move |_, _, _| {
-                                    actions::run(Action::SetField {
-                                        key:   "halogen_npu_models".to_string(),
-                                        value: join_npu(&names)
-                                    });
-                                })
-                        }))
-                )
-        )
-        .child(
-            div()
-                .flex()
-                .flex_col()
-                .gap(sc.px(4.0))
-                .flex_grow(1.0)
-                .min_h(px(0.0))
-                .overflow_hidden()
-                .opacity(opacity)
-                .children(
-                    cats.iter()
-                        .map(|category| category_row(category, &current, &s.fleet, sc))
-                )
-        )
-}
-
 #[cfg(test)]
 mod tests {
-    use std::collections::HashSet;
-
     use xenon::{
         fleet::{FleetModel, FleetState},
         model_catalog::{Device, Task}
     };
 
-    use super::{categories, exclusion_toggle, presets};
+    use super::categories;
     use crate::strings::Locale;
 
     fn model(name: &str, tasks: Vec<Task>, state: FleetState) -> FleetModel {
@@ -466,40 +274,6 @@ mod tests {
             .find(|c| c.label == "Модерация")
             .expect("moderation");
         assert!(moderation.chips[0].on);
-    }
-
-    #[test]
-    fn the_presets_split_voice_rag_and_everything_but_the_heaviest() {
-        let presets = presets(&fleet(), Locale::Russian);
-        assert_eq!(presets[0].1.len(), 0);
-        assert_eq!(presets[1].0, "Голос");
-        assert_eq!(presets[1].1.len(), 4);
-        assert_eq!(presets[2].0, "RAG");
-        assert_eq!(presets[2].1.len(), 2);
-        let all = &presets[3].1;
-        assert!(!all.contains(&"qwen3-asr-1.7b".to_string()));
-        assert!(!all.contains(&"qwen3-tts-1.7b-customvoice".to_string()));
-        assert!(all.contains(&"qwen3-asr-0.6b".to_string()));
-    }
-
-    #[test]
-    fn selecting_an_asr_model_drops_the_other_asr_variant() {
-        let fleet = fleet();
-        let current: HashSet<String> = HashSet::from(["qwen3-tts-0.6b-customvoice".to_string()]);
-        let next = exclusion_toggle(&current, "qwen3-asr-0.6b", &fleet);
-        assert!(next.contains("qwen3-asr-0.6b"));
-        assert!(next.contains("qwen3-tts-0.6b-customvoice"));
-        let both = exclusion_toggle(&next, "qwen3-asr-1.7b", &fleet);
-        assert!(both.contains("qwen3-asr-1.7b"));
-        assert!(!both.contains("qwen3-asr-0.6b"));
-    }
-
-    #[test]
-    fn clicking_a_loaded_chip_turns_it_off() {
-        let fleet = fleet();
-        let current: HashSet<String> = HashSet::from(["qwen3-embedding-0.6b".to_string()]);
-        let next = exclusion_toggle(&current, "qwen3-embedding-0.6b", &fleet);
-        assert!(next.is_empty());
     }
 
     #[test]

@@ -1,0 +1,73 @@
+// SPDX-FileCopyrightText: 2026 RAprogramm <andrey.rozanov.vl@gmail.com>
+// SPDX-License-Identifier: MIT
+
+//! The main model panel: the header, the KV presets, the three toggles,
+//! and the grid of big model cards.
+
+use gpui::{IntoElement, ParentElement, SharedString, Styled, div, font};
+
+use crate::{
+    snapshot::Snapshot,
+    strings::t_in,
+    theme::{MONO_FONT, MUTED, PANEL_BG, PANEL_BORDER, PANEL_PADDING, PANEL_RADIUS},
+    views::Scale,
+    widgets::Lb
+};
+
+pub mod card;
+pub mod controls;
+
+use card::card_grid;
+pub use card::{ModelCard, model_cards};
+use controls::control_row;
+pub use controls::{KvOption, Toggle, kv_options, toggles};
+
+/// The main model panel: the header row with the KV presets and the
+/// toggles, then the grid of model cards.
+#[must_use]
+pub fn models_panel(s: &Snapshot, sc: Scale) -> impl IntoElement {
+    let locale = crate::strings::locale();
+    let kv_active = s
+        .status
+        .kv_pool_positions
+        .or(s.config.halogen_kv_pool_positions);
+    let subtitle = t_in("models.sub", locale).replace("%port%", &s.status.port.to_string());
+    let kv = kv_options(kv_active);
+    let engine = toggles(&s.config, locale);
+    let cards = model_cards(&s.fleet, s.kpis.decode, locale);
+    div()
+        .flex()
+        .flex_col()
+        .gap(sc.px(10.0))
+        .flex_none()
+        .bg(PANEL_BG)
+        .border_1()
+        .border_color(PANEL_BORDER)
+        .rounded(sc.px(f32::from(PANEL_RADIUS)))
+        .p(sc.px(f32::from(PANEL_PADDING)))
+        .overflow_hidden()
+        .child(
+            div()
+                .flex()
+                .flex_row()
+                .items_center()
+                .justify_between()
+                .gap(sc.px(10.0))
+                .child(
+                    div()
+                        .flex()
+                        .flex_col()
+                        .gap(sc.px(1.0))
+                        .child(Lb::new(t_in("models.header", locale)))
+                        .child(
+                            div()
+                                .font(font(MONO_FONT))
+                                .text_size(sc.txt(12.0))
+                                .text_color(MUTED)
+                                .child(SharedString::from(subtitle))
+                        )
+                )
+                .child(control_row(&kv, &engine, sc))
+        )
+        .child(card_grid(&cards, sc))
+}
