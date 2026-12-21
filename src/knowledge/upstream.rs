@@ -172,6 +172,24 @@ pub async fn refresh(config: &Config, now: u64) -> AppResult<RefreshReport> {
     })
 }
 
+/// Refresh the stored research when the settings keep it on and the facts
+/// are older than the freshness window.
+///
+/// The `None` answer means nothing ran: the research is off, or the stored
+/// facts are fresh. The callers that report the run themselves keep their
+/// own gating; the silent callers — the update table — use this one.
+///
+/// # Errors
+///
+/// Returns an error when the official sources cannot be read or the state
+/// files cannot be written.
+pub async fn refresh_if_stale(config: &Config, now: u64) -> AppResult<Option<RefreshReport>> {
+    if !enabled(config) || !is_stale(now) {
+        return Ok(None);
+    }
+    Ok(Some(refresh(config, now).await?))
+}
+
 /// Fold the live read into the stored base, keeping what was learned.
 ///
 /// An entry the upstream still serves keeps its first-seen stamp and its
@@ -639,5 +657,13 @@ mod tests {
         assert!(!enabled(&config_with(Some(false))));
         assert!(enabled(&config_with(Some(true))));
         assert!(enabled(&config_with(None)));
+    }
+
+    #[tokio::test]
+    async fn the_stale_refresh_stays_off_when_the_research_is_disabled() {
+        let report = refresh_if_stale(&config_with(Some(false)), u64::MAX)
+            .await
+            .expect("a disabled research never fails");
+        assert!(report.is_none(), "a disabled research reads nothing");
     }
 }

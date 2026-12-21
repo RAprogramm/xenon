@@ -128,7 +128,8 @@ async fn bootstrap(config: &Config, lowvram: bool, yes: bool) -> AppResult<()> {
 /// current, or changed upstream — and the NPU models the configuration
 /// names are listed with their disk state. Models that are not installed
 /// are not listed: the command reports the machine, not the catalog.
-/// Nothing is downloaded or replaced.
+/// Nothing is downloaded or replaced. The local upstream research refreshes
+/// here when its facts grew stale, so the notes the table shows are current.
 ///
 /// # Errors
 ///
@@ -150,11 +151,14 @@ pub async fn update(config: &Config) -> AppResult<()> {
     let npu_ids = configured_npu_ids(config);
     let spin = crate::cli::spinner::Spinner::stepped(
         "Refreshing the registry...",
-        (installed.len() + 2 + npu_ids.len()) as u64
+        (installed.len() + 3 + npu_ids.len()) as u64
     );
     let registry = refresh().await?;
     spin.advance();
     spin.stage("Reading the machine state...");
+    spin.advance();
+    spin.stage("Updating the upstream research...");
+    refresh_upstream_research(config).await;
     spin.advance();
     let mut table = Table::new();
     table
@@ -335,6 +339,23 @@ async fn npu_model_rows(
             Cell::new(id.clone()).fg(Color::White),
             Cell::new(state).fg(color),
         ]);
+    }
+}
+
+/// Refresh the local upstream research when its facts grew stale.
+///
+/// The update table reads the research notes from the local copy, so the
+/// copy refreshes before the row is built. A failed refresh is a warning:
+/// the table still answers with the notes the last run stored.
+async fn refresh_upstream_research(config: &Config) {
+    use std::time::{SystemTime, UNIX_EPOCH};
+    let now = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_or(0, |since| since.as_secs());
+    if let Err(error) = crate::knowledge::upstream::refresh_if_stale(config, now).await {
+        crate::cli::output::warn(&format!(
+            "The upstream research did not update: {error} — the stored notes stay."
+        ));
     }
 }
 
