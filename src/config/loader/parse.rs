@@ -3,7 +3,7 @@
 
 //! Strict KEY=value parsing of config.env lines.
 
-use std::{collections::HashSet, fs, path::Path};
+use std::{collections::HashSet, path::Path};
 
 use crate::{
     cli::output::warn,
@@ -95,15 +95,7 @@ pub fn parse_config_env<F>(path: &Path, lookup: F, policy: LinePolicy) -> AppRes
 where
     F: Fn(&str) -> Option<String>
 {
-    let content = fs::read_to_string(path).map_err(|e| {
-        if e.kind() == std::io::ErrorKind::NotFound {
-            AppError::ConfigNotFound {
-                path: path.display().to_string()
-            }
-        } else {
-            AppError::from(e)
-        }
-    })?;
+    let content = super::read_env_file(path)?;
     let allowed: HashSet<&str> = all_keys().into_iter().collect();
     let path_text = path.display().to_string();
     let mut config = Config {

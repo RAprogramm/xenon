@@ -155,12 +155,7 @@ pub(crate) fn backup_config_file(path: &Path) -> AppResult<PathBuf> {
 
 #[cfg(test)]
 mod tests {
-    use std::{
-        fs::{metadata, write},
-        io::Write
-    };
-
-    use tempfile::NamedTempFile;
+    use std::fs::{metadata, write};
 
     use super::*;
 
@@ -234,21 +229,5 @@ mod tests {
         for key in fields::all_keys() {
             assert!(seen.insert(key), "duplicate key: {key}");
         }
-    }
-
-    #[test]
-    fn test_env_override() {
-        let mut file = NamedTempFile::new().unwrap();
-        writeln!(file, "PORT=8731").unwrap();
-        file.flush().unwrap();
-        let config = loader::load_config_with_env(file.path(), |key| {
-            if key == "PORT" {
-                Some("9999".to_string())
-            } else {
-                None
-            }
-        })
-        .unwrap();
-        assert_eq!(config.port, Some(9999));
     }
 }

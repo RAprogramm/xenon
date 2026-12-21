@@ -3,10 +3,7 @@
 
 //! Editing config.env keys and generating API keys.
 
-use std::{
-    fs,
-    path::{Path, PathBuf}
-};
+use std::path::{Path, PathBuf};
 
 use crate::{
     config::{Config, backup_config_file, fields::try_set_all},
@@ -47,15 +44,7 @@ pub fn set_config_field(config: &mut Config, key: &str, value: &str, path: &str)
 /// Returns an error when the operation fails.
 pub fn rewrite_config_key(path: &Path, key: &str, value: &str) -> AppResult<PathBuf> {
     let key = key.to_ascii_uppercase();
-    let content = fs::read_to_string(path).map_err(|e| {
-        if e.kind() == std::io::ErrorKind::NotFound {
-            AppError::ConfigNotFound {
-                path: path.display().to_string()
-            }
-        } else {
-            AppError::from(e)
-        }
-    })?;
+    let content = super::read_env_file(path)?;
     let backup_path = backup_config_file(path)?;
     let mut new_content = String::with_capacity(content.len() + key.len() + value.len() + 10);
     let mut seen = false;
@@ -96,15 +85,7 @@ pub fn rewrite_config_key(path: &Path, key: &str, value: &str) -> AppResult<Path
 ///
 /// Returns an error when the file cannot be read or written.
 pub fn remove_config_key(path: &Path, key: &str) -> AppResult<PathBuf> {
-    let content = fs::read_to_string(path).map_err(|e| {
-        if e.kind() == std::io::ErrorKind::NotFound {
-            AppError::ConfigNotFound {
-                path: path.display().to_string()
-            }
-        } else {
-            AppError::from(e)
-        }
-    })?;
+    let content = super::read_env_file(path)?;
     let backup_path = backup_config_file(path)?;
     let key = key.to_ascii_uppercase();
     let prefix = format!("{key}=");
