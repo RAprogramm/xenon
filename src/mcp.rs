@@ -13,7 +13,6 @@ pub mod client;
 
 use std::sync::Arc;
 
-use base64::Engine;
 use fleet_models::catalog::{FLEET, Task};
 use rmcp::{
     handler::server::{router::tool::ToolRouter, wrapper::Parameters},
@@ -26,9 +25,6 @@ use rmcp::{
 use serde::{Deserialize, Serialize};
 
 use crate::{config::Config, error::AppError, knowledge};
-
-/// The base64 alphabet the audio and image payloads ride in.
-const BASE64: base64::engine::GeneralPurpose = base64::engine::general_purpose::STANDARD;
 
 /// The server of the model fleet.
 #[derive(Debug, Clone)]
@@ -169,6 +165,13 @@ impl FleetServer {
                 entry.description
             ));
         }
+        lines.push(String::new());
+        lines.push(format!(
+            "Every row is a thin wrapper over the OpenAI-shaped API at {}. Code can \
+             call those routes directly — in loops, batches and pipelines — instead of \
+             making one tool call at a time.",
+            self.local.base_url()
+        ));
         lines.join("\n")
     }
 
@@ -199,16 +202,18 @@ impl FleetServer {
             .and_then(|data| data.first())
             .and_then(|first| first.get("b64_json"))
             .and_then(serde_json::Value::as_str);
-        if let Some(png) = encoded {
-            content.push(ContentBlock::image(png, "image/png"));
+        match encoded {
+            Some(png) => content.push(ContentBlock::image(png, "image/png")),
+            None => content.push(ContentBlock::text(
+                "The server answered without an image.".to_string()
+            ))
         }
-        content.push(ContentBlock::json(payload)?);
         Ok(CallToolResult::success(content))
     }
 
     /// Speak a text out loud.
     #[tool(
-        description = "Speak a text out loud with Qwen3-TTS CustomVoice (nine preset voices, about two and a half minutes a call). Use when the user asks to say, read aloud or voice something, or to hear a reply. The answer carries the WAV audio itself."
+        description = "Speak a text out loud with Qwen3-TTS CustomVoice (nine preset voices, about two and a half minutes a call). Use when the user asks to say, read aloud or voice something, or to hear a reply. The answer carries the path of the WAV file written on this machine; play or forward that file, it never rides the context."
     )]
     pub async fn speak(
         &self,
@@ -225,14 +230,23 @@ impl FleetServer {
             .post_json_bytes("/v1/audio/speech", &body)
             .await
             .map_err(|error| tool_error("the speech model refused", &error, &body))?;
-        let encoded = BASE64.encode(&audio);
-        Ok(CallToolResult::success(vec![
-            ContentBlock::audio(encoded, "audio/wav"),
-            ContentBlock::text(format!(
-                "{} bytes of WAV audio are attached; play them or write them to a .wav file.",
-                audio.len()
-            )),
-        ]))
+        let nanos = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap_or_default()
+            .as_nanos();
+        let path =
+            std::env::temp_dir().join(format!("xenon-speak-{}-{nanos}.wav", std::process::id()));
+        std::fs::write(&path, &audio).map_err(|error| {
+            rmcp::ErrorData::internal_error(
+                format!("the speech was rendered but the file could not be written: {error}"),
+                None
+            )
+        })?;
+        Ok(CallToolResult::success(vec![ContentBlock::text(format!(
+            "The speech of {} characters was written to {} — play the file or send it on.",
+            request.text.chars().count(),
+            path.display()
+        ))]))
     }
 
     /// Transcribe a WAV recording.
@@ -407,8 +421,19 @@ impl rmcp::ServerHandler for FleetServer {
 }
 
 /// The error a tool answers with when the server refuses the task.
+///
+/// The request rides along for the debugging eye, truncated: a long prompt
+/// or a base64 payload must not blow the error back into the context.
 fn tool_error(what: &str, error: &AppError, request: &serde_json::Value) -> rmcp::ErrorData {
-    rmcp::ErrorData::internal_error(format!("{what}: {error}. The request was {request}"), None)
+    let echoed = serde_json::to_string(request).unwrap_or_default();
+    let limit = 200;
+    let echoed = if echoed.chars().count() > limit {
+        let head: String = echoed.chars().take(limit).collect();
+        format!("{head}…")
+    } else {
+        echoed
+    };
+    rmcp::ErrorData::internal_error(format!("{what}: {error}. The request was {echoed}"), None)
 }
 
 /// Serve the fleet over the standard streams, the way an MCP client spawns
@@ -435,7 +460,18 @@ pub async fn run(config: &Config) -> crate::error::AppResult<()> {
 
 #[cfg(test)]
 mod tests {
+    use std::{
+        env::temp_dir,
+        fs::{create_dir_all, remove_file, write},
+        thread::spawn
+    };
+
+    use base64::Engine;
+
     use super::*;
+
+    /// The base64 alphabet the tests check payloads against.
+    const BASE64: base64::engine::GeneralPurpose = base64::engine::general_purpose::STANDARD;
 
     /// A server that answers the routes the tools call, on a free port.
     struct MockServer {
@@ -447,7 +483,7 @@ mod tests {
             let listener =
                 std::net::TcpListener::bind("127.0.0.1:0").expect("a free port for the mock");
             let port = listener.local_addr().expect("the bound address").port();
-            std::thread::spawn(move || {
+            spawn(move || {
                 for stream in listener.incoming().flatten() {
                     answer(stream);
                 }
@@ -508,7 +544,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn the_image_tool_routes_to_the_image_model() {
+    async fn the_image_tool_returns_one_image_and_no_base64_json() {
         let server = MockServer::start();
         let reply = server_at(server.port)
             .generate_image(Parameters(ImageRequest {
@@ -517,12 +553,21 @@ mod tests {
             }))
             .await
             .expect("the image tool answers");
+        let images = reply
+            .content
+            .iter()
+            .filter(|block| block.as_image().is_some())
+            .count();
+        assert_eq!(images, 1, "exactly one image block");
         let text = format!("{reply:?}");
-        assert!(text.contains("b64_json"), "{text}");
+        assert!(
+            !text.contains("b64_json"),
+            "the base64 is not repeated: {text}"
+        );
     }
 
     #[tokio::test]
-    async fn the_speech_tool_returns_audio_content() {
+    async fn the_speech_tool_writes_the_wav_to_disk_and_returns_its_path() {
         let server = MockServer::start();
         let reply = server_at(server.port)
             .speak(Parameters(SpeakRequest {
@@ -531,21 +576,68 @@ mod tests {
             }))
             .await
             .expect("the speech tool answers");
-        let text = format!("{reply:?}");
+        let path = reply
+            .content
+            .iter()
+            .filter_map(|block| block.as_text())
+            .map(|text| text.text.clone())
+            .find_map(|text| {
+                text.split_whitespace()
+                    .find(|word| {
+                        word.starts_with('/') && word.to_ascii_lowercase().ends_with(".wav")
+                    })
+                    .map(str::to_string)
+            })
+            .expect("the answer names the wav file");
         assert!(
-            text.contains("Audio("),
-            "the audio content is attached: {text}"
+            std::path::Path::new(&path).exists(),
+            "the wav file is on disk at {path}"
         );
-        assert!(text.contains(&BASE64.encode(b"mock-wav-bytes")), "{text}");
+        let text = format!("{reply:?}");
+        assert!(!text.contains("Audio("), "no audio block rides the context");
+        assert!(
+            !text.contains(&BASE64.encode(b"mock-wav-bytes")),
+            "no audio bytes ride the context: {text}"
+        );
+        let _ = std::fs::remove_file(&path);
+    }
+
+    #[test]
+    fn the_tool_error_echo_of_a_request_stays_short() {
+        let error = AppError::Generic {
+            message: "the server refused".to_string()
+        };
+        let huge = serde_json::json!({"prompt": "x".repeat(5000)});
+        let data = tool_error("the image model refused", &error, &huge);
+        let message = format!("{data:?}");
+        assert!(
+            message.len() < 400,
+            "the echo stays short: {}",
+            message.len()
+        );
+    }
+
+    #[tokio::test]
+    async fn the_fleet_tool_names_the_http_address() {
+        let server = MockServer::start();
+        let fleet = server_at(server.port).fleet(Parameters(Nothing {})).await;
+        assert!(
+            fleet.contains(&format!("http://127.0.0.1:{}", server.port)),
+            "the address is named: {fleet}"
+        );
+        assert!(
+            fleet.to_ascii_lowercase().contains("code"),
+            "the code hint is there: {fleet}"
+        );
     }
 
     #[tokio::test]
     async fn the_transcription_tool_reads_a_file() {
         let server = MockServer::start();
-        let dir = std::env::temp_dir().join(format!("xenon-mcp-{}", std::process::id()));
-        std::fs::create_dir_all(&dir).expect("the work dir");
+        let dir = temp_dir().join(format!("xenon-mcp-{}", std::process::id()));
+        create_dir_all(&dir).expect("the work dir");
         let recording = dir.join("test.wav");
-        std::fs::write(&recording, b"RIFFmock").expect("the recording");
+        write(&recording, b"RIFFmock").expect("the recording");
         let reply = server_at(server.port)
             .transcribe(Parameters(TranscribeRequest {
                 path:     recording.to_string_lossy().to_string(),
@@ -553,7 +645,7 @@ mod tests {
             }))
             .await
             .expect("the transcription tool answers");
-        let _ = std::fs::remove_file(&recording);
+        let _ = remove_file(&recording);
         assert!(format!("{reply:?}").contains("mock transcript"));
     }
 

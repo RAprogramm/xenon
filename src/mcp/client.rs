@@ -7,7 +7,7 @@
 //! and answers with the JSON the server produces, so the tools stay thin
 //! and the server keeps being the one that runs the models.
 
-use std::time::Duration;
+use std::{fs::read, time::Duration};
 
 use serde_json::Value;
 
@@ -69,7 +69,7 @@ impl LocalServer {
         recording: &std::path::Path,
         language: Option<&str>
     ) -> AppResult<Value> {
-        let content = std::fs::read(recording)?;
+        let content = read(recording)?;
         let mut body = multipart("model", model, "audio.wav", "audio/wav", &content);
         if let Some(language) = language {
             body.extend_from_slice(format!("--{MULTIPART_BOUNDARY}\r\n").as_bytes());
@@ -130,8 +130,15 @@ impl LocalServer {
         Ok(response.bytes().await?.to_vec())
     }
 
+    /// The base address of the local server, the door an agent's code can
+    /// call the routes through.
+    #[must_use]
+    pub fn base_url(&self) -> String {
+        format!("http://127.0.0.1:{}", self.port)
+    }
+
     /// The address of one route on the local server.
     fn address(&self, route: &str) -> String {
-        format!("http://127.0.0.1:{}{route}", self.port)
+        format!("{}{route}", self.base_url())
     }
 }
