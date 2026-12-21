@@ -124,7 +124,11 @@ pub fn hardware_column(
     let power_label = t_in("stat.power", locale);
     let temp_label = t_in("stat.temp", locale);
     let models_label = t_in("stat.models", locale);
-    let gpu_values = gpu_stat_values(telemetry.as_ref(), locale);
+    let mut gpu_values = gpu_stat_values(telemetry.as_ref(), locale);
+    gpu_values[0] = s.gpu_clock.map_or_else(
+        || "—".to_string(),
+        |value| format!("{} {}", fmt(value, 0), t_in("unit.mhz", locale))
+    );
     let gpu_stats = [
         (clock_label.as_str(), gpu_values[0].clone()),
         (power_label.as_str(), gpu_values[1].clone()),

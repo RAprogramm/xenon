@@ -50,6 +50,26 @@ pub fn cpu_temp_c() -> Option<f64> {
     None
 }
 
+/// The GPU core clock in MHz, from the amdgpu hwmon's `freq1_input`.
+#[must_use]
+pub fn gpu_clock_mhz() -> Option<f64> {
+    let entries = fs::read_dir(Path::new("/sys/class/hwmon")).ok()?;
+    for entry in entries.flatten() {
+        let name = fs::read_to_string(entry.path().join("name"))
+            .map_or_else(|_| String::new(), |text| text.trim().to_string());
+        if name != "amdgpu" {
+            continue;
+        }
+        if let Some(hz) = fs::read_to_string(entry.path().join("freq1_input"))
+            .ok()
+            .and_then(|text| text.trim().parse::<f64>().ok())
+        {
+            return Some(hz / 1_000_000.0);
+        }
+    }
+    None
+}
+
 /// The busy share of all cores in 0.0–1.0, from the delta between the
 /// previous call and this one. The first call of a thread answers `None`:
 /// one sample carries no rate.

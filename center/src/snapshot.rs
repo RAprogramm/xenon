@@ -180,6 +180,8 @@ pub struct Snapshot {
     pub cpu_clock: Option<f64>,
     pub cpu_temp:  Option<f64>,
     pub cpu_busy:  Option<f64>,
+    /// The GPU core clock in MHz, from the amdgpu hwmon.
+    pub gpu_clock: Option<f64>,
     /// The theme the views paint with: the mockup palette, or the
     /// desktop colors palette when a shell wrote one.
     pub theme:    Theme
@@ -502,6 +504,7 @@ pub async fn build() -> AppResult<Snapshot> {
         cpu_clock: crate::sensors::cpu_clock_mhz(),
         cpu_temp:  crate::sensors::cpu_temp_c(),
         cpu_busy:  crate::sensors::cpu_busy(),
+        gpu_clock: crate::sensors::gpu_clock_mhz(),
         theme
     })
 }

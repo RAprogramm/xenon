@@ -101,6 +101,7 @@ mod tests {
             cpu_clock: None,
             cpu_temp:  None,
             cpu_busy:  None,
+            gpu_clock: None,
             theme:     crate::theme::Theme::default()
         }
     }
