@@ -95,6 +95,22 @@ pub async fn post_json_ok(
     Ok(response.status().is_success())
 }
 
+/// The text of the first choice a chat completion answers with, empty when
+/// the answer carries none.
+///
+/// # Errors
+///
+/// Returns an error when the response is an error status or its body is not
+/// valid JSON.
+pub async fn chat_content(response: reqwest::Response) -> AppResult<String> {
+    let payload: serde_json::Value = response.error_for_status()?.json().await?;
+    Ok(payload
+        .pointer("/choices/0/message/content")
+        .and_then(serde_json::Value::as_str)
+        .unwrap_or_default()
+        .to_string())
+}
+
 /// The id of the first model the server reports on `/v1/models`.
 ///
 /// The answer is `None` when the server does not answer successfully or names

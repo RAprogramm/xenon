@@ -513,12 +513,7 @@ impl Session {
             "chat_template_kwargs": {"enable_thinking": think}
         });
         let response = post(&client, &url, &self.api_key, &body).await?;
-        let payload: serde_json::Value = response.error_for_status()?.json().await?;
-        Ok(payload
-            .pointer("/choices/0/message/content")
-            .and_then(serde_json::Value::as_str)
-            .unwrap_or_default()
-            .to_string())
+        crate::http::chat_content(response).await
     }
 
     /// Render the text and stream the audio into the player as it is made.

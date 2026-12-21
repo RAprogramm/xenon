@@ -23,7 +23,7 @@ use crate::{
     cli::output::warn,
     config::Config,
     error::AppResult,
-    http::{client_with_timeout, get},
+    http::{chat_content, client_with_timeout, get},
     registry::upstream::{
         NPU_REPO_PREFIX, UpstreamNpu, account_repos, fetch_npu, fetch_site, repo_card, repo_gib
     },
@@ -468,13 +468,7 @@ async fn ask_analyst(
     if !api_key.is_empty() {
         request = request.header("Authorization", format!("Bearer {api_key}"));
     }
-    let response = request.send().await?;
-    let payload: serde_json::Value = response.error_for_status()?.json().await?;
-    Ok(payload
-        .pointer("/choices/0/message/content")
-        .and_then(serde_json::Value::as_str)
-        .unwrap_or_default()
-        .to_string())
+    chat_content(request.send().await?).await
 }
 
 /// The first non-speech model the server lists, empty when none answers.
