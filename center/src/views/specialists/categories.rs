@@ -148,7 +148,7 @@ pub(super) fn category_row(
                 .flex_col()
                 .gap(sc.px(1.0))
                 .pt(sc.px(2.0))
-                .w(gpui::DefiniteLength::Fraction(0.32))
+                .w(sc.px(118.0))
                 .min_w(px(0.0))
                 .child(
                     div()

@@ -59,6 +59,10 @@ pub const SEG_FREE: Rgba = rgb(0x2C, 0x2F, 0x28);
 
 pub const WINDOW_WIDTH: Pixels = px(1440.0);
 pub const WINDOW_HEIGHT: Pixels = px(900.0);
+
+/// The smallest window the grid stays whole at: the plan's review floor.
+pub const MIN_WINDOW_WIDTH: Pixels = px(1280.0);
+pub const MIN_WINDOW_HEIGHT: Pixels = px(800.0);
 pub const PAGE_PADDING: Pixels = px(16.0);
 pub const COLUMN_GAP: Pixels = px(12.0);
 pub const PANEL_PADDING: Pixels = px(14.0);

@@ -24,7 +24,8 @@ use crate::{
     snapshot::{self, Snapshot},
     strings::{Locale, t_in},
     theme::{
-        COLUMN_GAP, HEADER_HEIGHT, PAGE_PADDING, PANEL_PADDING, PANEL_RADIUS, Theme, UI_FONT
+        COLUMN_GAP, HEADER_HEIGHT, LEFT_COLUMN, PAGE_PADDING, PANEL_PADDING, PANEL_RADIUS,
+        RIGHT_COLUMN, Theme, UI_FONT
     },
     views::{
         Columns, Scale, columns, compact_modes, confirm,
@@ -42,14 +43,6 @@ const STALE_DIM: f32 = 0.45;
 
 /// The events buffered between the producers and the app loop.
 pub const EVENT_CHANNEL: usize = 64;
-
-/// The share of the body width the hardware column takes: the mockup's
-/// first grid track (280 of the 1384 wide body).
-const LEFT_SHARE: f32 = 280.0 / 1384.0;
-
-/// The share of the body width the right column takes: the mockup's
-/// last grid track (330 of the 1384 wide body).
-const RIGHT_SHARE: f32 = 330.0 / 1384.0;
 
 /// The gap between columns and panels, as a share of the window width:
 /// the mockup's 12 gap over the 1440 wide page.
@@ -414,11 +407,8 @@ fn body_row(
 ) -> gpui::AnyElement {
     let (_, compact_h) = compact_modes(width, height);
     let gap = layout_gap(width);
-    let pad = layout_pad(width);
-    let inset = pad + pad + gap + gap;
-    let body_width = (f32::from(width) - f32::from(inset)).max(0.0);
-    let left_w = body_width * LEFT_SHARE;
-    let right_w = body_width * RIGHT_SHARE;
+    let left_w = sc.px(f32::from(LEFT_COLUMN));
+    let right_w = sc.px(f32::from(RIGHT_COLUMN));
     let hardware = div().flex().flex_col().child(hardware::hardware_column(
         snapshot,
         gpu_load,
@@ -440,7 +430,7 @@ fn body_row(
     let right = div()
         .flex()
         .flex_col()
-        .w(px(right_w))
+        .w(right_w)
         .overflow_hidden()
         .child(side::side_column(snapshot, ui, hook, sc));
     let row = div()
@@ -456,12 +446,12 @@ fn body_row(
     };
     match tier {
         Columns::Full => row
-            .child(hardware.w(px(left_w)))
+            .child(hardware.w(left_w))
             .child(center)
             .child(right)
             .into_any_element(),
         Columns::NoRight => row
-            .child(hardware.w(px(left_w)))
+            .child(hardware.w(left_w))
             .child(center)
             .into_any_element(),
         Columns::LeftOnly => div()

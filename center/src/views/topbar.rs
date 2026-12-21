@@ -92,7 +92,7 @@ pub fn top_bar(
         .child(div().flex_grow(1.0))
         .child(kpi_group(s, compact, locale, sc));
     let tier = columns(width);
-    if tier != Columns::Full && (tier == Columns::NoRight || ui.forced_panels) {
+    if tier != Columns::Full {
         bar = bar.child(hidden_panels_button(
             ui.forced_panels,
             hook,

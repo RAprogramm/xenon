@@ -11,7 +11,7 @@ use tokio::sync::mpsc;
 use xenon_center::{
     app, assets, kit_theme,
     strings::t,
-    theme::{WINDOW_HEIGHT, WINDOW_WIDTH}
+    theme::{MIN_WINDOW_HEIGHT, MIN_WINDOW_WIDTH, WINDOW_HEIGHT, WINDOW_WIDTH}
 };
 
 /// The wait the previous instance gets to close itself before the new
@@ -86,6 +86,7 @@ fn main() {
                         size(WINDOW_WIDTH, WINDOW_HEIGHT),
                         cx
                     ))),
+                    window_min_size: Some(size(MIN_WINDOW_WIDTH, MIN_WINDOW_HEIGHT)),
                     ..Default::default()
                 },
                 |window, cx| {
