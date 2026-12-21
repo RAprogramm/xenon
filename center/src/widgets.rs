@@ -7,10 +7,13 @@
 use std::rc::Rc;
 
 use gpui::{
-    App, ClickEvent, FontWeight, InteractiveElement, IntoElement, ParentElement, Pixels,
-    RenderOnce, Rgba, SharedString, Styled, Window, div, font, px
+    App, ClickEvent, FontWeight, IntoElement, ParentElement, Pixels, RenderOnce, Rgba,
+    SharedString, Styled, Window, div, font, px
 };
-use gpui_component::{Disableable as _, button::Button};
+use gpui_component::{
+    Disableable as _,
+    button::{Button, Toggle, ToggleVariants as _}
+};
 
 use crate::{
     snapshot::Seg,
@@ -21,8 +24,11 @@ use crate::{
     }
 };
 
-/// The click callback a chip or pressed button runs.
+/// The click callback a pressed button runs.
 pub type ClickHandler = Rc<dyn Fn(&ClickEvent, &mut Window, &mut App)>;
+
+/// The click callback a chip runs, carrying the new checked state.
+pub type ChipHandler = Rc<dyn Fn(&bool, &mut Window, &mut App)>;
 
 /// Maps normalised load values to viewBox coordinates: `n` values become
 /// `n` points spread evenly across the width, with `y = h − v·h`.
@@ -294,10 +300,13 @@ impl RenderOnce for PressedButton {
     }
 }
 
-/// A specialist chip: 44px, a state dot, and the mono model name. The
-/// state colours come from the theme the caller carries.
+/// A specialist chip the component kit draws as a toggle: 44px, a
+/// state dot, and the mono model name. The state colours come from the
+/// theme the caller carries.
 #[derive(IntoElement)]
 pub struct Chip {
+    /// The identity the kit keys the chip's focus and state under.
+    pub id:        SharedString,
     /// The model name the chip shows.
     pub name:      SharedString,
     /// The dot's ring colour.
@@ -309,7 +318,7 @@ pub struct Chip {
     /// The model name's font size, scaled by the caller.
     pub size:      Pixels,
     /// Runs when the chip is clicked.
-    pub on_click:  ClickHandler,
+    pub on_click:  ChipHandler,
     /// The theme the chip's state colours come from.
     pub theme:     Theme,
     /// Whether the chip is busy: dimmed, and a click does nothing.
@@ -319,28 +328,15 @@ pub struct Chip {
 impl RenderOnce for Chip {
     fn render(self, _window: &mut Window, _cx: &mut App) -> impl IntoElement {
         let on_click = self.on_click;
-        let disabled = self.disabled;
         let (bg, border, fg) = if self.active {
-            (Some(self.theme.chip_on_bg), self.theme.npu, self.theme.text)
+            (self.theme.chip_on_bg, self.theme.npu, self.theme.text)
         } else {
-            (None, self.theme.border_soft, self.theme.muted)
+            (gpui::rgba(0x0000_0000), self.theme.border_soft, self.theme.muted)
         };
-        let mut chip = div()
-            .flex()
-            .h(CONTROL_HEIGHT)
-            .w_full()
-            .min_w(px(0.0))
-            .px(px(8.0))
-            .rounded(CONTROL_RADIUS)
-            .border_1()
-            .border_color(border)
-            .text_color(fg)
-            .font(font(MONO_FONT))
-            .text_size(self.size)
-            .font_weight(FontWeight::BOLD)
-            .gap(px(7.0))
-            .items_center()
-            .overflow_hidden()
+        let mut chip = Toggle::new(self.id)
+            .outline()
+            .checked(self.active)
+            .disabled(self.disabled)
             .child(
                 div()
                     .size(px(9.0))
@@ -352,6 +348,9 @@ impl RenderOnce for Chip {
             )
             .child(
                 div()
+                    .font(font(MONO_FONT))
+                    .text_size(self.size)
+                    .font_weight(FontWeight::BOLD)
                     .flex_grow(1.0)
                     .min_w(px(0.0))
                     .overflow_hidden()
@@ -359,16 +358,17 @@ impl RenderOnce for Chip {
                     .text_ellipsis()
                     .child(self.name)
             );
-        chip.interactivity().on_click(move |event, window, cx| {
-            if disabled {
-                return;
-            }
-            on_click(event, window, cx);
-        });
-        if let Some(bg) = bg {
-            chip = chip.bg(bg);
-        }
-        if disabled {
+        chip = chip.on_click(move |next, window, cx| on_click(next, window, cx));
+        chip = chip
+            .h(CONTROL_HEIGHT)
+            .w_full()
+            .px(px(8.0))
+            .gap(px(7.0))
+            .rounded(CONTROL_RADIUS)
+            .border_color(border)
+            .bg(bg)
+            .text_color(fg);
+        if self.disabled {
             chip = chip.opacity(0.45);
         }
         chip

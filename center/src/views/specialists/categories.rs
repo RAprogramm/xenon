@@ -182,6 +182,7 @@ pub(super) fn category_row(
                             let current = current.clone();
                             let fleet = fleet.to_vec();
                             div().flex_grow(1.0).min_w(px(0.0)).child(Chip {
+                                id: SharedString::from(id.clone()),
                                 name: SharedString::from(chip.name.clone()),
                                 dot_color,
                                 dot_fill,
