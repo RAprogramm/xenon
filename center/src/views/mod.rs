@@ -6,6 +6,7 @@
 
 use gpui::{Pixels, px};
 
+pub mod confirm;
 pub mod hardware;
 pub mod models;
 pub mod side;

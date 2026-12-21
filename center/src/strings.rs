@@ -109,7 +109,13 @@ const EN: &[(&str, &str)] = &[
     ("api.title", "API · ENDPOINTS"),
     ("api.rate", "REQ/MIN"),
     ("log.title", "JOURNAL"),
-    ("log.copy", "COPY")
+    ("log.copy", "COPY"),
+    ("confirm.title", "PENDING CHANGES"),
+    ("confirm.effect", "the server restarts to apply"),
+    ("confirm.apply", "APPLY"),
+    ("confirm.cancel", "CANCEL"),
+    ("confirm.on", "on"),
+    ("confirm.off", "off")
 ];
 
 /// The Russian table — the mockup's texts.
@@ -208,7 +214,13 @@ const RU: &[(&str, &str)] = &[
     ("api.title", "API · ЭНДПОИНТЫ"),
     ("api.rate", "ЗАПР/МИН"),
     ("log.title", "ЖУРНАЛ"),
-    ("log.copy", "КОПИРОВАТЬ")
+    ("log.copy", "КОПИРОВАТЬ"),
+    ("confirm.title", "ИЗМЕНЕНИЯ"),
+    ("confirm.effect", "сервер перезапустится для применения"),
+    ("confirm.apply", "ПРИМЕНИТЬ"),
+    ("confirm.cancel", "ОТМЕНА"),
+    ("confirm.on", "вкл"),
+    ("confirm.off", "выкл")
 ];
 
 /// The text a key names in one table, if the table carries it.

@@ -86,6 +86,7 @@ pub fn specialists_panel(s: &Snapshot, sc: Scale) -> impl IntoElement {
                         .children(presets.iter().map(|(label, names)| {
                             let names: std::collections::HashSet<String> =
                                 names.iter().cloned().collect();
+                            let label = label.clone();
                             PressedButton::new(label.clone(), th)
                                 .size(sc.txt(13.0))
                                 .weight(FontWeight::SEMIBOLD)
@@ -95,10 +96,7 @@ pub fn specialists_panel(s: &Snapshot, sc: Scale) -> impl IntoElement {
                                 .on_fg(th.text)
                                 .disabled(xenon::control::busy())
                                 .on_click(move |_, _, _| {
-                                    let _ = actions::run(xenon::control::Command::SetField {
-                                        key:   "halogen_npu_models".to_string(),
-                                        value: join_npu(&names)
-                                    });
+                                    actions::queue_npu_selection(&label, join_npu(&names));
                                 })
                         }))
                 )

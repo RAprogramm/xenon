@@ -20,6 +20,7 @@ use xenon_center::{
     },
     views::{
         Columns, Scale, columns, compact_modes,
+        confirm,
         hardware::{self, History},
         models, side, specialists,
         topbar::top_bar
@@ -194,6 +195,7 @@ impl Render for CenterView {
             },
             |snapshot| body_row(snapshot, &self.gpu_load, &self.cpu_load, width, height, sc)
         );
+        let confirm = confirm::confirm_strip(sc, &theme);
         div()
             .size_full()
             .bg(theme.page_bg)
@@ -203,6 +205,7 @@ impl Render for CenterView {
             .gap(layout_gap(width))
             .p(layout_pad(width))
             .child(header)
+            .children(confirm)
             .child(body)
     }
 }

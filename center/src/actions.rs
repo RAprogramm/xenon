@@ -2,8 +2,10 @@
 // SPDX-License-Identifier: MIT
 
 //! The window's own state: the panel column the user forced open, the
-//! update rows they took care of, the model a switch heads for, and the
-//! thread a click hands its command to.
+//! update rows they took care of, and the model a switch heads for.
+//!
+//! Config clicks queue their changes here for the confirmation strip
+//! instead of writing at once.
 //!
 //! Commands themselves live in the shared control layer: every click
 //! builds one [`xenon::control::Command`] and hands it to [`run`], so the
@@ -114,20 +116,182 @@ pub fn run(command: Command) -> bool {
     true
 }
 
+/// One config change the queue holds, waiting for the confirmation
+/// strip to be answered.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PendingChange {
+    /// The config key the change writes. A second change on the same
+    /// key replaces the first instead of stacking.
+    pub key:     String,
+    /// The line the strip shows: what changes and to what.
+    pub label:   String,
+    /// The command the confirm button writes.
+    pub command: Command
+}
+
+impl PendingChange {
+    /// The value the change writes, for commands that carry one.
+    #[must_use]
+    pub fn value(&self) -> Option<&str> {
+        match &self.command {
+            Command::SetField { value, .. } => Some(value),
+            _ => None
+        }
+    }
+}
+
+/// The config key the NPU selection writes.
+pub const NPU_KEY: &str = "halogen_npu_models";
+
+static PENDING_CHANGES: Mutex<Vec<PendingChange>> = Mutex::new(Vec::new());
+
+/// Queues one config change for confirmation, replacing whatever the
+/// queue already holds for the same key.
+pub fn queue_change(change: PendingChange) {
+    if let Ok(mut queue) = PENDING_CHANGES.lock() {
+        match queue.iter().position(|held| held.key == change.key) {
+            Some(at) => queue[at] = change,
+            None => queue.push(change)
+        }
+    }
+}
+
+/// Queues the NPU selection: one pending change carrying the joined
+/// list, labelled with the list or the off word when it empties.
+pub fn queue_npu_selection(prefix: &str, value: String) {
+    let locale = crate::strings::locale();
+    let label = if value.is_empty() {
+        format!("{prefix} → {}", crate::strings::t_in("confirm.off", locale))
+    } else {
+        format!("{prefix} → {value}")
+    };
+    queue_change(PendingChange {
+        key:     NPU_KEY.to_string(),
+        label,
+        command: Command::SetField {
+            key:   NPU_KEY.to_string(),
+            value
+        }
+    });
+}
+
+/// The value the queue already holds for one key, so a queued change
+/// builds on the last click instead of the config on disk.
+#[must_use]
+pub fn pending_value(key: &str) -> Option<String> {
+    PENDING_CHANGES
+        .lock()
+        .ok()
+        .and_then(|queue| {
+            queue
+                .iter()
+                .find(|held| held.key == key)
+                .and_then(PendingChange::value)
+                .map(str::to_string)
+        })
+}
+
+/// The queued changes, in the order the clicks made them.
+#[must_use]
+pub fn pending_changes() -> Vec<PendingChange> {
+    match PENDING_CHANGES.lock() {
+        Ok(queue) => queue.clone(),
+        Err(error) => error.into_inner().clone()
+    }
+}
+
+/// Takes every queued change and empties the queue.
+fn take_changes() -> Vec<PendingChange> {
+    match PENDING_CHANGES.lock() {
+        Ok(mut queue) => std::mem::take(&mut *queue),
+        Err(error) => error.into_inner().clone()
+    }
+}
+
+/// Drops every queued change without writing anything.
+pub fn clear_changes() {
+    let _ = take_changes();
+}
+
+/// Writes every queued change through the control layer on a thread of
+/// its own and empties the queue. An empty queue does nothing.
+pub fn confirm_changes() {
+    let batch: Vec<Command> =
+        take_changes().into_iter().map(|change| change.command).collect();
+    if batch.is_empty() {
+        return;
+    }
+    thread::spawn(move || {
+        for command in batch {
+            control::apply(&command);
+        }
+    });
+}
+
+/// The lock the tests that share the pending queue take, one at a time.
+#[cfg(test)]
+pub(crate) static TEST_LOCK: Mutex<()> = Mutex::new(());
+
 #[cfg(test)]
 mod tests {
     use std::{
         collections::HashSet,
         sync::{
-            Arc,
-            atomic::{AtomicBool, Ordering}
+            Arc, PoisonError,
+            atomic::{AtomicBool, Ordering},
+            MutexGuard
         }
     };
 
     use super::{
-        clear_pending, join_npu, note_pending, panels_forced, pending, run, split_npu,
-        toggle_panels
+        PendingChange, clear_changes, clear_pending, join_npu, note_pending, panels_forced,
+        pending, pending_changes, pending_value, queue_change, run, split_npu, toggle_panels
     };
+    use xenon::control::Command;
+
+    fn change(key: &str, value: &str) -> PendingChange {
+        PendingChange {
+            key:     key.to_string(),
+            label:   format!("{key} → {value}"),
+            command: Command::SetField {
+                key:   key.to_string(),
+                value: value.to_string()
+            }
+        }
+    }
+
+    #[test]
+    fn the_pending_queue_holds_one_change_per_key_and_clears() {
+        let _lock: MutexGuard<'_, ()> =
+            super::TEST_LOCK.lock().unwrap_or_else(PoisonError::into_inner);
+        clear_changes();
+        queue_change(change("a", "1"));
+        queue_change(change("b", "2"));
+        queue_change(change("a", "3"));
+        let held = pending_changes();
+        assert_eq!(held.len(), 2, "a second change on one key replaces the first");
+        assert_eq!(held[0].label, "a → 3");
+        assert_eq!(held[0].value(), Some("3"));
+        assert_eq!(pending_value("a").as_deref(), Some("3"));
+        assert_eq!(pending_value("missing"), None);
+        clear_changes();
+        assert_eq!(pending_changes().len(), 0);
+    }
+
+    #[test]
+    fn the_npu_selection_queues_under_its_own_key() {
+        let _lock: MutexGuard<'_, ()> =
+            super::TEST_LOCK.lock().unwrap_or_else(PoisonError::into_inner);
+        clear_changes();
+        super::queue_npu_selection("NPU", "asr,tts".to_string());
+        assert_eq!(pending_value(super::NPU_KEY).as_deref(), Some("asr,tts"));
+        clear_changes();
+        super::queue_npu_selection("NPU", String::new());
+        let held = pending_changes();
+        assert_eq!(held.len(), 1);
+        assert!(held[0].label.ends_with("→ off") || held[0].label.ends_with("→ выкл"));
+        clear_changes();
+    }
 
     #[test]
     fn a_command_during_a_running_one_is_refused() {

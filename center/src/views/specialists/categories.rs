@@ -192,12 +192,14 @@ pub(super) fn category_row(
                                 active: chip.on,
                                 size: sc.txt(f32::from(MONO_SIZE)),
                                 on_click: Rc::new(move |_, _, _| {
+                                    let base: std::collections::HashSet<String> = actions::pending_value(
+                                        actions::NPU_KEY
+                                    )
+                                    .as_deref()
+                                    .map_or_else(|| current.clone(), actions::split_npu);
                                     let next =
-                                        super::selection::exclusion_toggle(&current, &id, &fleet);
-                                    let _ = actions::run(xenon::control::Command::SetField {
-                                        key:   "halogen_npu_models".to_string(),
-                                        value: join_npu(&next)
-                                    });
+                                        super::selection::exclusion_toggle(&base, &id, &fleet);
+                                    actions::queue_npu_selection("NPU", join_npu(&next));
                                 }),
                                 theme: *theme,
                                 disabled: xenon::control::busy()

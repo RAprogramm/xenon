@@ -22,6 +22,8 @@ const KV_SIZES: [(u64, &str); 3] = [(262_144, "256K"), (524_288, "512K"), (1_048
 pub struct KvOption {
     /// The button label, `KV 256K` and friends.
     pub label:     String,
+    /// The short pool name the pending line names, `256K`.
+    pub short:     &'static str,
     /// The pool size the button writes.
     pub positions: u64,
     /// Whether the server currently runs at this size.
@@ -35,6 +37,7 @@ pub fn kv_options(active: Option<u64>) -> Vec<KvOption> {
         .iter()
         .map(|(positions, short)| KvOption {
             label:     format!("KV {short}"),
+            short,
             positions: *positions,
             on:        active == Some(*positions)
         })
@@ -47,6 +50,8 @@ pub fn kv_options(active: Option<u64>) -> Vec<KvOption> {
 pub struct Toggle {
     /// The label with its ● / ○ prefix.
     pub label: String,
+    /// The plain name the pending line names.
+    pub name:  String,
     /// Whether the toggle reads on.
     pub on:    bool,
     /// The config key the click writes.
@@ -68,25 +73,30 @@ pub fn toggles(config: &xenon::config::Config, locale: Locale) -> Vec<Toggle> {
     vec![
         Toggle {
             label: format!("{}{}", mark(thinking), t_in("tog.thinking", locale)),
+            name:  t_in("tog.thinking", locale),
             on:    thinking,
             key:   "halogen_enable_thinking"
         },
         Toggle {
             label: format!("{}{}", mark(vision), t_in("tog.vision", locale)),
+            name:  t_in("tog.vision", locale),
             on:    vision,
             key:   "halogen_vision_tower"
         },
         Toggle {
             label: format!("{}{}", mark(cache), t_in("tog.cache", locale)),
+            name:  t_in("tog.cache", locale),
             on:    cache,
             key:   "halogen_cache_lead"
         },
     ]
 }
 
-/// One KV preset button: writes the pool size it names on click.
+/// One KV preset button: queues the pool size it names for the
+/// confirmation strip.
 fn kv_button(option: &KvOption, sc: Scale, theme: &Theme) -> PressedButton {
     let positions = option.positions;
+    let short = option.short;
     PressedButton::new(option.label.clone(), *theme)
         .family(MONO_FONT)
         .size(sc.txt(12.0))
@@ -98,16 +108,22 @@ fn kv_button(option: &KvOption, sc: Scale, theme: &Theme) -> PressedButton {
         .on_fg(theme.kv_on_fg)
         .disabled(xenon::control::busy())
         .on_click(move |_, _, _| {
-            let _ = actions::run(xenon::control::Command::SetField {
+            actions::queue_change(actions::PendingChange {
                 key:   "halogen_kv_pool_positions".to_string(),
-                value: positions.to_string()
+                label: format!("KV pool → {short}"),
+                command: xenon::control::Command::SetField {
+                    key:   "halogen_kv_pool_positions".to_string(),
+                    value: positions.to_string()
+                }
             });
         })
 }
 
-/// One engine toggle button: writes the config key it carries, flipped.
+/// One engine toggle button: queues the config key it carries, flipped,
+/// for the confirmation strip.
 fn toggle_button(toggle: &Toggle, sc: Scale, theme: &Theme) -> PressedButton {
     let key = toggle.key.to_string();
+    let name = toggle.name.clone();
     let on = toggle.on;
     PressedButton::new(toggle.label.clone(), *theme)
         .size(sc.txt(12.0))
@@ -119,9 +135,18 @@ fn toggle_button(toggle: &Toggle, sc: Scale, theme: &Theme) -> PressedButton {
         .on_fg(theme.text)
         .disabled(xenon::control::busy())
         .on_click(move |_, _, _| {
-            let _ = actions::run(xenon::control::Command::SetField {
+            let next = !on;
+            let word = t_in(
+                if next { "confirm.on" } else { "confirm.off" },
+                crate::strings::locale()
+            );
+            actions::queue_change(actions::PendingChange {
                 key:   key.clone(),
-                value: (!on).to_string()
+                label: format!("{name} → {word}"),
+                command: xenon::control::Command::SetField {
+                    key:   key.clone(),
+                    value: next.to_string()
+                }
             });
         })
 }
