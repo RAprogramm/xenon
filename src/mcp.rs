@@ -26,16 +26,18 @@ use serde::{Deserialize, Serialize};
 
 use crate::{
     cli::handlers::pretty_log::{self, Level},
-    config::Config,
+    config::{Config, fields, source_path},
     error::AppError,
     knowledge,
-    registry::MAIN_CONTAINER
+    registry::MAIN_CONTAINER,
+    server::{status::build_status_report, stop_server}
 };
 
 /// The server of the model fleet.
 #[derive(Debug, Clone)]
 pub struct FleetServer {
     local:       Arc<client::LocalServer>,
+    config:      Arc<Config>,
     tool_router: ToolRouter<Self>
 }
 
@@ -136,6 +138,20 @@ pub struct DocsRequest {
     pub query: Option<String>
 }
 
+/// The arguments of the config tool.
+#[derive(Serialize, Deserialize, JsonSchema)]
+pub struct ConfigRequest {
+    /// What to do with the settings: `list` to see every setting, `get` to
+    /// read one, or `set` to change one.
+    pub action: String,
+    /// The setting the action works on, in any case, as it names itself in
+    /// `list`. `get` and `set` require it.
+    pub key:    Option<String>,
+    /// The new value of the setting. `set` requires it; an empty value
+    /// removes the setting from the file.
+    pub value:  Option<String>
+}
+
 #[tool_router(router = tool_router)]
 impl FleetServer {
     /// Build the server the configuration points at.
@@ -143,6 +159,7 @@ impl FleetServer {
     pub fn new(config: &Config) -> Self {
         Self {
             local:       Arc::new(client::LocalServer::from_config(config)),
+            config:      Arc::new(config.clone()),
             tool_router: Self::tool_router()
         }
     }
@@ -437,6 +454,140 @@ impl FleetServer {
         };
         Ok(CallToolResult::success(vec![ContentBlock::text(body)]))
     }
+
+    /// Read the machine and server status as one report.
+    #[tool(
+        description = "Read the status of this machine and the Halogen Flash server as one JSON report: whether the server runs, which model is loaded, the versions, the last checks, and the warnings with their codes. Call this to learn the current state before acting on the machine."
+    )]
+    pub async fn status(
+        &self,
+        Parameters(_): Parameters<Nothing>
+    ) -> Result<CallToolResult, rmcp::ErrorData> {
+        let report = build_status_report(&self.config)
+            .await
+            .map_err(|error| rmcp::ErrorData::internal_error(error.to_string(), None))?;
+        let body = serde_json::to_string_pretty(&report)
+            .map_err(|error| rmcp::ErrorData::internal_error(error.to_string(), None))?;
+        Ok(CallToolResult::success(vec![ContentBlock::text(body)]))
+    }
+
+    /// Start the server with the last used model.
+    #[tool(
+        description = "Start the Halogen Flash server on this machine, loading the last used model when one was used before. A cold start can take a few minutes; the call answers when the server is up. Call status first to check whether it already runs."
+    )]
+    pub async fn start(
+        &self,
+        Parameters(_): Parameters<Nothing>
+    ) -> Result<CallToolResult, rmcp::ErrorData> {
+        crate::cli::handlers::server::start(&self.config)
+            .await
+            .map_err(|error| {
+                tool_error("the server did not start", &error, &serde_json::json!({}))
+            })?;
+        Ok(CallToolResult::success(vec![ContentBlock::text(format!(
+            "The server is up and answers on {}.",
+            self.local.base_url()
+        ))]))
+    }
+
+    /// Stop the running server.
+    #[tool(
+        description = "Stop the Halogen Flash server on this machine: the running model stops and the server container is removed. The settings and the installed models stay. Call status first to check whether it runs."
+    )]
+    pub async fn stop(
+        &self,
+        Parameters(_): Parameters<Nothing>
+    ) -> Result<CallToolResult, rmcp::ErrorData> {
+        stop_server().await.map_err(|error| {
+            tool_error("the server did not stop", &error, &serde_json::json!({}))
+        })?;
+        Ok(CallToolResult::success(vec![ContentBlock::text(
+            "The server is stopped.".to_string()
+        )]))
+    }
+
+    /// Read and change the machine settings.
+    #[tool(
+        description = "Read and change the settings of this machine: list shows every setting with its value (secrets masked), get reads one, set writes one into the settings file — the rest of the file survives, an empty value removes the setting. A set applies on the next start; restart the model to apply it now. The keys name themselves in list."
+    )]
+    pub async fn config(
+        &self,
+        Parameters(request): Parameters<ConfigRequest>
+    ) -> Result<CallToolResult, rmcp::ErrorData> {
+        let action = request.action.trim().to_ascii_lowercase();
+        let body = match action.as_str() {
+            "list" => config_list(&self.config),
+            "get" => config_get(&self.config, request.key.as_deref()),
+            "set" => {
+                config_set(
+                    &self.config,
+                    request.key.as_deref(),
+                    request.value.as_deref()
+                )
+                .await
+            }
+            other => format!("`{other}` is no action — name one: list, get, set.")
+        };
+        Ok(CallToolResult::success(vec![ContentBlock::text(body)]))
+    }
+}
+
+/// Every setting with its value, the secrets masked.
+fn config_list(config: &Config) -> String {
+    fields::all_keys()
+        .iter()
+        .map(|key| {
+            let value = fields::try_get_all(config, key).unwrap_or_else(|| "—".to_string());
+            format!(
+                "{key} = {}",
+                crate::cli::handlers::config::masked(key, &value)
+            )
+        })
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
+/// The value of one setting, the secret masked.
+fn config_get(config: &Config, key: Option<&str>) -> String {
+    let Some(key) = key.map(str::trim).filter(|key| !key.is_empty()) else {
+        return "get needs a key — name the setting; list shows every key.".to_string();
+    };
+    let key = key.to_ascii_uppercase();
+    fields::try_get_all(config, &key).map_or_else(
+        || format!("`{key}` names no setting — list shows every key."),
+        |value| {
+            format!(
+                "{key} = {}",
+                crate::cli::handlers::config::masked(&key, &value)
+            )
+        }
+    )
+}
+
+/// Write one setting into the settings file, preserving the rest.
+///
+/// # Errors
+///
+/// Never: a refused key or a failed write answers as text, so the tool
+/// never fails the call for the model.
+async fn config_set(config: &Config, key: Option<&str>, value: Option<&str>) -> String {
+    let (Some(key), Some(value)) = (key.map(str::trim).filter(|key| !key.is_empty()), value)
+    else {
+        return "set needs a key and a value — list shows every key.".to_string();
+    };
+    let key = key.to_ascii_uppercase();
+    let mut config = config.clone();
+    if let Err(error) =
+        crate::cli::handlers::config::apply_set(&mut config, &key, value, &source_path()).await
+    {
+        return format!("the setting was refused: {error}");
+    }
+    format!(
+        "{} = {} — the file is written; the setting applies on the next start, or restart the \
+         model to apply it now.",
+        key,
+        crate::cli::handlers::config::masked(&key, value)
+    )
 }
 
 /// The lint below fires inside the code the `tool_handler` macro writes,
@@ -454,7 +605,9 @@ impl rmcp::ServerHandler for FleetServer {
             "This server exposes the specialized models of the local Halogen Flash \
              machine as tools. Call fleet first when a task may fit a specialized \
              model; the big chat model stays the default for everything the tools \
-             below do not cover."
+             below do not cover. The machine itself is under the same door: status \
+             reports the machine and the server, start and stop bring the server up \
+             and down, and config reads and writes the settings."
                 .to_string()
         );
         info
@@ -786,6 +939,68 @@ mod tests {
             .await
             .expect("moderated");
         assert!(format!("{moderated:?}").contains("Safe"));
+    }
+
+    #[tokio::test]
+    async fn the_control_tools_are_named_by_the_door() {
+        let tools = FleetServer::tool_router().list_all();
+        let names: Vec<&str> = tools.iter().map(|tool| tool.name.as_ref()).collect();
+        for expected in ["status", "start", "stop", "config"] {
+            assert!(
+                names.contains(&expected),
+                "the door names {expected}: {names:?}"
+            );
+        }
+    }
+
+    #[tokio::test]
+    async fn the_config_tool_lists_reads_and_writes_the_settings_file() {
+        let dir = tempfile::TempDir::new().expect("temp dir");
+        let file = dir.path().join("config.env");
+        std::fs::write(&file, "PORT=9999\n").expect("seed file");
+        // SAFETY: the test runs single-threaded and owns the process env here.
+        unsafe { std::env::set_var("XENON_CONFIG", &file) };
+        let config = Config::load_ignoring_unknown_keys(&file).expect("the seed config loads");
+        let server = FleetServer::new(&config);
+        let listed = server
+            .config(Parameters(ConfigRequest {
+                action: "list".to_string(),
+                key:    None,
+                value:  None
+            }))
+            .await
+            .expect("list answers");
+        assert!(
+            format!("{listed:?}").contains("PORT = 9999"),
+            "the list carries the setting: {listed:?}"
+        );
+        let read = server
+            .config(Parameters(ConfigRequest {
+                action: "get".to_string(),
+                key:    Some("port".to_string()),
+                value:  None
+            }))
+            .await
+            .expect("get answers");
+        assert!(
+            format!("{read:?}").contains("PORT = 9999"),
+            "get reads any case: {read:?}"
+        );
+        server
+            .config(Parameters(ConfigRequest {
+                action: "set".to_string(),
+                key:    Some("PORT".to_string()),
+                value:  Some("8731".to_string())
+            }))
+            .await
+            .expect("set answers");
+        let after = std::fs::read_to_string(&file).expect("read back");
+        assert!(
+            after.contains("PORT=8731"),
+            "the set lands in the file: {after}"
+        );
+        // SAFETY: the test runs single-threaded and owns the process env here.
+        unsafe { std::env::remove_var("XENON_CONFIG") };
     }
 
     #[test]

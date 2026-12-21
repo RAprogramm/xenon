@@ -109,7 +109,7 @@ pub async fn set(config: &mut Config, key: &str, value: &str) -> AppResult<()> {
 /// # Errors
 ///
 /// Returns an error when the key names no setting or the file write fails.
-async fn apply_set(
+pub(crate) async fn apply_set(
     config: &mut Config,
     key: &str,
     value: &str,
@@ -215,7 +215,7 @@ pub async fn rotate_key(config: &mut Config) -> AppResult<()> {
 }
 
 /// Mask the secrets so a list never prints them.
-fn masked(key: &str, value: &str) -> String {
+pub(crate) fn masked(key: &str, value: &str) -> String {
     if SECRET_MARKERS.iter().any(|marker| key.contains(marker)) && !value.is_empty() {
         return mask_secret(value);
     }
