@@ -46,7 +46,11 @@ pub async fn show(config: &Config) -> AppResult<()> {
     );
     let measured_model = running.unwrap_or(crate::registry::models::ModelKey::Qwen);
     let models_dir = model_dir(measured_model, config);
-    if let Ok(Some(freshness)) = freshness_for(config, measured_model, &models_dir) {
+    let freshness = {
+        let _spin = crate::cli::spinner::Spinner::start("Reading the model files state...");
+        freshness_for(config, measured_model, &models_dir)
+    };
+    if let Ok(Some(freshness)) = freshness {
         let line = match freshness.as_str() {
             "current" => {
                 colors.colorize("green", "current — the same as the listing on Hugging Face")
@@ -59,7 +63,10 @@ pub async fn show(config: &Config) -> AppResult<()> {
         };
         field("Model files", &line);
     }
-    let sidecars = resident_sidecars(config).await?;
+    let sidecars = {
+        let _spin = crate::cli::spinner::Spinner::start("Reading the resident models...");
+        resident_sidecars(config).await?
+    };
     if sidecars.is_empty() {
         field(
             "NPU models",

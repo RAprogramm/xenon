@@ -132,24 +132,16 @@ async fn npu_status(config: &Config) -> AppResult<()> {
     if !model_ids.is_empty() {
         println!();
         println!("  On disk");
-        let manifest = load_manifest(config).await?;
-        let results = manifest.check_models(&model_ids, &npu_dir());
+        let results = {
+            let _spin = crate::cli::spinner::Spinner::start("Checking the NPU models...");
+            let manifest = load_manifest(config).await?;
+            manifest.check_models(&model_ids, &npu_dir())
+        };
         print_model_check_results(&results, colors, 2);
     }
-    let port = config.server_port();
-    let api_key = config.api_key_or_empty();
-    let serving = if server_answers(port, &api_key).await? {
-        match resident_sidecars(config).await? {
-            loaded if loaded.is_empty() && model_ids.is_empty() => {
-                colors.colorize("yellow", "the server answers with no NPU model")
-            }
-            loaded if loaded.is_empty() => {
-                colors.colorize("yellow", "none resident yet — they load on first use")
-            }
-            loaded => loaded.join(", ")
-        }
-    } else {
-        colors.colorize("yellow", "the server is not running")
+    let serving = {
+        let _spin = crate::cli::spinner::Spinner::start("Reading the resident models...");
+        npu_serving(config, model_ids.is_empty()).await?
     };
     println!();
     field("Resident now", &serving);
@@ -158,6 +150,36 @@ async fn npu_status(config: &Config) -> AppResult<()> {
         "Run `xenon model npu host-check` for the gates, `xenon model npu probe` for live timings."
     );
     Ok(())
+}
+
+/// Report which NPU models the running server holds.
+///
+/// # Arguments
+///
+/// * `config` — the loaded configuration the port and the key come from.
+/// * `none_named` — whether `HALOGEN_NPU_MODELS` names no model.
+///
+/// # Errors
+///
+/// Returns an error when the server probe fails.
+async fn npu_serving(config: &Config, none_named: bool) -> AppResult<String> {
+    use crate::cli::output::scheme;
+    let colors = scheme();
+    let port = config.server_port();
+    let api_key = config.api_key_or_empty();
+    if server_answers(port, &api_key).await? {
+        match resident_sidecars(config).await? {
+            loaded if loaded.is_empty() && none_named => {
+                Ok(colors.colorize("yellow", "the server answers with no NPU model"))
+            }
+            loaded if loaded.is_empty() => {
+                Ok(colors.colorize("yellow", "none resident yet — they load on first use"))
+            }
+            loaded => Ok(loaded.join(", "))
+        }
+    } else {
+        Ok(colors.colorize("yellow", "the server is not running"))
+    }
 }
 
 /// List all NPU models from manifest.

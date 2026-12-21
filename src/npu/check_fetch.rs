@@ -50,10 +50,13 @@ fn target_ids(config: &Config, ids: &[String]) -> AppResult<Vec<String>> {
 pub async fn check_npu_models(config: &Config, ids: &[String]) -> AppResult<()> {
     let colors = scheme();
     let target_ids = target_ids(config, ids)?;
-    let manifest = load_manifest(config).await?;
     let npu_dir = npu_dir();
+    let results = {
+        let _spin = crate::cli::spinner::Spinner::start("Checking the NPU models...");
+        let manifest = load_manifest(config).await?;
+        manifest.check_models(&target_ids, &npu_dir)
+    };
     println!("Files under {}", npu_dir.display());
-    let results = manifest.check_models(&target_ids, &npu_dir);
     let bad: Vec<_> = results
         .iter()
         .filter(|r| r.missing > 0 || r.wrong > 0)

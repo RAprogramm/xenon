@@ -56,7 +56,11 @@ pub async fn status(config: &Config, args: StatusArgs) -> AppResult<()> {
 ///
 /// Returns an error when the report cannot be built.
 async fn status_json(config: &Config) -> AppResult<()> {
-    match build_status_report(config).await {
+    let built = {
+        let _spin = crate::cli::spinner::Spinner::start("Reading the machine and the server...");
+        build_status_report(config).await
+    };
+    match built {
         Ok(report) => print_json(&report),
         Err(error) => {
             print_error_json(&error);
@@ -76,7 +80,10 @@ async fn status_human(config: &Config, args: StatusArgs) -> AppResult<()> {
     let (machine, check) = detect_and_check(config.models_dir.as_deref());
     let interval = args.watch.filter(|seconds| *seconds > 0);
     loop {
-        let status = server_status(config).await?;
+        let status = {
+            let _spin = crate::cli::spinner::Spinner::start("Reading the server status...");
+            server_status(config).await?
+        };
         if interval.is_some() && std::io::stdout().is_terminal() {
             print!("\x1b[2J\x1b[H");
             stdout().flush()?;

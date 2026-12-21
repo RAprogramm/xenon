@@ -50,7 +50,10 @@ pub async fn run() -> AppResult<()> {
             .map(String::from)
     });
     let running = match &config {
-        Some(config) => running_engine_version(config).await,
+        Some(config) => {
+            let _spin = crate::cli::spinner::Spinner::start("Asking the server its version...");
+            running_engine_version(config).await
+        }
         None => None
     };
     let mut parts: Vec<String> = Vec::new();

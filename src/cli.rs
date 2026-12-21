@@ -8,5 +8,6 @@ pub mod handlers;
 pub mod main;
 pub mod output;
 pub mod report;
+pub mod spinner;
 
 pub use args::Cli;

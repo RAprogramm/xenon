@@ -91,7 +91,7 @@ The directory mounts into the container (`/cache`); about 27 KiB per token of co
 
 ### Updating
 
-xenon checks the upstream by itself: every command refreshes the cached facts (image tags, model catalog, weight listings) when they are older than a day — in the background, except `xenon model list` and `xenon update`, which wait for the fresh facts before they show anything. The availability of a newer engine shows in `xenon status` and `xenon model use`. Applying an update is always your call:
+xenon checks the upstream by itself: every command refreshes the cached facts (image tags, model catalog, weight listings) when they are older than a day — in the background, except `xenon model list` and `xenon update`, which wait for the fresh facts before they show anything. While a command collects — the status, the model list, the model report, the versions, the NPU checks — a spinner turns on the terminal once the wait passes a few hundred milliseconds; a fast collection shows nothing and a pipe carries no frames. The availability of a newer engine shows in `xenon status` and `xenon model use`. Applying an update is always your call:
 
 ```bash
 git pull

@@ -42,6 +42,7 @@ pub async fn print_models_table(
         return print_remote_catalog().await;
     }
     if !names_only {
+        let _spin = crate::cli::spinner::Spinner::start("Collecting the model facts...");
         refresh_registry().await;
     }
     let displays = collect_model_displays(config)?;
