@@ -13,7 +13,7 @@ use tokio::{
 use crate::{
     cli::{
         handlers::pretty_log::{Entry, Level, format_line, is_served_request},
-        output::{MARKER_OK, hint, scheme}
+        output::{MARKER_OK, hint, scheme, warn}
     },
     error::{AppError, AppResult},
     registry::MAIN_CONTAINER,
@@ -75,7 +75,7 @@ async fn follow_live(pretty: bool, colors: &crate::cli::output::ColorScheme) -> 
             MAIN_CONTAINER
         ])
         .stdout(std::process::Stdio::piped())
-        .stderr(std::process::Stdio::null())
+        .stderr(std::process::Stdio::piped())
         .spawn()
         .map_err(|source| AppError::IoError {
             code:    source.raw_os_error().unwrap_or(-1),
@@ -84,12 +84,17 @@ async fn follow_live(pretty: bool, colors: &crate::cli::output::ColorScheme) -> 
     let Some(stdout) = child.stdout.take() else {
         return Ok(());
     };
+    let stderr = child.stderr.take();
     let mut reader = BufReader::new(stdout);
     let mut line = String::new();
+    let mut stopped_by_user = false;
     loop {
         line.clear();
         let read = tokio::select! {
-            _ = tokio::signal::ctrl_c() => break,
+            _ = tokio::signal::ctrl_c() => {
+                stopped_by_user = true;
+                break;
+            }
             read = reader.read_line(&mut line) => read
         };
         match read {
@@ -98,7 +103,18 @@ async fn follow_live(pretty: bool, colors: &crate::cli::output::ColorScheme) -> 
         }
     }
     let _ = child.start_kill();
-    let _ = child.wait().await;
+    let status = child.wait().await;
+    if !stopped_by_user
+        && status.is_ok_and(|status| !status.success())
+        && let Some(mut stderr) = stderr
+    {
+        let mut reason = String::new();
+        let _ = stderr.read_to_string(&mut reason).await;
+        warn(&format!(
+            "The live log ended early — {}. Run `xenon start` to bring the server up.",
+            reason.trim()
+        ));
+    }
     println!("Log — stopped following.");
     Ok(())
 }

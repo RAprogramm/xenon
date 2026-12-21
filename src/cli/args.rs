@@ -148,7 +148,7 @@ pub enum Commands {
     /// Show the server log: followed live while the server runs, the last
     /// written file when it does not.
     ///
-    /// Press Ctrl-C to stop following — the server keeps running.
+    /// While it follows, Ctrl-C stops — the server keeps running.
     Log {
         /// Filter the noise and color the lines by meaning.
         #[arg(long)]

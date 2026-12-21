@@ -492,7 +492,7 @@ async fn read_container_log(tail: u32) -> Result<String, String> {
     if !output.status.success() {
         let reason = String::from_utf8_lossy(&output.stderr).trim().to_string();
         return Err(format!(
-            "the server log is not readable — the server container is not running. {reason}"
+            "the server log is not readable — {reason} Run `xenon start` to bring the server up."
         ));
     }
     Ok(String::from_utf8_lossy(&output.stdout).into_owned())

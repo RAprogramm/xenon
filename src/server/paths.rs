@@ -122,7 +122,10 @@ pub fn trim_run_logs(dir: &Path) -> AppResult<()> {
     })
 }
 
-/// A fresh timestamped log file name under the log directory.
+/// A fresh timestamped log file under the log directory, created empty.
+///
+/// The file exists before the trim runs, so the folder never keeps more
+/// than the newest [`RUN_LOGS_KEPT`] start logs once a start names its log.
 ///
 /// # Arguments
 ///
@@ -130,14 +133,19 @@ pub fn trim_run_logs(dir: &Path) -> AppResult<()> {
 ///
 /// # Errors
 ///
-/// Returns an error when the log directory cannot be created.
+/// Returns an error when the log directory or the file cannot be created.
 pub fn new_log_file(prefix: &str) -> AppResult<std::path::PathBuf> {
     let dir = log_dir();
     create_dir_all(&dir)?;
-    Ok(dir.join(format!(
+    let path = dir.join(format!(
         "{prefix}-{}.log",
         chrono::Local::now().format("%Y-%m-%d-%H-%M-%S")
-    )))
+    ));
+    std::fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(&path)?;
+    Ok(path)
 }
 
 #[cfg(test)]
@@ -154,6 +162,7 @@ mod tests {
         let path = new_log_file("test").unwrap();
         assert!(path.to_string_lossy().contains("test-"));
         assert!(path.to_string_lossy().ends_with(".log"));
+        std::fs::remove_file(&path).ok();
     }
 
     /// A recording file with the given age in seconds.
