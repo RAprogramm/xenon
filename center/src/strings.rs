@@ -107,7 +107,8 @@ const EN: &[(&str, &str)] = &[
     ),
     ("api.title", "API · ENDPOINTS"),
     ("api.rate", "REQ/MIN"),
-    ("log.title", "JOURNAL")
+    ("log.title", "JOURNAL"),
+    ("log.copy", "COPY")
 ];
 
 /// The Russian table — the mockup's texts.
@@ -204,7 +205,8 @@ const RU: &[(&str, &str)] = &[
     ),
     ("api.title", "API · ЭНДПОИНТЫ"),
     ("api.rate", "ЗАПР/МИН"),
-    ("log.title", "ЖУРНАЛ")
+    ("log.title", "ЖУРНАЛ"),
+    ("log.copy", "КОПИРОВАТЬ")
 ];
 
 /// The text a key names in one table, if the table carries it.

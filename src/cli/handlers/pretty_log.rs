@@ -69,6 +69,24 @@ pub fn entries(raw: &str) -> Vec<Entry> {
     out
 }
 
+/// Format every line of the raw log, keeping the full text of each kept
+/// line. The journal wraps long lines itself, so it reads with this
+/// instead of [`entries`], which trims long lines for the terminal.
+///
+/// # Arguments
+///
+/// * `raw` — the raw log text as written by the container runtime.
+#[must_use]
+pub fn entries_whole(raw: &str) -> Vec<Entry> {
+    let mut out = Vec::new();
+    for line in raw.lines() {
+        if let Some(entry) = format_line_whole(line) {
+            out.push(entry);
+        }
+    }
+    out
+}
+
 /// Format one raw log line, or `None` when it is pure noise that should be
 /// dropped.
 ///
@@ -84,6 +102,20 @@ pub fn entries(raw: &str) -> Vec<Entry> {
 /// - ---- Levels ---------------------------------------------------------
 #[must_use]
 pub fn format_line(line: &str) -> Option<Entry> {
+    format_entry(line, true)
+}
+
+/// Format one raw log line, keeping its full text.
+///
+/// # Arguments
+///
+/// * `line` — one raw log line, as written by the container runtime.
+#[must_use]
+pub fn format_line_whole(line: &str) -> Option<Entry> {
+    format_entry(line, false)
+}
+
+fn format_entry(line: &str, trim: bool) -> Option<Entry> {
     let trimmed = line.trim();
     if trimmed.is_empty() {
         return None;
@@ -104,7 +136,11 @@ pub fn format_line(line: &str) -> Option<Entry> {
         }
     }
     let level = level_of(content);
-    let text = shorten(content);
+    let text = if trim {
+        shorten(content)
+    } else {
+        content.to_string()
+    };
     Some(Entry {
         level,
         text
@@ -355,6 +391,18 @@ mod tests {
         let out = trim_long(&text);
         assert!(out.ends_with('…'));
         assert_eq!(out.chars().count(), 119);
+    }
+
+    #[test]
+    fn whole_entries_keep_the_full_line() {
+        let raw = format!(
+            "2026-12-16T12:53:51.000000000+07:00 stdout F serve_api: {}\n",
+            "b".repeat(200)
+        );
+        let whole = entries_whole(&raw);
+        assert_eq!(whole.len(), 1);
+        assert_eq!(whole[0].text, format!("serve_api: {}", "b".repeat(200)));
+        assert!(!whole[0].text.ends_with('…'));
     }
 
     #[test]

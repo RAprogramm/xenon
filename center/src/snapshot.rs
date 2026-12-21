@@ -13,7 +13,7 @@ use std::{
 use fleet_models::status::StatusDocument;
 use gpui::Rgba;
 use xenon::{
-    cli::handlers::pretty_log::{Entry, entries},
+    cli::handlers::pretty_log::{Entry, entries_whole},
     config::{self, Config},
     error::AppResult,
     fleet::{FleetModel, FleetState, view},
@@ -351,45 +351,56 @@ fn facts_of(status: &StatusOutput) -> Vec<UpdateFact> {
     facts
 }
 
-/// The tag and colour one log line carries: every category the engine
-/// writes draws its own colour, a free-form line stays muted.
-fn tag_of(text: &str, theme: &Theme) -> (&'static str, Rgba) {
-    if text.contains("serve_api") {
-        ("serve_api", theme.gpu)
-    } else if text.contains("flash_serve") {
-        ("flash_serve", theme.seg_work)
-    } else if text.contains("kv") {
-        ("kv", theme.seg_kv)
-    } else if text.contains("npu") {
-        ("npu", theme.npu)
-    } else if text.contains("health") {
-        ("health", theme.green)
-    } else if text.contains("READY") {
-        ("ready", theme.text)
-    } else if text.contains("halogen") || text.contains("HALOGEN") {
-        ("halogen", theme.cpu)
-    } else if text.contains("checkpoint") {
-        ("checkpoint", theme.amber)
-    } else if text.contains("overlay") {
-        ("overlay", theme.warn_fg)
-    } else if text.contains("startup") {
-        ("startup", theme.dim)
-    } else {
-        ("", theme.muted)
+/// The tag and colour one log line carries. Every line carries a tag:
+/// the engine categories draw their own colours, a line whose text opens
+/// with a `source:` prefix tags itself with that source, and anything
+/// else falls back to the muted `log` tag.
+fn tag_of(text: &str, theme: &Theme) -> (String, Rgba) {
+    let known: &[(&str, &str, Rgba)] = &[
+        ("serve_api", "serve_api", theme.gpu),
+        ("flash_serve", "flash_serve", theme.seg_work),
+        ("kv", "kv", theme.seg_kv),
+        ("npu", "npu", theme.npu),
+        ("health", "health", theme.green),
+        ("READY", "ready", theme.text),
+        ("halogen", "halogen", theme.cpu),
+        ("HALOGEN", "halogen", theme.cpu),
+        ("checkpoint", "checkpoint", theme.amber),
+        ("overlay", "overlay", theme.warn_fg),
+        ("startup", "startup", theme.dim)
+    ];
+    for (needle, tag, color) in known {
+        if text.contains(needle) {
+            return ((*tag).to_string(), *color);
+        }
     }
+    if let Some((source, _)) = text.split_once(": ") {
+        let source = source.trim();
+        if !source.is_empty() && source.chars().count() <= 16 {
+            return (source.to_string(), theme.muted);
+        }
+    }
+    ("log".to_string(), theme.muted)
 }
 
-/// The journal rows of the log entries. The lines carry no timestamps: the
-/// lib's pretty log strips them while it cleans the text.
+/// The journal rows of the log entries.
+///
+/// The lines carry no timestamps: the lib's pretty log strips them while
+/// it cleans the text. A message that opens with its own tag drops that
+/// prefix, so the line never reads its tag twice.
 #[must_use]
 pub fn log_rows(entries: &[Entry], theme: &Theme) -> Vec<LogRow> {
     entries
         .iter()
         .map(|entry| {
             let (tag, color) = tag_of(&entry.text, theme);
+            let message = entry
+                .text
+                .strip_prefix(&format!("{tag}: "))
+                .map_or_else(|| entry.text.clone(), str::to_string);
             LogRow {
-                tag: tag.to_string(),
-                message: entry.text.clone(),
+                tag,
+                message,
                 color
             }
         })
@@ -469,7 +480,7 @@ pub async fn build() -> AppResult<Snapshot> {
     let theme = Theme::live();
     let mem = mem_plan(&config, &status, &machine, &fleet, &theme);
     let updates = updates_of(&facts_of(&status));
-    let log = log_rows(&entries(&log_tail()), &theme);
+    let log = log_rows(&entries_whole(&log_tail()), &theme);
     let rates = window_rates();
     Ok(Snapshot {
         taken_ms: now_ms(),
@@ -717,12 +728,14 @@ mod tests {
             ("checkpoint: mapped 16", "checkpoint"),
             ("overlay: 36 tensors", "overlay"),
             ("startup [ 3.4 s] wait", "startup"),
-            ("a free-form line", "")
+            ("a free-form line", "log"),
+            ("lookup table: 5 decode steps", "lookup table"),
+            ("ERROR: something failed", "ERROR")
         ];
         for (text, tag) in cases {
             assert_eq!(tag_of(text, &theme).0, tag, "tag of {text}");
         }
-        let colours: Vec<Rgba> = cases
+        let colours: Vec<Rgba> = cases[..9]
             .iter()
             .map(|(text, _)| tag_of(text, &theme).1)
             .collect();
@@ -852,5 +865,47 @@ mod tests {
         assert_eq!(rows[3].color, theme::NPU);
         assert_eq!(rows[4].color, theme::GREEN);
         assert_eq!(rows[5].color, theme::MUTED);
+    }
+
+    #[test]
+    fn a_line_never_reads_its_tag_twice() {
+        let rows = log_rows(
+            &[
+                Entry {
+                    level: Level::Info,
+                    text:  "serve_api: mtp 391 tok in 3.59s".to_string()
+                },
+                Entry {
+                    level: Level::Success,
+                    text:  "health: all probes ok".to_string()
+                }
+            ],
+            &Theme::default()
+        );
+        assert_eq!(rows[0].tag, "serve_api");
+        assert_eq!(rows[0].message, "mtp 391 tok in 3.59s");
+        assert_eq!(rows[1].tag, "health");
+        assert_eq!(rows[1].message, "all probes ok");
+    }
+
+    #[test]
+    fn every_line_carries_a_tag_even_without_a_known_category() {
+        let rows = log_rows(
+            &[
+                Entry {
+                    level: Level::Info,
+                    text:  "weights loaded".to_string()
+                },
+                Entry {
+                    level: Level::Info,
+                    text:  "lookup table: 5 decode steps waited".to_string()
+                }
+            ],
+            &Theme::default()
+        );
+        assert_eq!(rows[0].tag, "log");
+        assert_eq!(rows[0].message, "weights loaded");
+        assert_eq!(rows[1].tag, "lookup table");
+        assert_eq!(rows[1].message, "5 decode steps waited");
     }
 }

@@ -1,57 +1,43 @@
 // SPDX-FileCopyrightText: 2026 RAprogramm <andrey.rozanov.vl@gmail.com>
 // SPDX-License-Identifier: MIT
 
-//! The journal panel: the log lines, each cut to fit the column width
-//! with its coloured tag.
+//! The journal panel: whole log lines, each with its coloured tag,
+//! copyable one line at a time or all at once.
 
-use gpui::{IntoElement, ParentElement, Pixels, SharedString, Styled, div, font, px};
+use gpui::{
+    ClipboardItem, InteractiveElement, IntoElement, ParentElement, SharedString,
+    StatefulInteractiveElement, Styled, div, font, px
+};
 
 use crate::{
-    snapshot::Snapshot,
+    snapshot::{LogRow, Snapshot},
     strings::{locale, t_in},
     theme::{MONO_FONT, PANEL_PADDING, PANEL_RADIUS},
     views::Scale,
-    widgets::Lb
+    widgets::{Lb, PressedButton}
 };
 
-/// Keeps the tail of a journal line and drops the head: the useful part
-/// of a log line is its end, so the cut takes from the front.
-fn head_cut(message: &str, keep: usize) -> String {
-    let count = message.chars().count();
-    if count <= keep {
-        return message.to_string();
+/// The text one journal line copies: the tag in front when the line
+/// carries one.
+fn copy_text(row: &LogRow) -> String {
+    if row.tag.is_empty() {
+        row.message.clone()
+    } else {
+        format!("[{}] {}", row.tag, row.message)
     }
-    let tail: String = message.chars().skip(count - keep).collect();
-    format!("…{tail}")
 }
 
-/// The character budget the journal line has: the column width less the
-/// padding and the widest tag, in mono character widths.
-fn keep_budget(s: &Snapshot, width: Pixels, sc: Scale) -> usize {
-    let char_w = f64::from(f32::from(sc.txt(12.0))) * 0.6;
-    let pad = f64::from(f32::from(sc.px(f32::from(PANEL_PADDING))));
-    let gap = f64::from(f32::from(sc.px(4.0)));
-    let tag_chars = f64::from(
-        u32::try_from(
-            s.log
-                .iter()
-                .map(|row| row.tag.chars().count())
-                .max()
-                .unwrap_or(0)
-        )
-        .unwrap_or(u32::MAX)
-    );
-    let budget =
-        f64::from(f32::from(width)) / char_w - (pad + pad + gap) / char_w - tag_chars - 2.0;
-    format!("{budget:.0}").parse::<usize>().unwrap_or(8).max(8)
+/// The text the header copies: every journal line, one per line.
+fn copy_all_text(rows: &[LogRow]) -> String {
+    rows.iter().map(copy_text).collect::<Vec<_>>().join("\n")
 }
 
-/// The journal panel: the header and the log lines, each with its
-/// coloured tag.
+/// The journal panel: the header with its copy-all button, and the log
+/// lines whole and wrapped, each clicking to copy itself.
 #[must_use]
-pub fn journal_panel(s: &Snapshot, width: Pixels, sc: Scale) -> impl IntoElement {
+pub fn journal_panel(s: &Snapshot, sc: Scale) -> impl IntoElement {
     let th = s.theme;
-    let keep = keep_budget(s, width, sc);
+    let all_text = copy_all_text(&s.log);
     let failure = xenon::control::last_error().map(|message| {
         div()
             .flex()
@@ -67,11 +53,8 @@ pub fn journal_panel(s: &Snapshot, width: Pixels, sc: Scale) -> impl IntoElement
                 div()
                     .flex_grow(1.0)
                     .min_w(px(0.0))
-                    .overflow_hidden()
-                    .whitespace_nowrap()
-                    .text_ellipsis()
                     .text_color(th.amber)
-                    .child(SharedString::from(head_cut(&message, keep)))
+                    .child(SharedString::from(message))
             )
     });
     div()
@@ -85,7 +68,21 @@ pub fn journal_panel(s: &Snapshot, width: Pixels, sc: Scale) -> impl IntoElement
         .p(sc.px(f32::from(PANEL_PADDING)))
         .overflow_hidden()
         .flex_grow(1.0)
-        .child(Lb::new(t_in("log.title", locale()), th.muted))
+        .child(
+            div()
+                .flex()
+                .flex_row()
+                .items_center()
+                .justify_between()
+                .child(Lb::new(t_in("log.title", locale()), th.muted))
+                .child(
+                    PressedButton::new(t_in("log.copy", locale()), th)
+                        .id("journal-copy")
+                        .on_click(move |_, _, cx| {
+                            cx.write_to_clipboard(ClipboardItem::new_string(all_text.clone()));
+                        })
+                )
+        )
         .child(
             div()
                 .font(font(MONO_FONT))
@@ -94,9 +91,21 @@ pub fn journal_panel(s: &Snapshot, width: Pixels, sc: Scale) -> impl IntoElement
                 .flex()
                 .flex_col()
                 .gap(sc.px(5.0))
-                .overflow_hidden()
+                .w_full()
+                .flex_grow(1.0)
+                .min_h(px(0.0))
+                .id("journal-lines")
+                .overflow_y_scroll()
                 .children(failure.into_iter().chain(s.log.iter().map(|row| {
-                    let mut line = div().flex().flex_row().gap(sc.px(4.0));
+                    let text = copy_text(row);
+                    let mut line = div()
+                        .flex()
+                        .flex_row()
+                        .gap(sc.px(4.0))
+                        .cursor_pointer();
+                    line.interactivity().on_click(move |_, _, cx| {
+                        cx.write_to_clipboard(ClipboardItem::new_string(text.clone()));
+                    });
                     if !row.tag.is_empty() {
                         line = line.child(
                             div()
@@ -109,11 +118,8 @@ pub fn journal_panel(s: &Snapshot, width: Pixels, sc: Scale) -> impl IntoElement
                         div()
                             .flex_grow(1.0)
                             .min_w(px(0.0))
-                            .overflow_hidden()
-                            .whitespace_nowrap()
-                            .text_ellipsis()
                             .text_color(th.journal_text)
-                            .child(SharedString::from(head_cut(&row.message, keep)))
+                            .child(SharedString::from(row.message.clone()))
                     )
                 })))
         )
@@ -121,10 +127,26 @@ pub fn journal_panel(s: &Snapshot, width: Pixels, sc: Scale) -> impl IntoElement
 
 #[cfg(test)]
 mod tests {
+    use super::{copy_all_text, copy_text};
+    use crate::{snapshot::LogRow, theme::Theme};
+
+    fn row(tag: &str, message: &str) -> LogRow {
+        LogRow {
+            tag:     tag.to_string(),
+            message: message.to_string(),
+            color:   Theme::default().journal_text
+        }
+    }
+
     #[test]
-    fn the_journal_keeps_the_tail_and_drops_the_head() {
-        assert_eq!(super::head_cut("abcdefghij", 3), "…hij");
-        assert_eq!(super::head_cut("abc", 5), "abc");
-        assert_eq!(super::head_cut("ab", 2), "ab");
+    fn a_line_copies_with_its_tag_and_a_bare_line_copies_bare() {
+        assert_eq!(copy_text(&row("kv", "pool compacted")), "[kv] pool compacted");
+        assert_eq!(copy_text(&row("", "weights loaded")), "weights loaded");
+    }
+
+    #[test]
+    fn the_header_copies_every_line_one_per_line() {
+        let rows = [row("kv", "one"), row("", "two")];
+        assert_eq!(copy_all_text(&rows), "[kv] one\ntwo");
     }
 }

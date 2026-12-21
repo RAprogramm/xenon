@@ -121,7 +121,7 @@ fn body_row(
         .flex_col()
         .w(px(right_w))
         .overflow_hidden()
-        .child(side::side_column(snapshot, width, sc));
+        .child(side::side_column(snapshot, sc));
     let row = div()
         .flex()
         .flex_row()
