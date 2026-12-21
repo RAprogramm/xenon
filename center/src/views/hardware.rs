@@ -10,7 +10,8 @@ use crate::{
     snapshot::Snapshot,
     strings::{Locale, t_in},
     theme::COLUMN_GAP,
-    views::{Scale, topbar::fmt}
+    views::Scale,
+    widgets::fmt
 };
 
 pub mod cards;

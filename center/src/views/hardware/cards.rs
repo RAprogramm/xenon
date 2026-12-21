@@ -13,8 +13,8 @@ use crate::{
         MONO_FONT, PANEL_PADDING, PANEL_RADIUS, SPARKLINE_HEIGHT, SPARKLINE_VIEWBOX_HEIGHT,
         SPARKLINE_VIEWBOX_WIDTH, Theme, UI_FONT
     },
-    views::{Scale, topbar::fmt},
-    widgets::{Lb, Sparkline, sparkline_points}
+    views::Scale,
+    widgets::{Lb, Sparkline, fmt, sparkline_points}
 };
 
 /// The width of the big load span on a device card, as a share of the

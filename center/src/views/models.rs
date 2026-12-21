@@ -11,8 +11,8 @@ use crate::{
     snapshot::Snapshot,
     strings::t_in,
     theme::{MONO_FONT, PANEL_PADDING, PANEL_RADIUS},
-    views::{Scale, topbar::fmt},
-    widgets::Lb
+    views::Scale,
+    widgets::{Lb, fmt}
 };
 
 pub mod card;

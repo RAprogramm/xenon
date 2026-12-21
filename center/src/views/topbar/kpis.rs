@@ -10,8 +10,8 @@ use crate::{
     snapshot::Snapshot,
     strings::{Locale, t_in},
     theme::{KPI_SIZE, MONO_FONT, MONO_SIZE, Theme},
-    views::{Scale, topbar::fmt},
-    widgets::Lb
+    views::Scale,
+    widgets::{Lb, fmt}
 };
 
 /// One KPI value: the rounded number, or the em dash when the server

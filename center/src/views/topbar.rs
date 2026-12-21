@@ -22,12 +22,7 @@ use controls::{hidden_panels_button, lifecycle_buttons};
 use identity::{cpu_short, logo, status_pill, title_column, version_block, version_column};
 use kpis::kpi_group;
 
-/// Rounds a value to a number of decimal places the way the mockup's
-/// script does, then swaps the decimal point for a comma.
-pub(crate) fn fmt(value: f64, decimals: usize) -> String {
-    let factor = 10f64.powi(i32::try_from(decimals).unwrap_or(i32::MAX));
-    format!("{:.*}", decimals, (value * factor).round() / factor).replace('.', ",")
-}
+use crate::widgets::fmt;
 
 /// The top bar of the command center: the identity block, the status
 /// pill, the version column, the KPIs, and the two lifecycle buttons,
@@ -102,14 +97,4 @@ pub fn top_bar(
         ));
     }
     bar.child(lifecycle_buttons(s, ui, hook, locale, sc))
-}
-
-#[cfg(test)]
-mod tests {
-    #[test]
-    fn the_comma_separator_replaces_the_dot() {
-        assert_eq!(super::fmt(0.75, 1), "0,8");
-        assert_eq!(super::fmt(127.5, 0), "128");
-        assert_eq!(super::fmt(70.0, 0), "70");
-    }
 }

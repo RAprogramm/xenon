@@ -30,6 +30,14 @@ pub type ClickHandler = Rc<dyn Fn(&ClickEvent, &mut Window, &mut App)>;
 /// The click callback a chip runs, carrying the new checked state.
 pub type ChipHandler = Rc<dyn Fn(&bool, &mut Window, &mut App)>;
 
+/// Rounds a value to a number of decimal places the way the mockup's
+/// script does, then swaps the decimal point for a comma.
+#[must_use]
+pub(crate) fn fmt(value: f64, decimals: usize) -> String {
+    let factor = 10f64.powi(i32::try_from(decimals).unwrap_or(i32::MAX));
+    format!("{:.*}", decimals, (value * factor).round() / factor).replace('.', ",")
+}
+
 /// Maps normalised load values to viewBox coordinates: `n` values become
 /// `n` points spread evenly across the width, with `y = h − v·h`.
 #[must_use]
@@ -477,5 +485,12 @@ mod tests {
     fn a_single_value_lands_on_the_left_edge_at_its_height() {
         let points = sparkline_points(&[0.5], 280.0, 48.0);
         assert_eq!(points, vec![(0.0, 24.0)]);
+    }
+
+    #[test]
+    fn the_comma_separator_replaces_the_dot() {
+        assert_eq!(super::fmt(0.75, 1), "0,8");
+        assert_eq!(super::fmt(127.5, 0), "128");
+        assert_eq!(super::fmt(70.0, 0), "70");
     }
 }

@@ -17,6 +17,10 @@ use crate::{
     widgets::{Lb, PressedButton}
 };
 
+/// The command a row's update button copies: applying stays a CLI
+/// action, so the window hands it over instead of pretending.
+const UPGRADE_COMMAND: &str = "xenon upgrade";
+
 /// One rendered update row: the sub-line text and colour, the button
 /// label, and whether the row still waits for its update.
 #[derive(Debug, Clone, PartialEq)]
@@ -31,15 +35,18 @@ pub struct UpdateView {
     pub pending:   bool
 }
 
-/// The rendered form of one update row. A row the user already pressed
-/// «update» on reads as taken care of, the way the mockup marks it.
+/// The rendered form of one update row.
+///
+/// A row the user already copied keeps its arrow — nothing is applied
+/// until the status really answers «current» — but its button reads as
+/// copied and stops taking clicks, so the counter stays truthful.
 #[must_use]
-pub fn update_view(row: &UpdateRow, locale: Locale, done: bool, theme: &Theme) -> UpdateView {
+pub fn update_view(row: &UpdateRow, locale: Locale, copied: bool, theme: &Theme) -> UpdateView {
     match row.kind {
-        UpdateKind::Update if done => UpdateView {
-            sub:       format!("{} · {}", row.latest, t_in("version.current", locale)),
-            sub_color: theme.green,
-            btn:       t_in("upd.btn.current", locale),
+        UpdateKind::Update if copied => UpdateView {
+            sub:       format!("{} → {}", row.installed, row.latest),
+            sub_color: theme.amber,
+            btn:       t_in("upd.btn.copied", locale),
             pending:   false
         },
         UpdateKind::Update => UpdateView {
@@ -128,6 +135,9 @@ fn update_row_view(view: &UpdateView, name: &str, hook: &UiHook, sc: Scale, them
                 let id = name.to_string();
                 let hook = hook.clone();
                 button = button.on_click(move |_, _, cx| {
+                    cx.write_to_clipboard(gpui::ClipboardItem::new_string(
+                        UPGRADE_COMMAND.to_string()
+                    ));
                     hook.mark_update_done(&id, cx);
                 });
             }
@@ -243,15 +253,16 @@ mod tests {
     }
 
     #[test]
-    fn a_done_update_row_reads_green_without_the_update_click() {
+    fn a_copied_update_row_keeps_its_arrow_and_stops_counting() {
         let view = update_view(
             &row(UpdateKind::Update, "0.21.0", "0.23.4"),
             Locale::Russian,
             true,
             &Theme::default()
         );
-        assert_eq!(view.sub, "0.23.4 · актуальная");
-        assert_eq!(view.sub_color, GREEN);
+        assert_eq!(view.sub, "0.21.0 → 0.23.4");
+        assert_eq!(view.sub_color, AMBER);
+        assert_eq!(view.btn, "Скопировано");
         assert!(!view.pending);
     }
 

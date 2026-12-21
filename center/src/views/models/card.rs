@@ -11,7 +11,8 @@ use crate::{
     app::{UiHook, UiState},
     strings::{Locale, t_in},
     theme::{CONTROL_RADIUS, MODEL_CARD_MIN_HEIGHT, MONO_FONT, Theme},
-    views::{Scale, topbar::fmt}
+    views::Scale,
+    widgets::fmt
 };
 
 /// One big model card.

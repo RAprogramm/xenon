@@ -79,9 +79,7 @@ pub const BAR_RADIUS: Pixels = px(6.0);
 pub const PILL_RADIUS: Pixels = px(999.0);
 
 pub const LB_SIZE: Pixels = px(12.0);
-pub const LB_TRACKING: f32 = 0.08;
 pub const KPI_SIZE: Pixels = px(22.0);
-pub const KPI_TRACKING: f32 = -0.03;
 pub const LOAD_VALUE_SIZE: Pixels = px(28.0);
 pub const MONO_SIZE: Pixels = px(12.0);
 pub const TITLE_SIZE: Pixels = px(19.0);

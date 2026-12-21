@@ -10,8 +10,8 @@ use crate::{
     snapshot::MemPlan,
     strings::{Locale, t_in},
     theme::{MONO_FONT, PANEL_PADDING, PANEL_RADIUS, Theme, UI_FONT},
-    views::{Scale, topbar::fmt},
-    widgets::{Lb, SegBar}
+    views::Scale,
+    widgets::{Lb, SegBar, fmt}
 };
 
 /// The memory banner: the warning colours and text while free memory is
