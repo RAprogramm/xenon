@@ -128,6 +128,26 @@ pub async fn first_model_id(port: u16, api_key: &str) -> AppResult<Option<String
 /// The boundary of the multipart bodies this crate builds.
 pub const MULTIPART_BOUNDARY: &str = "xenon-multipart-form";
 
+/// A multipart POST to the server, carrying the key when there is one.
+pub fn multipart_post(
+    client: &Client,
+    url: &str,
+    body: Vec<u8>,
+    api_key: &str
+) -> reqwest::RequestBuilder {
+    let mut request = client
+        .post(url)
+        .header(
+            "Content-Type",
+            format!("multipart/form-data; boundary={MULTIPART_BOUNDARY}")
+        )
+        .body(body);
+    if !api_key.is_empty() {
+        request = request.header("Authorization", format!("Bearer {api_key}"));
+    }
+    request
+}
+
 /// Build a two-field multipart body: one named field and one file.
 ///
 /// # Arguments

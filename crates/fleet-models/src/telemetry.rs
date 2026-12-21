@@ -102,13 +102,19 @@ pub fn read(device_dir: &Path) -> Telemetry {
     }
 }
 
-/// The first graphics card of the machine, as the kernel names it.
+/// The graphics card folders under `/sys/class/drm`, in card number
+/// order.
+///
+/// A connector entry such as `card1-HDMI-A-1` is not a card, so it is
+/// left out. Names without a number keep the lexicographic order after
+/// the ones with it.
 #[must_use]
-pub fn first_device() -> Option<PathBuf> {
-    let root = Path::new("/sys/class/drm");
-    let mut cards: Vec<PathBuf> = read_dir(root)
-        .ok()?
-        .flatten()
+pub fn card_dirs() -> Vec<PathBuf> {
+    let Ok(entries) = read_dir("/sys/class/drm") else {
+        return Vec::new();
+    };
+    let mut cards: Vec<PathBuf> = entries
+        .filter_map(Result::ok)
         .map(|entry| entry.path())
         .filter(|path| {
             path.file_name()
@@ -116,8 +122,22 @@ pub fn first_device() -> Option<PathBuf> {
                 .is_some_and(|name| name.starts_with("card") && !name.contains('-'))
         })
         .collect();
-    cards.sort();
+    cards.sort_by(|a, b| card_number(a).cmp(&card_number(b)).then_with(|| a.cmp(b)));
     cards
+}
+
+/// The number a card folder carries in its name, when it carries one.
+fn card_number(path: &Path) -> Option<u32> {
+    path.file_name()
+        .and_then(|name| name.to_str())
+        .and_then(|name| name.strip_prefix("card"))
+        .and_then(|number| number.parse().ok())
+}
+
+/// The first graphics card of the machine, as the kernel names it.
+#[must_use]
+pub fn first_device() -> Option<PathBuf> {
+    card_dirs()
         .into_iter()
         .find(|card| card.join("device").exists())
         .map(|card| card.join("device"))

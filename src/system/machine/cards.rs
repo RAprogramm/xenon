@@ -60,14 +60,6 @@ fn read_trimmed(path: &Path) -> Option<String> {
         .map(|content| content.trim().to_string())
 }
 
-/// The number a card folder carries in its name, when it carries one.
-fn card_number(path: &Path) -> Option<u32> {
-    path.file_name()
-        .and_then(|name| name.to_str())
-        .and_then(|name| name.strip_prefix("card"))
-        .and_then(|number| number.parse().ok())
-}
-
 /// The graphics processor of the machine.
 ///
 /// # Returns
@@ -79,20 +71,7 @@ fn card_number(path: &Path) -> Option<u32> {
 /// with it.
 #[must_use]
 pub fn card_dirs() -> Vec<PathBuf> {
-    let Ok(entries) = read_dir("/sys/class/drm") else {
-        return Vec::new();
-    };
-    let mut cards: Vec<PathBuf> = entries
-        .filter_map(Result::ok)
-        .map(|entry| entry.path())
-        .filter(|path| {
-            path.file_name()
-                .and_then(|name| name.to_str())
-                .is_some_and(|name| name.starts_with("card") && !name.contains('-'))
-        })
-        .collect();
-    cards.sort_by(|a, b| card_number(a).cmp(&card_number(b)).then_with(|| a.cmp(b)));
-    cards
+    fleet_models::telemetry::card_dirs()
 }
 
 /// The graphics card, when the machine has one.

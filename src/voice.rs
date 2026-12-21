@@ -34,7 +34,7 @@ use crate::{
     cli::output::{info, ok},
     config::Config,
     error::{AppError, AppResult},
-    http::{MULTIPART_BOUNDARY, client_with_timeout, get, multipart},
+    http::{MULTIPART_BOUNDARY, client_with_timeout, get, multipart, multipart_post},
     server::server_answers
 };
 
@@ -476,16 +476,7 @@ impl Session {
         let client = client_with_timeout(TRANSCRIBE_TIMEOUT)?;
         let url = format!("http://127.0.0.1:{}/v1/audio/transcriptions", self.port);
         let body = build_multipart(&self.asr, recording, &self.asr_language)?;
-        let mut request = client
-            .post(&url)
-            .header(
-                "Content-Type",
-                format!("multipart/form-data; boundary={MULTIPART_BOUNDARY}")
-            )
-            .body(body);
-        if !self.api_key.is_empty() {
-            request = request.header("Authorization", format!("Bearer {}", self.api_key));
-        }
+        let request = multipart_post(&client, &url, body, &self.api_key);
         let response = request.send().await?;
         let payload: serde_json::Value = response.error_for_status()?.json().await?;
         Ok(payload

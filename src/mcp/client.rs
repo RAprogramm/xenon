@@ -14,7 +14,7 @@ use serde_json::Value;
 use crate::{
     config::Config,
     error::AppResult,
-    http::{MULTIPART_BOUNDARY, client_with_timeout, get, multipart}
+    http::{MULTIPART_BOUNDARY, client_with_timeout, get, multipart, multipart_post}
 };
 
 /// How long a request to the server may take; a cold render is slow.
@@ -80,16 +80,7 @@ impl LocalServer {
             body.extend_from_slice(format!("--{MULTIPART_BOUNDARY}--\r\n").as_bytes());
         }
         let client = client_with_timeout(SERVER_TIMEOUT)?;
-        let mut request = client
-            .post(self.address(route))
-            .header(
-                "Content-Type",
-                format!("multipart/form-data; boundary={MULTIPART_BOUNDARY}")
-            )
-            .body(body);
-        if !self.api_key.is_empty() {
-            request = request.header("Authorization", format!("Bearer {}", self.api_key));
-        }
+        let request = multipart_post(&client, &self.address(route), body, &self.api_key);
         let response = request.send().await?;
         let response = response.error_for_status()?;
         Ok(response.json().await?)
