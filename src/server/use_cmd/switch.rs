@@ -76,12 +76,16 @@ fn show_available(config: &Config) -> AppResult<()> {
 /// Start one model: detached runner when asked, the spawn-and-wait flow
 /// otherwise.
 ///
+/// The record of the last used model follows a start that landed. Writing it on
+/// intent left the record naming a model the server never loaded, and every
+/// reader of that record repeated the wrong name.
+///
 /// # Errors
 ///
 /// Returns an error when the operation fails.
 async fn start_target(config: &Config, target: ModelKey, options: &UseOptions) -> AppResult<()> {
     if options.detach {
-        return run_model(
+        let started = run_model(
             config,
             RunOptions {
                 model:   target,
@@ -90,12 +94,15 @@ async fn start_target(config: &Config, target: ModelKey, options: &UseOptions) -
             }
         )
         .await;
+        if started.is_ok() {
+            set_last_used_model(target)?;
+        }
+        return started;
     }
     let registry = crate::registry::models::ModelRegistry::from_key(target);
     ensure_installed(&registry, target, config)?;
     let port = server_port(config)?;
     let api_key = config.api_key_or_empty();
-    set_last_used_model(target)?;
     if prepare_switch(&registry, target, port, &api_key, options.force).await? {
         return Ok(());
     }
@@ -107,6 +114,7 @@ async fn start_target(config: &Config, target: ModelKey, options: &UseOptions) -
     let mut child = spawn_start(target, options.engine, &log_file)?;
     let started = wait_for_answer(target, &registry, port, &api_key, &mut child, &log_file).await;
     if started.is_ok() {
+        set_last_used_model(target)?;
         let _ = sync_claude_config(config);
     }
     started

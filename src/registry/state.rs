@@ -90,10 +90,14 @@ pub fn model_state(key: ModelKey, config: &Config) -> ModelState {
 /// Resolve which of the models that share a container is actually running.
 ///
 /// Qwen, `Qwen27B` and `Qwen4_35B` all use the `halogen-flash` container, so
-/// the container name alone cannot tell them apart. The container's
-/// `HALOGEN_CHECKPOINT` is authoritative; the persisted last-used model is the
-/// fallback when the checkpoint cannot be inspected.
+/// the container name alone cannot tell them apart. The server's own answer is
+/// the one truth: `/health` names what it serves. The container's
+/// `HALOGEN_CHECKPOINT` stands in when the server does not answer, and the
+/// persisted last-used model when neither can be read.
 pub fn resolve_shared_container_model() -> ModelKey {
+    if let Some(key) = served_model_key() {
+        return key;
+    }
     if let Some(checkpoint) = container_checkpoint(MAIN_CONTAINER) {
         let lower = checkpoint.to_ascii_lowercase();
         if lower.contains("27b") {
@@ -109,6 +113,30 @@ pub fn resolve_shared_container_model() -> ModelKey {
         Some("qwen4-35b") => ModelKey::Qwen4_35B,
         _ => ModelKey::Qwen
     }
+}
+
+/// The model the server names for itself, when it answers.
+///
+/// `ureq` reads it because the answer is needed from code that runs inside the
+/// async runtime and from code that runs outside it. A server that stays
+/// silent, or answers without a name, gives no answer here: the caller falls
+/// back to the records, which say what was last asked for rather than what
+/// answers.
+fn served_model_key() -> Option<ModelKey> {
+    let config = crate::config::load_machine_settings()?;
+    let url = format!("http://127.0.0.1:{}/health", config.server_port());
+    let agent: ureq::Agent = ureq::Agent::config_builder()
+        .timeout_global(Some(std::time::Duration::from_millis(600)))
+        .build()
+        .into();
+    let mut response = agent.get(&url).call().ok()?;
+    let body = response.body_mut().read_to_string().ok()?;
+    ModelKey::from_served_name(
+        serde_json::from_str::<serde_json::Value>(&body)
+            .ok()?
+            .get("model")
+            .and_then(serde_json::Value::as_str)?
+    )
 }
 
 /// Read the `HALOGEN_CHECKPOINT` of a running container, if any.

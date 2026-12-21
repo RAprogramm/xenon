@@ -160,6 +160,34 @@ impl ModelKey {
             Self::Qwen4_35B => "qwen4-35b-a3b-ht4.hgn"
         }
     }
+
+    /// The model a name the server serves belongs to.
+    ///
+    /// The server names what it answers for — `halogen-qwen3.8-flash-next` —
+    /// and that name is the catalog repository without its owner. Every reader
+    /// of "which model runs" goes through this match, so the answer comes from
+    /// the machine rather than from a note the last command left behind.
+    #[must_use]
+    pub fn from_served_name(name: &str) -> Option<Self> {
+        let lower = name.to_ascii_lowercase();
+        let served = lower.rsplit('/').next().unwrap_or(lower.as_str());
+        if served.contains("flash-next") {
+            return Some(Self::Qwen);
+        }
+        if served.contains("27b") {
+            return Some(Self::Qwen27B);
+        }
+        if served.contains("35b") {
+            return Some(Self::Qwen4_35B);
+        }
+        if served.contains("inkling") {
+            return Some(Self::Inkling);
+        }
+        if served.contains("flint") {
+            return Some(Self::Flint);
+        }
+        None
+    }
 }
 
 impl fmt::Display for ModelKey {
@@ -321,6 +349,24 @@ mod tests {
             ModelKey::Qwen4_35B.default_checkpoint(),
             "qwen4-35b-a3b-ht4.hgn"
         );
+    }
+
+    #[test]
+    fn a_served_name_names_one_model() {
+        assert_eq!(
+            ModelKey::from_served_name("halogen-qwen3.8-flash-next"),
+            Some(ModelKey::Qwen)
+        );
+        assert_eq!(
+            ModelKey::from_served_name("peonist-ai/halogen-qwen4-35b-a3b-ht4"),
+            Some(ModelKey::Qwen4_35B)
+        );
+        assert_eq!(
+            ModelKey::from_served_name("halogen-qwen3.8-27b-ht4"),
+            Some(ModelKey::Qwen27B)
+        );
+        assert_eq!(ModelKey::from_served_name("qwen3-asr-0.6b"), None);
+        assert_eq!(ModelKey::from_served_name(""), None);
     }
 
     #[test]
