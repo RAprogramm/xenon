@@ -224,6 +224,27 @@ impl ContainerSpec {
         }
     }
 
+    /// The NPU side of a spec: the env the sidecars need, the device
+    /// nodes they run on, and the folder that holds their weights when
+    /// the machine has one.
+    fn npu_side(
+        env: &mut Vec<(String, String)>,
+        npu_models: Option<&str>,
+        npu_device: Option<&str>,
+        config: &Config
+    ) -> (Vec<String>, Option<std::path::PathBuf>) {
+        let mut devices = Vec::new();
+        let npu_dir = match (npu_models, npu_device) {
+            (Some(models), Some(device)) => {
+                Self::push_npu_env(env, models, config);
+                devices.push(device.to_string());
+                Some(crate::registry::npu::npu_dir()).filter(|dir| dir.is_dir())
+            }
+            _ => None
+        };
+        (devices, npu_dir)
+    }
+
     /// Mount the folder that holds the NPU weights where the engine reads
     /// them: `/models/npu`.
     ///
@@ -288,15 +309,7 @@ impl ContainerSpec {
         let gpu = GpuArgs::engine_defaults();
         let models_dir = config.configured_models_dir()?;
         let mut env = Self::main_model_env(config, kv8);
-        let mut devices = Vec::new();
-        let npu_dir = match (npu_models, npu_device) {
-            (Some(models), Some(device)) => {
-                Self::push_npu_env(&mut env, models, config);
-                devices.push(device.to_string());
-                Some(crate::registry::npu::npu_dir()).filter(|dir| dir.is_dir())
-            }
-            _ => None
-        };
+        let (devices, npu_dir) = Self::npu_side(&mut env, npu_models, npu_device, config);
         Self::push_configured_env(&mut env, config);
         let mut volumes = vec![VolumeSpec {
             source:   models_dir,
@@ -385,15 +398,12 @@ impl ContainerSpec {
         } else {
             None
         };
-        let mut devices = Vec::new();
-        let npu_dir = match (npu_models.as_deref(), npu_device.as_deref()) {
-            (Some(models), Some(device)) => {
-                Self::push_npu_env(&mut env, models, config);
-                devices.push(device.to_string());
-                Some(crate::registry::npu::npu_dir()).filter(|dir| dir.is_dir())
-            }
-            _ => None
-        };
+        let (devices, npu_dir) = Self::npu_side(
+            &mut env,
+            npu_models.as_deref(),
+            npu_device.as_deref(),
+            config
+        );
         Self::push_configured_env(&mut env, config);
         let mut volumes = vec![VolumeSpec {
             source:   model_dir,
@@ -532,6 +542,11 @@ mod tests {
 
     use super::*;
 
+    /// Whether the spec carries the environment pair.
+    fn carries(spec: &ContainerSpec, key: &str, value: &str) -> bool {
+        spec.env.iter().any(|(k, v)| k == key && v == value)
+    }
+
     #[test]
     fn test_main_model_env_forwards_composable_context() {
         let mut config = Config {
@@ -583,11 +598,7 @@ mod tests {
             ..Config::default()
         };
         let spec = ContainerSpec::for_registry_model(ModelKey::Flint, &config).unwrap();
-        assert!(
-            spec.env
-                .iter()
-                .any(|(k, v)| k == "HALOGEN_CTX" && v == "131072")
-        );
+        assert!(carries(&spec, "HALOGEN_CTX", "131072"));
         assert!(
             !spec
                 .env
@@ -604,11 +615,7 @@ mod tests {
             ..Config::default()
         };
         let spec = ContainerSpec::for_registry_model(ModelKey::Flint, &config).unwrap();
-        assert!(
-            spec.env
-                .iter()
-                .any(|(k, v)| k == "HALOGEN_MAX_TOK" && v == "16384")
-        );
+        assert!(carries(&spec, "HALOGEN_MAX_TOK", "16384"));
         assert_eq!(spec.publish_args.container_port, 9000);
     }
 
@@ -646,15 +653,21 @@ mod cache_mount_tests {
 
     use super::*;
 
-    #[test]
-    fn a_configured_cache_dir_mounts_into_the_container() {
-        let dir = tempfile::TempDir::new().expect("cache dir");
-        let config = Config {
-            halogen_cache_dir: Some(dir.path().display().to_string()),
+    /// A configuration the mount tests build on: the recommended image
+    /// and a models folder that never needs to exist.
+    fn mount_config() -> Config {
+        Config {
             halogen_image: Some(crate::config::images::HALOGEN_RECOMMENDED_IMAGE.to_string()),
             models_dir: Some(std::path::PathBuf::from("/tmp/xenon-spec-models")),
             ..Config::default()
-        };
+        }
+    }
+
+    #[test]
+    fn a_configured_cache_dir_mounts_into_the_container() {
+        let dir = tempfile::TempDir::new().expect("cache dir");
+        let mut config = mount_config();
+        config.halogen_cache_dir = Some(dir.path().display().to_string());
         let spec =
             ContainerSpec::for_main_model(&config, false, None, None).expect("the spec builds");
         let cmd = spec.to_command().join(" ");
@@ -667,13 +680,9 @@ mod cache_mount_tests {
         let dir = tempfile::TempDir::new().expect("records dir");
         let template = dir.path().join("t.jinja");
         write(&template, "template").expect("template file");
-        let config = Config {
-            halogen_record_dir: Some(dir.path().display().to_string()),
-            halogen_chat_template: Some(template.display().to_string()),
-            halogen_image: Some(crate::config::images::HALOGEN_RECOMMENDED_IMAGE.to_string()),
-            models_dir: Some(std::path::PathBuf::from("/tmp/xenon-spec-models")),
-            ..Config::default()
-        };
+        let mut config = mount_config();
+        config.halogen_record_dir = Some(dir.path().display().to_string());
+        config.halogen_chat_template = Some(template.display().to_string());
         let spec =
             ContainerSpec::for_main_model(&config, false, None, None).expect("the spec builds");
         let cmd = spec.to_command().join(" ");
@@ -685,12 +694,8 @@ mod cache_mount_tests {
 
     #[test]
     fn a_chat_template_that_is_not_a_file_mounts_nothing() {
-        let config = Config {
-            halogen_chat_template: Some("/no/such/template.jinja".to_string()),
-            halogen_image: Some(crate::config::images::HALOGEN_RECOMMENDED_IMAGE.to_string()),
-            models_dir: Some(std::path::PathBuf::from("/tmp/xenon-spec-models")),
-            ..Config::default()
-        };
+        let mut config = mount_config();
+        config.halogen_chat_template = Some("/no/such/template.jinja".to_string());
         let spec =
             ContainerSpec::for_main_model(&config, false, None, None).expect("the spec builds");
         let cmd = spec.to_command().join(" ");
@@ -699,12 +704,8 @@ mod cache_mount_tests {
 
     #[test]
     fn a_df2_file_rides_the_generic_pass() {
-        let config = Config {
-            halogen_df2_file: Some("/models/qwen4-35b-a3b-dflash2-mixed.hgn".to_string()),
-            halogen_image: Some(crate::config::images::HALOGEN_RECOMMENDED_IMAGE.to_string()),
-            models_dir: Some(std::path::PathBuf::from("/tmp/xenon-spec-models")),
-            ..Config::default()
-        };
+        let mut config = mount_config();
+        config.halogen_df2_file = Some("/models/qwen4-35b-a3b-dflash2-mixed.hgn".to_string());
         let spec =
             ContainerSpec::for_main_model(&config, false, None, None).expect("the spec builds");
         let cmd = spec.to_command().join(" ");
@@ -713,12 +714,8 @@ mod cache_mount_tests {
 
     #[test]
     fn an_empty_cache_dir_mounts_nothing() {
-        let config = Config {
-            halogen_cache_dir: Some(String::new()),
-            halogen_image: Some(crate::config::images::HALOGEN_RECOMMENDED_IMAGE.to_string()),
-            models_dir: Some(std::path::PathBuf::from("/tmp/xenon-spec-models")),
-            ..Config::default()
-        };
+        let mut config = mount_config();
+        config.halogen_cache_dir = Some(String::new());
         let spec =
             ContainerSpec::for_main_model(&config, false, None, None).expect("the spec builds");
         let cmd = spec.to_command().join(" ");
