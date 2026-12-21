@@ -8866,6 +8866,7 @@ dependencies = [
  "gpui",
  "gpui-component",
  "gpui_platform",
+ "num-traits",
  "serde_json",
  "tokio",
  "xenon",

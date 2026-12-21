@@ -120,21 +120,38 @@ fn ep_lines(ep: &str) -> Vec<String> {
         .collect()
 }
 
+/// The state one chip click reads: the selection on disk, the change
+/// the queue already holds, the fleet the exclusion rule checks, and
+/// the click plumbing.
+pub(super) struct ChipContext<'a> {
+    /// The configured NPU list.
+    pub current: &'a std::collections::HashSet<String>,
+    /// The value the confirmation queue holds, when it holds one.
+    pub pending: Option<&'a String>,
+    /// The fleet the exclusion rule checks.
+    pub fleet:   &'a [FleetModel],
+    /// Whether a command runs and the chips stay dimmed.
+    pub busy:    bool,
+    /// The click plumbing.
+    pub hook:    &'a UiHook
+}
+
 /// One category row: the label and endpoint beside the chip grid. The
 /// label column keeps its share of the row width. Every chip builds the
 /// NPU selection it asks for on the view state, so a queued change
 /// builds on the last click, and asks for the repaint right away.
-#[allow(clippy::too_many_arguments)]
 pub(super) fn category_row(
     category: &Category,
-    current: &std::collections::HashSet<String>,
-    pending: Option<&String>,
-    fleet: &[FleetModel],
-    busy: bool,
-    hook: &UiHook,
+    chips: &ChipContext,
     sc: Scale,
     theme: &Theme
 ) -> Div {
+    let current = chips
+        .pending
+        .map_or_else(|| chips.current.clone(), |value| split_npu(value));
+    let fleet = chips.fleet;
+    let busy = chips.busy;
+    let hook = chips.hook;
     div()
         .flex()
         .flex_row()
@@ -188,8 +205,7 @@ pub(super) fn category_row(
                                 (theme.dim, gpui::rgba(0x0000_0000))
                             };
                             let id = chip.name.clone();
-                            let current =
-                                pending.map_or_else(|| current.clone(), |value| split_npu(value));
+                            let current = current.clone();
                             let fleet = fleet.to_vec();
                             let hook = hook.clone();
                             div().flex_grow(1.0).min_w(px(0.0)).child(Chip {

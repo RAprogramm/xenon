@@ -16,6 +16,7 @@ use gpui_component::{
     chart::AreaChart,
     label::Label
 };
+use num_traits::ToPrimitive as _;
 
 use crate::{
     snapshot::Seg,
@@ -62,12 +63,10 @@ pub fn sparkline_points(values: &[f64], w: f64, h: f64) -> Vec<(f64, f64)> {
 }
 
 /// Narrows a load or coordinate value into the f32 domain the painter
-/// speaks, parking NaN and out-of-range values at zero. The single
-/// f64→f32 narrowing the widgets need; core has no float `TryFrom`.
-#[allow(clippy::cast_possible_truncation, clippy::cast_precision_loss)]
+/// speaks, parking NaN and out-of-range values at zero.
 fn narrow(value: f64) -> f32 {
-    if value.is_finite() && value.abs() <= f64::from(f32::MAX) {
-        value as f32
+    if value.is_finite() {
+        value.to_f32().unwrap_or(0.0)
     } else {
         0.0
     }

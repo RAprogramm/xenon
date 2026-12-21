@@ -6,6 +6,7 @@
 //! the shell's palette instead of its own defaults.
 
 use gpui::Rgba;
+use num_traits::ToPrimitive as _;
 
 use crate::theme::{Theme, mix};
 
@@ -73,23 +74,21 @@ pub fn theme_json(theme: &Theme) -> String {
     )
 }
 
-/// One role as `"key": "#rrggbb"`, comma-ready.
+/// One role as `"key": "#rrggbb"`, comma-ready. The channel narrows
+/// through `ToPrimitive`, so the clamped share rounds into a byte
+/// without a truncating cast; the kit parser reads the six digits.
 fn role(key: &str, color: Rgba) -> String {
-    let byte = |channel: f32| {
-        let scaled = (channel.clamp(0.0, 1.0) * 255.0).round();
-        #[allow(
-            clippy::cast_possible_truncation,
-            clippy::cast_sign_loss,
-            reason = "the channel is clamped to 0.0..=1.0, so the rounded value fits u8"
-        )]
-        let value = scaled as u8;
-        value
+    let channel = |share: f32| {
+        (share.clamp(0.0, 1.0) * 255.0)
+            .round()
+            .to_u8()
+            .unwrap_or(u8::MAX)
     };
     format!(
         "\"{key}\": \"#{:02x}{:02x}{:02x}\"",
-        byte(color.r),
-        byte(color.g),
-        byte(color.b)
+        channel(color.r),
+        channel(color.g),
+        channel(color.b)
     )
 }
 

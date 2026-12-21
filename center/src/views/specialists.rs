@@ -122,11 +122,13 @@ pub fn specialists_panel(
                 .children(cats.iter().map(|category| {
                     category_row(
                         category,
-                        &current,
-                        pending.as_ref(),
-                        &s.fleet,
-                        ui.busy,
-                        hook,
+                        &categories::ChipContext {
+                            current: &current,
+                            pending: pending.as_ref(),
+                            fleet: &s.fleet,
+                            busy: ui.busy,
+                            hook
+                        },
                         sc,
                         &th
                     )

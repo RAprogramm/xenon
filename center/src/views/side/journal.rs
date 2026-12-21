@@ -5,7 +5,7 @@
 //! copyable one line at a time or all at once.
 
 use gpui::{
-    ClipboardItem, InteractiveElement, IntoElement, ParentElement, SharedString,
+    ClipboardItem, InteractiveElement, IntoElement, ParentElement, ScrollHandle, SharedString,
     StatefulInteractiveElement, Styled, div, font, px
 };
 
@@ -34,8 +34,11 @@ fn copy_all_text(rows: &[LogRow]) -> String {
 
 /// The journal panel: the header with its copy-all button, and the log
 /// lines whole and wrapped, each clicking to copy itself.
+///
+/// The scroll rides the app's handle, which sinks to the newest line
+/// when the log grows.
 #[must_use]
-pub fn journal_panel(s: &Snapshot, sc: Scale) -> impl IntoElement {
+pub fn journal_panel(s: &Snapshot, scroll: &ScrollHandle, sc: Scale) -> impl IntoElement {
     let th = s.theme;
     let all_text = copy_all_text(&s.log);
     div()
@@ -77,6 +80,7 @@ pub fn journal_panel(s: &Snapshot, sc: Scale) -> impl IntoElement {
                 .min_h(px(0.0))
                 .id("journal-lines")
                 .overflow_y_scroll()
+                .track_scroll(scroll)
                 .children(s.log.iter().map(|row| {
                     let text = copy_text(row);
                     let mut line = div().flex().flex_row().gap(sc.px(4.0)).cursor_pointer();

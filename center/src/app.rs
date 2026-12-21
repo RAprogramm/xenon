@@ -12,8 +12,8 @@
 use std::{collections::HashSet, mem::take, sync::Arc, time::Duration};
 
 use gpui::{
-    App, AppContext, AsyncApp, Context, Entity, IntoElement, Pixels, Render, Rgba, SharedString,
-    Window, div, font, prelude::*, px
+    App, AppContext, AsyncApp, Context, Entity, IntoElement, Pixels, Render, Rgba, ScrollHandle,
+    SharedString, Window, div, font, prelude::*, px
 };
 use tokio::sync::mpsc::{Receiver, Sender};
 use xenon::control::Command;
@@ -281,11 +281,13 @@ impl UiHook {
 /// The window: the latest snapshot, the load histories, and the UI state
 /// every view renders from.
 pub struct CenterView {
-    snapshot:      Option<Arc<Snapshot>>,
-    gpu_load:      History,
-    cpu_load:      History,
-    pub(crate) ui: UiState,
-    events:        Sender<Event>
+    snapshot:       Option<Arc<Snapshot>>,
+    gpu_load:       History,
+    cpu_load:       History,
+    pub(crate) ui:  UiState,
+    events:         Sender<Event>,
+    journal_scroll: ScrollHandle,
+    journal_len:    usize
 }
 
 impl CenterView {
@@ -298,7 +300,9 @@ impl CenterView {
             gpu_load: History::new(),
             cpu_load: History::new(),
             ui: UiState::default(),
-            events
+            events,
+            journal_scroll: ScrollHandle::new(),
+            journal_len: 0
         }
     }
 
@@ -313,6 +317,10 @@ impl CenterView {
                 }
                 if let Some(busy) = snapshot.cpu_busy {
                     self.cpu_load.push(busy);
+                }
+                if snapshot.log.len() != self.journal_len {
+                    self.journal_scroll.scroll_to_bottom();
+                    self.journal_len = snapshot.log.len();
                 }
                 self.ui.stale = false;
                 self.snapshot = Some(snapshot);
@@ -389,30 +397,31 @@ fn banners(ui: &UiState, sc: Scale, theme: &Theme) -> Vec<gpui::AnyElement> {
     lines
 }
 
+/// The page parts one body row renders from: the state the clicks act
+/// on and the histories the cards draw.
+struct Page<'a> {
+    snapshot: &'a Snapshot,
+    ui:       &'a UiState,
+    hook:     &'a UiHook,
+    journal:  &'a ScrollHandle,
+    gpu_load: &'a History,
+    cpu_load: &'a History
+}
+
 /// The body row: the hardware column, the centre column, and the right
 /// column, in the tier the window width asks for.
-#[allow(
-    clippy::too_many_arguments,
-    reason = "the layout wires one page row from fixed parts"
-)]
-fn body_row(
-    snapshot: &Snapshot,
-    ui: &UiState,
-    hook: &UiHook,
-    gpu_load: &History,
-    cpu_load: &History,
-    width: Pixels,
-    height: Pixels,
-    sc: Scale
-) -> gpui::AnyElement {
+fn body_row(page: &Page, width: Pixels, height: Pixels, sc: Scale) -> gpui::AnyElement {
+    let snapshot = page.snapshot;
+    let ui = page.ui;
+    let hook = page.hook;
     let (_, compact_h) = compact_modes(width, height);
     let gap = layout_gap(width);
     let left_w = sc.px(f32::from(LEFT_COLUMN));
     let right_w = sc.px(f32::from(RIGHT_COLUMN));
     let hardware = div().flex().flex_col().child(hardware::hardware_column(
         snapshot,
-        gpu_load,
-        cpu_load,
+        page.gpu_load,
+        page.cpu_load,
         crate::strings::locale(),
         compact_h,
         sc
@@ -432,7 +441,7 @@ fn body_row(
         .flex_col()
         .w(right_w)
         .overflow_hidden()
-        .child(side::side_column(snapshot, ui, hook, sc));
+        .child(side::side_column(snapshot, ui, hook, page.journal, sc));
     let row = div()
         .flex()
         .flex_row()
@@ -509,11 +518,14 @@ impl Render for CenterView {
                     .flex_grow(1.0)
                     .min_h(px(0.0))
                     .child(body_row(
-                        snapshot,
-                        &self.ui,
-                        &hook,
-                        &self.gpu_load,
-                        &self.cpu_load,
+                        &Page {
+                            snapshot,
+                            ui: &self.ui,
+                            hook: &hook,
+                            journal: &self.journal_scroll,
+                            gpu_load: &self.gpu_load,
+                            cpu_load: &self.cpu_load
+                        },
                         width,
                         height,
                         sc

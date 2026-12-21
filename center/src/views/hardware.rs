@@ -17,7 +17,7 @@ use crate::{
 pub mod cards;
 pub mod memory;
 
-use cards::{count, device_card, gpu_stat_values};
+use cards::{DeviceCard, count, gpu_stat_values};
 use memory::memory_panel;
 
 /// The number of samples the load history keeps.
@@ -161,39 +161,32 @@ pub fn hardware_column(
         .flex()
         .flex_col()
         .gap(gap)
-        .child(device_card(
-            &t_in("card.gpu", locale),
-            th.gpu,
-            gpu_busy,
-            &gpu_spec,
-            gpu_load,
-            &gpu_stats,
-            compact,
-            sc,
-            &th
-        ))
-        .child(device_card(
-            &t_in("card.npu", locale),
-            th.npu,
-            None,
-            &npu_spec,
-            &History::EMPTY,
-            &npu_stats,
-            compact,
-            sc,
-            &th
-        ))
-        .child(device_card(
-            &t_in("card.cpu", locale),
-            th.text,
-            s.cpu_busy,
-            &cpu_spec,
-            cpu_load,
-            &cpu_stats,
-            compact,
-            sc,
-            &th
-        ))
+        .child(
+            DeviceCard::new(t_in("card.gpu", locale), th.gpu, &th)
+                .load(gpu_busy)
+                .spec(gpu_spec)
+                .history(t_in("card.gpu", locale), gpu_load)
+                .stats(&gpu_stats)
+                .compact(compact)
+                .scale(sc)
+        )
+        .child(
+            DeviceCard::new(t_in("card.npu", locale), th.npu, &th)
+                .spec(npu_spec)
+                .history(t_in("card.npu", locale), &History::EMPTY)
+                .stats(&npu_stats)
+                .compact(compact)
+                .scale(sc)
+        )
+        .child(
+            DeviceCard::new(t_in("card.cpu", locale), th.text, &th)
+                .load(s.cpu_busy)
+                .spec(cpu_spec)
+                .history(t_in("card.cpu", locale), cpu_load)
+                .stats(&cpu_stats)
+                .compact(compact)
+                .scale(sc)
+        )
         .child(memory_panel(&s.mem, locale, sc, &th).flex_grow(1.0))
 }
 

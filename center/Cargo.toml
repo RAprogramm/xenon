@@ -13,6 +13,7 @@ gpui_platform = { version = "0.3.0", default-features = false, features = ["wayl
 gpui-component = "1.0.0"
 xenon = { path = ".." }
 fleet-models = { path = "../crates/fleet-models" }
+num-traits = "0.2"
 tokio = { version = "1", features = ["rt", "sync"] }
 
 [lints.clippy]
