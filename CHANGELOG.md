@@ -2,9 +2,27 @@
 
 All notable changes are generated from the commit history by `xenon dev changelog`.
 
-## 1.5.0 - 2026-12-20
+## 1.6.0 - 2026-12-21
 
 ### Added
+- refresh the upstream research on update
+- control the machine over the MCP door
+- name the stage and step the bar while the commands collect
+- spin while the update collects
+- spin while the commands collect
+- read the server log live and fetch it over MCP
+- gather config changes behind one confirmation
+- name the unified GTT pool in the main model header
+- read the GPU card clock from the amdgpu hwmon
+- read the CPU card's clock, temperature, and load from the kernel
+- journal lines whole, tagged once, and copyable
+- feed the component kit theme from the Mandara palette
+- paint the views with the live theme
+- carry the live theme in the snapshot
+- derive the theme from the desktop colors palette
+- read the desktop colors palette the shell writes
+- let the voice listen while it speaks, thinks and sleeps
+- route window clicks through the shared control layer
 - derive the release version from the commits
 - serve the model fleet over MCP
 - research the upstream model catalog
@@ -106,6 +124,12 @@ All notable changes are generated from the commit history by `xenon dev changelo
 
 
 ### Changed
+- import the paths the call sites spelled out in full
+- bundle the page and card inputs, drop every allow
+- draw the labels and sparklines through the kit, map the hover roles
+- move the window state into the view entity and publish poll errors
+- draw the specialist chips through the component kit toggle
+- draw the control buttons through the component kit
 - hold the pedantic and nursery lints across the workspace
 - flatten the module trees
 - split the view panels into focused submodules
@@ -211,6 +235,11 @@ All notable changes are generated from the commit history by `xenon dev changelo
 
 
 ### Documentation
+- lead the readme with the metallic emblem
+- the update command refreshes the upstream research
+- tick the chip kit migration step in the plan
+- track the kit migration steps in the plan
+- describe the command center in the layout and day-to-day
 - align the center plan with the shared crate and quality gates
 - add the gpui command center plan
 - refresh the readme and float the logo
@@ -358,6 +387,33 @@ All notable changes are generated from the commit history by `xenon dev changelo
 
 
 ### Fixed
+- record the model that already serves the port
+- take the setting name in any case
+- remove the settings line whatever case it lives in
+- name what really happened in the log messages
+- check the models after the refresh on the blocking pool
+- ask the server which model runs
+- mount the NPU weights instead of copying them
+- name the settings file from the root of the filesystem
+- leave nothing in the temporary folder behind
+- remove center, not yet ready
+- run the voice detector on the current ONNX runtime
+- keep big payloads out of the agent context in the MCP tools
+- read and write config.env keys case-insensitively
+- pin the update row button to the mockup column
+- copy the upgrade command instead of faking an applied update
+- pin the body tracks and the category labels to the mockup grid
+- keep the specialist grid even and the category labels whole
+- give every journal category its own colour
+- drop the empty tag chip from untagged journal lines
+- refuse a command while one is still running
+- read the machine settings on every poll tick
+- pass the command by reference to the control layer
+- halve the KV segment when the 8-bit cache is enabled
+- let the specialist category list scroll instead of clipping
+- finish the control-layer rewiring of the lifecycle buttons
+- count the model footprint once on a unified memory pool
+- keep the serve wire form building on a borrowed command
 - draw absent readings muted and fill the hardware column
 - trim the cpu model in the top bar subtitle
 - keep the tail of each journal line
@@ -563,6 +619,8 @@ All notable changes are generated from the commit history by `xenon dev changelo
 
 
 ### Maintenance
+- tidy the imports and the test comments
+- release 1.5.0
 - bump the xenon plugin to 1.1.7 [skip ci]
 - bump the xenon plugin to 1.1.6 [skip ci]
 - drop the legacy hfs names from code, docs, and links
@@ -600,6 +658,8 @@ All notable changes are generated from the commit history by `xenon dev changelo
 
 
 ### Tests
+- show the voice detector moves its state on a loud window
+- make the sensor test answer instead of tautology, tick the kit steps
 - cover the hf CLI ladder, all four outcomes
 - cover the start, stop, switch, and settings paths with stand-ins
 - add a read-only test suite
