@@ -89,11 +89,17 @@ mod tests {
         assert_eq!(config.port, Some(8731));
     }
 
-    #[test]
-    fn test_env_override_wins_over_file() {
+    /// A temporary config file holding one port line.
+    fn seeded_port_file() -> NamedTempFile {
         let mut file = NamedTempFile::new().unwrap();
         writeln!(file, "PORT=8731").unwrap();
         file.flush().unwrap();
+        file
+    }
+
+    #[test]
+    fn test_env_override_wins_over_file() {
+        let file = seeded_port_file();
         let config = load_config_with_env(file.path(), |key| {
             if key == "PORT" {
                 Some("9999".to_string())
@@ -107,9 +113,7 @@ mod tests {
 
     #[test]
     fn test_env_override_absent_keeps_file_value() {
-        let mut file = NamedTempFile::new().unwrap();
-        writeln!(file, "PORT=8731").unwrap();
-        file.flush().unwrap();
+        let file = seeded_port_file();
         let config = load_config_with_env(file.path(), |_| None).unwrap();
         assert_eq!(config.port, Some(8731));
     }

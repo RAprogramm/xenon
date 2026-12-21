@@ -178,6 +178,17 @@ mod tests {
             .expect("the age is set");
     }
 
+    /// The sorted file names a folder holds.
+    fn names_in(dir: &std::path::Path) -> Vec<String> {
+        let mut left: Vec<String> = fs::read_dir(dir)
+            .expect("the folder reads")
+            .filter_map(Result::ok)
+            .map(|entry| entry.file_name().to_string_lossy().into_owned())
+            .collect();
+        left.sort();
+        left
+    }
+
     #[test]
     fn only_the_newest_kept_recordings_stay() {
         let dir = tempfile::TempDir::new().expect("a folder of its own");
@@ -185,12 +196,7 @@ mod tests {
         aged(dir.path(), "failed-2.wav", 2_000);
         aged(dir.path(), "failed-3.wav", 3_000);
         trim_kept_recordings(dir.path(), 2).expect("the trim runs");
-        let mut left: Vec<String> = fs::read_dir(dir.path())
-            .expect("the folder reads")
-            .filter_map(Result::ok)
-            .map(|entry| entry.file_name().to_string_lossy().into_owned())
-            .collect();
-        left.sort();
+        let left = names_in(dir.path());
         assert_eq!(left, ["failed-2.wav", "failed-3.wav"]);
     }
 
@@ -203,12 +209,7 @@ mod tests {
         aged(dir.path(), "start-flash.log", 1_300);
         aged(dir.path(), "crash-guard.log", 99_999);
         trim_run_logs(dir.path()).expect("the trim runs");
-        let mut left: Vec<String> = fs::read_dir(dir.path())
-            .expect("the folder reads")
-            .filter_map(Result::ok)
-            .map(|entry| entry.file_name().to_string_lossy().into_owned())
-            .collect();
-        left.sort();
+        let left = names_in(dir.path());
         assert_eq!(left.len(), 11);
         assert!(left.contains(&"crash-guard.log".to_string()));
         assert!(left.contains(&"start-flash.log".to_string()));

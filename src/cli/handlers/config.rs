@@ -270,11 +270,17 @@ mod set_tests {
         );
     }
 
-    #[tokio::test]
-    async fn a_new_key_is_appended_to_an_existing_file() {
+    /// A folder holding a config.env with one port line, and the file path.
+    fn seeded_env() -> (tempfile::TempDir, std::path::PathBuf) {
         let dir = tempfile::TempDir::new().expect("temp dir");
         let path = dir.path().join("config.env");
         write(&path, "PORT=9999\n").expect("seed file");
+        (dir, path)
+    }
+
+    #[tokio::test]
+    async fn a_new_key_is_appended_to_an_existing_file() {
+        let (_dir, path) = seeded_env();
         let mut config = Config::default();
         apply_set(&mut config, "HALOGEN_KV8", "1", &path)
             .await
@@ -286,9 +292,7 @@ mod set_tests {
 
     #[tokio::test]
     async fn an_unknown_key_is_refused_without_writing() {
-        let dir = tempfile::TempDir::new().expect("temp dir");
-        let path = dir.path().join("config.env");
-        write(&path, "PORT=9999\n").expect("seed file");
+        let (_dir, path) = seeded_env();
         let mut config = Config::default();
         let result = apply_set(&mut config, "NO_SUCH_KEY", "1", &path).await;
         assert!(result.is_err());

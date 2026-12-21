@@ -210,13 +210,18 @@ mod tests {
     use super::*;
     use crate::{config::Config, registry::upstream::current};
 
+    /// A configuration pointed at a fresh models folder.
+    fn test_config(root: &tempfile::TempDir) -> Config {
+        Config {
+            models_dir: Some(root.path().join("qwen")),
+            ..Config::default()
+        }
+    }
+
     #[test]
     fn model_state_reads_what_the_folder_holds() {
         let root = tempfile::tempdir().unwrap();
-        let config = Config {
-            models_dir: Some(root.path().join("qwen")),
-            ..Config::default()
-        };
+        let config = test_config(&root);
         let dir = model_dir(ModelKey::Qwen27B, &config);
         assert_eq!(model_state(ModelKey::Qwen27B, &config), ModelState::Missing);
         create_dir_all(&dir).unwrap();
@@ -242,10 +247,7 @@ mod tests {
     #[test]
     fn the_main_model_is_measured_against_the_catalog_sizes() {
         let root = tempfile::tempdir().unwrap();
-        let config = Config {
-            models_dir: Some(root.path().join("qwen")),
-            ..Config::default()
-        };
+        let config = test_config(&root);
         let dir = model_dir(ModelKey::Qwen, &config);
         create_dir_all(&dir).unwrap();
         let catalog = current();

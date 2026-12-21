@@ -174,18 +174,23 @@ mod tests {
         assert_eq!(outcome, WaitEnded::StarterStopped);
     }
 
-    #[tokio::test]
-    async fn a_wait_ends_as_soon_as_the_server_answers() {
+    /// A listener on a free port that answers every connection with the
+    /// given HTTP response.
+    async fn answering_listener(response: &'static [u8]) -> u16 {
         use tokio::io::AsyncWriteExt;
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let port = listener.local_addr().unwrap().port();
         tokio::spawn(async move {
             while let Ok((mut socket, _)) = listener.accept().await {
-                let _ = socket
-                    .write_all(b"HTTP/1.1 200 OK\r\ncontent-length: 2\r\n\r\n{}")
-                    .await;
+                let _ = socket.write_all(response).await;
             }
         });
+        port
+    }
+
+    #[tokio::test]
+    async fn a_wait_ends_as_soon_as_the_server_answers() {
+        let port = answering_listener(b"HTTP/1.1 200 OK\r\ncontent-length: 2\r\n\r\n{}").await;
         let outcome = wait_until_answers(port, "", Duration::from_secs(30), || true)
             .await
             .unwrap();
@@ -194,18 +199,10 @@ mod tests {
 
     #[tokio::test]
     async fn a_wait_does_not_end_while_the_server_cannot_generate() {
-        use tokio::io::AsyncWriteExt;
-        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
-        let port = listener.local_addr().unwrap().port();
-        tokio::spawn(async move {
-            while let Ok((mut socket, _)) = listener.accept().await {
-                let _ = socket
-                    .write_all(
-                        b"HTTP/1.1 500 Internal Server Error\r\ncontent-length: 2\r\n\r\n{}"
-                    )
-                    .await;
-            }
-        });
+        let port = answering_listener(
+            b"HTTP/1.1 500 Internal Server Error\r\ncontent-length: 2\r\n\r\n{}"
+        )
+        .await;
         let outcome = wait_until_answers(port, "", Duration::from_millis(50), || true)
             .await
             .unwrap();

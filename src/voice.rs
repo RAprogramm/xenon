@@ -1182,8 +1182,8 @@ mod tests {
         crate::testing::mock_server::MockServer::start(pipeline_responder)
     }
 
-    #[tokio::test]
-    async fn the_pipeline_prepares_transcribes_and_replies() {
+    /// A mock server and the session prepared against it.
+    async fn prepared_session() -> (crate::testing::mock_server::MockServer, Session) {
         let server = mock_server();
         let config = Config {
             port: Some(server.port),
@@ -1192,6 +1192,12 @@ mod tests {
         let session = Session::prepare(&config)
             .await
             .expect("the session resolves");
+        (server, session)
+    }
+
+    #[tokio::test]
+    async fn the_pipeline_prepares_transcribes_and_replies() {
+        let (_server, session) = prepared_session().await;
         assert_eq!(session.chat_id, "mock-flash");
         assert_eq!(session.asr, "qwen3-asr-0.6b");
         assert_eq!(session.tts, "qwen3-tts-0.6b-customvoice");
@@ -1213,14 +1219,7 @@ mod tests {
 
     #[tokio::test]
     async fn the_scratch_folder_goes_with_the_session() {
-        let server = mock_server();
-        let config = Config {
-            port: Some(server.port),
-            ..Config::default()
-        };
-        let session = Session::prepare(&config)
-            .await
-            .expect("the session resolves");
+        let (_server, session) = prepared_session().await;
         let work_dir = session.work_dir.clone();
         assert!(work_dir.is_dir(), "the session makes its folder");
         drop(session);
