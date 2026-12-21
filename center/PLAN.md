@@ -320,8 +320,8 @@ each green and committed before the next:
       kit registry (`24f2236`).
 2. [x] `PressedButton` draws through the kit `Button`; the builder API
       is unchanged, plus an `id` for buttons that share a label.
-3. [ ] `Chip` → kit equivalent, or kept when the dot-and-ellipsis look
-      cannot map (decide against the kit's Checkbox/Toggle).
+3. [x] `Chip` draws through the kit `Toggle` (`outline()` variant); the
+      builder API is unchanged, plus an `id` per chip.
 4. [ ] `Lb` → kit `Label` if a drop-in.
 5. [ ] `Sparkline` → kit chart if it maps without losing the capped
       area fill.
