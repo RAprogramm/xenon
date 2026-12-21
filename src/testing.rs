@@ -11,6 +11,8 @@
 
 use crate::dev::hooks::program_name;
 pub mod curl;
+#[cfg(test)]
+pub mod mock_server;
 pub mod podman;
 
 /// Run the stand-in that matches the program name.

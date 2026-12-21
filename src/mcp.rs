@@ -716,58 +716,19 @@ pub async fn run(config: &Config) -> crate::error::AppResult<()> {
 
 #[cfg(test)]
 mod tests {
-    use std::{
-        fs::{remove_file, write},
-        thread::spawn
-    };
+    use std::fs::{remove_file, write};
 
     use base64::Engine;
 
     use super::*;
+    use crate::testing::mock_server::MockServer;
 
     /// The base64 alphabet the tests check payloads against.
     const BASE64: base64::engine::GeneralPurpose = base64::engine::general_purpose::STANDARD;
 
-    /// A server that answers the routes the tools call, on a free port.
-    struct MockServer {
-        port: u16
-    }
-
-    impl MockServer {
-        fn start() -> Self {
-            let listener =
-                std::net::TcpListener::bind("127.0.0.1:0").expect("a free port for the mock");
-            let port = listener.local_addr().expect("the bound address").port();
-            spawn(move || {
-                for stream in listener.incoming().flatten() {
-                    answer(stream);
-                }
-            });
-            Self {
-                port
-            }
-        }
-    }
-
-    /// Answer one connection with what its route means.
-    fn answer(mut stream: std::net::TcpStream) {
-        use std::io::{BufRead, BufReader};
-        let mut reader = BufReader::new(&mut stream);
-        let mut request_line = String::new();
-        if reader.read_line(&mut request_line).is_err() {
-            return;
-        }
-        loop {
-            let mut line = String::new();
-            if reader.read_line(&mut line).is_err() {
-                return;
-            }
-            if line == "\r\n" || line.is_empty() {
-                break;
-            }
-        }
-        let route = request_line.split_whitespace().nth(1).unwrap_or_default();
-        let payload: Vec<u8> = if route.contains("/v1/images/generations") {
+    /// Answer a request with what its route means to the tools.
+    fn tools_responder(route: &str, _body: &[u8]) -> Vec<u8> {
+        if route.contains("/v1/images/generations") {
             b"{\"data\":[{\"b64_json\":\"aGVsbG8=\"}]}".to_vec()
         } else if route.contains("/v1/audio/transcriptions") {
             b"{\"text\":\"mock transcript\"}".to_vec()
@@ -782,13 +743,12 @@ mod tests {
             b"mock-wav-bytes".to_vec()
         } else {
             b"{\"data\":[{\"embedding\":[0.1,0.2]}]}".to_vec()
-        };
-        let head = format!(
-            "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
-            payload.len()
-        );
-        let _ = std::io::Write::write_all(&mut stream, head.as_bytes());
-        let _ = std::io::Write::write_all(&mut stream, &payload);
+        }
+    }
+
+    /// A server that answers the routes the tools call, on a free port.
+    fn mock_server() -> MockServer {
+        MockServer::start(tools_responder)
     }
 
     fn server_at(port: u16) -> FleetServer {
@@ -800,7 +760,7 @@ mod tests {
 
     #[tokio::test]
     async fn the_image_tool_returns_one_image_and_no_base64_json() {
-        let server = MockServer::start();
+        let server = mock_server();
         let reply = server_at(server.port)
             .generate_image(Parameters(ImageRequest {
                 prompt: "a cat in a helmet".to_string(),
@@ -823,7 +783,7 @@ mod tests {
 
     #[tokio::test]
     async fn the_speech_tool_writes_the_wav_to_disk_and_returns_its_path() {
-        let server = MockServer::start();
+        let server = mock_server();
         let reply = server_at(server.port)
             .speak(Parameters(SpeakRequest {
                 text:  "hello".to_string(),
@@ -874,7 +834,7 @@ mod tests {
 
     #[tokio::test]
     async fn the_fleet_tool_names_the_http_address() {
-        let server = MockServer::start();
+        let server = mock_server();
         let fleet = server_at(server.port).fleet(Parameters(Nothing {})).await;
         assert!(
             fleet.contains(&format!("http://127.0.0.1:{}", server.port)),
@@ -888,7 +848,7 @@ mod tests {
 
     #[tokio::test]
     async fn the_transcription_tool_reads_a_file() {
-        let server = MockServer::start();
+        let server = mock_server();
         let dir = tempfile::TempDir::new().expect("the work dir");
         let recording = dir.path().join("test.wav");
         write(&recording, b"RIFFmock").expect("the recording");
@@ -904,7 +864,7 @@ mod tests {
 
     #[tokio::test]
     async fn the_decision_tool_answers_with_probabilities() {
-        let server = MockServer::start();
+        let server = mock_server();
         let reply = server_at(server.port)
             .decide(Parameters(DecideRequest {
                 state:     "WIN a FREE iPhone".to_string(),
@@ -917,7 +877,7 @@ mod tests {
 
     #[tokio::test]
     async fn the_embed_rerank_and_moderation_tools_answer() {
-        let server = MockServer::start();
+        let server = mock_server();
         let fleet = server_at(server.port);
         let embedded = fleet
             .embed(Parameters(EmbedRequest {

@@ -1063,7 +1063,7 @@ fn strip_think(reply: &str) -> String {
 
 #[cfg(test)]
 mod tests {
-    use std::{fs::remove_file, thread::spawn};
+    use std::fs::remove_file;
 
     use super::*;
 
@@ -1180,73 +1180,25 @@ mod tests {
         assert!(!speech_model("halogen-qwen4-35b"));
     }
 
-    /// A server that answers the routes the pipeline calls, on a free port.
-    struct MockServer {
-        port: u16
-    }
-
-    impl MockServer {
-        fn start() -> Self {
-            let listener =
-                std::net::TcpListener::bind("127.0.0.1:0").expect("a free port for the mock");
-            let port = listener.local_addr().expect("the bound address").port();
-            spawn(move || {
-                for stream in listener.incoming().flatten() {
-                    answer(stream);
-                }
-            });
-            Self {
-                port
-            }
-        }
-    }
-
-    /// Answer one connection with what its route means.
-    fn answer(mut stream: std::net::TcpStream) {
-        use std::io::{BufRead, BufReader, Read};
-        let mut reader = BufReader::new(&mut stream);
-        let mut request_line = String::new();
-        if reader.read_line(&mut request_line).is_err() {
-            return;
-        }
-        let mut content_length = 0_usize;
-        loop {
-            let mut line = String::new();
-            if reader.read_line(&mut line).is_err() {
-                return;
-            }
-            if line == "\r\n" || line.is_empty() {
-                break;
-            }
-            if let Some(length) = line
-                .to_ascii_lowercase()
-                .strip_prefix("content-length:")
-                .and_then(|value| value.trim().parse().ok())
-            {
-                content_length = length;
-            }
-        }
-        let mut body = vec![0_u8; content_length];
-        let _ = reader.read_exact(&mut body);
-        let route = request_line.split_whitespace().nth(1).unwrap_or_default();
-        let payload: Vec<u8> = if route.contains("/v1/audio/transcriptions") {
+    /// Answer a request with what its route means to the pipeline.
+    fn pipeline_responder(route: &str, _body: &[u8]) -> Vec<u8> {
+        if route.contains("/v1/audio/transcriptions") {
             b"{\"text\":\"heard over the wire\"}".to_vec()
         } else if route.contains("/v1/chat/completions") {
             b"{\"choices\":[{\"message\":{\"content\":\"mock reply\"}}]}".to_vec()
         } else {
             b"{\"data\":[{\"id\":\"mock-flash\"},{\"id\":\"qwen3-asr-0.6b\"},{\"id\":\"qwen3-tts-0.6b-customvoice\"}]}".to_vec()
-        };
-        let head = format!(
-            "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
-            payload.len()
-        );
-        let _ = std::io::Write::write_all(&mut stream, head.as_bytes());
-        let _ = std::io::Write::write_all(&mut stream, &payload);
+        }
+    }
+
+    /// A server that answers the routes the pipeline calls, on a free port.
+    fn mock_server() -> crate::testing::mock_server::MockServer {
+        crate::testing::mock_server::MockServer::start(pipeline_responder)
     }
 
     #[tokio::test]
     async fn the_pipeline_prepares_transcribes_and_replies() {
-        let server = MockServer::start();
+        let server = mock_server();
         let config = Config {
             port: Some(server.port),
             ..Config::default()
@@ -1275,7 +1227,7 @@ mod tests {
 
     #[tokio::test]
     async fn the_scratch_folder_goes_with_the_session() {
-        let server = MockServer::start();
+        let server = mock_server();
         let config = Config {
             port: Some(server.port),
             ..Config::default()
