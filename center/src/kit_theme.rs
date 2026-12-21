@@ -7,7 +7,7 @@
 
 use gpui::Rgba;
 
-use crate::theme::Theme;
+use crate::theme::{Theme, mix};
 
 /// The name the theme carries in the kit's registry.
 pub const NAME: &str = "Xenon";
@@ -22,12 +22,20 @@ pub fn theme_json(theme: &Theme) -> String {
         role("foreground", theme.text),
         role("border", theme.panel_border),
         role("input.border", theme.border_btn),
+        role("ring", theme.gpu),
         role("primary.background", theme.gpu),
         role("primary.foreground", theme.kv_on_fg),
+        role("primary.hover.background", mix(theme.gpu, theme.text, 0.15)),
         role("primary.active.background", theme.seg_work),
         role("secondary.background", theme.panel_bg),
         role("secondary.foreground", theme.text),
+        role(
+            "secondary.hover.background",
+            mix(theme.panel_bg, theme.muted, 0.30)
+        ),
         role("secondary.active.background", theme.toggle_on_bg),
+        role("accent.background", theme.gpu),
+        role("accent.foreground", theme.kv_on_fg),
         role("muted.background", theme.pill_off_bg),
         role("muted.foreground", theme.muted),
         role("danger.background", theme.warn_fg),
@@ -38,14 +46,20 @@ pub fn theme_json(theme: &Theme) -> String {
         role("success.foreground", theme.kv_on_fg),
         role("list.background", theme.panel_bg),
         role("list.active.background", theme.model_on_bg),
+        role("list.active.border", theme.gpu),
         role("list.hover.background", theme.toggle_on_bg),
+        role("popover.background", theme.panel_bg),
+        role("popover.foreground", theme.text),
         role("selection.background", theme.seg_work),
         role("sidebar.background", theme.panel_bg),
         role("title_bar.background", theme.panel_bg),
+        role("title_bar.border", theme.panel_border),
         role("status_bar.background", theme.panel_bg),
         role("tab.active.background", theme.pill_on_bg),
+        role("tab.active.foreground", theme.text),
         role("scrollbar.background", theme.page_bg),
         role("scrollbar.thumb.background", theme.border_soft),
+        role("scrollbar.thumb.hover.background", theme.border_btn),
         role("progress.bar.background", theme.pill_off_bg),
         role("chart.1", theme.seg_weights),
         role("chart.2", theme.seg_kv),

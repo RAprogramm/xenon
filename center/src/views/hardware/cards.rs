@@ -157,6 +157,7 @@ pub(super) fn device_card(
                 .child(SharedString::from(spec))
         )
         .child(Sparkline {
+            id: SharedString::from(title.to_string()),
             points,
             color,
             height: spark_height

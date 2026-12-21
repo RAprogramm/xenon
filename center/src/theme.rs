@@ -249,7 +249,7 @@ impl Theme {
 
 /// The channel-wise mix of the base towards the tint, the tint taking
 /// its share of every channel.
-fn mix(base: Rgba, tint: Rgba, tint_share: f32) -> Rgba {
+pub(crate) fn mix(base: Rgba, tint: Rgba, tint_share: f32) -> Rgba {
     let toward = |channel: f32, tinted: f32| (tinted - channel).mul_add(tint_share, channel);
     Rgba {
         r: toward(base.r, tint.r),

@@ -12,14 +12,16 @@ use gpui::{
 };
 use gpui_component::{
     Disableable as _,
-    button::{Button, Toggle, ToggleVariants as _}
+    button::{Button, Toggle, ToggleVariants as _},
+    chart::AreaChart,
+    label::Label
 };
 
 use crate::{
     snapshot::Seg,
     theme::{
         BAR_RADIUS, CONTROL_HEIGHT, CONTROL_RADIUS, LB_SIZE, MEMORY_BAR_HEIGHT, MONO_FONT,
-        PANEL_PADDING, PANEL_RADIUS, PILL_RADIUS, SPARKLINE_FILL_OPACITY, SPARKLINE_STROKE,
+        PANEL_PADDING, PANEL_RADIUS, PILL_RADIUS, SPARKLINE_FILL_OPACITY,
         SPARKLINE_VIEWBOX_HEIGHT, Theme, UI_FONT
     }
 };
@@ -144,12 +146,11 @@ impl Lb {
 
 impl RenderOnce for Lb {
     fn render(self, _window: &mut Window, _cx: &mut App) -> impl IntoElement {
-        div()
-            .font(font(MONO_FONT))
+        Label::new(self.text)
+            .font_family(MONO_FONT)
             .text_size(LB_SIZE)
             .text_color(self.color)
             .whitespace_nowrap()
-            .child(self.text)
     }
 }
 
@@ -411,50 +412,49 @@ impl RenderOnce for SegBar {
     }
 }
 
-/// The load sparkline: one column per sample, the capped area fill of
-/// the mockup's polygon.
+/// The load sparkline: the mockup's area polygon, drawn through the kit's
+/// chart: the translucent fill under a straight-segment line over the
+/// band, no axes, no grid, no hover layer.
 ///
-/// Each column carries the line as a two pixel cap over the translucent
-/// area; an empty history collapses every column to the cap, the flat
-/// baseline.
+/// The values arrive as viewBox coordinates, `y = h − v·h`; an empty
+/// history draws the flat baseline.
 #[derive(IntoElement)]
 pub struct Sparkline {
+    /// The identity the kit keys the chart under; siblings need distinct
+    /// ids or they share one hover state.
+    pub id:     SharedString,
     /// The points in viewBox coordinates, oldest first.
     pub points: Vec<(f64, f64)>,
     /// The stroke and area colour.
     pub color:  Rgba,
-    /// The band the columns fill.
+    /// The band the chart fills.
     pub height: Pixels
 }
 
 impl RenderOnce for Sparkline {
     fn render(self, _window: &mut Window, _cx: &mut App) -> impl IntoElement {
-        let color = self.color;
-        let band = f32::from(self.height);
-        div()
-            .flex()
-            .flex_row()
-            .items_end()
-            .h(self.height)
-            .w_full()
-            .overflow_hidden()
-            .children(self.points.iter().map(|(_, y)| {
-                let share = ((SPARKLINE_VIEWBOX_HEIGHT - narrow(*y)) / SPARKLINE_VIEWBOX_HEIGHT)
-                    .clamp(0.0, 1.0);
-                let height = (band * share).max(f32::from(SPARKLINE_STROKE));
-                div()
-                    .flex()
-                    .flex_col()
-                    .flex_grow(1.0)
-                    .h(px(height))
-                    .overflow_hidden()
-                    .child(div().h(SPARKLINE_STROKE).bg(color))
-                    .child(
-                        div()
-                            .flex_grow(1.0)
-                            .bg(color.opacity(SPARKLINE_FILL_OPACITY))
-                    )
-            }))
+        let samples: Vec<f64> = self
+            .points
+            .iter()
+            .map(|(_, y)| {
+                f64::from(
+                    ((SPARKLINE_VIEWBOX_HEIGHT - narrow(*y)) / SPARKLINE_VIEWBOX_HEIGHT)
+                        .clamp(0.0, 1.0)
+                )
+            })
+            .collect();
+        div().h(self.height).w_full().overflow_hidden().child(
+            AreaChart::<f64, String, f64>::new(samples)
+                .id(self.id)
+                .stroke(self.color)
+                .fill(self.color.opacity(SPARKLINE_FILL_OPACITY))
+                .linear()
+                .x_axis(false)
+                .grid(false)
+                .interactive(false)
+                .appear(false)
+                .y_domain(0.0, 1.0)
+        )
     }
 }
 
