@@ -69,7 +69,7 @@ async fn learn_upstream(config: &Config, now: u64, force: bool) {
         ));
         return;
     }
-    match knowledge::upstream::refresh(config, now).await {
+    match knowledge::upstream::refresh(config, now, None).await {
         Ok(report) => {
             if report.new.is_empty() {
                 ok(&format!(

@@ -158,7 +158,8 @@ pub async fn update(config: &Config) -> AppResult<()> {
     spin.stage("Reading the machine state...");
     spin.advance();
     spin.stage("Updating the upstream research...");
-    refresh_upstream_research(config).await;
+    let step = |message: &str| spin.stage(message);
+    refresh_upstream_research(config, Some(&step)).await;
     spin.advance();
     let mut table = Table::new();
     table
@@ -346,13 +347,17 @@ async fn npu_model_rows(
 ///
 /// The update table reads the research notes from the local copy, so the
 /// copy refreshes before the row is built. A failed refresh is a warning:
-/// the table still answers with the notes the last run stored.
-async fn refresh_upstream_research(config: &Config) {
+/// the table still answers with the notes the last run stored. The step
+/// hook, when the caller brings one, names the element being parsed.
+async fn refresh_upstream_research(
+    config: &Config,
+    step: Option<crate::knowledge::upstream::Step<'_>>
+) {
     use std::time::{SystemTime, UNIX_EPOCH};
     let now = SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map_or(0, |since| since.as_secs());
-    if let Err(error) = crate::knowledge::upstream::refresh_if_stale(config, now).await {
+    if let Err(error) = crate::knowledge::upstream::refresh_if_stale(config, now, step).await {
         crate::cli::output::warn(&format!(
             "The upstream research did not update: {error} — the stored notes stay."
         ));

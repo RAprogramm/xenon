@@ -5,7 +5,7 @@
 
 use std::{
     sync::{
-        Arc,
+        Arc, Mutex,
         atomic::{AtomicBool, Ordering}
     },
     thread::{self, JoinHandle},
@@ -29,10 +29,11 @@ const POLL: Duration = Duration::from_millis(20);
 ///
 /// A long collection names its stage as it moves: [`Spinner::stage`] turns
 /// the label to what runs now, and the bar shows the new label from its
-/// first frame on.
+/// first frame on. The guard is `Sync`, so a collection may name its
+/// stages from inside an async task.
 pub struct Spinner {
     done:   Arc<AtomicBool>,
-    worker: Option<JoinHandle<()>>,
+    worker: Mutex<Option<JoinHandle<()>>>,
     bar:    ProgressBar
 }
 
@@ -83,7 +84,7 @@ impl Spinner {
         });
         Self {
             done,
-            worker: Some(worker),
+            worker: Mutex::new(Some(worker)),
             bar
         }
     }
@@ -102,7 +103,8 @@ impl Spinner {
 impl Drop for Spinner {
     fn drop(&mut self) {
         self.done.store(true, Ordering::Relaxed);
-        if let Some(worker) = self.worker.take() {
+        let worker = self.worker.get_mut().map_or(None, Option::take);
+        if let Some(worker) = worker {
             let _ = worker.join();
         }
     }

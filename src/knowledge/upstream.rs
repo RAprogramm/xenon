@@ -90,6 +90,20 @@ struct AnalystEntry {
     difference: String
 }
 
+/// The hook a caller names the running step on while the research reads.
+///
+/// The caller — the update spinner — turns its line to the element the
+/// research parses right now: the NPU table, a repository, a model card,
+/// the official site. `None` keeps the run silent.
+pub type Step<'a> = &'a (dyn Fn(&str) + Send + Sync);
+
+/// Name the running step on the caller's hook, when it brought one.
+fn say(step: Option<Step<'_>>, message: &str) {
+    if let Some(step) = step {
+        step(message);
+    }
+}
+
 /// What one upstream refresh did.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RefreshReport {
@@ -150,23 +164,32 @@ pub fn enabled(config: &Config) -> bool {
 /// * `config` — the loaded configuration; the port, the key, and the
 ///   `LEARN_ANALYST` override of the analyst model.
 /// * `now` — the current time in seconds since the epoch.
+/// * `step` — the hook that names the element the research parses right now,
+///   when the caller brings one.
 ///
 /// # Errors
 ///
 /// Returns an error when the official sources cannot be read or the
 /// state files cannot be written.
-pub async fn refresh(config: &Config, now: u64) -> AppResult<RefreshReport> {
+pub async fn refresh(
+    config: &Config,
+    now: u64,
+    step: Option<Step<'_>>
+) -> AppResult<RefreshReport> {
     let client = client_with_timeout(super::page_timeout())?;
+    say(step, "Reading the NPU documentation table...");
     let live = fetch_npu(&client).await?;
     let previous = base();
     let (mut entries, mut fresh_names) = merge(&previous, &live, now);
-    let added = fold_account(&client, &mut entries, &previous, now).await;
+    let added = fold_account(&client, &mut entries, &previous, now, step).await;
     fresh_names.extend(added);
-    enrich_cards(&client, &mut entries).await;
+    say(step, "Reading the model cards...");
+    enrich_cards(&client, &mut entries, step).await;
     entries.sort_by(|a, b| a.name.cmp(&b.name));
     let analyzed = if fresh_names.is_empty() {
         false
     } else {
+        say(step, "Classifying the new models...");
         analyze(config, &mut entries, &fresh_names, now).await
     };
     let stored = UpstreamBase {
@@ -174,13 +197,15 @@ pub async fn refresh(config: &Config, now: u64) -> AppResult<RefreshReport> {
         entries:    entries.clone()
     };
     create_dir_all(super::knowledge_dir())?;
+    say(step, "Writing the research files...");
     write(
         state_path(),
         serde_json::to_string_pretty(&stored)?.as_bytes()
     )?;
     write(super::knowledge_dir().join(RESEARCH_FILE), render(&stored))?;
     add_page(RESEARCH_FILE, "Upstream models");
-    store_site(&client).await;
+    say(step, "Reading the official site...");
+    store_site(&client, step).await;
     Ok(RefreshReport {
         fetched: entries.len(),
         new: fresh_names,
@@ -194,7 +219,8 @@ pub async fn refresh(config: &Config, now: u64) -> AppResult<RefreshReport> {
 ///
 /// The site not answering is not an error: the refresh keeps whatever
 /// research it already collected, and the stored copy stays.
-async fn store_site(client: &reqwest::Client) {
+async fn store_site(client: &reqwest::Client, step: Option<Step<'_>>) {
+    say(step, "Reading the official site page...");
     match fetch_site(client).await {
         Ok(text) if !text.trim().is_empty() => {
             if write(super::knowledge_dir().join(SITE_FILE), text.as_bytes()).is_ok() {
@@ -222,8 +248,10 @@ async fn fold_account(
     client: &reqwest::Client,
     entries: &mut Vec<UpstreamEntry>,
     previous: &UpstreamBase,
-    now: u64
+    now: u64,
+    step: Option<Step<'_>>
 ) -> Vec<String> {
+    say(step, "Reading the account repository list...");
     let Ok(repos) = account_repos(client).await else {
         return Vec::new();
     };
@@ -233,6 +261,7 @@ async fn fold_account(
             entries.push(entry.clone());
             continue;
         }
+        say(step, &format!("Reading the size of {repo}..."));
         let gib = repo_gib(client, &format!("peonist-ai/{repo}"))
             .await
             .unwrap_or(0.0);
@@ -256,11 +285,16 @@ async fn fold_account(
 /// Give every entry the model card its repository publishes, when it has
 /// none yet — the NPU read stores names and sizes only, and the cards fill
 /// in here for all of them, big and small.
-async fn enrich_cards(client: &reqwest::Client, entries: &mut [UpstreamEntry]) {
+async fn enrich_cards(
+    client: &reqwest::Client,
+    entries: &mut [UpstreamEntry],
+    step: Option<Step<'_>>
+) {
     for entry in entries.iter_mut() {
         if !entry.card.is_empty() || entry.repository.is_empty() {
             continue;
         }
+        say(step, &format!("Reading the card of {}...", entry.name));
         entry.card = repo_card(client, &entry.repository)
             .await
             .unwrap_or_default();
@@ -297,11 +331,15 @@ fn uncovered(repos: &[String], entries: &[UpstreamEntry]) -> Vec<String> {
 ///
 /// Returns an error when the official sources cannot be read or the state
 /// files cannot be written.
-pub async fn refresh_if_stale(config: &Config, now: u64) -> AppResult<Option<RefreshReport>> {
+pub async fn refresh_if_stale(
+    config: &Config,
+    now: u64,
+    step: Option<Step<'_>>
+) -> AppResult<Option<RefreshReport>> {
     if !enabled(config) || !is_stale(now) {
         return Ok(None);
     }
-    Ok(Some(refresh(config, now).await?))
+    Ok(Some(refresh(config, now, step).await?))
 }
 
 /// Fold the live read into the stored base, keeping what was learned.
@@ -820,7 +858,7 @@ mod tests {
 
     #[tokio::test]
     async fn the_stale_refresh_stays_off_when_the_research_is_disabled() {
-        let report = refresh_if_stale(&config_with(Some(false)), u64::MAX)
+        let report = refresh_if_stale(&config_with(Some(false)), u64::MAX, None)
             .await
             .expect("a disabled research never fails");
         assert!(report.is_none(), "a disabled research reads nothing");
