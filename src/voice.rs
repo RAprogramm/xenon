@@ -12,13 +12,14 @@
 
 use std::{
     env::temp_dir,
-    fs::{create_dir_all, read, remove_file, rename},
+    fs::{create_dir_all, read, remove_dir_all, remove_file, rename},
     sync::mpsc::sync_channel
 };
 
 use crate::{
     cli::output::warn,
-    config::{fields::try_set_all, loader::rewrite_config_key, source_path}
+    config::{fields::try_set_all, loader::rewrite_config_key, source_path},
+    server::{trim_kept_recordings, voice_kept_dir}
 };
 pub mod agent;
 pub mod audio;
@@ -42,6 +43,9 @@ const ASR_MODELS: &[&str] = &["qwen3-asr-0.6b", "qwen3-asr-1.7b"];
 
 /// The text-to-speech model the server serves, in the order preferred.
 const TTS_MODELS: &[&str] = &["qwen3-tts-0.6b-customvoice", "qwen3-tts-1.7b-customvoice"];
+
+/// How many recordings that carried no speech stay on disk for diagnosis.
+const KEPT_RECORDINGS: usize = 5;
 
 /// The phrases a spoken request carries when it asks for reasoning.
 const THINK_TRIGGERS: &[&str] = &["подумай", "думай", "поразмысли", "хорошенько"];
@@ -256,7 +260,6 @@ impl Session {
             });
         }
         let work_dir = temp_dir().join(format!("xenon-voice-{}", std::process::id()));
-        create_dir_all(&work_dir)?;
         let (mic, _mic_name) = audio::input_device_for(&config.get_string(
             "VOICE_INPUT_DEVICE",
             "VOICE_INPUT_DEVICE",
@@ -297,6 +300,7 @@ impl Session {
                 .to_string(),
             work_dir
         };
+        create_dir_all(&session.work_dir)?;
         Ok(session)
     }
 
@@ -396,10 +400,11 @@ impl Session {
         if transcript.is_empty() {
             let seconds =
                 recorded.samples.len() / usize::try_from(recorded.sample_rate).unwrap_or(1);
-            let kept = self
-                .work_dir
-                .join(format!("failed-{}.wav", std::process::id()));
+            let kept_dir = voice_kept_dir();
+            let _ = create_dir_all(&kept_dir);
+            let kept = kept_dir.join(format!("failed-{}.wav", std::process::id()));
             let _ = rename(&recording, &kept);
+            let _ = trim_kept_recordings(&kept_dir, KEPT_RECORDINGS);
             warn(&format!(
                 "The recording carried no recognizable speech (peak {peak}, {seconds} s, \
                  {} Hz). Kept for diagnosis: {}",
@@ -630,6 +635,15 @@ impl Session {
     }
 }
 
+/// The scratch folder goes with the session, so a run leaves nothing behind
+/// in the system's temporary folder; a recording kept for diagnosis already
+/// lives in the state folder.
+impl Drop for Session {
+    fn drop(&mut self) {
+        let _ = remove_dir_all(&self.work_dir);
+    }
+}
+
 /// The little-endian i16 samples a TTS chunk carries.
 fn pcm_of(chunk: &[u8]) -> Vec<i16> {
     let pairs = chunk.len() / 2;
@@ -826,7 +840,7 @@ async fn heard_turn(
 ) -> AppResult<Option<String>> {
     let heard = session.transcribe_samples(recording).await?;
     if heard.is_empty() {
-        warn("The recording carried no recognizable speech; it is kept in the work directory.");
+        warn("The turn is dropped: the recording carried no recognizable speech.");
         return Ok(None);
     }
     if dialogue {
@@ -1257,6 +1271,22 @@ mod tests {
         let reply = session.reply("hello", &[], false).await.expect("replied");
         assert_eq!(reply, "mock reply");
         let _ = remove_file(&recording);
+    }
+
+    #[tokio::test]
+    async fn the_scratch_folder_goes_with_the_session() {
+        let server = MockServer::start();
+        let config = Config {
+            port: Some(server.port),
+            ..Config::default()
+        };
+        let session = Session::prepare(&config)
+            .await
+            .expect("the session resolves");
+        let work_dir = session.work_dir.clone();
+        assert!(work_dir.is_dir(), "the session makes its folder");
+        drop(session);
+        assert!(!work_dir.exists(), "the folder goes with the session");
     }
 
     #[tokio::test]

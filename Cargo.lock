@@ -727,6 +727,7 @@ name = "fleet-models"
 version = "1.5.0"
 dependencies = [
  "num-traits",
+ "tempfile",
 ]
 
 [[package]]

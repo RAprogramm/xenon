@@ -138,7 +138,10 @@ mod tests {
 
     #[test]
     fn test_rewrite_config_key() {
-        let mut file = NamedTempFile::new().unwrap();
+        // the backup lands beside the file, so the file lives in a folder of
+        // its own
+        let dir = tempfile::TempDir::new().unwrap();
+        let mut file = NamedTempFile::new_in(dir.path()).unwrap();
         writeln!(file, "BIND_HOST=127.0.0.1").unwrap();
         writeln!(file, "PORT=8731").unwrap();
         file.flush().unwrap();
@@ -150,7 +153,8 @@ mod tests {
 
     #[test]
     fn test_rewrite_config_key_replaces_a_lowercase_line_in_place() {
-        let mut file = NamedTempFile::new().unwrap();
+        let dir = tempfile::TempDir::new().unwrap();
+        let mut file = NamedTempFile::new_in(dir.path()).unwrap();
         writeln!(file, "BIND_HOST=127.0.0.1").unwrap();
         writeln!(file, "halogen_npu_models=old-a,old-b").unwrap();
         file.flush().unwrap();

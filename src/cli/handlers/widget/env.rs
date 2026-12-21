@@ -473,45 +473,45 @@ mod tests {
             .expect("the age is set");
     }
 
-    /// A fresh directory of its own for one test.
-    fn temp_dir(name: &str) -> std::path::PathBuf {
-        let dir =
-            std::env::temp_dir().join(format!("widget-cadence-{}-{name}", std::process::id()));
-        fs::create_dir_all(&dir).expect("the directory is created");
-        dir
+    /// A directory of its own for one test, removed when the test ends.
+    fn sandbox(name: &str) -> tempfile::TempDir {
+        tempfile::Builder::new()
+            .prefix(&format!("widget-cadence-{name}-"))
+            .tempdir()
+            .expect("the directory is created")
     }
 
     #[test]
     fn a_fresh_heartbeat_asks_for_the_full_document() {
-        let dir = temp_dir("fresh");
-        aged(&dir, "open", 0);
-        assert!(matches!(cadence(&dir, 1, 3), Cadence::Full));
+        let dir = sandbox("fresh");
+        aged(dir.path(), "open", 0);
+        assert!(matches!(cadence(dir.path(), 1, 3), Cadence::Full));
     }
 
     #[test]
     fn a_stale_heartbeat_with_a_fresh_bar_writes_nothing() {
-        let dir = temp_dir("stale-fresh-bar");
-        aged(&dir, "open", 30);
-        aged(&dir, "bar.env", 1);
-        assert!(matches!(cadence(&dir, 1, 3), Cadence::Skip));
+        let dir = sandbox("stale-fresh-bar");
+        aged(dir.path(), "open", 30);
+        aged(dir.path(), "bar.env", 1);
+        assert!(matches!(cadence(dir.path(), 1, 3), Cadence::Skip));
     }
 
     #[test]
     fn a_stale_heartbeat_with_an_aged_bar_asks_for_the_bar() {
-        let dir = temp_dir("stale-aged-bar");
-        aged(&dir, "open", 30);
-        aged(&dir, "bar.env", 3);
-        assert!(matches!(cadence(&dir, 1, 3), Cadence::Bar));
+        let dir = sandbox("stale-aged-bar");
+        aged(dir.path(), "open", 30);
+        aged(dir.path(), "bar.env", 3);
+        assert!(matches!(cadence(dir.path(), 1, 3), Cadence::Bar));
     }
 
     #[test]
     fn a_missing_heartbeat_keeps_the_full_document_at_the_closed_interval() {
-        let dir = temp_dir("no-heartbeat");
-        assert!(matches!(cadence(&dir, 1, 3), Cadence::Full));
-        aged(&dir, "status.env", 1);
-        assert!(matches!(cadence(&dir, 1, 3), Cadence::Skip));
-        aged(&dir, "status.env", 3);
-        assert!(matches!(cadence(&dir, 1, 3), Cadence::Full));
+        let dir = sandbox("no-heartbeat");
+        assert!(matches!(cadence(dir.path(), 1, 3), Cadence::Full));
+        aged(dir.path(), "status.env", 1);
+        assert!(matches!(cadence(dir.path(), 1, 3), Cadence::Skip));
+        aged(dir.path(), "status.env", 3);
+        assert!(matches!(cadence(dir.path(), 1, 3), Cadence::Full));
     }
 
     #[test]

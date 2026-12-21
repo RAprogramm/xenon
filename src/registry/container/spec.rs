@@ -768,18 +768,15 @@ mod tests {
 
 #[cfg(test)]
 mod cache_mount_tests {
-    use std::{
-        env::temp_dir,
-        fs::{create_dir_all, remove_dir_all, write}
-    };
+    use std::fs::write;
 
     use super::*;
 
     #[test]
     fn a_configured_cache_dir_mounts_into_the_container() {
-        let dir = temp_dir().join(format!("xenon-cache-mount-{}", std::process::id()));
+        let dir = tempfile::TempDir::new().expect("cache dir");
         let config = Config {
-            halogen_cache_dir: Some(dir.display().to_string()),
+            halogen_cache_dir: Some(dir.path().display().to_string()),
             halogen_image: Some(crate::config::images::HALOGEN_RECOMMENDED_IMAGE.to_string()),
             models_dir: Some(std::path::PathBuf::from("/tmp/xenon-spec-models")),
             ..Config::default()
@@ -789,17 +786,15 @@ mod cache_mount_tests {
         let cmd = spec.to_command().join(" ");
         assert!(cmd.contains("-e HALOGEN_CACHE_DIR=/cache"));
         assert!(cmd.contains(":/cache"));
-        remove_dir_all(&dir).ok();
     }
 
     #[test]
     fn a_configured_record_dir_and_template_mount_too() {
-        let dir = temp_dir().join(format!("xenon-records-{}", std::process::id()));
-        let template = dir.join("t.jinja");
-        create_dir_all(&dir).expect("records dir");
+        let dir = tempfile::TempDir::new().expect("records dir");
+        let template = dir.path().join("t.jinja");
         write(&template, "template").expect("template file");
         let config = Config {
-            halogen_record_dir: Some(dir.display().to_string()),
+            halogen_record_dir: Some(dir.path().display().to_string()),
             halogen_chat_template: Some(template.display().to_string()),
             halogen_image: Some(crate::config::images::HALOGEN_RECOMMENDED_IMAGE.to_string()),
             models_dir: Some(std::path::PathBuf::from("/tmp/xenon-spec-models")),
@@ -812,7 +807,6 @@ mod cache_mount_tests {
         assert!(cmd.contains(":/records"));
         assert!(cmd.contains("-e HALOGEN_CHAT_TEMPLATE=/templates/chat-template.jinja"));
         assert!(cmd.contains("/templates/chat-template.jinja:ro"));
-        remove_dir_all(&dir).ok();
     }
 
     #[test]

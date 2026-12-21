@@ -163,41 +163,37 @@ fn live_lines(path: &Path, now: u64, window: u64) -> Vec<String> {
 
 #[cfg(test)]
 mod tests {
-    use std::{
-        env::temp_dir,
-        fs::{create_dir_all, remove_dir_all}
-    };
-
     use super::*;
 
-    fn guard_path(tag: &str) -> PathBuf {
-        let dir = temp_dir().join(format!("xenon-guard-{tag}-{}", std::process::id()));
-        let _ = remove_dir_all(&dir);
-        create_dir_all(&dir).expect("guard dir");
-        dir.join("crash-guard.log")
+    /// A guard log of its own, in a directory that goes away with the test.
+    fn guard_path(tag: &str) -> (tempfile::TempDir, PathBuf) {
+        let dir = tempfile::Builder::new()
+            .prefix(&format!("xenon-guard-{tag}-"))
+            .tempdir()
+            .expect("guard dir");
+        let path = dir.path().join("crash-guard.log");
+        (dir, path)
     }
 
     #[test]
     fn failures_count_within_the_window_only() {
-        let path = guard_path("count");
+        let (_dir, path) = guard_path("count");
         record_failure_at(&path, "qwen4-35b", 1_000).expect("record");
         record_failure_at(&path, "qwen4-35b", 1_100).expect("record");
         record_failure_at(&path, "qwen4-35b", 1_200).expect("record");
         assert_eq!(recent_failures_at(&path, "qwen4-35b", 1_250, 600), 3);
         assert_eq!(recent_failures_at(&path, "qwen4-35b", 1_750, 600), 1);
         assert_eq!(recent_failures_at(&path, "qwen3.8", 1_750, 600), 0);
-        let _ = remove_dir_all(path.parent().expect("parent"));
     }
 
     #[test]
     fn a_success_clears_the_model() {
-        let path = guard_path("clear");
+        let (_dir, path) = guard_path("clear");
         record_failure_at(&path, "qwen4-35b", 1_000).expect("record");
         record_failure_at(&path, "qwen3.8", 1_000).expect("record");
         clear_at(&path, "qwen4-35b", 1_050, 600).expect("clear");
         assert_eq!(recent_failures_at(&path, "qwen4-35b", 1_050, 600), 0);
         assert_eq!(recent_failures_at(&path, "qwen3.8", 1_050, 600), 1);
-        let _ = remove_dir_all(path.parent().expect("parent"));
     }
 
     /// # Notes
@@ -205,11 +201,10 @@ mod tests {
     /// - the old record left the 600 s window by the second write
     #[test]
     fn the_records_prune_themselves() {
-        let path = guard_path("prune");
+        let (_dir, path) = guard_path("prune");
         record_failure_at(&path, "qwen4-35b", 1).expect("record");
         record_failure_at(&path, "qwen4-35b", 5_000).expect("record");
         assert_eq!(recent_failures_at(&path, "qwen4-35b", 5_000, 600), 1);
-        let _ = remove_dir_all(path.parent().expect("parent"));
     }
 
     #[test]

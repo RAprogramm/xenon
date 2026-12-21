@@ -143,28 +143,30 @@ pub fn by_task(fleet: &[FleetModel], task: Task) -> Vec<&FleetModel> {
 
 #[cfg(test)]
 mod tests {
-    use std::{
-        env::temp_dir,
-        fs::{create_dir_all, remove_dir_all}
-    };
+    use std::fs::create_dir_all;
 
     use super::*;
 
-    fn sandbox_config(tag: &str) -> Config {
-        let root = temp_dir().join(format!("xenon-fleet-{tag}-{}", std::process::id()));
-        let _ = remove_dir_all(&root);
-        create_dir_all(root.join("qwen4-35b")).expect("qwen4 dir");
-        create_dir_all(root.join("npu").join("qwen3.5-2b")).expect("npu dir");
-        Config {
-            models_dir: Some(root),
+    /// A config pointed at a model tree of its own, in a directory that goes
+    /// away with the test.
+    fn sandbox_config(tag: &str) -> (tempfile::TempDir, Config) {
+        let root = tempfile::Builder::new()
+            .prefix(&format!("xenon-fleet-{tag}-"))
+            .tempdir()
+            .expect("fleet dir");
+        create_dir_all(root.path().join("qwen4-35b")).expect("qwen4 dir");
+        create_dir_all(root.path().join("npu").join("qwen3.5-2b")).expect("npu dir");
+        let config = Config {
+            models_dir: Some(root.path().to_path_buf()),
             ..Config::default()
-        }
+        };
+        (root, config)
     }
 
     #[test]
     fn the_fleet_lists_both_devices_in_catalog_order() {
-        let config = sandbox_config("order");
-        let npu = config.models_dir.clone().unwrap_or_default().join("npu");
+        let (dir, config) = sandbox_config("order");
+        let npu = dir.path().join("npu");
         let fleet = view_in(&config, &npu, None);
         let big: Vec<&str> = fleet
             .iter()
@@ -181,8 +183,8 @@ mod tests {
 
     #[test]
     fn the_running_model_is_active_and_the_rest_are_not() {
-        let config = sandbox_config("states");
-        let npu = config.models_dir.clone().unwrap_or_default().join("npu");
+        let (dir, config) = sandbox_config("states");
+        let npu = dir.path().join("npu");
         let fleet = view_in(&config, &npu, Some(ModelKey::Qwen4_35B));
         let qwen4 = fleet
             .iter()
@@ -200,8 +202,8 @@ mod tests {
 
     #[test]
     fn an_npu_model_with_files_reads_installed() {
-        let config = sandbox_config("npu");
-        let npu = config.models_dir.clone().unwrap_or_default().join("npu");
+        let (dir, config) = sandbox_config("npu");
+        let npu = dir.path().join("npu");
         create_dir_all(npu.join("qwen3.5-2b")).expect("npu model dir");
         let fleet = view_in(&config, &npu, None);
         let generate = fleet
@@ -219,8 +221,8 @@ mod tests {
 
     #[test]
     fn by_task_names_the_models_that_serve_images() {
-        let config = sandbox_config("task");
-        let npu = config.models_dir.clone().unwrap_or_default().join("npu");
+        let (dir, config) = sandbox_config("task");
+        let npu = dir.path().join("npu");
         let fleet = view_in(&config, &npu, None);
         let images = by_task(&fleet, Task::Image);
         let names: Vec<&str> = images.iter().map(|model| model.name.as_str()).collect();

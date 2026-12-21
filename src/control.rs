@@ -231,7 +231,6 @@ pub fn apply(command: &Command) {
 #[cfg(test)]
 mod tests {
     use std::{
-        env::temp_dir,
         fs,
         sync::{
             Arc,
@@ -288,10 +287,8 @@ mod tests {
 
     #[test]
     fn the_queue_round_trips_in_order_and_clears() {
-        let dir = temp_dir().join(format!("xenon-control-test-{}", std::process::id()));
-        assert!(fs::create_dir_all(&dir).is_ok());
-        let path = dir.join("queue.jsonl");
-        let _ = fs::remove_file(&path);
+        let dir = tempfile::TempDir::new().expect("a directory of its own");
+        let path = dir.path().join("queue.jsonl");
         assert!(fs::write(&path, "garbage\n").is_ok());
         let commands = [
             Command::Stop,
@@ -310,8 +307,6 @@ mod tests {
         assert_eq!(empty, Vec::new());
         let broken = Command::Serve(Some("two\nlines".to_string()));
         assert!(enqueue_to(&path, &broken).is_err());
-        let _ = fs::remove_file(&path);
-        let _ = fs::remove_dir_all(&dir);
     }
 
     #[test]

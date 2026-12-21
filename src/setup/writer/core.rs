@@ -100,7 +100,10 @@ mod tests {
 
     #[test]
     fn test_write_config() {
-        let temp_file = NamedTempFile::new().unwrap();
+        // the rewrite backs the old file up beside it, so it lives in a folder
+        // of its own
+        let dir = tempfile::TempDir::new().unwrap();
+        let temp_file = NamedTempFile::new_in(dir.path()).unwrap();
         let config = Config {
             source_path: Some(temp_file.path().to_path_buf()),
             bind_host: Some("127.0.0.1".to_string()),

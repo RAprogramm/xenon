@@ -142,18 +142,16 @@ fn now_secs() -> u64 {
 
 #[cfg(test)]
 mod tests {
-    use std::{
-        env::temp_dir,
-        fs::{create_dir_all, remove_dir_all}
-    };
-
     use super::*;
 
-    fn journal_path(tag: &str) -> std::path::PathBuf {
-        let dir = temp_dir().join(format!("xenon-metrics-{tag}-{}", std::process::id()));
-        let _ = remove_dir_all(&dir);
-        create_dir_all(&dir).expect("journal dir");
-        dir.join("metrics.jsonl")
+    /// A journal of its own, in a directory that goes away with the test.
+    fn journal_path(tag: &str) -> (tempfile::TempDir, std::path::PathBuf) {
+        let dir = tempfile::Builder::new()
+            .prefix(&format!("xenon-metrics-{tag}-"))
+            .tempdir()
+            .expect("journal dir");
+        let path = dir.path().join("metrics.jsonl");
+        (dir, path)
     }
 
     fn output_with(decode: f64) -> StatusOutput {
@@ -165,7 +163,7 @@ mod tests {
 
     #[test]
     fn a_status_without_decode_is_not_recorded() {
-        let path = journal_path("empty");
+        let (_dir, path) = journal_path("empty");
         let output = StatusOutput {
             decode_tok_s: None,
             ..StatusOutput::default()
@@ -176,7 +174,7 @@ mod tests {
 
     #[test]
     fn the_journal_prunes_past_the_week() {
-        let path = journal_path("prune");
+        let (_dir, path) = journal_path("prune");
         let output = output_with(100.0);
         record_at(&path, &output, 1).expect("record");
         record_at(&path, &output, 8 * 24 * 60 * 60).expect("record");
@@ -188,16 +186,16 @@ mod tests {
     fn the_trend_reads_yesterday_only() {
         let day = 24 * 60 * 60;
         let now = 10 * day;
-        let path = journal_path("par");
+        let (_par, path) = journal_path("par");
         record_at(&path, &output_with(100.0), now - 2 * day).expect("baseline");
         record_at(&path, &output_with(100.0), now - 3600).expect("today");
         let trend = trend_at(&path, &output_with(100.0), now);
         assert!(trend.is_some_and(|text| text.contains("on par with")));
-        let path = journal_path("above");
+        let (_above, path) = journal_path("above");
         record_at(&path, &output_with(100.0), now - 2 * day).expect("baseline");
         let trend = trend_at(&path, &output_with(150.0), now);
         assert!(trend.is_some_and(|text| text.contains("above")));
-        let path = journal_path("below");
+        let (_below, path) = journal_path("below");
         record_at(&path, &output_with(100.0), now - 2 * day).expect("baseline");
         let trend = trend_at(&path, &output_with(50.0), now);
         assert!(trend.is_some_and(|text| text.contains("below")));
@@ -205,7 +203,7 @@ mod tests {
 
     #[test]
     fn no_history_no_trend() {
-        let path = journal_path("none");
+        let (_dir, path) = journal_path("none");
         let output = output_with(100.0);
         assert!(trend_at(&path, &output, 100).is_none());
     }

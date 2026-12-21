@@ -7,3 +7,6 @@ license = "MIT"
 
 [dependencies]
 num-traits = "0.2.19"
+
+[dev-dependencies]
+tempfile = "3"

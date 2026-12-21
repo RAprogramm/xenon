@@ -141,34 +141,36 @@ fn read_u64(path: &Path) -> Option<u64> {
 
 #[cfg(test)]
 mod tests {
-    use std::{
-        env::temp_dir,
-        fs::{create_dir_all, write}
-    };
+    use std::fs::{create_dir_all, write};
 
     use super::*;
 
     /// A fixture card: edge and junction temperatures, power, busy share,
-    /// VRAM — the files the amdgpu driver writes.
-    fn fixture() -> PathBuf {
-        let dir = temp_dir().join(format!("fleet-telemetry-{}", std::process::id()));
-        let hwmon = dir.join("hwmon").join("hwmon0");
+    /// VRAM — the files the amdgpu driver writes. The folder goes away with
+    /// the test.
+    fn fixture() -> tempfile::TempDir {
+        let dir = tempfile::Builder::new()
+            .prefix("fleet-telemetry-")
+            .tempdir()
+            .expect("the fixture is created");
+        let root = dir.path();
+        let hwmon = root.join("hwmon").join("hwmon0");
         create_dir_all(&hwmon).expect("the fixture is created");
         write(hwmon.join("temp1_input"), "61500").expect("temp1");
         write(hwmon.join("temp2_input"), "72300").expect("temp2");
         write(hwmon.join("power1_average"), "85000000").expect("power");
-        write(dir.join("gpu_busy_percent"), "42").expect("busy");
-        write(dir.join("mem_info_vram_used"), "1073741824").expect("vram used");
-        write(dir.join("mem_info_vram_total"), "137438953472").expect("vram total");
-        write(dir.join("mem_info_gtt_used"), "25831940096").expect("gtt used");
-        write(dir.join("mem_info_gtt_total"), "128849018880").expect("gtt total");
+        write(root.join("gpu_busy_percent"), "42").expect("busy");
+        write(root.join("mem_info_vram_used"), "1073741824").expect("vram used");
+        write(root.join("mem_info_vram_total"), "137438953472").expect("vram total");
+        write(root.join("mem_info_gtt_used"), "25831940096").expect("gtt used");
+        write(root.join("mem_info_gtt_total"), "128849018880").expect("gtt total");
         dir
     }
 
     #[test]
     fn the_card_answers_degrees_watts_load_and_memory() {
         let device = fixture();
-        let telemetry = read(&device);
+        let telemetry = read(device.path());
         let gpu = telemetry.gpu.expect("the card has telemetry");
         assert!((gpu.temperature_c.unwrap_or(0.0) - 61.5).abs() < 0.01);
         assert!((gpu.junction_c.unwrap_or(0.0) - 72.3).abs() < 0.01);
@@ -182,9 +184,11 @@ mod tests {
 
     #[test]
     fn an_empty_card_answers_nothing_without_an_error() {
-        let dir = temp_dir().join(format!("fleet-telemetry-empty-{}", std::process::id()));
-        create_dir_all(&dir).expect("the empty fixture");
-        let telemetry = read(&dir);
+        let dir = tempfile::Builder::new()
+            .prefix("fleet-telemetry-empty-")
+            .tempdir()
+            .expect("the empty fixture");
+        let telemetry = read(dir.path());
         assert_eq!(telemetry, Telemetry::default());
     }
 }

@@ -460,11 +460,7 @@ pub async fn run(config: &Config) -> crate::error::AppResult<()> {
 
 #[cfg(test)]
 mod tests {
-    use std::{
-        env::temp_dir,
-        fs::{create_dir_all, remove_file, write},
-        thread::spawn
-    };
+    use std::{fs::write, thread::spawn};
 
     use base64::Engine;
 
@@ -634,9 +630,8 @@ mod tests {
     #[tokio::test]
     async fn the_transcription_tool_reads_a_file() {
         let server = MockServer::start();
-        let dir = temp_dir().join(format!("xenon-mcp-{}", std::process::id()));
-        create_dir_all(&dir).expect("the work dir");
-        let recording = dir.join("test.wav");
+        let dir = tempfile::TempDir::new().expect("the work dir");
+        let recording = dir.path().join("test.wav");
         write(&recording, b"RIFFmock").expect("the recording");
         let reply = server_at(server.port)
             .transcribe(Parameters(TranscribeRequest {
@@ -645,7 +640,6 @@ mod tests {
             }))
             .await
             .expect("the transcription tool answers");
-        let _ = remove_file(&recording);
         assert!(format!("{reply:?}").contains("mock transcript"));
     }
 

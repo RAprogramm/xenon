@@ -414,10 +414,7 @@ pub fn display(profile: &Profile) -> BTreeMap<&'static str, String> {
 
 #[cfg(test)]
 mod tests {
-    use std::{
-        env::temp_dir,
-        fs::{remove_dir_all, remove_file}
-    };
+    use std::fs::remove_file;
 
     use super::*;
 
@@ -507,16 +504,14 @@ mod tests {
 
     #[test]
     fn storage_roundtrips_a_profile_in_a_directory() {
-        let dir = temp_dir().join(format!("xenon-profile-{}", std::process::id()));
-        let _ = remove_dir_all(&dir);
-        let saved = save_at(&dir, "test-roundtrip", &sample()).unwrap_or_default();
+        let dir = tempfile::TempDir::new().expect("a directory of its own");
+        let saved = save_at(dir.path(), "test-roundtrip", &sample()).unwrap_or_default();
         assert!(saved.exists());
-        let loaded = load_at(&dir, "test-roundtrip").unwrap_or_default();
+        let loaded = load_at(dir.path(), "test-roundtrip").unwrap_or_default();
         assert_eq!(loaded, sample());
         let listed = list();
         assert!(listed.is_empty(), "the machine's profiles stay untouched");
         remove_file(&saved).unwrap_or_default();
-        assert!(load_at(&dir, "test-roundtrip").is_err());
-        let _ = remove_dir_all(&dir);
+        assert!(load_at(dir.path(), "test-roundtrip").is_err());
     }
 }

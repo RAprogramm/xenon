@@ -233,19 +233,14 @@ mod tests {
 
 #[cfg(test)]
 mod set_tests {
-    use std::{
-        env::temp_dir,
-        fs::{create_dir_all, read_to_string, remove_dir_all, write}
-    };
+    use std::fs::{read_to_string, write};
 
     use super::*;
 
     #[tokio::test]
     async fn a_set_preserves_the_lines_the_writer_does_not_own() {
-        let dir = temp_dir().join(format!("xenon-set-{}", std::process::id()));
-        let _ = remove_dir_all(&dir);
-        create_dir_all(&dir).expect("temp dir");
-        let path = dir.join("config.env");
+        let dir = tempfile::TempDir::new().expect("temp dir");
+        let path = dir.path().join("config.env");
         write(
             &path,
             "# machine settings\n\
@@ -269,15 +264,12 @@ mod set_tests {
             after.contains("BIND_HOST=127.0.0.1"),
             "the other keys survive"
         );
-        remove_dir_all(&dir).expect("cleanup");
     }
 
     #[tokio::test]
     async fn a_new_key_is_appended_to_an_existing_file() {
-        let dir = temp_dir().join(format!("xenon-set-new-{}", std::process::id()));
-        let _ = remove_dir_all(&dir);
-        create_dir_all(&dir).expect("temp dir");
-        let path = dir.join("config.env");
+        let dir = tempfile::TempDir::new().expect("temp dir");
+        let path = dir.path().join("config.env");
         write(&path, "PORT=9999\n").expect("seed file");
         let mut config = Config::default();
         apply_set(&mut config, "HALOGEN_KV8", "1", &path)
@@ -286,15 +278,12 @@ mod set_tests {
         let after = read_to_string(&path).expect("read back");
         assert!(after.contains("PORT=9999"));
         assert!(after.contains("HALOGEN_KV8=1"));
-        remove_dir_all(&dir).expect("cleanup");
     }
 
     #[tokio::test]
     async fn an_unknown_key_is_refused_without_writing() {
-        let dir = temp_dir().join(format!("xenon-set-bad-{}", std::process::id()));
-        let _ = remove_dir_all(&dir);
-        create_dir_all(&dir).expect("temp dir");
-        let path = dir.join("config.env");
+        let dir = tempfile::TempDir::new().expect("temp dir");
+        let path = dir.path().join("config.env");
         write(&path, "PORT=9999\n").expect("seed file");
         let mut config = Config::default();
         let result = apply_set(&mut config, "NO_SUCH_KEY", "1", &path).await;
@@ -304,6 +293,5 @@ mod set_tests {
             "PORT=9999\n",
             "the file stays untouched"
         );
-        remove_dir_all(&dir).expect("cleanup");
     }
 }
