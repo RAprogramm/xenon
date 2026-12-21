@@ -152,6 +152,13 @@ pub fn build_table(commands: &[PluginCommand]) -> String {
     table
 }
 
+/// The bounds of the generated section in the README, when both markers sit
+/// in the right order.
+fn section_bounds(content: &str) -> Option<(usize, usize)> {
+    let (start, end) = (content.find(MARK_OPEN)?, content.find(MARK_CLOSE)?);
+    (end >= start).then_some((start + MARK_OPEN.len(), end))
+}
+
 /// Replace the generated section in the README.
 ///
 /// # Errors
@@ -160,19 +167,21 @@ pub fn build_table(commands: &[PluginCommand]) -> String {
 pub fn update_readme(root: &Path, table: &str) -> AppResult<bool> {
     let path = root.join("README.md");
     let content = read_to_string(&path)?;
-    let (Some(start), Some(end)) = (content.find(MARK_OPEN), content.find(MARK_CLOSE)) else {
+    let Some((start, end)) = section_bounds(&content) else {
+        let reversed = content
+            .find(MARK_OPEN)
+            .zip(content.find(MARK_CLOSE))
+            .is_some_and(|(open, close)| close < open);
+        let message = if reversed {
+            "README.md has the command table markers in the wrong order.".to_string()
+        } else {
+            format!("README.md has no command table markers ({MARK_OPEN} / {MARK_CLOSE}).")
+        };
         return Err(AppError::Generic {
-            message: format!(
-                "README.md has no command table markers ({MARK_OPEN} / {MARK_CLOSE})."
-            )
+            message
         });
     };
-    if end < start {
-        return Err(AppError::Generic {
-            message: "README.md has the command table markers in the wrong order.".to_string()
-        });
-    }
-    let head = &content[..start + MARK_OPEN.len()];
+    let head = &content[..start];
     let tail = &content[end..];
     let updated = format!("{head}\n{table}\n{tail}");
     if updated == content {
@@ -193,12 +202,11 @@ pub fn update_readme(root: &Path, table: &str) -> AppResult<bool> {
 ///
 /// Returns an error when the operation fails.
 pub fn readme_matches(root: &Path, table: &str) -> AppResult<bool> {
-    let path = root.join("README.md");
-    let content = read_to_string(&path)?;
-    let (Some(start), Some(end)) = (content.find(MARK_OPEN), content.find(MARK_CLOSE)) else {
+    let content = read_to_string(root.join("README.md"))?;
+    let Some((start, end)) = section_bounds(&content) else {
         return Ok(false);
     };
-    let section = &content[start + MARK_OPEN.len()..end];
+    let section = &content[start..end];
     Ok(section.trim() == table.trim())
 }
 
