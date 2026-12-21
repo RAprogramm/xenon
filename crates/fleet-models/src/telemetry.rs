@@ -110,20 +110,30 @@ pub fn read(device_dir: &Path) -> Telemetry {
 /// the ones with it.
 #[must_use]
 pub fn card_dirs() -> Vec<PathBuf> {
-    let Ok(entries) = read_dir("/sys/class/drm") else {
+    let mut cards = device_dirs("/sys/class/drm", |name| {
+        name.starts_with("card") && !name.contains('-')
+    });
+    cards.sort_by(|a, b| card_number(a).cmp(&card_number(b)).then_with(|| a.cmp(b)));
+    cards
+}
+
+/// The sorted device folders of one system directory, kept by name.
+#[must_use]
+pub fn device_dirs(dir: &str, keep: impl Fn(&str) -> bool) -> Vec<PathBuf> {
+    let Ok(entries) = read_dir(dir) else {
         return Vec::new();
     };
-    let mut cards: Vec<PathBuf> = entries
+    let mut devices: Vec<PathBuf> = entries
         .filter_map(Result::ok)
         .map(|entry| entry.path())
         .filter(|path| {
             path.file_name()
                 .and_then(|name| name.to_str())
-                .is_some_and(|name| name.starts_with("card") && !name.contains('-'))
+                .is_some_and(&keep)
         })
         .collect();
-    cards.sort_by(|a, b| card_number(a).cmp(&card_number(b)).then_with(|| a.cmp(b)));
-    cards
+    devices.sort();
+    devices
 }
 
 /// The number a card folder carries in its name, when it carries one.

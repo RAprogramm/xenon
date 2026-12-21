@@ -4,7 +4,7 @@
 //! Reading the graphics card and the accelerator from `/sys` and `/dev`.
 
 use std::{
-    fs::{canonicalize, read_dir, read_link, read_to_string},
+    fs::{canonicalize, read_link, read_to_string},
     path::{Path, PathBuf}
 };
 
@@ -115,17 +115,8 @@ pub fn gpu() -> Option<GpuInfo> {
 ///
 /// The accelerator, when the machine has one.
 pub fn npu() -> Option<NpuInfo> {
-    let entries = read_dir("/dev/accel").ok()?;
-    let mut devices: Vec<PathBuf> = entries
-        .filter_map(Result::ok)
-        .map(|entry| entry.path())
-        .filter(|path| {
-            path.file_name()
-                .and_then(|name| name.to_str())
-                .is_some_and(|name| name.starts_with("accel"))
-        })
-        .collect();
-    devices.sort();
+    let devices =
+        fleet_models::telemetry::device_dirs("/dev/accel", |name| name.starts_with("accel"));
     let device = devices.into_iter().next()?;
     let driver = read_link(format!(
         "/sys/class/accel/{}/device/driver",
