@@ -97,8 +97,11 @@ mod tests {
             mem:      MemPlan::default(),
             updates:  vec![],
             log:      vec![],
-            rates:    Rates::default(),
-            theme:    crate::theme::Theme::default()
+            rates:     Rates::default(),
+            cpu_clock: None,
+            cpu_temp:  None,
+            cpu_busy:  None,
+            theme:     crate::theme::Theme::default()
         }
     }
 

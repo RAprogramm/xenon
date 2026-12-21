@@ -62,6 +62,21 @@ impl History {
     }
 }
 
+/// The CPU card's stat trio: clock from cpufreq, power stays an em dash
+/// (no sensor on this host), temperature from the k10temp hwmon.
+fn cpu_stat_values(s: &Snapshot, locale: Locale) -> [String; 3] {
+    let dash = "—".to_string();
+    [
+        s.cpu_clock.map_or_else(|| dash.clone(), |value| {
+            format!("{} {}", fmt(value, 0), t_in("unit.mhz", locale))
+        }),
+        dash.clone(),
+        s.cpu_temp.map_or_else(|| dash.clone(), |value| {
+            format!("{} {}", fmt(value, 0), t_in("unit.c", locale))
+        })
+    ]
+}
+
 /// The hardware column: the three device cards and the memory panel.
 ///
 /// The GPU card reads its load from the shared telemetry history; the
@@ -73,6 +88,7 @@ impl History {
 pub fn hardware_column(
     s: &Snapshot,
     gpu_load: &History,
+    cpu_load: &History,
     locale: Locale,
     compact: bool,
     sc: Scale
@@ -118,12 +134,13 @@ pub fn hardware_column(
     let npu_stats = [
         (models_label.as_str(), fmt(count(npu_models), 0)),
         (power_label.as_str(), dash.clone()),
-        (temp_label.as_str(), dash.clone())
-    ];
-    let cpu_stats = [
-        (clock_label.as_str(), dash.clone()),
-        (power_label.as_str(), dash.clone()),
         (temp_label.as_str(), dash)
+    ];
+    let cpu_values = cpu_stat_values(s, locale);
+    let cpu_stats = [
+        (clock_label.as_str(), cpu_values[0].clone()),
+        (power_label.as_str(), cpu_values[1].clone()),
+        (temp_label.as_str(), cpu_values[2].clone())
     ];
     let gap = if compact {
         sc.px(8.0)
@@ -159,9 +176,9 @@ pub fn hardware_column(
         .child(device_card(
             &t_in("card.cpu", locale),
             th.text,
-            None,
+            s.cpu_busy,
             &cpu_spec,
-            &History::new(),
+            cpu_load,
             &cpu_stats,
             compact,
             sc,

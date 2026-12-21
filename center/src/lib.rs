@@ -9,6 +9,7 @@ pub mod assets;
 pub mod kit_theme;
 pub mod palette;
 pub mod poll;
+pub mod sensors;
 pub mod snapshot;
 pub mod strings;
 pub mod theme;

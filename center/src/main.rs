@@ -59,7 +59,8 @@ fn layout_header(height: Pixels) -> Pixels {
 #[derive(Default)]
 struct CenterView {
     snapshot: Option<Arc<Snapshot>>,
-    gpu_load: History
+    gpu_load: History,
+    cpu_load: History
 }
 
 /// The placeholder panel the body shows while a column waits for its
@@ -88,6 +89,7 @@ fn gpu_busy() -> Option<f64> {
 fn body_row(
     snapshot: &Snapshot,
     gpu_load: &History,
+    cpu_load: &History,
     width: Pixels,
     height: Pixels,
     sc: Scale
@@ -102,6 +104,7 @@ fn body_row(
     let hardware = div().flex().flex_col().child(hardware::hardware_column(
         snapshot,
         gpu_load,
+        cpu_load,
         strings::locale(),
         compact_h,
         sc
@@ -189,7 +192,7 @@ impl Render for CenterView {
                     .child(placeholder(sc, &theme))
                     .into_any_element()
             },
-            |snapshot| body_row(snapshot, &self.gpu_load, width, height, sc)
+            |snapshot| body_row(snapshot, &self.gpu_load, &self.cpu_load, width, height, sc)
         );
         div()
             .size_full()
@@ -224,6 +227,9 @@ fn spawn_poll(view: Entity<CenterView>, cx: &App) {
             cx.update_entity(&view, move |v, cx| {
                 if let Some(busy) = gpu_busy() {
                     v.gpu_load.push(busy);
+                }
+                if let Some(busy) = latest.cpu_busy {
+                    v.cpu_load.push(busy);
                 }
                 if !xenon::control::busy() {
                     actions::clear_pending();

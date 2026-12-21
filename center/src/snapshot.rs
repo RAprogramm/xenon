@@ -174,6 +174,12 @@ pub struct Snapshot {
     pub log:      Vec<LogRow>,
     /// The windowed rates.
     pub rates:    Rates,
+    /// The live CPU sensor readings: clock in MHz, package temperature
+    /// in °C, and the busy share in 0.0–1.0. Each stays `None` when the
+    /// kernel exposes no source.
+    pub cpu_clock: Option<f64>,
+    pub cpu_temp:  Option<f64>,
+    pub cpu_busy:  Option<f64>,
     /// The theme the views paint with: the mockup palette, or the
     /// desktop colors palette when a shell wrote one.
     pub theme:    Theme
@@ -483,16 +489,19 @@ pub async fn build() -> AppResult<Snapshot> {
     let log = log_rows(&entries_whole(&log_tail()), &theme);
     let rates = window_rates();
     Ok(Snapshot {
-        taken_ms: now_ms(),
+        taken_ms:  now_ms(),
         status,
         fleet,
         machine,
-        config: config.clone(),
+        config:    config.clone(),
         kpis,
         mem,
         updates,
         log,
         rates,
+        cpu_clock: crate::sensors::cpu_clock_mhz(),
+        cpu_temp:  crate::sensors::cpu_temp_c(),
+        cpu_busy:  crate::sensors::cpu_busy(),
         theme
     })
 }
