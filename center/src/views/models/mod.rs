@@ -10,7 +10,7 @@ use crate::{
     snapshot::Snapshot,
     strings::t_in,
     theme::{MONO_FONT, PANEL_PADDING, PANEL_RADIUS},
-    views::Scale,
+    views::{Scale, topbar::fmt},
     widgets::Lb
 };
 
@@ -32,7 +32,17 @@ pub fn models_panel(s: &Snapshot, sc: Scale) -> impl IntoElement {
         .status
         .kv_pool_positions
         .or(s.config.halogen_kv_pool_positions);
-    let subtitle = t_in("models.sub", locale).replace("%port%", &s.status.port.to_string());
+    let mut subtitle = t_in("models.sub", locale).replace("%port%", &s.status.port.to_string());
+    if let Some(gib) = s
+        .machine
+        .gpu
+        .as_ref()
+        .filter(|gpu| gpu.gtt_total > 0)
+        .map(|gpu| gpu.gtt_total / (1024 * 1024 * 1024))
+    {
+        let gib = fmt(f64::from(u32::try_from(gib).unwrap_or(u32::MAX)), 0);
+        subtitle = t_in("models.unified", locale).replace("%gib%", &gib) + " · " + &subtitle;
+    }
     let kv = kv_options(kv_active);
     let engine = toggles(&s.config, locale);
     let cards = model_cards(&s.fleet, s.kpis.decode, locale);
