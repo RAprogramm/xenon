@@ -3,11 +3,11 @@
 
 //! The command that shows what the server logged, live.
 
-use std::{fs::read_dir, path::PathBuf, time::Duration};
+use std::{fs::read_dir, path::PathBuf};
 
 use tokio::{
     fs::File,
-    io::{self, AsyncReadExt, AsyncSeekExt, SeekFrom}
+    io::{AsyncBufReadExt, AsyncReadExt, AsyncSeekExt, BufReader, SeekFrom}
 };
 
 use crate::{
@@ -16,34 +16,103 @@ use crate::{
         output::{MARKER_OK, hint, scheme}
     },
     error::{AppError, AppResult},
-    server::log_dir
+    registry::MAIN_CONTAINER,
+    server::{container_running, log_dir}
 };
 
-/// Show the newest log file, then follow it as it grows.
+/// The number of history lines the live view opens with.
+const LIVE_TAIL_LINES: &str = "200";
+
+/// Show the log of the server: live when the server runs, the last file
+/// when it does not.
 ///
-/// Plain prints the tail and every new line as the engine writes it.
-/// Pretty filters the noise and colors the lines by meaning.
+/// The running server is followed through its log stream: every line the
+/// engine writes appears as it is written, with no file in the path and no
+/// polling. With the server down the newest written log file is shown.
 /// Press Ctrl-C to stop following — the server keeps running.
 ///
 /// # Arguments
 ///
-/// * `pretty` — filter and color the lines instead of the raw tail.
+/// * `pretty` — filter and color the lines instead of the raw stream.
 ///
 /// # Errors
 ///
-/// Returns an error when the log folder or the newest log file cannot be read.
+/// Returns an error when the log stream or the newest log file cannot be read.
 pub async fn show(pretty: bool) -> AppResult<()> {
     let colors = scheme();
+    if container_running(MAIN_CONTAINER) {
+        return follow_live(pretty, colors).await;
+    }
     let Some(path) = newest_log_path(&log_dir())? else {
         println!("Log — nothing has been written yet");
-        println!("The logs live in: {}", crate::server::log_dir().display());
+        println!("The logs live in: {}", log_dir().display());
         return Ok(());
     };
     print_current(&path, pretty).await?;
-    hint("Press Ctrl-C to stop following the log. The server keeps running.");
-    follow(path, pretty, colors).await?;
+    hint("The server is not running — the log above is the last one written.");
+    Ok(())
+}
+
+/// Follow the running server live: the container log stream delivers every
+/// line as the engine writes it — no file, no polling.
+///
+/// # Arguments
+///
+/// * `pretty` — filter and color the lines instead of printing them raw.
+/// * `colors` — the palette the pretty lines are colored with.
+///
+/// # Errors
+///
+/// Returns an error when the log stream cannot be started.
+async fn follow_live(pretty: bool, colors: &crate::cli::output::ColorScheme) -> AppResult<()> {
+    println!("Log — following {MAIN_CONTAINER} live. Ctrl-C stops; the server keeps running.");
+    let mut child = tokio::process::Command::new("podman")
+        .args([
+            "logs",
+            "--tail",
+            LIVE_TAIL_LINES,
+            "--follow",
+            MAIN_CONTAINER
+        ])
+        .stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::null())
+        .spawn()
+        .map_err(|source| AppError::IoError {
+            code:    source.raw_os_error().unwrap_or(-1),
+            message: source.to_string()
+        })?;
+    let Some(stdout) = child.stdout.take() else {
+        return Ok(());
+    };
+    let mut reader = BufReader::new(stdout);
+    let mut line = String::new();
+    loop {
+        line.clear();
+        let read = tokio::select! {
+            _ = tokio::signal::ctrl_c() => break,
+            read = reader.read_line(&mut line) => read
+        };
+        match read {
+            Ok(0) | Err(_) => break,
+            Ok(_) => print_live_line(line.trim_end_matches('\n'), pretty, colors)
+        }
+    }
+    let _ = child.start_kill();
+    let _ = child.wait().await;
     println!("Log — stopped following.");
     Ok(())
+}
+
+/// Print one line of the live stream: the raw view shows what the engine
+/// wrote, the pretty view keeps the signal and drops the noise.
+fn print_live_line(line: &str, pretty: bool, colors: &crate::cli::output::ColorScheme) {
+    if !pretty {
+        println!("{line}");
+        return;
+    }
+    if let Some(entry) = format_line(line) {
+        println!("{}", styled_entry(colors, &entry));
+    }
 }
 
 /// The path of the newest log file in a directory, without reading it.
@@ -130,111 +199,6 @@ async fn print_plain_tail(path: &std::path::Path) -> AppResult<()> {
     Ok(())
 }
 
-/// Follow the log file as it grows until Ctrl-C.
-///
-/// # Errors
-///
-/// Returns an error when the file cannot be opened or read.
-async fn follow(
-    path: PathBuf,
-    pretty: bool,
-    colors: &crate::cli::output::ColorScheme
-) -> AppResult<()> {
-    let mut file = File::open(&path)
-        .await
-        .map_err(|source| AppError::IoError {
-            code:    source.raw_os_error().unwrap_or(-1),
-            message: source.to_string()
-        })?;
-    file.seek(SeekFrom::End(0))
-        .await
-        .map_err(|source| AppError::IoError {
-            code:    source.raw_os_error().unwrap_or(-1),
-            message: source.to_string()
-        })?;
-    let mut position = file
-        .stream_position()
-        .await
-        .map_err(|source| AppError::IoError {
-            code:    source.raw_os_error().unwrap_or(-1),
-            message: source.to_string()
-        })? as u64;
-    let mut partial = String::new();
-    let mut interval = tokio::time::interval(Duration::from_millis(500));
-    let mut first_new = true;
-    loop {
-        tokio::select! {
-            _ = tokio::signal::ctrl_c() => {
-                break;
-            }
-            _ = interval.tick() => {}
-        }
-        let len = match tokio::fs::metadata(&path).await {
-            Ok(meta) => meta.len(),
-            Err(_) => continue
-        };
-        if len < position {
-            file.seek(SeekFrom::Start(0))
-                .await
-                .map_err(|source| AppError::IoError {
-                    code:    source.raw_os_error().unwrap_or(-1),
-                    message: source.to_string()
-                })?;
-            position = 0;
-        }
-        if len <= position {
-            continue;
-        }
-        file.seek(SeekFrom::Start(position))
-            .await
-            .map_err(|source| AppError::IoError {
-                code:    source.raw_os_error().unwrap_or(-1),
-                message: source.to_string()
-            })?;
-        let mut buf = Vec::new();
-        file.read_to_end(&mut buf)
-            .await
-            .map_err(|source: io::Error| AppError::IoError {
-                code:    source.raw_os_error().unwrap_or(-1),
-                message: source.to_string()
-            })?;
-        position = file
-            .stream_position()
-            .await
-            .map_err(|source| AppError::IoError {
-                code:    source.raw_os_error().unwrap_or(-1),
-                message: source.to_string()
-            })?;
-        let text = String::from_utf8_lossy(&buf);
-        let combined = format!("{partial}{text}");
-        partial.clear();
-        for line in combined.split_inclusive('\n') {
-            if line.ends_with('\n') {
-                if first_new {
-                    first_new = false;
-                    println!("{}", colors.colorize("dim", "--- new lines ---"));
-                }
-                print_line(line.trim_end_matches('\n'), pretty);
-            } else {
-                partial.push_str(line);
-            }
-        }
-    }
-    if !partial.is_empty() {
-        print_line(&partial, pretty);
-    }
-    Ok(())
-}
-
-/// Print one log line, applying the pretty filter when requested.
-fn print_line(line: &str, pretty: bool) {
-    if pretty {
-        print_pretty_line(line);
-    } else {
-        println!("{line}");
-    }
-}
-
 /// Print all lines in pretty style, followed by a summary.
 fn print_pretty_all(content: &str) {
     let colors = scheme();
@@ -263,16 +227,6 @@ fn count_lines(content: &str) -> (u64, u64) {
         }
     }
     (requests, errors)
-}
-
-/// Print one line in pretty style, without the end summary.
-fn print_pretty_line(line: &str) {
-    let colors = scheme();
-    if let Some(entry) = format_line(line) {
-        println!("{}", styled_entry(colors, &entry));
-    } else {
-        println!("{line}");
-    }
 }
 
 /// One pretty entry in the colors of the terminal: the success marker goes

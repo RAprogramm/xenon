@@ -15,9 +15,9 @@ use crate::{
     integrations::claude::sync_claude_config,
     registry::{model_dir, model_state, models::ModelKey},
     server::{
-        RunOptions, container_running, crash_guard::guard, last_used_model, model_stop_name,
-        new_log_file, run_model, running_model_key, server_answers, server_without_checkpoint,
-        set_last_used_model, stop_model
+        RunOptions, container_running, crash_guard::guard, last_used_model, log_dir,
+        model_stop_name, new_log_file, run_model, running_model_key, server_answers,
+        server_without_checkpoint, set_last_used_model, stop_model, trim_run_logs
     }
 };
 
@@ -111,6 +111,7 @@ async fn start_target(config: &Config, target: ModelKey, options: &UseOptions) -
         "Starting {target}... waiting for it to answer (a cold start may take a few minutes)."
     ));
     let log_file = new_log_file(&format!("start-{target}"))?;
+    trim_run_logs(&log_dir())?;
     let mut child = spawn_start(target, options.engine, &log_file)?;
     let started = wait_for_answer(target, &registry, port, &api_key, &mut child, &log_file).await;
     if started.is_ok() {

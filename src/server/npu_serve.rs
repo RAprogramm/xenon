@@ -16,8 +16,8 @@ use crate::{
         npu::{host_memory_gib, npu_device_for_container, npu_dir, npu_models}
     },
     server::{
-        container_exists, container_running, new_log_file, run::check_machine, search_down,
-        server_without_checkpoint, spawn_search_when_up
+        container_exists, container_running, log_dir, new_log_file, run::check_machine,
+        search_down, server_without_checkpoint, spawn_search_when_up, trim_run_logs
     }
 };
 
@@ -108,6 +108,7 @@ pub async fn serve(config: &Config, npu_ids: Option<String>) -> AppResult<()> {
         eprintln!("warning: failed to remove container {MAIN_CONTAINER}: {e}");
     }
     let log_file = new_log_file(if npu.is_some() { "serve" } else { "start" })?;
+    trim_run_logs(&log_dir())?;
     if npu.is_some() {
         info("Starting the server with the NPU models only — the big model stays on disk.");
     } else {

@@ -24,7 +24,8 @@ pub struct StatusArgs {
 /// The engine options of a start.
 #[derive(Args, Debug, Clone, Copy, Default)]
 pub struct EngineArgs {
-    /// Save the engine output to a log file.
+    /// Detach the engine output from the terminal; the log file is written
+    /// either way.
     #[arg(long)]
     pub log: bool,
 

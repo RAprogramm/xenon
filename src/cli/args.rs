@@ -145,7 +145,8 @@ pub enum Commands {
         plan: bool
     },
 
-    /// Show the newest log file and follow it as it grows.
+    /// Show the server log: followed live while the server runs, the last
+    /// written file when it does not.
     ///
     /// Press Ctrl-C to stop following — the server keeps running.
     Log {

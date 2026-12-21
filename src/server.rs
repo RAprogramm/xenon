@@ -20,7 +20,9 @@ pub mod use_cmd;
 
 pub use container::{resident_sidecars, stop_model};
 pub use npu_serve::{serve_npu, start_server_only};
-pub use paths::{log_dir, new_log_file, trim_kept_recordings, voice_kept_dir, widget_dir};
+pub use paths::{
+    log_dir, new_log_file, trim_kept_recordings, trim_run_logs, voice_kept_dir, widget_dir
+};
 pub use preflight::check_start_preflight;
 pub use probe::{WaitEnded, ready_timeout, server_answers, setup_running, wait_until_answers};
 pub use run::{RunOptions, run_model};

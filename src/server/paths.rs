@@ -52,6 +52,37 @@ pub fn voice_kept_dir() -> std::path::PathBuf {
     state_root().join("xenon/voice")
 }
 
+/// The number of start logs the folder keeps.
+pub const RUN_LOGS_KEPT: usize = 10;
+
+/// Remove the files the predicate names, older than the newest `keep` of
+/// them, in a folder.
+///
+/// # Arguments
+///
+/// * `dir` — the folder the files live in.
+/// * `keep` — how many of the newest matching files stay.
+/// * `named` — picks the files the trim owns.
+///
+/// # Errors
+///
+/// Returns an error when the folder cannot be read.
+fn trim_oldest(dir: &Path, keep: usize, named: fn(&std::fs::DirEntry) -> bool) -> AppResult<()> {
+    let mut kept: Vec<(std::time::SystemTime, std::path::PathBuf)> = read_dir(dir)?
+        .filter_map(Result::ok)
+        .filter(&named)
+        .filter_map(|entry| {
+            let modified = entry.metadata().ok()?.modified().ok()?;
+            Some((modified, entry.path()))
+        })
+        .collect();
+    kept.sort_by_key(|(modified, _)| std::cmp::Reverse(*modified));
+    for (_, path) in kept.into_iter().skip(keep) {
+        let _ = remove_file(path);
+    }
+    Ok(())
+}
+
 /// Remove the kept recordings older than the newest `keep` of them.
 ///
 /// # Arguments
@@ -63,18 +94,32 @@ pub fn voice_kept_dir() -> std::path::PathBuf {
 ///
 /// Returns an error when the folder cannot be read.
 pub fn trim_kept_recordings(dir: &Path, keep: usize) -> AppResult<()> {
-    let mut kept: Vec<(std::time::SystemTime, std::path::PathBuf)> = read_dir(dir)?
-        .filter_map(Result::ok)
-        .filter_map(|entry| {
-            let modified = entry.metadata().ok()?.modified().ok()?;
-            Some((modified, entry.path()))
-        })
-        .collect();
-    kept.sort_by_key(|(modified, _)| std::cmp::Reverse(*modified));
-    for (_, path) in kept.into_iter().skip(keep) {
-        let _ = remove_file(path);
-    }
-    Ok(())
+    trim_oldest(dir, keep, |_| true)
+}
+
+/// Remove the start logs older than the newest [`RUN_LOGS_KEPT`] of them.
+///
+/// The trim owns every start log the machine writes — `run-`, `start-` and
+/// `serve-` prefixes — and leaves every other file of the folder alone.
+///
+/// # Arguments
+///
+/// * `dir` — the folder the start logs live in.
+///
+/// # Errors
+///
+/// Returns an error when the folder cannot be read.
+pub fn trim_run_logs(dir: &Path) -> AppResult<()> {
+    trim_oldest(dir, RUN_LOGS_KEPT, |entry| {
+        let name = entry.file_name().to_string_lossy().into_owned();
+        ["run-", "start-", "serve-"]
+            .iter()
+            .any(|prefix| name.starts_with(prefix))
+            && entry
+                .path()
+                .extension()
+                .is_some_and(|ext| ext.eq_ignore_ascii_case("log"))
+    })
 }
 
 /// A fresh timestamped log file name under the log directory.
@@ -102,7 +147,7 @@ mod tests {
         time::{Duration, SystemTime}
     };
 
-    use super::{new_log_file, trim_kept_recordings};
+    use super::{new_log_file, trim_kept_recordings, trim_run_logs};
 
     #[test]
     fn test_new_log_file() {
@@ -138,5 +183,28 @@ mod tests {
             .collect();
         left.sort();
         assert_eq!(left, ["failed-2.wav", "failed-3.wav"]);
+    }
+
+    #[test]
+    fn only_the_newest_start_logs_stay() {
+        let dir = tempfile::TempDir::new().expect("a folder of its own");
+        for i in 1..=12 {
+            aged(dir.path(), &format!("run-{i:02}.log"), i * 100);
+        }
+        aged(dir.path(), "start-flash.log", 1_300);
+        aged(dir.path(), "crash-guard.log", 99_999);
+        trim_run_logs(dir.path()).expect("the trim runs");
+        let mut left: Vec<String> = fs::read_dir(dir.path())
+            .expect("the folder reads")
+            .filter_map(Result::ok)
+            .map(|entry| entry.file_name().to_string_lossy().into_owned())
+            .collect();
+        left.sort();
+        assert_eq!(left.len(), 11);
+        assert!(left.contains(&"crash-guard.log".to_string()));
+        assert!(left.contains(&"start-flash.log".to_string()));
+        assert!(left.contains(&"run-12.log".to_string()));
+        assert!(!left.contains(&"run-01.log".to_string()));
+        assert!(!left.contains(&"run-03.log".to_string()));
     }
 }

@@ -18,9 +18,9 @@ use crate::{
     profile::overlay,
     registry::{ContainerSpec, MAIN_CONTAINER, models::ModelKey, npu::npu_device_for_container},
     server::{
-        check_start_preflight, container_exists, container_running, new_log_file, ready_timeout,
-        server_without_checkpoint, spawn_search_when_up, status::server_status,
-        stop_all_model_containers, stop_model, wait_until_answers
+        check_start_preflight, container_exists, container_running, log_dir, new_log_file,
+        ready_timeout, server_without_checkpoint, spawn_search_when_up, status::server_status,
+        stop_all_model_containers, stop_model, trim_run_logs, wait_until_answers
     },
     system::{check::enforce, machine::detect},
     weights::{
@@ -114,21 +114,30 @@ async fn offer_weights_download(
 
 /// Build the container spec and the log file for a start.
 ///
+/// Every start writes its log file: the container records its output into
+/// the file while it runs, whatever the terminal attached to the start
+/// does. The folder keeps the newest [`crate::server::paths::RUN_LOGS_KEPT`]
+/// of them.
+///
 /// # Arguments
 ///
 /// * `config` — the loaded configuration.
-/// * `options` — the options the start carries.
 /// * `kv8_on` — whether the 8-bit KV cache runs.
+/// * `npu_models` — the NPU models the start serves, when any.
 ///
 /// # Returns
 ///
-/// The container spec and the log file, when the start logs.
+/// The container spec and the log file the start writes into.
+///
+/// # Errors
+///
+/// Returns an error when the configuration misses a value or the log file
+/// cannot be created.
 fn prepare_container(
     config: &Config,
-    options: &RunOptions,
     kv8_on: bool,
     npu_models: Option<&str>
-) -> AppResult<(ContainerSpec, Option<PathBuf>)> {
+) -> AppResult<(ContainerSpec, PathBuf)> {
     let npu_device = if npu_models.is_some() {
         npu_device_for_container(config)
     } else {
@@ -136,14 +145,10 @@ fn prepare_container(
     };
     let mut spec =
         ContainerSpec::for_main_model(config, kv8_on, npu_models, npu_device.as_deref())?;
-    let log_file = if options.log {
-        let log_file = new_log_file("run")?;
-        spec.log_driver = Some("k8s-file".to_string());
-        spec.log_path = Some(log_file.clone());
-        Some(log_file)
-    } else {
-        None
-    };
+    let log_file = new_log_file("run")?;
+    spec.log_driver = Some("k8s-file".to_string());
+    spec.log_path = Some(log_file.clone());
+    trim_run_logs(&log_dir())?;
     Ok((spec, log_file))
 }
 
@@ -219,7 +224,7 @@ pub async fn run_model(config: &Config, options: RunOptions) -> AppResult<()> {
         });
     }
     let npu_models = crate::registry::npu::npu_models(config);
-    let (spec, log_file) = prepare_container(config, &options, kv8_on, npu_models.as_deref())?;
+    let (spec, log_file) = prepare_container(config, kv8_on, npu_models.as_deref())?;
     pull_image_if_missing(
         &spec.image,
         &format!("The server is not here yet; fetching {} ...", spec.image)
@@ -232,6 +237,7 @@ pub async fn run_model(config: &Config, options: RunOptions) -> AppResult<()> {
         &weights_status,
         download_gib
     );
+    crate::cli::output::info(&format!("The log is in {}", log_file.display()));
     let search_handle = spawn_search_when_up(config, &spec.name);
     let cmd = spec.to_command();
     let mut child = Command::new(&cmd[0])
@@ -254,9 +260,6 @@ pub async fn run_model(config: &Config, options: RunOptions) -> AppResult<()> {
     let status = child.wait()?;
     drop(signals);
     drop(search_handle);
-    if let Some(log_file) = log_file {
-        crate::cli::output::info(&format!("The log is in {}", log_file.display()));
-    }
     if !status.success() {
         return Err(AppError::PodmanError {
             command: "podman run".to_string(),

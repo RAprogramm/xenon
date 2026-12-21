@@ -24,7 +24,13 @@ use rmcp::{
 };
 use serde::{Deserialize, Serialize};
 
-use crate::{config::Config, error::AppError, knowledge};
+use crate::{
+    cli::handlers::pretty_log::{self, Level},
+    config::Config,
+    error::AppError,
+    knowledge,
+    registry::MAIN_CONTAINER
+};
 
 /// The server of the model fleet.
 #[derive(Debug, Clone)]
@@ -106,6 +112,17 @@ pub struct DecideRequest {
 pub struct ModerateRequest {
     /// The text to label.
     pub input: String
+}
+
+/// The arguments of the log tool.
+#[derive(Serialize, Deserialize, JsonSchema)]
+pub struct LogsRequest {
+    /// How many of the newest lines to return. The default is 50, the
+    /// limit is 500.
+    pub tail:  Option<u32>,
+    /// The least level to return: `info`, `warn` or `error` — every line
+    /// from the chosen level up. Leave empty for the raw lines.
+    pub level: Option<String>
 }
 
 /// The arguments of the documentation tool.
@@ -396,6 +413,30 @@ impl FleetServer {
         body.push_str("Read one with the page argument, or search with the query argument.");
         Ok(CallToolResult::success(vec![ContentBlock::text(body)]))
     }
+
+    /// Read the server log on demand, the newest lines with a level filter.
+    #[tool(
+        description = "Read the Halogen Flash server log on demand: the newest lines of the running server, with a level filter (`info`, `warn`, `error`) that keeps the signal and drops the noise. Use to see what the server said — the startup, the requests, the errors — without a terminal."
+    )]
+    pub async fn logs(
+        &self,
+        Parameters(request): Parameters<LogsRequest>
+    ) -> Result<CallToolResult, rmcp::ErrorData> {
+        let tail = request
+            .tail
+            .unwrap_or(DEFAULT_LOG_TAIL)
+            .clamp(1, MAX_LOG_TAIL);
+        let raw = match read_container_log(tail).await {
+            Ok(raw) => raw,
+            Err(message) => return Ok(CallToolResult::success(vec![ContentBlock::text(message)]))
+        };
+        let body = match select_log_lines(&raw, request.level.as_deref()) {
+            Ok(body) if !body.trim().is_empty() => body,
+            Ok(_) => "No log lines match at this time.".to_string(),
+            Err(message) => return Err(rmcp::ErrorData::internal_error(message, None))
+        };
+        Ok(CallToolResult::success(vec![ContentBlock::text(body)]))
+    }
 }
 
 /// The lint below fires inside the code the `tool_handler` macro writes,
@@ -434,6 +475,68 @@ fn tool_error(what: &str, error: &AppError, request: &serde_json::Value) -> rmcp
         echoed
     };
     rmcp::ErrorData::internal_error(format!("{what}: {error}. The request was {echoed}"), None)
+}
+
+/// The number of log lines the log tool reads by default.
+const DEFAULT_LOG_TAIL: u32 = 50;
+/// The largest number of log lines the log tool reads.
+const MAX_LOG_TAIL: u32 = 500;
+
+/// The newest lines of the server container log, or why they cannot be read.
+async fn read_container_log(tail: u32) -> Result<String, String> {
+    let output = tokio::process::Command::new("podman")
+        .args(["logs", "--tail", &tail.to_string(), MAIN_CONTAINER])
+        .output()
+        .await
+        .map_err(|error| format!("the server log is not readable: {error}"))?;
+    if !output.status.success() {
+        let reason = String::from_utf8_lossy(&output.stderr).trim().to_string();
+        return Err(format!(
+            "the server log is not readable — the server container is not running. {reason}"
+        ));
+    }
+    Ok(String::from_utf8_lossy(&output.stdout).into_owned())
+}
+
+/// The lines the level filter keeps; every line when no level is named.
+///
+/// # Errors
+///
+/// Returns a message when the level is not one of `info`, `warn`, `error`.
+fn select_log_lines(raw: &str, level: Option<&str>) -> Result<String, String> {
+    let Some(level) = level else {
+        return Ok(raw.trim_end().to_string());
+    };
+    let wanted = level.to_ascii_lowercase();
+    let threshold = match wanted.as_str() {
+        "info" => Level::Info,
+        "warn" | "warning" => Level::Warning,
+        "error" => Level::Error,
+        other => {
+            return Err(format!(
+                "unknown level {other:?} — name one: info, warn, error"
+            ));
+        }
+    };
+    let kept: Vec<&str> = raw
+        .lines()
+        .filter(|line| {
+            pretty_log::format_line(line.trim_end())
+                .is_some_and(|entry| rank(entry.level) >= rank(threshold))
+        })
+        .collect();
+    Ok(kept.join("\n"))
+}
+
+/// The place of a level in the filter order, quietest first.
+const fn rank(level: Level) -> u8 {
+    match level {
+        Level::Muted => 0,
+        Level::Info => 1,
+        Level::Success => 2,
+        Level::Warning => 3,
+        Level::Error => 4
+    }
 }
 
 /// Serve the fleet over the standard streams, the way an MCP client spawns
@@ -683,5 +786,26 @@ mod tests {
             .await
             .expect("moderated");
         assert!(format!("{moderated:?}").contains("Safe"));
+    }
+
+    #[test]
+    fn the_log_filter_keeps_a_level_and_drops_the_noise() {
+        let raw = concat!(
+            "2026-12-16T12:53:51.997854218+07:00 stdout F INFO:     169.254.2.1:59640 - \"GET /v1/models HTTP/1.1\" 200 OK\n",
+            "2026-12-16T12:53:51.000000000+07:00 stdout F ERROR: something failed\n",
+            "2026-12-16T12:53:51.000000000+07:00 stdout F WARNING: low memory\n",
+            "2026-12-16T12:53:46.155294346+07:00 stderr F halogen: oom_score_adj 200 -> 500: if the host runs out of memory"
+        );
+        let errors = select_log_lines(raw, Some("error")).expect("the error level");
+        assert!(errors.contains("ERROR: something failed"));
+        assert!(!errors.contains("low memory"));
+        let warned = select_log_lines(raw, Some("warn")).expect("the warn level");
+        assert!(warned.contains("low memory"));
+        assert!(warned.contains("ERROR"));
+        assert!(!warned.contains("oom_score_adj"));
+        assert!(!warned.contains("200 OK"));
+        let every = select_log_lines(raw, None).expect("no filter");
+        assert!(every.contains("oom_score_adj"));
+        assert!(select_log_lines(raw, Some("loud")).is_err());
     }
 }
