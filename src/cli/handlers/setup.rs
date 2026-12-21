@@ -142,6 +142,7 @@ pub async fn update(config: &Config) -> AppResult<()> {
         "{}",
         colors.colorize("light_blue", "Update — what the upstream has")
     );
+    let spin = crate::cli::spinner::Spinner::start("Checking what is new...");
     let registry = refresh().await?;
     let mut table = Table::new();
     table
@@ -200,6 +201,7 @@ pub async fn update(config: &Config) -> AppResult<()> {
         Cell::new("NPU catalog").fg(Color::White),
         Cell::new(&npu_text).fg(npu_color),
     ]);
+    drop(spin);
     println!("{table}");
     ok("The registry cache is fresh.");
     crate::cli::output::hint(
