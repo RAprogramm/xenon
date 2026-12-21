@@ -223,10 +223,11 @@ podman run --rm --name halogen-flash \
 - `--security-opt seccomp=unconfined` and `--ulimit memlock=-1:-1` are part of
   the standard GPU container args the binary uses.
 - NPU sidecar args are added only when NPU models are configured and the device
-  is available. The NPU weights from `~/models/halogen/npu` are copied into
-  `<models>/npu` at startup, and a copy that no longer matches the host is
-  replaced, so refreshed weights reach the container. The weights land inside
-  the `/models` volume; no separate NPU mount is needed.
+  is available. The NPU weights in `~/models/halogen/npu` are mounted at
+  `/models/npu`, where the engine reads them, so the folder stays one copy on
+  disk and a start carries no bytes. The mount stays writable even where
+  `/models` is read-only: the engine converts a Hugging Face checkpoint in
+  place and keeps the compiled graphs beside it.
 - The web search service follows the model container: `xenon model use` starts it
   once the model container is running, and every stop takes it down before the
   model. It joins the model container's network, so it cannot run without the
