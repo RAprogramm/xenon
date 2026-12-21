@@ -3,7 +3,7 @@
 
 //! Printing the status: the table, the models rows and the next step.
 
-use comfy_table::{Cell, Color, ContentArrangement, Table, presets};
+use comfy_table::{Cell, Color};
 
 use super::{
     output::{ModelRowState, SearchStatus, StatusOutput},
@@ -105,24 +105,10 @@ impl StatusOutput {
         if rows.is_empty() {
             return;
         }
-        let mut table = Table::new();
-        table
-            .load_style(presets::UTF8_FULL_CONDENSED)
-            .set_content_arrangement(ContentArrangement::Dynamic)
-            .set_header(vec![
-                Cell::new("MODEL")
-                    .fg(Color::Cyan)
-                    .add_attribute(comfy_table::Attribute::Bold),
-                Cell::new("STATE")
-                    .fg(Color::Cyan)
-                    .add_attribute(comfy_table::Attribute::Bold),
-                Cell::new("MEMORY")
-                    .fg(Color::Cyan)
-                    .add_attribute(comfy_table::Attribute::Bold),
-                Cell::new("STOP")
-                    .fg(Color::Cyan)
-                    .add_attribute(comfy_table::Attribute::Bold),
-            ]);
+        let mut table = crate::cli::output::styled_table();
+        table.set_header(crate::cli::output::header_cells(&[
+            "MODEL", "STATE", "MEMORY", "STOP"
+        ]));
         for row in rows {
             let state = match row.state {
                 ModelRowState::Ready => "ready · answers",

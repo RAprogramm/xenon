@@ -4,7 +4,7 @@
 
 use std::collections::HashMap;
 
-use comfy_table::{Attribute, Cell, Color, ContentArrangement, Table, presets};
+use comfy_table::{Cell, Color};
 
 use super::{
     cells::{format_details_cell, format_location_cell, format_size_cell, format_status_cell},
@@ -148,27 +148,10 @@ fn print_grouped_by_status(models: &[ModelDisplay], colors: &ColorScheme) {
 }
 
 fn print_single_table(models: &[&ModelDisplay], title: Option<&str>, colors: &ColorScheme) {
-    let mut table = Table::new();
-    table
-        .load_style(presets::UTF8_FULL_CONDENSED)
-        .set_content_arrangement(ContentArrangement::Dynamic)
-        .set_header(vec![
-            Cell::new("MODEL")
-                .fg(Color::Cyan)
-                .add_attribute(Attribute::Bold),
-            Cell::new("STATUS")
-                .fg(Color::Cyan)
-                .add_attribute(Attribute::Bold),
-            Cell::new("SIZE")
-                .fg(Color::Cyan)
-                .add_attribute(Attribute::Bold),
-            Cell::new("LOCATION")
-                .fg(Color::Cyan)
-                .add_attribute(Attribute::Bold),
-            Cell::new("DETAILS")
-                .fg(Color::Cyan)
-                .add_attribute(Attribute::Bold),
-        ]);
+    let mut table = crate::cli::output::styled_table();
+    table.set_header(crate::cli::output::header_cells(&[
+        "MODEL", "STATUS", "SIZE", "LOCATION", "DETAILS"
+    ]));
     for m in models {
         let status = format_status_cell(m);
         let size = format_size_cell(m);
