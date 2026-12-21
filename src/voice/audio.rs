@@ -59,6 +59,10 @@ pub(crate) const BARGE_MAX_MS: u64 = 15_000;
 /// The silence after the interrupter stopped that ends the capture.
 pub(crate) const BARGE_END_SILENCE_MS: u64 = 900;
 
+/// The microphone stream and the buffer it fills: the rate, the stream,
+/// and the shared samples.
+type MicFeed = (u32, cpal::Stream, Arc<Mutex<Vec<i16>>>);
+
 /// Record one turn; `None` when nobody starts speaking within `wait`.
 ///
 /// The window covers only the wait for the first word: once someone
@@ -82,35 +86,7 @@ pub fn record_turn(
     min_record_ms: u64
 ) -> AppResult<Option<Recording>> {
     use crate::voice::vad::{Endpointer, FRAME_MS, SpeechGate, TurnState, to_vad_rate};
-    let config = device
-        .default_input_config()
-        .map_err(|error| device_error("microphone", &error))?;
-    let rate = config.sample_rate();
-    let channels = usize::from(config.channels());
-    let stream_config = cpal::StreamConfig {
-        channels:    config.channels(),
-        sample_rate: rate,
-        buffer_size: BufferSize::Default
-    };
-    let shared: Arc<Mutex<Vec<i16>>> = Arc::new(Mutex::new(Vec::new()));
-    let stream_samples = Arc::clone(&shared);
-    let stream = device
-        .build_input_stream(
-            stream_config,
-            move |data: &[i16], _: &cpal::InputCallbackInfo| {
-                if let Ok(mut samples) = stream_samples.lock() {
-                    samples.extend(downmix(data, channels));
-                }
-            },
-            move |error| {
-                warn(&format!("The microphone skipped a stretch: {error}"));
-            },
-            None
-        )
-        .map_err(|error| device_error("microphone", &error))?;
-    stream
-        .play()
-        .map_err(|error| device_error("microphone", &error))?;
+    let (rate, stream, shared) = open_microphone(device)?;
     let mut endpointer = Endpointer::with_timing(min_record_ms, end_silence_ms);
     let mut gate = SpeechGate::new()?;
     let frame_samples = frame_sample_count(rate);
@@ -172,17 +148,8 @@ fn capture_interrupt(
             samples.drain(..take).collect()
         };
         let captured = resample(&taken, rate, crate::voice::vad::VAD_RATE)?;
-        let mut cleaned = vec![0i16; captured.len().max(1)];
-        processing
-            .process_capture_i16(&captured, &mut cleaned)
-            .map_err(|error| AppError::Generic {
-                message: format!("The echo clean failed: {error}")
-            })?;
-        let level = cleaned
-            .iter()
-            .map(|s| u64::try_from(s.abs()).unwrap_or(0))
-            .sum::<u64>()
-            / u64::try_from(cleaned.len()).unwrap_or(1).max(1);
+        let cleaned = clean_capture(processing, &captured)?;
+        let level = frame_level(&cleaned);
         pcm.extend_from_slice(&cleaned);
         total_ms += crate::voice::vad::FRAME_MS;
         if level >= crate::voice::vad::VOICE_FLOOR {
@@ -246,9 +213,21 @@ pub(crate) fn listen_frame(
         .map_err(|error| AppError::Generic {
             message: format!("The echo render failed: {error}")
         })?;
+    clean_capture(processing, &captured)
+}
+
+/// Clean one captured frame through the echo canceller.
+///
+/// # Errors
+///
+/// Returns an error when the canceller refuses the frame.
+fn clean_capture(
+    processing: &mut sonora::AudioProcessing,
+    captured: &[i16]
+) -> AppResult<Vec<i16>> {
     let mut cleaned = vec![0i16; captured.len().max(1)];
     processing
-        .process_capture_i16(&captured, &mut cleaned)
+        .process_capture_i16(captured, &mut cleaned)
         .map_err(|error| AppError::Generic {
             message: format!("The echo clean failed: {error}")
         })?;
@@ -299,34 +278,7 @@ pub fn listen_during_playback(
 
     use crate::voice::vad::{FRAME_MS, VAD_RATE};
     let mut processing = echo_processing();
-    let config = device
-        .default_input_config()
-        .map_err(|error| device_error("microphone", &error))?;
-    let rate = config.sample_rate();
-    let channels = usize::from(config.channels());
-    let shared: Arc<Mutex<Vec<i16>>> = Arc::new(Mutex::new(Vec::new()));
-    let stream_samples = Arc::clone(&shared);
-    let stream = device
-        .build_input_stream(
-            cpal::StreamConfig {
-                channels:    config.channels(),
-                sample_rate: rate,
-                buffer_size: BufferSize::Default
-            },
-            move |data: &[i16], _: &cpal::InputCallbackInfo| {
-                if let Ok(mut samples) = stream_samples.lock() {
-                    samples.extend(downmix(data, channels));
-                }
-            },
-            move |error| {
-                warn(&format!("The microphone skipped a stretch: {error}"));
-            },
-            None
-        )
-        .map_err(|error| device_error("microphone", &error))?;
-    stream
-        .play()
-        .map_err(|error| device_error("microphone", &error))?;
+    let (rate, stream, shared) = open_microphone(device)?;
     let frame_samples = frame_sample_count(rate);
     let mut frame: Vec<i16> = Vec::with_capacity(frame_samples);
     let mut hot_ms = 0u64;
@@ -534,6 +486,45 @@ fn input_device() -> AppResult<cpal::Device> {
         .ok_or_else(|| device_missing("microphone"))
 }
 
+/// The microphone stream that fills a shared sample buffer, downmixed
+/// to mono at the device's own rate.
+///
+/// # Errors
+///
+/// Returns an error when the host has no input device or the device
+/// refuses the stream.
+fn open_microphone(device: &cpal::Device) -> AppResult<MicFeed> {
+    let config = device
+        .default_input_config()
+        .map_err(|error| device_error("microphone", &error))?;
+    let rate = config.sample_rate();
+    let channels = usize::from(config.channels());
+    let shared: Arc<Mutex<Vec<i16>>> = Arc::new(Mutex::new(Vec::new()));
+    let stream_samples = Arc::clone(&shared);
+    let stream = device
+        .build_input_stream(
+            cpal::StreamConfig {
+                channels:    config.channels(),
+                sample_rate: rate,
+                buffer_size: BufferSize::Default
+            },
+            move |data: &[i16], _: &cpal::InputCallbackInfo| {
+                if let Ok(mut samples) = stream_samples.lock() {
+                    samples.extend(downmix(data, channels));
+                }
+            },
+            move |error| {
+                warn(&format!("The microphone skipped a stretch: {error}"));
+            },
+            None
+        )
+        .map_err(|error| device_error("microphone", &error))?;
+    stream
+        .play()
+        .map_err(|error| device_error("microphone", &error))?;
+    Ok((rate, stream, shared))
+}
+
 /// The chosen input device: the named one or the host's default.
 ///
 /// # Arguments
@@ -545,15 +536,10 @@ fn input_device() -> AppResult<cpal::Device> {
 ///
 /// Returns an error when the host has no input device.
 pub fn input_device_for(preference: &str) -> AppResult<(cpal::Device, String)> {
-    let host = cpal::default_host();
-    if !preference.is_empty() {
-        let lower = preference.to_lowercase();
-        for device in host.input_devices().into_iter().flatten() {
-            let name = device_name(&device);
-            if name.to_lowercase().contains(&lower) {
-                return Ok((device, name));
-            }
-        }
+    if !preference.is_empty()
+        && let Some(found) = device_matching(cpal::default_host().input_devices(), preference)
+    {
+        return Ok(found);
     }
     let device = input_device()?;
     let name = device_name(&device);
@@ -571,21 +557,29 @@ pub fn input_device_for(preference: &str) -> AppResult<(cpal::Device, String)> {
 ///
 /// Returns an error when the host has no output device.
 pub fn output_device_for(preference: &str) -> AppResult<(cpal::Device, String)> {
-    let host = cpal::default_host();
-    if !preference.is_empty() {
-        let lower = preference.to_lowercase();
-        for device in host.output_devices().into_iter().flatten() {
-            if device_name(&device).to_lowercase().contains(&lower) {
-                let name = device_name(&device);
-                return Ok((device, name));
-            }
-        }
+    if !preference.is_empty()
+        && let Some(found) = device_matching(cpal::default_host().output_devices(), preference)
+    {
+        return Ok(found);
     }
-    let device = host
-        .default_output_device()
-        .ok_or_else(|| device_missing("speaker"))?;
+    let device = output_device()?;
     let name = device_name(&device);
     Ok((device, name))
+}
+
+/// The first device whose name carries the fragment, when one does.
+fn device_matching(
+    devices: Result<impl Iterator<Item = cpal::Device>, cpal::Error>,
+    preference: &str
+) -> Option<(cpal::Device, String)> {
+    let lower = preference.to_lowercase();
+    for device in devices.into_iter().flatten() {
+        let name = device_name(&device);
+        if name.to_lowercase().contains(&lower) {
+            return Some((device, name));
+        }
+    }
+    None
 }
 
 /// The name a device carries, `unknown` when the host refuses it.
