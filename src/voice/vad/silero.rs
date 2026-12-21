@@ -116,11 +116,9 @@ impl Silero {
                 )
             });
         }
-
         let mut input = Vec::with_capacity(CONTEXT + WINDOW);
         input.extend_from_slice(&self.context);
         input.extend_from_slice(window);
-
         let tensors = inputs![
             Tensor::from_array(([1_usize, CONTEXT + WINDOW], input))
                 .map_err(|error| failed("read the window", error))?,
@@ -133,7 +131,6 @@ impl Silero {
             .session
             .run(tensors)
             .map_err(|error| failed("run a window", error))?;
-
         let state_key = if outputs.contains_key("stateN") {
             "stateN"
         } else {
@@ -143,14 +140,12 @@ impl Silero {
             .try_extract_tensor::<f32>()
             .map_err(|error| failed("read the state back", error))?;
         self.state = state.to_vec();
-
         let (_, probabilities) = outputs["output"]
             .try_extract_tensor::<f32>()
             .map_err(|error| failed("read the verdict", error))?;
         let probability = *probabilities
             .first()
             .ok_or_else(|| failed("read the verdict", "the model answered nothing"))?;
-
         self.context.copy_from_slice(&window[WINDOW - CONTEXT..]);
         Ok(probability)
     }

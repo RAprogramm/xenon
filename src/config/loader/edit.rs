@@ -131,16 +131,18 @@ pub fn generate_api_key() -> AppResult<String> {
 
 #[cfg(test)]
 mod tests {
-    use std::io::Write;
+    use std::{fs::read_to_string, io::Write};
 
     use tempfile::NamedTempFile;
 
     use super::{super::read::load_config, *};
 
+    /// # Notes
+    ///
+    /// - the backup lands beside the file, so the file lives in a folder of its
+    ///   own
     #[test]
     fn test_rewrite_config_key() {
-        // the backup lands beside the file, so the file lives in a folder of
-        // its own
         let dir = tempfile::TempDir::new().unwrap();
         let mut file = NamedTempFile::new_in(dir.path()).unwrap();
         writeln!(file, "BIND_HOST=127.0.0.1").unwrap();
@@ -160,7 +162,7 @@ mod tests {
         writeln!(file, "halogen_npu_models=old-a,old-b").unwrap();
         file.flush().unwrap();
         rewrite_config_key(file.path(), "halogen_npu_models", "new-a").unwrap();
-        let content = std::fs::read_to_string(file.path()).unwrap();
+        let content = read_to_string(file.path()).unwrap();
         assert_eq!(
             content.lines().count(),
             2,

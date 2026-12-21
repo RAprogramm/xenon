@@ -9,6 +9,7 @@
 //! [`catalog`], so the agent picks the right model on its own, and the
 //! calls land on the local Halogen Flash server, which runs the models.
 
+use std::{env::temp_dir, fs::write};
 pub mod client;
 
 use std::sync::Arc;
@@ -268,9 +269,8 @@ impl FleetServer {
             .duration_since(std::time::UNIX_EPOCH)
             .unwrap_or_default()
             .as_nanos();
-        let path =
-            std::env::temp_dir().join(format!("xenon-speak-{}-{nanos}.wav", std::process::id()));
-        std::fs::write(&path, &audio).map_err(|error| {
+        let path = temp_dir().join(format!("xenon-speak-{}-{nanos}.wav", std::process::id()));
+        write(&path, &audio).map_err(|error| {
             rmcp::ErrorData::internal_error(
                 format!("the speech was rendered but the file could not be written: {error}"),
                 None
@@ -716,7 +716,10 @@ pub async fn run(config: &Config) -> crate::error::AppResult<()> {
 
 #[cfg(test)]
 mod tests {
-    use std::{fs::write, thread::spawn};
+    use std::{
+        fs::{remove_file, write},
+        thread::spawn
+    };
 
     use base64::Engine;
 
@@ -851,7 +854,7 @@ mod tests {
             !text.contains(&BASE64.encode(b"mock-wav-bytes")),
             "no audio bytes ride the context: {text}"
         );
-        let _ = std::fs::remove_file(&path);
+        let _ = remove_file(&path);
     }
 
     #[test]

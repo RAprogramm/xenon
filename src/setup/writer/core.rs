@@ -98,10 +98,12 @@ mod tests {
     use super::write_config;
     use crate::config::Config;
 
+    /// # Notes
+    ///
+    /// - the rewrite backs the old file up beside it, so it lives in a folder
+    ///   of its own
     #[test]
     fn test_write_config() {
-        // the rewrite backs the old file up beside it, so it lives in a folder
-        // of its own
         let dir = tempfile::TempDir::new().unwrap();
         let temp_file = NamedTempFile::new_in(dir.path()).unwrap();
         let config = Config {

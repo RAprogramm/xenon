@@ -7,7 +7,10 @@
 //! and machine-level fallback.
 //! All flags match halogen-flash-server's FLAGS.md exactly.
 
-use std::fs::{copy, create_dir_all, metadata, set_permissions};
+use std::{
+    env::{current_dir, var_os},
+    fs::{copy, create_dir_all, metadata, set_permissions}
+};
 pub mod fields;
 pub mod images;
 pub mod loader;
@@ -57,7 +60,7 @@ pub const SETTINGS_ENV: &str = "XENON_CONFIG";
 /// from any folder.
 #[must_use]
 pub fn source_path() -> PathBuf {
-    let named = std::env::var_os(SETTINGS_ENV).filter(|name| !name.is_empty());
+    let named = var_os(SETTINGS_ENV).filter(|name| !name.is_empty());
     pick_settings(
         named.as_ref().map(Path::new),
         Path::new("config.env"),
@@ -92,7 +95,7 @@ fn absolute(path: &Path) -> PathBuf {
     if path.is_absolute() {
         return path.to_path_buf();
     }
-    std::env::current_dir().map_or_else(|_| path.to_path_buf(), |dir| dir.join(path))
+    current_dir().map_or_else(|_| path.to_path_buf(), |dir| dir.join(path))
 }
 
 /// Restrict a path to its owner: 0o700 for a directory, 0o600 for a file.
