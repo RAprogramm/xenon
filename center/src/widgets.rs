@@ -10,6 +10,7 @@ use gpui::{
     App, ClickEvent, FontWeight, InteractiveElement, IntoElement, ParentElement, Pixels,
     RenderOnce, Rgba, SharedString, Styled, Window, div, font, px
 };
+use gpui_component::{Disableable as _, button::Button};
 
 use crate::{
     snapshot::Seg,
@@ -138,11 +139,12 @@ impl RenderOnce for Lb {
     }
 }
 
-/// A 44px control button: pressed states take the accent border and the
-/// caller's on-state colours, the resting state the theme's button
-/// border and text.
+/// A 44px control button the component kit draws: pressed states take
+/// the accent border and the caller's on-state colours, the resting
+/// state the theme's button border and text.
 #[derive(IntoElement)]
 pub struct PressedButton {
+    id:       SharedString,
     label:    SharedString,
     active:   bool,
     accent:   Rgba,
@@ -162,8 +164,10 @@ impl PressedButton {
     /// semibold, with the theme's colours behind its states.
     #[must_use]
     pub fn new(label: impl Into<SharedString>, theme: Theme) -> Self {
+        let label = label.into();
         Self {
-            label: label.into(),
+            id: label.clone(),
+            label,
             active: false,
             accent: theme.text,
             on_bg: theme.toggle_on_bg,
@@ -176,6 +180,15 @@ impl PressedButton {
             disabled: false,
             on_click: None
         }
+    }
+
+    /// Sets the identity the kit keys the button's focus and state under.
+    /// Two buttons that share a label need distinct identities, or they
+    /// share one focus state.
+    #[must_use]
+    pub fn id(mut self, id: impl Into<SharedString>) -> Self {
+        self.id = id.into();
+        self
     }
 
     /// Marks the button pressed.
@@ -256,36 +269,28 @@ impl RenderOnce for PressedButton {
         } else {
             (self.theme.border_btn, self.theme.text)
         };
-        let on_click = self.on_click;
-        let disabled = self.disabled;
-        let mut button = div()
-            .flex()
-            .h(CONTROL_HEIGHT)
-            .px(self.pad_x)
+        let mut button = Button::new(self.id)
             .rounded(CONTROL_RADIUS)
-            .border_1()
-            .border_color(border)
-            .text_color(fg)
-            .font(font(self.family))
-            .text_size(self.size)
-            .font_weight(self.weight)
-            .items_center()
-            .child(self.label);
-        button.interactivity().on_click(move |event, window, cx| {
-            if disabled {
-                return;
-            }
-            if let Some(handler) = &on_click {
-                handler(event, window, cx);
-            }
-        });
+            .accessibility_label(self.label.clone())
+            .disabled(self.disabled)
+            .child(
+                div()
+                    .font(font(self.family))
+                    .text_size(self.size)
+                    .font_weight(self.weight)
+                    .child(self.label)
+            );
+        if let Some(handler) = self.on_click {
+            button = button.on_click(move |event, window, cx| handler(event, window, cx));
+        }
+        button = button.border_color(border).text_color(fg);
         if self.active {
             button = button.bg(self.on_bg);
         }
-        if disabled {
+        if self.disabled {
             button = button.opacity(0.45);
         }
-        button
+        button.h(CONTROL_HEIGHT).px(self.pad_x)
     }
 }
 

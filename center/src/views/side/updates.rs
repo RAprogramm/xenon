@@ -117,6 +117,7 @@ fn update_row_view(view: &UpdateView, name: &str, sc: Scale, theme: &Theme) -> D
         )
         .child({
             let mut button = PressedButton::new(view.btn.clone(), *theme)
+                .id(format!("update-{name}"))
                 .size(sc.txt(13.0))
                 .weight(FontWeight::BOLD)
                 .pad_x(sc.px(10.0))
