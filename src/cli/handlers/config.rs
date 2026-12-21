@@ -58,18 +58,21 @@ pub fn list(config: &Config) -> AppResult<()> {
 
 /// Show one setting.
 ///
+/// The key names the setting in any case the settings file itself tolerates.
+///
 /// # Errors
 ///
 /// Returns an error when the key is unknown.
 pub fn get(config: &Config, key: &str) -> AppResult<()> {
-    fields::try_get_all(config, key).map_or_else(
+    let key = key.to_ascii_uppercase();
+    fields::try_get_all(config, &key).map_or_else(
         || {
             Err(AppError::Generic {
                 message: format!("`{key}` names no setting. The keys: `xenon config list`")
             })
         },
         |value| {
-            println!("{}", masked(key, &value));
+            println!("{}", masked(&key, &value));
             Ok(())
         }
     )
@@ -81,9 +84,10 @@ pub fn get(config: &Config, key: &str) -> AppResult<()> {
 ///
 /// Returns an error when the key is unknown or the value does not fit.
 pub async fn set(config: &mut Config, key: &str, value: &str) -> AppResult<()> {
+    let key = key.to_ascii_uppercase();
     let path = source_path();
-    apply_set(config, key, value, &path).await?;
-    ok(&format!("{key} = {}", masked(key, value)));
+    apply_set(config, &key, value, &path).await?;
+    ok(&format!("{key} = {}", masked(&key, value)));
     hint("Next: apply it — restart the model: `xenon model restart`");
     Ok(())
 }
