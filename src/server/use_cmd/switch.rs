@@ -104,6 +104,7 @@ async fn start_target(config: &Config, target: ModelKey, options: &UseOptions) -
     let port = server_port(config)?;
     let api_key = config.api_key_or_empty();
     if prepare_switch(&registry, target, port, &api_key, options.force).await? {
+        set_last_used_model(target)?;
         return Ok(());
     }
     print_start_update_hints(config, target);
