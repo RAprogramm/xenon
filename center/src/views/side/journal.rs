@@ -96,26 +96,25 @@ pub fn journal_panel(s: &Snapshot, width: Pixels, sc: Scale) -> impl IntoElement
                 .gap(sc.px(5.0))
                 .overflow_hidden()
                 .children(failure.into_iter().chain(s.log.iter().map(|row| {
-                    div()
-                        .flex()
-                        .flex_row()
-                        .gap(sc.px(4.0))
-                        .child(
+                    let mut line = div().flex().flex_row().gap(sc.px(4.0));
+                    if !row.tag.is_empty() {
+                        line = line.child(
                             div()
                                 .text_color(row.color)
                                 .whitespace_nowrap()
                                 .child(SharedString::from(format!("[{}]", row.tag)))
-                        )
-                        .child(
-                            div()
-                                .flex_grow(1.0)
-                                .min_w(px(0.0))
-                                .overflow_hidden()
-                                .whitespace_nowrap()
-                                .text_ellipsis()
-                                .text_color(th.journal_text)
-                                .child(SharedString::from(head_cut(&row.message, keep)))
-                        )
+                        );
+                    }
+                    line.child(
+                        div()
+                            .flex_grow(1.0)
+                            .min_w(px(0.0))
+                            .overflow_hidden()
+                            .whitespace_nowrap()
+                            .text_ellipsis()
+                            .text_color(th.journal_text)
+                            .child(SharedString::from(head_cut(&row.message, keep)))
+                    )
                 })))
         )
 }
