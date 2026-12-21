@@ -43,14 +43,23 @@ impl LocalServer {
     ///
     /// Returns an error when the request fails or the server refuses it.
     pub async fn post_json(&self, route: &str, body: &Value) -> AppResult<Value> {
+        let response = self.send_json(route, body).await?;
+        Ok(response.json().await?)
+    }
+
+    /// POST a JSON body to a route and return the raw answer.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the request fails or the server refuses it.
+    async fn send_json(&self, route: &str, body: &Value) -> AppResult<reqwest::Response> {
         let client = client_with_timeout(SERVER_TIMEOUT)?;
         let mut request = client.post(self.address(route)).json(body);
         if !self.api_key.is_empty() {
             request = request.header("Authorization", format!("Bearer {}", self.api_key));
         }
         let response = request.send().await?;
-        let response = response.error_for_status()?;
-        Ok(response.json().await?)
+        Ok(response.error_for_status()?)
     }
 
     /// POST a WAV file to a route and return the parsed answer.
@@ -111,13 +120,7 @@ impl LocalServer {
     ///
     /// Returns an error when the request fails or the server refuses it.
     pub async fn post_json_bytes(&self, route: &str, body: &Value) -> AppResult<Vec<u8>> {
-        let client = client_with_timeout(SERVER_TIMEOUT)?;
-        let mut request = client.post(self.address(route)).json(body);
-        if !self.api_key.is_empty() {
-            request = request.header("Authorization", format!("Bearer {}", self.api_key));
-        }
-        let response = request.send().await?;
-        let response = response.error_for_status()?;
+        let response = self.send_json(route, body).await?;
         Ok(response.bytes().await?.to_vec())
     }
 
