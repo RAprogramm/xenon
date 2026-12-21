@@ -66,7 +66,7 @@ pub async fn fetch(client: &reqwest::Client) -> AppResult<Vec<UpstreamNpu>> {
         if models.iter().any(|model: &UpstreamNpu| model.name == name) {
             continue;
         }
-        let files = fetch_files(client, &format!("peonist-ai/{repo}")).await?;
+        let files = super::fetch_hf_files(client, &format!("peonist-ai/{repo}")).await?;
         models.push(UpstreamNpu {
             name,
             repository: repo,
@@ -137,7 +137,7 @@ pub async fn account_repos(client: &reqwest::Client) -> AppResult<Vec<String>> {
 ///
 /// Returns an error when the file listing cannot be read.
 pub async fn repo_gib(client: &reqwest::Client, repo: &str) -> AppResult<f64> {
-    let files = fetch_files(client, repo).await?;
+    let files = super::fetch_hf_files(client, repo).await?;
     Ok(files_gib(&files))
 }
 
@@ -158,39 +158,6 @@ pub async fn repo_card(client: &reqwest::Client, repo: &str) -> AppResult<String
         return Ok(String::new());
     }
     Ok(response.text().await?)
-}
-
-/// The file listing of one repository.
-pub async fn fetch_files(client: &reqwest::Client, repo: &str) -> AppResult<Vec<UpstreamFile>> {
-    let payload: serde_json::Value = client
-        .get(format!("{HF_API}/{repo}?blobs=true"))
-        .send()
-        .await?
-        .json()
-        .await?;
-    let siblings = payload
-        .get("siblings")
-        .and_then(|value| value.as_array())
-        .cloned()
-        .unwrap_or_default();
-    let mut files = Vec::with_capacity(siblings.len());
-    for sibling in siblings {
-        let Some(path) = sibling.get("rfilename").and_then(|value| value.as_str()) else {
-            continue;
-        };
-        let size = sibling
-            .get("lfs")
-            .and_then(|lfs| lfs.get("size"))
-            .and_then(serde_json::Value::as_u64)
-            .or_else(|| sibling.get("size").and_then(serde_json::Value::as_u64))
-            .unwrap_or(0);
-        files.push(UpstreamFile {
-            path: path.to_string(),
-            size,
-            sha256: None
-        });
-    }
-    Ok(files)
 }
 
 /// The disk size of a file set, in GiB.

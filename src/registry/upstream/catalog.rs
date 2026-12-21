@@ -19,9 +19,7 @@ use super::{
     engine::notify_engine_update_if_new,
     http_client,
     image::fetch_image_tags,
-    model::{
-        IMAGE_REPOSITORY, UpstreamFile, UpstreamImage, UpstreamModel, UpstreamRegistry, newest_tag
-    }
+    model::{IMAGE_REPOSITORY, UpstreamImage, UpstreamModel, UpstreamRegistry, newest_tag}
 };
 use crate::{
     cli::output::warn,
@@ -261,7 +259,7 @@ async fn fetch_model(
     let hf_repo = find_hf_repo(&text).ok_or_else(|| AppError::NetworkError {
         message: format!("no weights repository in {page}.md")
     })?;
-    let files = fetch_hf_files(client, &hf_repo).await?;
+    let files = super::fetch_hf_files(client, &hf_repo).await?;
     let separate_image = text.contains("separate image tag");
     let mut image_tag = find_image_tag(&text);
     if separate_image {
@@ -283,51 +281,4 @@ async fn fetch_model(
         serve_model: find_serve_model(&text),
         files
     })
-}
-
-/// Read the file list of one weights repository.
-///
-/// # Arguments
-///
-/// * `client` — HTTP client to use.
-/// * `repo` — repository on Hugging Face.
-///
-/// # Returns
-///
-/// The files the repository carries.
-async fn fetch_hf_files(client: &reqwest::Client, repo: &str) -> AppResult<Vec<UpstreamFile>> {
-    let url = format!("{HF_API}/{repo}?blobs=true");
-    let payload: serde_json::Value = client.get(&url).send().await?.json().await?;
-    let siblings = payload
-        .get("siblings")
-        .and_then(|value| value.as_array())
-        .ok_or_else(|| AppError::ParseError {
-            message: format!("no file list for {repo}")
-        })?;
-    let mut files = Vec::with_capacity(siblings.len());
-    for sibling in siblings {
-        let Some(path) = sibling.get("rfilename").and_then(|value| value.as_str()) else {
-            continue;
-        };
-        let lfs = sibling.get("lfs");
-        let size = lfs
-            .and_then(|value| value.get("size"))
-            .and_then(serde_json::Value::as_u64)
-            .or_else(|| sibling.get("size").and_then(serde_json::Value::as_u64))
-            .unwrap_or(0);
-        let sha256 = lfs
-            .and_then(|value| value.get("sha256"))
-            .and_then(|value| value.as_str())
-            .or_else(|| {
-                lfs.and_then(|value| value.get("oid"))
-                    .and_then(|v| v.as_str())
-            })
-            .map(String::from);
-        files.push(UpstreamFile {
-            path: path.to_string(),
-            size,
-            sha256
-        });
-    }
-    Ok(files)
 }
