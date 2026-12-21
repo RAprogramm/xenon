@@ -38,7 +38,7 @@ pub fn configured_npu_ids(config: &Config) -> Vec<String> {
 }
 
 /// Read the NPU manifest, then check the named models on disk, every model
-/// checked at once on its own thread.
+/// checked at once on its own blocking task.
 ///
 /// # Errors
 ///
@@ -50,29 +50,40 @@ pub(crate) async fn checked_on_disk(
     let spin = crate::cli::spinner::Spinner::start("Reading the NPU manifest...");
     let manifest = load_manifest(config).await?;
     spin.stage("Checking the files on disk...");
-    Ok(checked_in_parallel(&manifest, ids, &npu_dir()))
+    let results = checked_in_parallel(manifest, ids, npu_dir(), &spin).await;
+    Ok(results.into_iter().flatten().collect())
 }
 
-/// Check every named model against the manifest at once, each on its own
-/// thread. The results keep the order of the ids.
-fn checked_in_parallel(
-    manifest: &crate::registry::npu::NpuManifest,
+/// Check the named models against the manifest, every check on its own
+/// blocking task, and step the guard forward as each check lands. The
+/// results keep the order of the ids; a name the manifest does not carry
+/// stays `None`.
+pub(crate) async fn checked_in_parallel(
+    manifest: crate::registry::npu::NpuManifest,
     ids: &[String],
-    npu_dir: &std::path::Path
-) -> Vec<crate::registry::npu::ModelCheckResult> {
-    std::thread::scope(|scope| {
-        let mut handles = Vec::new();
-        for id in ids {
-            handles.push(scope.spawn(move || manifest.check_model(id, npu_dir)));
+    npu_dir: std::path::PathBuf,
+    spin: &crate::cli::spinner::Spinner
+) -> Vec<Option<crate::registry::npu::ModelCheckResult>> {
+    let manifest = std::sync::Arc::new(manifest);
+    let mut set = tokio::task::JoinSet::new();
+    for (index, id) in ids.iter().enumerate() {
+        let manifest = std::sync::Arc::clone(&manifest);
+        let id = id.clone();
+        let dir = npu_dir.clone();
+        set.spawn_blocking(move || {
+            let result = manifest.check_model(&id, &dir);
+            (index, result)
+        });
+    }
+    let mut placed: Vec<Option<crate::registry::npu::ModelCheckResult>> =
+        (0..ids.len()).map(|_| None).collect();
+    while let Some(joined) = set.join_next().await {
+        if let Ok((index, result)) = joined {
+            placed[index] = result;
+            spin.advance();
         }
-        let mut results = Vec::new();
-        for handle in handles {
-            if let Some(result) = handle.join().ok().flatten() {
-                results.push(result);
-            }
-        }
-        results
-    })
+    }
+    placed
 }
 
 /// Print one line per checked model: its state, its files, its size.
