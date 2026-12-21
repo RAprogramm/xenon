@@ -48,17 +48,51 @@ pub fn load_machine_settings() -> Option<Config> {
         .flatten()
 }
 
+/// The environment variable that names the settings file outright.
+pub const SETTINGS_ENV: &str = "XENON_CONFIG";
+
 /// The file the settings are read from and written to.
 ///
-/// The file in the working directory wins when one is kept there; the
-/// machine-level file is the home.
+/// The answer is always absolute, so every message names a file that opens
+/// from any folder.
 #[must_use]
 pub fn source_path() -> PathBuf {
-    let local = PathBuf::from("config.env");
-    if local.exists() {
-        return local;
+    let named = std::env::var_os(SETTINGS_ENV).filter(|name| !name.is_empty());
+    pick_settings(
+        named.as_ref().map(Path::new),
+        Path::new("config.env"),
+        &config_fallback_path()
+    )
+}
+
+/// Choose between the three places the settings file can live.
+///
+/// `named` points at a file outright and is taken as given, whether or not it
+/// exists yet. `local` wins when one is kept in the working directory, so a
+/// checkout that carries its own settings keeps using them. `machine` is the
+/// home the settings go to when nothing else claims them.
+fn pick_settings(named: Option<&Path>, local: &Path, machine: &Path) -> PathBuf {
+    if let Some(path) = named {
+        return absolute(path);
     }
-    config_fallback_path()
+    if local.exists() {
+        return absolute(local);
+    }
+    absolute(machine)
+}
+
+/// The same path seen from the root of the filesystem.
+///
+/// A path that does not exist yet keeps its shape under the working directory,
+/// so a file about to be created is named exactly as it was given.
+fn absolute(path: &Path) -> PathBuf {
+    if let Ok(resolved) = path.canonicalize() {
+        return resolved;
+    }
+    if path.is_absolute() {
+        return path.to_path_buf();
+    }
+    std::env::current_dir().map_or_else(|_| path.to_path_buf(), |dir| dir.join(path))
 }
 
 /// Restrict a path to its owner: 0o700 for a directory, 0o600 for a file.
@@ -132,6 +166,48 @@ mod tests {
         let base = base_config_dir();
         assert_eq!(base.file_name().unwrap(), "xenon");
         assert_eq!(config_fallback_path(), base.join("config.env"));
+    }
+
+    #[test]
+    fn a_file_named_outright_wins_over_every_folder() {
+        let dir = tempfile::TempDir::new().unwrap();
+        let named = dir.path().join("chosen.env");
+        let local = dir.path().join("config.env");
+        let machine = dir.path().join("machine.env");
+        write(&local, "PORT=8731\n").unwrap();
+        assert_eq!(pick_settings(Some(&named), &local, &machine), named);
+    }
+
+    #[test]
+    fn a_file_kept_in_the_folder_wins_over_the_machine() {
+        let dir = tempfile::TempDir::new().unwrap();
+        let local = dir.path().join("config.env");
+        let machine = dir.path().join("machine.env");
+        write(&local, "PORT=8731\n").unwrap();
+        assert_eq!(pick_settings(None, &local, &machine), local);
+    }
+
+    #[test]
+    fn the_machine_file_is_the_home_when_nothing_claims_it() {
+        let dir = tempfile::TempDir::new().unwrap();
+        let local = dir.path().join("config.env");
+        let machine = dir.path().join("machine.env");
+        assert_eq!(pick_settings(None, &local, &machine), machine);
+    }
+
+    #[test]
+    fn every_answer_names_the_file_from_the_root() {
+        let dir = tempfile::TempDir::new().unwrap();
+        let named = dir.path().join("chosen.env");
+        let answer = pick_settings(
+            Some(&named),
+            Path::new("config.env"),
+            &config_fallback_path()
+        );
+        assert_eq!(answer, named);
+        assert!(answer.is_absolute());
+        assert!(absolute(Path::new("config.env")).is_absolute());
+        assert!(absolute(Path::new("/nowhere/machine.env")).is_absolute());
     }
 
     #[cfg(unix)]

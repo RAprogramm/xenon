@@ -11,7 +11,7 @@ use super::{
 };
 use crate::{
     cli::report::{SCHEMA_VERSION, Warning, WarningCode},
-    config::{Config, config_fallback_path},
+    config::{Config, source_path},
     dev::install::installed_path,
     error::AppResult,
     system::{
@@ -372,10 +372,10 @@ fn model_reports(status: &StatusOutput) -> Vec<ModelReport> {
 
 /// Whether the machine carries a configuration.
 ///
-/// The configuration lives in the machine-level file; a checkout may keep its
-/// own `config.env` beside it.
+/// The file the settings are read from names the machine's own file, the one
+/// a checkout keeps in its folder, or the one named outright.
 pub fn config_exists() -> bool {
-    std::path::Path::new("config.env").is_file() || config_fallback_path().is_file()
+    source_path().is_file()
 }
 
 #[cfg(test)]

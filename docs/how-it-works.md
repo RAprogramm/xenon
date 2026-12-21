@@ -124,13 +124,16 @@ groups own and refuses anything else. Full-line `#` comments and
 blank lines are allowed. `xenon init` creates the file owner-only (mode 0600)
 because it can hold `HF_TOKEN`.
 
-**Where the file lives.** The machine-level file at
-`~/.config/xenon/config.env` is the home of the configuration: the
-first run writes it, with the values the environment carries and the defaults
-for the rest, and only its owner can read it. A `config.env` in the working
-directory is an override for that checkout: the tool reads it first and never
-writes it on its own. Without either file the configuration comes from the
-environment of the session that runs the command.
+**Where the file lives.** Three places, in this order: the file `XENON_CONFIG`
+names, a `config.env` in the working directory, and the machine-level file at
+`~/.config/xenon/config.env`. The machine-level file is the home of the
+configuration: the first run writes it, with the values the environment
+carries and the defaults for the rest, and only its owner can read it. A
+`config.env` in the working directory is an override for that checkout. The
+same file is read and written, so `xenon config set` changes the file the next
+command reads. `xenon config path` prints it, always as an absolute path.
+Without any of the three the configuration comes from the environment of the
+session that runs the command.
 
 **Precedence: environment beats the config file.** Any key that is set in
 the environment of the process that starts the server keeps its value instead of what

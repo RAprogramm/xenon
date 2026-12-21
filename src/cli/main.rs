@@ -12,10 +12,7 @@ use crate::{
         output::{init_colors, ok, warn}
     },
     completions::{install, print},
-    config::{
-        Config, config_fallback_path, loader::generate_api_key, set_private_permissions,
-        source_path
-    },
+    config::{Config, loader::generate_api_key, set_private_permissions, source_path},
     error::{AppError, AppResult},
     registry::{model_dir, models::ModelKey, upstream::ensure_fresh},
     setup::writer::write_config
@@ -211,7 +208,7 @@ fn load_config_for_cmd(cmd: &Commands) -> AppResult<Config> {
         return Ok(load_readable_config(&source));
     }
     if needs_config {
-        return create_config(&config_fallback_path());
+        return create_config(&source_path());
     }
     Ok(Config::default())
 }

@@ -28,15 +28,20 @@ The usual ones:
 
 ## The configuration file is not where you expect it
 
-The machine-level file at `~/.config/xenon/config.env` is the home of
-the configuration. The first run writes it there, with the values the
-environment carries and the defaults for the rest. A `config.env` in the
-working directory is an override for that checkout: the tool reads it first
-and never writes it on its own.
+`xenon config path` prints the file every command reads, as an absolute path.
+It comes from three places, in this order: the file `XENON_CONFIG` names, a
+`config.env` in the working directory, and the machine-level file at
+`~/.config/xenon/config.env`. The machine-level file is the home of the
+configuration: the first run writes it there, with the values the environment
+carries and the defaults for the rest. A `config.env` in the working directory
+is an override for that checkout, which is why the same command can answer
+from two different files in two different folders.
 
 Change the machine-level file for the whole machine, or a file in the working
-directory for one checkout. `xenon init` writes into the working-directory file
-when there is one and into the machine-level file otherwise.
+directory for one checkout. `xenon init` writes into the file it read, so a
+checkout that carries its own keeps carrying it. Name a file outright with
+`XENON_CONFIG=/path/to/config.env xenon config list` to work on another file
+without moving anything.
 
 ## The git hooks do not run
 
