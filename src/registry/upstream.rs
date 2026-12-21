@@ -26,6 +26,7 @@ mod engine;
 mod image;
 mod model;
 mod npu;
+mod site;
 
 pub use cache::{current, current_model, embedded, fresh_cache, load_cache, now_secs, save_cache};
 pub use catalog::{ensure_fresh, fetch_catalog, refresh, refresh_in_background};
@@ -34,6 +35,7 @@ pub use model::{IMAGE_REPOSITORY, UpstreamFile, UpstreamImage, UpstreamModel, Up
 pub use npu::{
     NPU_REPO_PREFIX, UpstreamNpu, account_repos, fetch as fetch_npu, repo_card, repo_gib
 };
+pub use site::fetch as fetch_site;
 
 use crate::error::{AppError, AppResult};
 

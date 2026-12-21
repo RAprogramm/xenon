@@ -9,8 +9,10 @@
 //! chat model, which classifies them: the category, the purpose, and what
 //! they change against the current fleet. The facts and the analysis land
 //! in `upstream.md` with the timestamps of every update, and the machine
-//! state in `upstream.json`. The `xenon update` table names what every new
-//! model is for, and the MCP `docs` tool reads the same file.
+//! state in `upstream.json`. The official site is read into the same base
+//! as `site.md` — patch notes, system requirements, measured numbers. The
+//! `xenon update` table names what every new model is for, and the MCP
+//! `docs` tool reads the same files.
 
 use std::fs::{create_dir_all, read_to_string, write};
 
@@ -23,7 +25,7 @@ use crate::{
     error::AppResult,
     http::{client_with_timeout, get},
     registry::upstream::{
-        NPU_REPO_PREFIX, UpstreamNpu, account_repos, fetch_npu, repo_card, repo_gib
+        NPU_REPO_PREFIX, UpstreamNpu, account_repos, fetch_npu, fetch_site, repo_card, repo_gib
     },
     server::server_answers
 };
@@ -39,6 +41,9 @@ const STATE_FILE: &str = "upstream.json";
 
 /// The file the readable research lives in.
 const RESEARCH_FILE: &str = "upstream.md";
+
+/// The file the official site copy lives in.
+const SITE_FILE: &str = "site.md";
 
 /// One model the upstream serves, with what we learned about it.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -174,12 +179,37 @@ pub async fn refresh(config: &Config, now: u64) -> AppResult<RefreshReport> {
         serde_json::to_string_pretty(&stored)?.as_bytes()
     )?;
     write(super::knowledge_dir().join(RESEARCH_FILE), render(&stored))?;
-    add_research_page();
+    add_page(RESEARCH_FILE, "Upstream models");
+    store_site(&client).await;
     Ok(RefreshReport {
         fetched: entries.len(),
         new: fresh_names,
         analyzed
     })
+}
+
+/// Store the official site copy in the knowledge base, so the machine
+/// answers the patch notes, the requirements, and the measured numbers
+/// without the internet.
+///
+/// The site not answering is not an error: the refresh keeps whatever
+/// research it already collected, and the stored copy stays.
+async fn store_site(client: &reqwest::Client) {
+    match fetch_site(client).await {
+        Ok(text) if !text.trim().is_empty() => {
+            if write(super::knowledge_dir().join(SITE_FILE), text.as_bytes()).is_ok() {
+                add_page(SITE_FILE, "Official site");
+            } else {
+                warn("The official site copy did not reach the knowledge base.");
+            }
+        }
+        Ok(_) => warn("The official site page came back empty — the stored copy stays."),
+        Err(error) => {
+            warn(&format!(
+                "The official site did not answer: {error} — the stored copy stays."
+            ));
+        }
+    }
 }
 
 /// Fold the account repositories the NPU read does not cover into the
@@ -520,16 +550,16 @@ fn apply_classes(entries: &mut [UpstreamEntry], classes: &[AnalystEntry], now: u
     }
 }
 
-/// Append the research file to the manifest, so the docs tool serves it.
-fn add_research_page() {
+/// Append a knowledge page to the manifest, so the docs tool serves it.
+fn add_page(file: &str, title: &str) {
     let mut manifest = super::manifest();
-    if manifest.pages.iter().any(|page| page.file == RESEARCH_FILE) {
+    if manifest.pages.iter().any(|page| page.file == file) {
         return;
     }
     manifest.pages.push(super::Page {
-        title:  "Upstream models".to_string(),
+        title:  title.to_string(),
         url:    String::new(),
-        file:   RESEARCH_FILE.to_string(),
+        file:   file.to_string(),
         sha256: String::new()
     });
     if write(
@@ -540,7 +570,7 @@ fn add_research_page() {
     )
     .is_err()
     {
-        warn("The research page did not reach the manifest.");
+        warn("The knowledge page did not reach the manifest.");
     }
 }
 
