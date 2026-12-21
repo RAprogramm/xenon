@@ -8,7 +8,10 @@ use std::{
     path::{Path, PathBuf}
 };
 
-use crate::{cli::output::info, error::AppResult, weights::gibibytes_f64};
+use crate::{
+    cli::output::info, error::AppResult, registry::size::dir_size_recursive,
+    weights::gibibytes_f64
+};
 
 /// The folder Xenon's caches live in.
 #[must_use]
@@ -44,25 +47,8 @@ pub fn prompt_cache_size_gib(config: &crate::config::Config) -> f64 {
     if !dir.exists() {
         return 0.0;
     }
-    let bytes = dir_size(&dir);
+    let bytes = dir_size_recursive(&dir);
     gibibytes_f64(bytes)
-}
-
-/// Recursively calculate the size of a directory in bytes.
-fn dir_size(dir: &Path) -> u64 {
-    let mut total = 0;
-    if let Ok(entries) = read_dir(dir) {
-        for entry in entries.flatten() {
-            if let Ok(metadata) = entry.metadata() {
-                if metadata.is_file() {
-                    total += metadata.len();
-                } else if metadata.is_dir() {
-                    total += dir_size(&entry.path());
-                }
-            }
-        }
-    }
-    total
 }
 
 /// Prune old prompt-cache subtrees that belong to configurations no longer in
@@ -90,7 +76,7 @@ pub fn prune_prompt_cache(config: &crate::config::Config, older_than_days: u64) 
     let budget_bytes = config
         .halogen_cache_disk_gib
         .map_or(u64::MAX, |gib| gib * 1024 * 1024 * 1024);
-    let current_size = dir_size(&dir);
+    let current_size = dir_size_recursive(&dir);
     if current_size <= budget_bytes {
         return Ok(());
     }
@@ -110,7 +96,7 @@ pub fn prune_prompt_cache(config: &crate::config::Config, older_than_days: u64) 
                 if accessed >= cutoff {
                     return Err(std::io::Error::other("not old"));
                 }
-                let size = dir_size_owned(&entry.path())?;
+                let size = dir_size_recursive(&entry.path());
                 remove_dir_all(entry.path())?;
                 Ok(size)
             });
@@ -126,24 +112,6 @@ pub fn prune_prompt_cache(config: &crate::config::Config, older_than_days: u64) 
         ));
     }
     Ok(())
-}
-
-/// Calculate the size of a directory in bytes, taking ownership to avoid
-/// borrow issues in the prune loop.
-fn dir_size_owned(dir: &Path) -> std::io::Result<u64> {
-    let mut total = 0u64;
-    if let Ok(entries) = read_dir(dir) {
-        for entry in entries.flatten() {
-            if let Ok(metadata) = entry.metadata() {
-                if metadata.is_file() {
-                    total += metadata.len();
-                } else if metadata.is_dir() {
-                    total += dir_size_owned(&entry.path())?;
-                }
-            }
-        }
-    }
-    Ok(total)
 }
 
 /// Write `content` to `path` atomically: through a uniquely named temporary

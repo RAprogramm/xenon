@@ -8,7 +8,7 @@ pub mod container;
 mod dir;
 pub mod models;
 pub mod npu;
-mod size;
+pub(crate) mod size;
 mod state;
 pub mod upstream;
 
