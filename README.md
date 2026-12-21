@@ -1,4 +1,6 @@
-<img src="docs/assets/logo-neon.png" align="left" width="120" alt="Xenon" />
+<p align="center">
+  <img src="docs/assets/logo-emblem.png" alt="Xenon" width="480" />
+</p>
 
 # Xenon on AMD Strix Halo
 
@@ -11,8 +13,6 @@ One binary runs the server, switches models, serves profiles, checks updates, an
 [![Engine](https://img.shields.io/badge/engine-Halogen%20Flash%20Server-00A67E)](https://github.com/peonist-ai/halogen-flash-server)
 [![Plugin](https://img.shields.io/badge/Claude%20Code-plugin%20%2Fxenon-00A67E)](https://github.com/RAprogramm/ccplugins)
 [![License](https://img.shields.io/badge/license-MIT-green)](https://github.com/RAprogramm/xenon/blob/main/LICENSE)
-
-<br clear="left"/>
 
 ---
 
