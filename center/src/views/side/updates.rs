@@ -122,7 +122,7 @@ fn update_row_view(view: &UpdateView, name: &str, hook: &UiHook, sc: Scale, them
                         .child(SharedString::from(view.sub.clone()))
                 )
         )
-        .child({
+        .child(div().w(sc.px(92.0)).flex_none().child({
             let mut button = PressedButton::new(view.btn.clone(), *theme)
                 .id(format!("update-{name}"))
                 .size(sc.txt(13.0))
@@ -142,7 +142,7 @@ fn update_row_view(view: &UpdateView, name: &str, hook: &UiHook, sc: Scale, them
                 });
             }
             button
-        })
+        }))
 }
 
 /// The updates panel: the header with its counter, the rows, and the
