@@ -309,3 +309,19 @@ Layout per mockup lines 503–518: logo `Svg::data(LOGO_SVG)` 34px; title 19px/8
 2. Update row buttons — recommend inert status (D6 keeps applying in the CLI); an alternative is copying the `xenon upgrade` command to the clipboard.
 3. NPU card load % — recommend model-count substitution until a kernel source exists.
 4. Window resize — recommend resizable with the 280/1fr/330 grid (side columns fixed, center flexes), min size 1280×800.
+
+## Kit migration (open workstream, 2026-12-21)
+
+Replace the hand-written widget layer with the component kit
+(`gpui-component` 1.0.0), styled by the Mandara palette alone. Steps,
+each green and committed before the next:
+
+1. [x] Theme bridge — `kit_theme.rs` feeds the live palette into the
+      kit registry (`24f2236`).
+2. [x] `PressedButton` draws through the kit `Button`; the builder API
+      is unchanged, plus an `id` for buttons that share a label.
+3. [ ] `Chip` → kit equivalent, or kept when the dot-and-ellipsis look
+      cannot map (decide against the kit's Checkbox/Toggle).
+4. [ ] `Lb` → kit `Label` if a drop-in.
+5. [ ] `Sparkline` → kit chart if it maps without losing the capped
+      area fill.
