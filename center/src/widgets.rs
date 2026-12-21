@@ -331,7 +331,11 @@ impl RenderOnce for Chip {
         let (bg, border, fg) = if self.active {
             (self.theme.chip_on_bg, self.theme.npu, self.theme.text)
         } else {
-            (gpui::rgba(0x0000_0000), self.theme.border_soft, self.theme.muted)
+            (
+                gpui::rgba(0x0000_0000),
+                self.theme.border_soft,
+                self.theme.muted
+            )
         };
         let mut chip = Toggle::new(self.id)
             .outline()

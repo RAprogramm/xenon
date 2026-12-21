@@ -8,7 +8,7 @@ use gpui::{Div, FontWeight, InteractiveElement, ParentElement, SharedString, Sty
 use xenon::{fleet::FleetModel, model_catalog};
 
 use crate::{
-    actions,
+    app::{UiHook, UiState},
     strings::{Locale, t_in},
     theme::{CONTROL_RADIUS, MODEL_CARD_MIN_HEIGHT, MONO_FONT, Theme},
     views::{Scale, topbar::fmt}
@@ -69,7 +69,7 @@ pub fn model_cards(fleet: &[FleetModel], decode: Option<f64>, locale: Locale) ->
 /// the bottom. The active card takes the orange treatment, the card a
 /// running switch heads for takes the amber ring. Every card grows to an
 /// equal share of the grid width and switches the server on click.
-fn card_view(card: &ModelCard, ringing: bool, sc: Scale, theme: &Theme) -> Div {
+fn card_view(card: &ModelCard, ringing: bool, hook: &UiHook, sc: Scale, theme: &Theme) -> Div {
     let (border, bg, speed_color) = if ringing {
         (theme.amber, theme.model_on_bg, theme.gpu)
     } else if card.on {
@@ -114,25 +114,33 @@ fn card_view(card: &ModelCard, ringing: bool, sc: Scale, theme: &Theme) -> Div {
                 .text_color(speed_color)
                 .child(SharedString::from(card.speed.clone()))
         );
-    card.interactivity().on_click(move |_, _, _| {
-        actions::note_pending(&key);
-        let _ = actions::run(xenon::control::Command::Serve(Some(key.clone())));
+    let hook = hook.clone();
+    card.interactivity().on_click(move |_, _, cx| {
+        hook.switch_model(key.clone(), cx);
     });
     card
 }
 
 /// The grid of model cards: the card a running switch heads for rings
 /// amber while the switch runs.
-pub(super) fn card_grid(cards: &[ModelCard], sc: Scale, theme: &Theme) -> Div {
-    let busy = xenon::control::busy();
-    let target = actions::pending();
+pub(super) fn card_grid(
+    cards: &[ModelCard],
+    ui: &UiState,
+    hook: &UiHook,
+    sc: Scale,
+    theme: &Theme
+) -> Div {
     div()
         .flex()
         .flex_row()
         .gap(sc.px(8.0))
         .children(cards.iter().map(|card| {
-            let ringing = busy && target.as_deref().is_some_and(|key| key == card.key);
-            card_view(card, ringing, sc, theme)
+            let ringing = ui.busy
+                && ui
+                    .pending_switch
+                    .as_deref()
+                    .is_some_and(|key| key == card.key);
+            card_view(card, ringing, hook, sc, theme)
         }))
 }
 

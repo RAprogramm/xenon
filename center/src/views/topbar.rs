@@ -8,7 +8,7 @@ use gpui::{IntoElement, ParentElement, Pixels, Styled, div, px};
 
 use super::{Columns, Scale, columns};
 use crate::{
-    actions,
+    app::{UiHook, UiState},
     snapshot::Snapshot,
     strings::{self, t_in},
     theme::{HEADER_HEIGHT, PANEL_PADDING, PANEL_RADIUS}
@@ -37,7 +37,13 @@ pub(crate) fn fmt(value: f64, decimals: usize) -> String {
 /// facts drop and the spacing tightens, so the buttons never leave the
 /// window. Every metric scales with the density the window asks for.
 #[must_use]
-pub fn top_bar(s: &Snapshot, width: Pixels, sc: Scale) -> impl IntoElement {
+pub fn top_bar(
+    s: &Snapshot,
+    ui: &UiState,
+    hook: &UiHook,
+    width: Pixels,
+    sc: Scale
+) -> impl IntoElement {
     let locale = strings::locale();
     let th = s.theme;
     let compact = width < super::COMPACT_WIDTH;
@@ -78,13 +84,7 @@ pub fn top_bar(s: &Snapshot, width: Pixels, sc: Scale) -> impl IntoElement {
                 .child(logo(sc, &th))
                 .child(title_column(subtitle.as_deref(), locale, sc, &th))
         )
-        .child(status_pill(
-            running,
-            xenon::control::busy(),
-            locale,
-            sc,
-            &th
-        ));
+        .child(status_pill(running, ui.busy, locale, sc, &th));
     if !compact {
         bar = bar.child(version_column(&version, &note, note_color, locale, sc, &th));
     }
@@ -92,15 +92,16 @@ pub fn top_bar(s: &Snapshot, width: Pixels, sc: Scale) -> impl IntoElement {
         .child(div().flex_grow(1.0))
         .child(kpi_group(s, compact, locale, sc));
     let tier = columns(width);
-    if tier != Columns::Full && (tier == Columns::NoRight || actions::panels_forced()) {
+    if tier != Columns::Full && (tier == Columns::NoRight || ui.forced_panels) {
         bar = bar.child(hidden_panels_button(
-            actions::panels_forced(),
+            ui.forced_panels,
+            hook,
             locale,
             sc,
             &th
         ));
     }
-    bar.child(lifecycle_buttons(s, locale, sc))
+    bar.child(lifecycle_buttons(s, ui, hook, locale, sc))
 }
 
 #[cfg(test)]

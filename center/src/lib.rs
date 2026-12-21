@@ -5,6 +5,7 @@
 //! window and the Halogen Flash machine from Task 3 of the plan on.
 
 pub mod actions;
+pub mod app;
 pub mod assets;
 pub mod kit_theme;
 pub mod palette;

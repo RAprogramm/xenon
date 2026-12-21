@@ -8,11 +8,7 @@
 //! `/proc/stat` samples. Each reader answers `None` when the kernel
 //! exposes no source.
 
-use std::{
-    cell::Cell,
-    fs,
-    path::Path
-};
+use std::{cell::Cell, fs, path::Path};
 
 thread_local! {
     static PREV_TICK: Cell<Option<(u64, u64)>> = const { Cell::new(None) };
@@ -103,8 +99,7 @@ pub fn cpu_busy() -> Option<f64> {
 mod tests {
     #[test]
     fn the_cpu_clock_reads_a_positive_megahertz_figure() {
-        if std::path::Path::new("/sys/devices/system/cpu/cpu0/cpufreq/scaling_cur_freq").exists()
-        {
+        if std::path::Path::new("/sys/devices/system/cpu/cpu0/cpufreq/scaling_cur_freq").exists() {
             let mhz = super::cpu_clock_mhz().expect("a cpufreq source");
             assert!(mhz > 0.0);
         }

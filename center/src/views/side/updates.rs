@@ -9,7 +9,7 @@ use gpui::{
 };
 
 use crate::{
-    actions,
+    app::{UiHook, UiState},
     snapshot::{Snapshot, UpdateKind, UpdateRow},
     strings::{Locale, t_in},
     theme::{MONO_FONT, PANEL_PADDING, PANEL_RADIUS, Theme},
@@ -79,7 +79,7 @@ pub fn pending_count(rows: &[UpdateRow], done: impl Fn(&str) -> bool) -> usize {
 }
 
 /// One update row: the name and sub-line beside the inert button.
-fn update_row_view(view: &UpdateView, name: &str, sc: Scale, theme: &Theme) -> Div {
+fn update_row_view(view: &UpdateView, name: &str, hook: &UiHook, sc: Scale, theme: &Theme) -> Div {
     div()
         .flex()
         .flex_row()
@@ -126,8 +126,9 @@ fn update_row_view(view: &UpdateView, name: &str, sc: Scale, theme: &Theme) -> D
                 .accent(theme.border_btn);
             if view.pending {
                 let id = name.to_string();
-                button = button.on_click(move |_, _, _| {
-                    actions::mark_update_done(&id);
+                let hook = hook.clone();
+                button = button.on_click(move |_, _, cx| {
+                    hook.mark_update_done(&id, cx);
                 });
             }
             button
@@ -137,10 +138,10 @@ fn update_row_view(view: &UpdateView, name: &str, sc: Scale, theme: &Theme) -> D
 /// The updates panel: the header with its counter, the rows, and the
 /// footnote.
 #[must_use]
-pub fn updates_panel(s: &Snapshot, sc: Scale) -> impl IntoElement {
+pub fn updates_panel(s: &Snapshot, ui: &UiState, hook: &UiHook, sc: Scale) -> impl IntoElement {
     let locale = crate::strings::locale();
     let th = s.theme;
-    let done = |name: &str| actions::update_done(name);
+    let done = |name: &str| ui.update_done(name);
     let pending = pending_count(&s.updates, done);
     let (count_text, count_color) = if pending > 0 {
         (
@@ -186,7 +187,7 @@ pub fn updates_panel(s: &Snapshot, sc: Scale) -> impl IntoElement {
         )
         .children(
             rows.iter()
-                .map(|(name, view)| update_row_view(view, name, sc, &th))
+                .map(|(name, view)| update_row_view(view, name, hook, sc, &th))
         )
         .child(
             div()
@@ -264,7 +265,6 @@ mod tests {
         );
         assert_eq!(current.sub, "0.23.4 · актуальная");
         assert_eq!(current.sub_color, GREEN);
-
         let pinned = update_view(
             &row(UpdateKind::Pinned, "0.21.0", ""),
             Locale::Russian,

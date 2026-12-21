@@ -4,6 +4,8 @@
 //! The desktop colors palette the Mandara shell writes for the apps
 //! that draw their own controls, the format Skwir reads as well.
 
+use std::{env::var_os, fs::read};
+
 use gpui::Rgba;
 
 /// The thirteen roles of one look, in the file's own order.
@@ -45,8 +47,8 @@ pub const FILE_NAME: &str = "desktop-colors.toml";
 /// desktop colors draft Mandara renders.
 #[must_use]
 pub fn load() -> Option<DesktopColors> {
-    let dir = std::env::var_os("XDG_RUNTIME_DIR")?;
-    let bytes = std::fs::read(std::path::Path::new(&dir).join(FILE_NAME)).ok()?;
+    let dir = var_os("XDG_RUNTIME_DIR")?;
+    let bytes = read(std::path::Path::new(&dir).join(FILE_NAME)).ok()?;
     parse(&String::from_utf8_lossy(&bytes))
 }
 

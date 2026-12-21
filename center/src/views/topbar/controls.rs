@@ -5,9 +5,10 @@
 //! restart / run-stop lifecycle pair.
 
 use gpui::{Div, FontWeight, ParentElement, Styled, div};
+use xenon::control::Command;
 
 use crate::{
-    actions,
+    app::{UiHook, UiState},
     snapshot::Snapshot,
     strings::{Locale, t_in},
     theme::Theme,
@@ -19,6 +20,7 @@ use crate::{
 /// back in one click, so no region of the page hides out of sight.
 pub(super) fn hidden_panels_button(
     forced: bool,
+    hook: &UiHook,
     locale: Locale,
     sc: Scale,
     theme: &Theme
@@ -36,14 +38,23 @@ pub(super) fn hidden_panels_button(
         .size(sc.txt(12.0))
         .weight(FontWeight::SEMIBOLD)
         .pad_x(sc.px(10.0))
-        .on_click(|_, _, _| {
-            actions::toggle_panels();
+        .on_click({
+            let hook = hook.clone();
+            move |_, _, cx| {
+                hook.toggle_panels(cx);
+            }
         })
 }
 
 /// The lifecycle button pair: restart, then run or stop depending on
 /// whether the server carries a model.
-pub(super) fn lifecycle_buttons(s: &Snapshot, locale: Locale, sc: Scale) -> Div {
+pub(super) fn lifecycle_buttons(
+    s: &Snapshot,
+    ui: &UiState,
+    hook: &UiHook,
+    locale: Locale,
+    sc: Scale
+) -> Div {
     let th = s.theme;
     let running = s.status.model.is_some();
     let active = s
@@ -56,9 +67,12 @@ pub(super) fn lifecycle_buttons(s: &Snapshot, locale: Locale, sc: Scale) -> Div 
             .size(sc.txt(14.0))
             .weight(FontWeight::BOLD)
             .pad_x(sc.px(18.0))
-            .disabled(xenon::control::busy())
-            .on_click(|_, _, _| {
-                let _ = actions::run(xenon::control::Command::Stop);
+            .disabled(ui.busy)
+            .on_click({
+                let hook = hook.clone();
+                move |_, _, cx| {
+                    hook.run(Command::Stop, cx);
+                }
             })
     } else {
         PressedButton::new(t_in("action.run", locale), th)
@@ -69,9 +83,12 @@ pub(super) fn lifecycle_buttons(s: &Snapshot, locale: Locale, sc: Scale) -> Div 
             .size(sc.txt(14.0))
             .weight(FontWeight::BOLD)
             .pad_x(sc.px(18.0))
-            .disabled(xenon::control::busy())
-            .on_click(move |_, _, _| {
-                let _ = actions::run(xenon::control::Command::Serve(active.clone()));
+            .disabled(ui.busy)
+            .on_click({
+                let hook = hook.clone();
+                move |_, _, cx| {
+                    hook.run(Command::Serve(active.clone()), cx);
+                }
             })
     };
     div()
@@ -84,9 +101,12 @@ pub(super) fn lifecycle_buttons(s: &Snapshot, locale: Locale, sc: Scale) -> Div 
                 .size(sc.txt(14.0))
                 .weight(FontWeight::SEMIBOLD)
                 .pad_x(sc.px(16.0))
-                .disabled(xenon::control::busy())
-                .on_click(|_, _, _| {
-                    let _ = actions::run(xenon::control::Command::Restart);
+                .disabled(ui.busy)
+                .on_click({
+                    let hook = hook.clone();
+                    move |_, _, cx| {
+                        hook.run(Command::Restart, cx);
+                    }
                 })
         )
         .child(run_stop)

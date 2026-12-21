@@ -7,7 +7,8 @@
 use gpui::{Div, FontWeight, ParentElement, Styled, div};
 
 use crate::{
-    actions,
+    actions::PendingChange,
+    app::{UiHook, UiState},
     strings::{Locale, t_in},
     theme::{MONO_FONT, Theme},
     views::Scale,
@@ -36,10 +37,10 @@ pub fn kv_options(active: Option<u64>) -> Vec<KvOption> {
     KV_SIZES
         .iter()
         .map(|(positions, short)| KvOption {
-            label:     format!("KV {short}"),
+            label: format!("KV {short}"),
             short,
             positions: *positions,
-            on:        active == Some(*positions)
+            on: active == Some(*positions)
         })
         .collect()
 }
@@ -94,7 +95,13 @@ pub fn toggles(config: &xenon::config::Config, locale: Locale) -> Vec<Toggle> {
 
 /// One KV preset button: queues the pool size it names for the
 /// confirmation strip.
-fn kv_button(option: &KvOption, sc: Scale, theme: &Theme) -> PressedButton {
+fn kv_button(
+    option: &KvOption,
+    busy: bool,
+    hook: &UiHook,
+    sc: Scale,
+    theme: &Theme
+) -> PressedButton {
     let positions = option.positions;
     let short = option.short;
     PressedButton::new(option.label.clone(), *theme)
@@ -106,22 +113,34 @@ fn kv_button(option: &KvOption, sc: Scale, theme: &Theme) -> PressedButton {
         .accent(theme.kv_on_fg)
         .on_bg(theme.kv_on_bg)
         .on_fg(theme.kv_on_fg)
-        .disabled(xenon::control::busy())
-        .on_click(move |_, _, _| {
-            actions::queue_change(actions::PendingChange {
-                key:   "halogen_kv_pool_positions".to_string(),
-                label: format!("KV pool → {short}"),
-                command: xenon::control::Command::SetField {
-                    key:   "halogen_kv_pool_positions".to_string(),
-                    value: positions.to_string()
-                }
-            });
+        .disabled(busy)
+        .on_click({
+            let hook = hook.clone();
+            move |_, _, cx| {
+                hook.queue_change(
+                    PendingChange {
+                        key:     "halogen_kv_pool_positions".to_string(),
+                        label:   format!("KV pool → {short}"),
+                        command: xenon::control::Command::SetField {
+                            key:   "halogen_kv_pool_positions".to_string(),
+                            value: positions.to_string()
+                        }
+                    },
+                    cx
+                );
+            }
         })
 }
 
 /// One engine toggle button: queues the config key it carries, flipped,
 /// for the confirmation strip.
-fn toggle_button(toggle: &Toggle, sc: Scale, theme: &Theme) -> PressedButton {
+fn toggle_button(
+    toggle: &Toggle,
+    busy: bool,
+    hook: &UiHook,
+    sc: Scale,
+    theme: &Theme
+) -> PressedButton {
     let key = toggle.key.to_string();
     let name = toggle.name.clone();
     let on = toggle.on;
@@ -133,35 +152,51 @@ fn toggle_button(toggle: &Toggle, sc: Scale, theme: &Theme) -> PressedButton {
         .accent(theme.text)
         .on_bg(theme.toggle_on_bg)
         .on_fg(theme.text)
-        .disabled(xenon::control::busy())
-        .on_click(move |_, _, _| {
-            let next = !on;
-            let word = t_in(
-                if next { "confirm.on" } else { "confirm.off" },
-                crate::strings::locale()
-            );
-            actions::queue_change(actions::PendingChange {
-                key:   key.clone(),
-                label: format!("{name} → {word}"),
-                command: xenon::control::Command::SetField {
-                    key:   key.clone(),
-                    value: next.to_string()
-                }
-            });
+        .disabled(busy)
+        .on_click({
+            let hook = hook.clone();
+            move |_, _, cx| {
+                let next = !on;
+                let word = t_in(
+                    if next { "confirm.on" } else { "confirm.off" },
+                    crate::strings::locale()
+                );
+                hook.queue_change(
+                    PendingChange {
+                        key:     key.clone(),
+                        label:   format!("{name} → {word}"),
+                        command: xenon::control::Command::SetField {
+                            key:   key.clone(),
+                            value: next.to_string()
+                        }
+                    },
+                    cx
+                );
+            }
         })
 }
 
 /// The control cluster of the header: the KV presets, a hairline
 /// divider, and the engine toggles wrapped as one group so a narrow
 /// panel moves the whole group to the next line instead of splitting it.
-pub(super) fn control_row(kv: &[KvOption], engine: &[Toggle], sc: Scale, theme: &Theme) -> Div {
+pub(super) fn control_row(
+    kv: &[KvOption],
+    engine: &[Toggle],
+    ui: &UiState,
+    hook: &UiHook,
+    sc: Scale,
+    theme: &Theme
+) -> Div {
     div()
         .flex()
         .flex_row()
         .flex_wrap()
         .justify_end()
         .gap(sc.px(6.0))
-        .children(kv.iter().map(|option| kv_button(option, sc, theme)))
+        .children(
+            kv.iter()
+                .map(|option| kv_button(option, ui.busy, hook, sc, theme))
+        )
         .child(div().w(sc.px(1.0)).h(sc.px(28.0)).bg(theme.panel_border))
         .child(
             div()
@@ -170,7 +205,11 @@ pub(super) fn control_row(kv: &[KvOption], engine: &[Toggle], sc: Scale, theme: 
                 .flex_wrap()
                 .justify_end()
                 .gap(sc.px(6.0))
-                .children(engine.iter().map(|toggle| toggle_button(toggle, sc, theme)))
+                .children(
+                    engine
+                        .iter()
+                        .map(|toggle| toggle_button(toggle, ui.busy, hook, sc, theme))
+                )
         )
 }
 

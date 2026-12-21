@@ -38,25 +38,6 @@ fn copy_all_text(rows: &[LogRow]) -> String {
 pub fn journal_panel(s: &Snapshot, sc: Scale) -> impl IntoElement {
     let th = s.theme;
     let all_text = copy_all_text(&s.log);
-    let failure = xenon::control::last_error().map(|message| {
-        div()
-            .flex()
-            .flex_row()
-            .gap(sc.px(4.0))
-            .child(
-                div()
-                    .text_color(th.amber)
-                    .whitespace_nowrap()
-                    .child(SharedString::from("[control]"))
-            )
-            .child(
-                div()
-                    .flex_grow(1.0)
-                    .min_w(px(0.0))
-                    .text_color(th.amber)
-                    .child(SharedString::from(message))
-            )
-    });
     div()
         .flex()
         .flex_col()
@@ -96,13 +77,9 @@ pub fn journal_panel(s: &Snapshot, sc: Scale) -> impl IntoElement {
                 .min_h(px(0.0))
                 .id("journal-lines")
                 .overflow_y_scroll()
-                .children(failure.into_iter().chain(s.log.iter().map(|row| {
+                .children(s.log.iter().map(|row| {
                     let text = copy_text(row);
-                    let mut line = div()
-                        .flex()
-                        .flex_row()
-                        .gap(sc.px(4.0))
-                        .cursor_pointer();
+                    let mut line = div().flex().flex_row().gap(sc.px(4.0)).cursor_pointer();
                     line.interactivity().on_click(move |_, _, cx| {
                         cx.write_to_clipboard(ClipboardItem::new_string(text.clone()));
                     });
@@ -121,7 +98,7 @@ pub fn journal_panel(s: &Snapshot, sc: Scale) -> impl IntoElement {
                             .text_color(th.journal_text)
                             .child(SharedString::from(row.message.clone()))
                     )
-                })))
+                }))
         )
 }
 
@@ -140,7 +117,10 @@ mod tests {
 
     #[test]
     fn a_line_copies_with_its_tag_and_a_bare_line_copies_bare() {
-        assert_eq!(copy_text(&row("kv", "pool compacted")), "[kv] pool compacted");
+        assert_eq!(
+            copy_text(&row("kv", "pool compacted")),
+            "[kv] pool compacted"
+        );
         assert_eq!(copy_text(&row("", "weights loaded")), "weights loaded");
     }
 

@@ -6,6 +6,8 @@
 
 use gpui::{Pixels, Rgba, SharedString, px};
 
+use crate::palette::load;
+
 /// The UI family the mockup sets on the page.
 pub const UI_FONT: SharedString = SharedString::new_static("Onest");
 
@@ -198,7 +200,7 @@ impl Theme {
     /// shell wrote one this session, the mockup palette otherwise.
     #[must_use]
     pub fn live() -> Self {
-        crate::palette::load().map_or_else(Self::default, |colors| Self::from_desktop(&colors))
+        load().map_or_else(Self::default, |colors| Self::from_desktop(&colors))
     }
 
     /// The theme the desktop colors roles carry, with the grounds the
@@ -322,7 +324,6 @@ mod tests {
             success:        gpui::rgb(0x0000_dcb6)
         };
         let theme = Theme::from_desktop(&colors);
-
         assert_eq!(theme.page_bg, colors.background);
         assert_eq!(theme.panel_bg, colors.chrome);
         assert_eq!(theme.panel_border, colors.border);

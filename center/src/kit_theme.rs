@@ -84,7 +84,6 @@ fn role(key: &str, color: Rgba) -> String {
 /// and every window refreshes onto the shell's palette.
 pub fn install(cx: &mut gpui::App, theme: &Theme) {
     use gpui::SharedString;
-
     gpui_component::init(cx);
     let json = theme_json(theme);
     if gpui_component::ThemeRegistry::global_mut(cx)

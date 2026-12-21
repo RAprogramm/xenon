@@ -170,7 +170,6 @@ mod tests {
         assert_eq!(bg, WARN_BG);
         assert_eq!(fg, WARN_FG);
         assert!(note.contains("10"));
-
         let roomy = plan_with_free(30);
         let (bg, fg, note) = super::banner(&roomy, Locale::Russian, &Theme::default());
         assert_eq!(bg, OK_BG);

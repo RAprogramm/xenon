@@ -179,28 +179,20 @@ pub(super) fn device_card(
 
 /// The three stat values of the GPU card: the clock has no source on
 /// this kernel and reads a dash; power and temperature come from the
-/// telemetry read of the first device.
+/// telemetry the snapshot carries.
 pub(super) fn gpu_stat_values(
-    telemetry: Option<&fleet_models::telemetry::Telemetry>,
+    telemetry: Option<&fleet_models::telemetry::GpuTelemetry>,
     locale: Locale
 ) -> [String; 3] {
     [
         "—".to_string(),
-        telemetry
-            .as_ref()
-            .and_then(|t| t.gpu.as_ref())
-            .and_then(|g| g.power_w)
-            .map_or_else(
-                || "—".to_string(),
-                |w| format!("{} {}", fmt(w, 0), t_in("unit.w", locale))
-            ),
-        telemetry
-            .as_ref()
-            .and_then(|t| t.gpu.as_ref())
-            .and_then(|g| g.temperature_c)
-            .map_or_else(
-                || "—".to_string(),
-                |c| format!("{} {}", fmt(c, 0), t_in("unit.c", locale))
-            )
+        telemetry.and_then(|card| card.power_w).map_or_else(
+            || "—".to_string(),
+            |w| format!("{} {}", fmt(w, 0), t_in("unit.w", locale))
+        ),
+        telemetry.and_then(|card| card.temperature_c).map_or_else(
+            || "—".to_string(),
+            |c| format!("{} {}", fmt(c, 0), t_in("unit.c", locale))
+        )
     ]
 }

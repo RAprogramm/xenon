@@ -14,7 +14,8 @@ use xenon::{
 };
 
 use crate::{
-    actions::{self, join_npu},
+    actions::{join_npu, split_npu},
+    app::UiHook,
     strings::{Locale, t_in},
     theme::{MONO_FONT, MONO_SIZE, Theme},
     views::Scale,
@@ -120,12 +121,17 @@ fn ep_lines(ep: &str) -> Vec<String> {
 }
 
 /// One category row: the label and endpoint beside the chip grid. The
-/// label column keeps its share of the row width. Every chip writes the
-/// NPU selection it asks for when clicked.
+/// label column keeps its share of the row width. Every chip builds the
+/// NPU selection it asks for on the view state, so a queued change
+/// builds on the last click, and asks for the repaint right away.
+#[allow(clippy::too_many_arguments)]
 pub(super) fn category_row(
     category: &Category,
     current: &std::collections::HashSet<String>,
+    pending: Option<&String>,
     fleet: &[FleetModel],
+    busy: bool,
+    hook: &UiHook,
     sc: Scale,
     theme: &Theme
 ) -> Div {
@@ -182,8 +188,10 @@ pub(super) fn category_row(
                                 (theme.dim, gpui::rgba(0x0000_0000))
                             };
                             let id = chip.name.clone();
-                            let current = current.clone();
+                            let current =
+                                pending.map_or_else(|| current.clone(), |value| split_npu(value));
                             let fleet = fleet.to_vec();
+                            let hook = hook.clone();
                             div().flex_grow(1.0).min_w(px(0.0)).child(Chip {
                                 id: SharedString::from(id.clone()),
                                 name: SharedString::from(chip.name.clone()),
@@ -191,23 +199,24 @@ pub(super) fn category_row(
                                 dot_fill,
                                 active: chip.on,
                                 size: sc.txt(f32::from(MONO_SIZE)),
-                                on_click: Rc::new(move |_, _, _| {
-                                    let base: std::collections::HashSet<String> = actions::pending_value(
-                                        actions::NPU_KEY
-                                    )
-                                    .as_deref()
-                                    .map_or_else(|| current.clone(), actions::split_npu);
-                                    let next =
-                                        super::selection::exclusion_toggle(&base, &id, &fleet);
-                                    actions::queue_npu_selection("NPU", join_npu(&next));
+                                on_click: Rc::new(move |_, _, cx| {
+                                    hook.update(cx, |view, cx| {
+                                        let next = super::selection::exclusion_toggle(
+                                            &current, &id, &fleet
+                                        );
+                                        view.ui.queue_npu_selection(
+                                            "NPU",
+                                            join_npu(&next),
+                                            crate::strings::locale()
+                                        );
+                                        cx.notify();
+                                    });
                                 }),
                                 theme: *theme,
-                                disabled: xenon::control::busy()
+                                disabled: busy
                             })
                         }))
-                        .children(
-                            (0..spare).map(|_| div().flex_grow(1.0).min_w(px(0.0)))
-                        )
+                        .children((0..spare).map(|_| div().flex_grow(1.0).min_w(px(0.0))))
                 }))
         )
 }

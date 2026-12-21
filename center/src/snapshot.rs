@@ -5,6 +5,7 @@
 //! the memory plan, the updates, and the log, assembled on the poll thread.
 
 use std::{
+    fs::{metadata, read_dir, read_to_string},
     io::{Read, Seek, SeekFrom},
     path::PathBuf,
     time::SystemTime
@@ -23,7 +24,11 @@ use xenon::{
     weights::gibibytes_f64
 };
 
-use crate::{strings::t, theme::Theme};
+use crate::{
+    sensors::{cpu_busy, cpu_clock_mhz, cpu_temp_c, gpu_clock_mhz},
+    strings::t,
+    theme::Theme
+};
 
 /// The bytes of one gibibyte.
 const GIB: f64 = 1024.0 * 1024.0 * 1024.0;
@@ -155,25 +160,25 @@ pub struct Rates {
 #[derive(Debug, Clone)]
 pub struct Snapshot {
     /// When the snapshot was taken, ms since the epoch.
-    pub taken_ms: u64,
+    pub taken_ms:  u64,
     /// The status document of the server.
-    pub status:   StatusOutput,
+    pub status:    StatusOutput,
     /// The fleet as the lib sees it.
-    pub fleet:    Vec<FleetModel>,
+    pub fleet:     Vec<FleetModel>,
     /// The machine specs.
-    pub machine:  MachineInfo,
+    pub machine:   MachineInfo,
     /// The config the snapshot was built from.
-    pub config:   Config,
+    pub config:    Config,
     /// The four KPIs.
-    pub kpis:     Kpis,
+    pub kpis:      Kpis,
     /// The memory plan.
-    pub mem:      MemPlan,
+    pub mem:       MemPlan,
     /// The update rows.
-    pub updates:  Vec<UpdateRow>,
+    pub updates:   Vec<UpdateRow>,
     /// The journal lines.
-    pub log:      Vec<LogRow>,
+    pub log:       Vec<LogRow>,
     /// The windowed rates.
-    pub rates:    Rates,
+    pub rates:     Rates,
     /// The live CPU sensor readings: clock in MHz, package temperature
     /// in °C, and the busy share in 0.0–1.0. Each stays `None` when the
     /// kernel exposes no source.
@@ -182,9 +187,13 @@ pub struct Snapshot {
     pub cpu_busy:  Option<f64>,
     /// The GPU core clock in MHz, from the amdgpu hwmon.
     pub gpu_clock: Option<f64>,
+    /// The graphics card telemetry the poll thread read once: the load,
+    /// the power, the temperatures, and the VRAM and GTT figures. `None`
+    /// when no card answered.
+    pub gpu:       Option<fleet_models::telemetry::GpuTelemetry>,
     /// The theme the views paint with: the mockup palette, or the
     /// desktop colors palette when a shell wrote one.
-    pub theme:    Theme
+    pub theme:     Theme
 }
 
 /// The four KPIs of one status document. The cache KPI stays `None`: the
@@ -417,16 +426,12 @@ pub fn log_rows(entries: &[Entry], theme: &Theme) -> Vec<LogRow> {
 
 /// The newest log file of the server, when the log directory holds one.
 fn newest_log() -> Option<PathBuf> {
-    std::fs::read_dir(log_dir())
+    read_dir(log_dir())
         .ok()?
         .filter_map(Result::ok)
         .map(|entry| entry.path())
         .filter(|path| path.is_file())
-        .max_by_key(|path| {
-            std::fs::metadata(path)
-                .and_then(|meta| meta.modified())
-                .ok()
-        })
+        .max_by_key(|path| metadata(path).and_then(|meta| meta.modified()).ok())
 }
 
 /// The recent tail of the newest log as text, empty when no log exists.
@@ -449,7 +454,7 @@ fn log_tail() -> String {
 /// The windowed rates the widget timer last measured, read from its
 /// status document; default rates when the document does not exist.
 fn window_rates() -> Rates {
-    let text = std::fs::read_to_string(widget_dir().join(STATUS_DOCUMENT)).unwrap_or_default();
+    let text = read_to_string(widget_dir().join(STATUS_DOCUMENT)).unwrap_or_default();
     let document = StatusDocument::parse(&text);
     Rates {
         decode:     document.decode_window(),
@@ -490,27 +495,79 @@ pub async fn build() -> AppResult<Snapshot> {
     let updates = updates_of(&facts_of(&status));
     let log = log_rows(&entries_whole(&log_tail()), &theme);
     let rates = window_rates();
+    let gpu = fleet_models::telemetry::first_device()
+        .map(|device| fleet_models::telemetry::read(&device))
+        .and_then(|telemetry| telemetry.gpu);
     Ok(Snapshot {
-        taken_ms:  now_ms(),
+        taken_ms: now_ms(),
         status,
         fleet,
         machine,
-        config:    config.clone(),
+        config: config.clone(),
         kpis,
         mem,
         updates,
         log,
         rates,
-        cpu_clock: crate::sensors::cpu_clock_mhz(),
-        cpu_temp:  crate::sensors::cpu_temp_c(),
-        cpu_busy:  crate::sensors::cpu_busy(),
-        gpu_clock: crate::sensors::gpu_clock_mhz(),
+        cpu_clock: cpu_clock_mhz(),
+        cpu_temp: cpu_temp_c(),
+        cpu_busy: cpu_busy(),
+        gpu_clock: gpu_clock_mhz(),
+        gpu,
         theme
     })
 }
 
+/// A snapshot built from default parts, for the app-loop and poll tests.
+#[cfg(test)]
+pub(crate) fn fixture() -> Snapshot {
+    use xenon::system::machine::{CpuInfo, KernelInfo, MemoryInfo};
+
+    Snapshot {
+        taken_ms:  0,
+        status:    StatusOutput::default(),
+        fleet:     vec![],
+        machine:   MachineInfo {
+            cpu:     CpuInfo {
+                model:   "test".to_string(),
+                threads: 32
+            },
+            memory:  MemoryInfo {
+                total:     128 << 30,
+                available: 122 << 30,
+                swap:      0
+            },
+            gpu:     None,
+            npu:     None,
+            disk:    None,
+            kernel:  KernelInfo {
+                release:    "test".to_string(),
+                parameters: vec![]
+            },
+            runtime: None
+        },
+        config:    Config::default(),
+        kpis:      Kpis::default(),
+        mem:       MemPlan::default(),
+        updates:   vec![],
+        log:       vec![],
+        rates:     Rates::default(),
+        cpu_clock: None,
+        cpu_temp:  None,
+        cpu_busy:  None,
+        gpu_clock: None,
+        gpu:       None,
+        theme:     Theme::default()
+    }
+}
+
 #[cfg(test)]
 mod tests {
+    use std::{
+        env::{current_dir, set_current_dir, temp_dir},
+        fs::{create_dir_all, write}
+    };
+
     use xenon::{
         cli::handlers::pretty_log::{Entry, Level},
         config::Config,
@@ -586,7 +643,6 @@ mod tests {
         let machine = machine(128, 37);
         let fleet = vec![big("qwen3.8", FleetState::Running, true)];
         let plan = mem_plan(&config, &status, &machine, &fleet, &Theme::default());
-
         assert_eq!(plan.segments.len(), 6);
         assert_eq!(plan.segments[0].label, t("mem.weights"));
         assert_ne!(t("mem.weights"), "mem.weights");
@@ -601,7 +657,6 @@ mod tests {
         assert_eq!(plan.segments[4].color, SEG_SYSTEM);
         assert_eq!(plan.segments[5].label, t("mem.free"));
         assert_eq!(plan.segments[5].color, SEG_FREE);
-
         assert!((plan.segments[0].gib - 62.1).abs() < 0.01, "weights");
         assert!((plan.segments[1].gib - 14.4).abs() < 0.1, "kv");
         assert!((plan.segments[2].gib - 8.1).abs() < 0.01, "work");
@@ -615,18 +670,18 @@ mod tests {
 
     #[test]
     fn the_config_reads_fresh_every_call() {
-        let dir_a = std::env::temp_dir().join("xenon-center-fresh-a");
-        let dir_b = std::env::temp_dir().join("xenon-center-fresh-b");
-        std::fs::create_dir_all(&dir_a).expect("temp dir");
-        std::fs::create_dir_all(&dir_b).expect("temp dir");
-        std::fs::write(dir_a.join("config.env"), "HALOGEN_KV8=true\n").expect("write");
-        std::fs::write(dir_b.join("config.env"), "").expect("write");
-        let original = std::env::current_dir().expect("the cwd");
-        std::env::set_current_dir(&dir_a).expect("enter a");
+        let dir_a = temp_dir().join("xenon-center-fresh-a");
+        let dir_b = temp_dir().join("xenon-center-fresh-b");
+        create_dir_all(&dir_a).expect("temp dir");
+        create_dir_all(&dir_b).expect("temp dir");
+        write(dir_a.join("config.env"), "HALOGEN_KV8=true\n").expect("write");
+        write(dir_b.join("config.env"), "").expect("write");
+        let original = current_dir().expect("the cwd");
+        set_current_dir(&dir_a).expect("enter a");
         let on = current_config().halogen_kv8;
-        std::env::set_current_dir(&dir_b).expect("enter b");
+        set_current_dir(&dir_b).expect("enter b");
         let off = current_config().halogen_kv8;
-        std::env::set_current_dir(original).expect("restore");
+        set_current_dir(original).expect("restore");
         assert_eq!(on, Some(true));
         assert_eq!(off, None);
     }
@@ -651,7 +706,6 @@ mod tests {
         let fleet = vec![big("qwen3.8", FleetState::Running, true)];
         let full = mem_plan(&off, &status, &machine, &fleet, &Theme::default());
         let half = mem_plan(&on, &status, &machine, &fleet, &Theme::default());
-
         assert!((full.segments[1].gib - 14.4).abs() < 0.1, "kv baseline");
         assert!(
             (half.segments[1].gib - 7.2).abs() < 0.1,
@@ -671,7 +725,6 @@ mod tests {
         let machine = machine(128, 100);
         let fleet = vec![big("qwen3.8", FleetState::Running, true)];
         let plan = mem_plan(&config, &status, &machine, &fleet, &Theme::default());
-
         assert!(
             (plan.segments[4].gib).abs() < 0.01,
             "the model footprint already sits inside the used total, so system drops to zero"
@@ -709,7 +762,6 @@ mod tests {
         let status = StatusOutput::default();
         let machine = machine(128, 122);
         let plan = mem_plan(&config, &status, &machine, &[], &Theme::default());
-
         assert!((plan.segments[0].gib).abs() < 0.01, "weights");
         assert!((plan.segments[1].gib).abs() < 0.01, "kv");
         assert!((plan.segments[2].gib).abs() < 0.01, "work");
@@ -718,7 +770,6 @@ mod tests {
         assert!((plan.segments[5].gib - 122.0).abs() < 0.01, "free");
         assert!((plan.used_gib - 6.0).abs() < 0.01);
         assert!(!plan.low);
-
         let kpis = kpis_of(&status);
         assert_eq!(kpis.decode, None);
         assert_eq!(kpis.prefill, None);

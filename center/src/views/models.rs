@@ -7,6 +7,7 @@
 use gpui::{IntoElement, ParentElement, SharedString, Styled, div, font};
 
 use crate::{
+    app::{UiHook, UiState},
     snapshot::Snapshot,
     strings::t_in,
     theme::{MONO_FONT, PANEL_PADDING, PANEL_RADIUS},
@@ -25,7 +26,7 @@ pub use controls::{KvOption, Toggle, kv_options, toggles};
 /// The main model panel: the header row with the KV presets and the
 /// toggles, then the grid of model cards.
 #[must_use]
-pub fn models_panel(s: &Snapshot, sc: Scale) -> impl IntoElement {
+pub fn models_panel(s: &Snapshot, ui: &UiState, hook: &UiHook, sc: Scale) -> impl IntoElement {
     let locale = crate::strings::locale();
     let th = s.theme;
     let kv_active = s
@@ -78,7 +79,7 @@ pub fn models_panel(s: &Snapshot, sc: Scale) -> impl IntoElement {
                                 .child(SharedString::from(subtitle))
                         )
                 )
-                .child(control_row(&kv, &engine, sc, &th))
+                .child(control_row(&kv, &engine, ui, hook, sc, &th))
         )
-        .child(card_grid(&cards, sc, &th))
+        .child(card_grid(&cards, ui, hook, sc, &th))
 }

@@ -6,7 +6,11 @@
 
 use gpui::{IntoElement, ParentElement, Styled, div};
 
-use crate::{snapshot::Snapshot, views::Scale};
+use crate::{
+    app::{UiHook, UiState},
+    snapshot::Snapshot,
+    views::Scale
+};
 
 pub mod endpoints;
 pub mod journal;
@@ -15,12 +19,12 @@ pub mod updates;
 /// The right column: updates on top, the endpoint rows in the middle,
 /// and the journal filling the rest.
 #[must_use]
-pub fn side_column(s: &Snapshot, sc: Scale) -> impl IntoElement {
+pub fn side_column(s: &Snapshot, ui: &UiState, hook: &UiHook, sc: Scale) -> impl IntoElement {
     div()
         .flex()
         .flex_col()
         .gap(sc.px(f32::from(crate::theme::COLUMN_GAP)))
-        .child(updates::updates_panel(s, sc))
+        .child(updates::updates_panel(s, ui, hook, sc))
         .child(endpoints::api_panel(s, sc))
         .child(journal::journal_panel(s, sc))
 }

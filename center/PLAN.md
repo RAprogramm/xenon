@@ -325,3 +325,40 @@ each green and committed before the next:
 4. [ ] `Lb` → kit `Label` if a drop-in.
 5. [ ] `Sparkline` → kit chart if it maps without losing the capped
       area fill.
+
+## View-model refactor (2026-12-21)
+
+The window state moved off globals into the view entity, closing the
+eventing gap the first audit found: clicks and command outcomes now
+repaint the same frame instead of waiting for the next poll tick.
+
+- `app.rs` owns `CenterView` (snapshot, load histories, `UiState`),
+  `UiState` (busy, stale, forced panels, pending switch, update marks,
+  the queued config changes, the last command error), and `UiHook`, the
+  handle every click acts through; it updates the state and asks for the
+  repaint in one step. `main.rs` is the launcher only.
+- `actions.rs` carries commands away on threads and reports their
+  outcomes as `Event::Command`; the poll thread reports
+  `Event::Snapshot(Ok/Err)`. A failed tick no longer freezes the page:
+  the last snapshot stays up dimmed with a stale banner, and the last
+  command error shows in a banner under the top bar.
+- The GPU telemetry (`fleet_models::telemetry::GpuTelemetry`) rides in
+  the snapshot; views read it from there and never touch sysfs, so the
+  UI thread does no IO.
+- Known platform limit: gpui 0.3.0 exposes no letter-spacing, so the
+  mockup's `0.08em` / `-0.03em` tracking cannot render; the dead
+  `LB_TRACKING`/`KPI_TRACKING` tokens are kept out of the code.
+
+## Licensing decision (2026-12-21)
+
+The user allows relicensing the center to GPL-3.0-or-later and reusing
+Mandara's code. Decision recorded, not yet applied: the center stays on
+`gpui-component` (Apache-2.0, compatible either way) because
+`mandara-ui` is the shell's layer-screen surface, not a standalone
+component library — reusing it drags the whole shell workspace and the
+vendored patched gpui fork into the build. The Mandara integration
+contract stays data-only (`$XDG_RUNTIME_DIR/desktop-colors.toml`,
+version 1, thirteen roles, verified against the writer in
+`mandara-theme/src/desktop_colors.rs`). Any future reference or pin
+names the upstream repository `theHamdiz/mandara` on GitHub, never the
+personal fork.

@@ -4,6 +4,7 @@
 //! The locale layer: English by default, the mockup's Russian texts in a
 //! second table. Views never hardcode a string — they name a key.
 
+use std::env::var;
 /// The locale a view asks for.
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum Locale {
@@ -68,6 +69,10 @@ const EN: &[(&str, &str)] = &[
     ),
     ("topbar.forced.fit", "Fit to window"),
     ("value.missing", "—"),
+    (
+        "banner.stale",
+        "Status unavailable — showing the last known state. Run `xenon doctor` to check the engine."
+    ),
     ("models.header", "iGPU · MAIN MODEL"),
     ("models.sub", "chat · messages · responses · port %port%"),
     ("models.unified", "unified %gib% GiB · GTT"),
@@ -173,6 +178,10 @@ const RU: &[(&str, &str)] = &[
     ),
     ("topbar.forced.fit", "Подогнать под окно"),
     ("value.missing", "—"),
+    (
+        "banner.stale",
+        "Статус недоступен — показаны последние известные данные. Проверьте окружение: `xenon doctor`."
+    ),
     ("models.header", "iGPU · ГЛАВНАЯ МОДЕЛЬ"),
     ("models.sub", "chat · messages · responses · порт %port%"),
     ("models.unified", "unified %gib% GiB · GTT"),
@@ -234,7 +243,7 @@ fn lookup(table: &'static [(&'static str, &'static str)], key: &str) -> Option<&
 /// The locale the process runs in: Russian only when explicitly asked.
 #[must_use]
 pub fn locale() -> Locale {
-    match std::env::var("XENON_CENTER_LOCALE").as_deref() {
+    match var("XENON_CENTER_LOCALE").as_deref() {
         Ok("ru") => Locale::Russian,
         _ => Locale::English
     }

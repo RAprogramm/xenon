@@ -30,6 +30,11 @@ pub struct History {
 }
 
 impl History {
+    /// The history every card without samples shares.
+    pub const EMPTY: Self = Self {
+        samples: Vec::new()
+    };
+
     /// An empty history.
     #[must_use]
     pub fn new() -> Self {
@@ -67,13 +72,15 @@ impl History {
 fn cpu_stat_values(s: &Snapshot, locale: Locale) -> [String; 3] {
     let dash = "—".to_string();
     [
-        s.cpu_clock.map_or_else(|| dash.clone(), |value| {
-            format!("{} {}", fmt(value, 0), t_in("unit.mhz", locale))
-        }),
+        s.cpu_clock.map_or_else(
+            || dash.clone(),
+            |value| format!("{} {}", fmt(value, 0), t_in("unit.mhz", locale))
+        ),
         dash.clone(),
-        s.cpu_temp.map_or_else(|| dash.clone(), |value| {
-            format!("{} {}", fmt(value, 0), t_in("unit.c", locale))
-        })
+        s.cpu_temp.map_or_else(
+            || dash.clone(),
+            |value| format!("{} {}", fmt(value, 0), t_in("unit.c", locale))
+        )
     ]
 }
 
@@ -96,12 +103,10 @@ pub fn hardware_column(
     let th = s.theme;
     let gpu = s.machine.gpu.as_ref();
     let npu = s.machine.npu.as_ref();
-    let telemetry = fleet_models::telemetry::first_device()
-        .map(|device| fleet_models::telemetry::read(&device));
-    let busy = telemetry
-        .as_ref()
-        .and_then(|t| t.gpu.as_ref().and_then(|g| g.busy));
-    let gpu_busy = busy.or_else(|| gpu_load.values().last().copied());
+    let telemetry = s.gpu.as_ref();
+    let gpu_busy = telemetry
+        .and_then(|card| card.busy)
+        .or_else(|| gpu_load.values().last().copied());
     let gpu_spec = gpu.map_or_else(|| "—".to_string(), |info| info.name.clone());
     let npu_spec = npu.map_or_else(
         || "—".to_string(),
@@ -124,7 +129,7 @@ pub fn hardware_column(
     let power_label = t_in("stat.power", locale);
     let temp_label = t_in("stat.temp", locale);
     let models_label = t_in("stat.models", locale);
-    let mut gpu_values = gpu_stat_values(telemetry.as_ref(), locale);
+    let mut gpu_values = gpu_stat_values(telemetry, locale);
     gpu_values[0] = s.gpu_clock.map_or_else(
         || "—".to_string(),
         |value| format!("{} {}", fmt(value, 0), t_in("unit.mhz", locale))
@@ -171,7 +176,7 @@ pub fn hardware_column(
             th.npu,
             None,
             &npu_spec,
-            &History::new(),
+            &History::EMPTY,
             &npu_stats,
             compact,
             sc,
