@@ -63,7 +63,8 @@ where
     {
         return Err(LineProblem::InvalidName(key));
     }
-    if !allowed.contains(key) {
+    let upper = key.to_ascii_uppercase();
+    if !allowed.contains(key) && !allowed.contains(upper.as_str()) {
         return Err(LineProblem::Unknown(key));
     }
     Ok((key, value.trim()))
@@ -155,10 +156,15 @@ where
                 }
             }
         };
-        let effective = lookup(key)
+        let effective = lookup(&key.to_ascii_uppercase())
             .filter(|env_value| !env_value.is_empty())
             .unwrap_or_else(|| value.to_string());
-        if let Err(error) = try_set_all(&mut config, key, &effective, &path_text) {
+        if let Err(error) = try_set_all(
+            &mut config,
+            &key.to_ascii_uppercase(),
+            &effective,
+            &path_text
+        ) {
             match policy {
                 LinePolicy::Fail => return Err(error),
                 LinePolicy::Skip => warn(&format!(

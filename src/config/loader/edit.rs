@@ -46,6 +46,7 @@ pub fn set_config_field(config: &mut Config, key: &str, value: &str, path: &str)
 ///
 /// Returns an error when the operation fails.
 pub fn rewrite_config_key(path: &Path, key: &str, value: &str) -> AppResult<PathBuf> {
+    let key = key.to_ascii_uppercase();
     let content = fs::read_to_string(path).map_err(|e| {
         if e.kind() == std::io::ErrorKind::NotFound {
             AppError::ConfigNotFound {
@@ -59,9 +60,10 @@ pub fn rewrite_config_key(path: &Path, key: &str, value: &str) -> AppResult<Path
     let mut new_content = String::with_capacity(content.len() + key.len() + value.len() + 10);
     let mut seen = false;
     let entry = format!("{key}={value}\n");
+    let prefix = format!("{key}=");
     for line in content.lines() {
         let trimmed = line.trim_start();
-        if trimmed.starts_with(&format!("{key}=")) {
+        if trimmed.to_ascii_uppercase().starts_with(&prefix) {
             seen = true;
             new_content.push_str(&entry);
         } else {
@@ -144,6 +146,43 @@ mod tests {
         assert!(backup.exists());
         let config = load_config(file.path()).unwrap();
         assert_eq!(config.port, Some(9999));
+    }
+
+    #[test]
+    fn test_rewrite_config_key_replaces_a_lowercase_line_in_place() {
+        let mut file = NamedTempFile::new().unwrap();
+        writeln!(file, "BIND_HOST=127.0.0.1").unwrap();
+        writeln!(file, "halogen_npu_models=old-a,old-b").unwrap();
+        file.flush().unwrap();
+        rewrite_config_key(file.path(), "halogen_npu_models", "new-a").unwrap();
+        let content = std::fs::read_to_string(file.path()).unwrap();
+        assert_eq!(
+            content.lines().count(),
+            2,
+            "the old line is replaced, not stacked"
+        );
+        assert!(content.contains("HALOGEN_NPU_MODELS=new-a"));
+        let config = load_config(file.path()).unwrap();
+        assert_eq!(
+            config.halogen_npu_models.as_deref(),
+            Some("new-a"),
+            "the lowercase line the reader tolerates is rewritten to the canonical case"
+        );
+    }
+
+    #[test]
+    fn test_load_config_tolerates_lowercase_keys() {
+        let mut file = NamedTempFile::new().unwrap();
+        writeln!(file, "halogen_npu_models=asr,tts").unwrap();
+        writeln!(file, "halogen_kv_pool_positions=1048576").unwrap();
+        file.flush().unwrap();
+        let config = load_config(file.path()).unwrap();
+        assert_eq!(
+            config.halogen_npu_models.as_deref(),
+            Some("asr,tts"),
+            "a lowercase line the window wrote reaches the field"
+        );
+        assert_eq!(config.halogen_kv_pool_positions, Some(1_048_576));
     }
 
     #[test]
