@@ -73,14 +73,7 @@ pub fn run(cmd: DevCmd) -> AppResult<()> {
         DevCmd::Ci => {
             crate::dev::ci::run()?;
         }
-        DevCmd::Prepush => {
-            let decision = crate::dev::prepush::Gate::run_from_stdin()?;
-            if decision == crate::dev::prepush::Decision::Stop {
-                return Err(AppError::Generic {
-                    message: "the pre-push gate stopped this push".to_string()
-                });
-            }
-        }
+        DevCmd::Prepush => crate::dev::prepush::Gate::enforce_stdin()?
     }
     Ok(())
 }

@@ -197,12 +197,7 @@ pub fn run(hook: &str) -> AppResult<bool> {
             Ok(true)
         }
         "pre-push" => {
-            let decision = crate::dev::prepush::Gate::run_from_stdin()?;
-            if decision == crate::dev::prepush::Decision::Stop {
-                return Err(AppError::Generic {
-                    message: "the pre-push gate stopped this push".to_string()
-                });
-            }
+            crate::dev::prepush::Gate::enforce_stdin()?;
             Ok(true)
         }
         other => Err(AppError::Generic {

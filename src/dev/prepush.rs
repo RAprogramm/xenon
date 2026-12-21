@@ -14,7 +14,10 @@
 
 use std::io::{Read, stdin};
 
-use crate::{dev::git_output, error::AppResult};
+use crate::{
+    dev::git_output,
+    error::{AppError, AppResult}
+};
 
 /// What the gate decided.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -187,5 +190,21 @@ impl Gate {
             .map(String::from)
             .collect();
         Self::run(&refs)
+    }
+
+    /// Run the gate on the refs from standard input and fail when it stops
+    /// the push.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the refs cannot be read or the gate decides
+    /// the push must stop.
+    pub fn enforce_stdin() -> AppResult<()> {
+        if Self::run_from_stdin()? == Decision::Stop {
+            return Err(AppError::Generic {
+                message: "the pre-push gate stopped this push".to_string()
+            });
+        }
+        Ok(())
     }
 }
