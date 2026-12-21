@@ -32,27 +32,18 @@ use crate::{
 /// Returns an error when the operation fails.
 pub async fn recheck_weights(config: &Config, yes: bool) -> AppResult<()> {
     use crate::cli::output::{ask_yes_no, info, ok, warn};
-    let models_dir = config
-        .models_dir
-        .as_ref()
-        .ok_or_else(|| AppError::ConfigInvalid {
-            path:   config
-                .source_path
-                .as_ref()
-                .map_or_default(|p| p.display().to_string()),
-            reason: "MODELS_DIR not set".to_string()
-        })?;
+    let models_dir = config.configured_models_dir()?;
     let vision = config.get_bool("HALOGEN_VISION_TOWER", "HALOGEN_VISION_TOWER", false);
     let checkpoint = selected_checkpoint(config);
     info("Checking the model files again...");
-    if let Ok(Some(freshness)) = weights_fresh(models_dir, vision, &checkpoint) {
+    if let Ok(Some(freshness)) = weights_fresh(&models_dir, vision, &checkpoint) {
         match freshness.as_str() {
             "current" => ok("The model files are the ones the catalog lists."),
             "changed" => warn("The catalog lists other model files now. Download them again."),
             _ => {}
         }
     }
-    let check = weights_check_auto(models_dir, vision, &checkpoint)?;
+    let check = weights_check_auto(&models_dir, vision, &checkpoint)?;
     if check.has_errors {
         warn("Some model files are missing or too short:");
         check.print_status();
@@ -61,7 +52,7 @@ pub async fn recheck_weights(config: &Config, yes: bool) -> AppResult<()> {
             let progress = Some(reporter(&checkpoint));
             report_download(
                 "model files",
-                download_weights(models_dir, image, vision, &checkpoint, progress).await?
+                download_weights(&models_dir, image, vision, &checkpoint, progress).await?
             )?;
         }
     } else {

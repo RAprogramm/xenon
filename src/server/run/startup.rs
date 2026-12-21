@@ -184,16 +184,7 @@ pub async fn run_model(config: &Config, options: RunOptions) -> AppResult<()> {
     if options.model != ModelKey::Qwen {
         return run_registry_model(config, &options);
     }
-    let models_dir = config
-        .models_dir
-        .as_ref()
-        .ok_or_else(|| AppError::ConfigInvalid {
-            path:   config
-                .source_path
-                .as_ref()
-                .map_or_default(|p| p.display().to_string()),
-            reason: "MODELS_DIR not set".to_string()
-        })?;
+    let models_dir = config.configured_models_dir()?;
     if !models_dir.exists() {
         return Err(AppError::WeightsDirMissing {
             path: models_dir.display().to_string()
@@ -205,10 +196,10 @@ pub async fn run_model(config: &Config, options: RunOptions) -> AppResult<()> {
     let vision = config.get_bool("HALOGEN_VISION_TOWER", "HALOGEN_VISION_TOWER", false);
     let checkpoint = selected_checkpoint(config);
     let download_gib = quant_download_gib(&checkpoint);
-    let weights_status = weights_check_auto(models_dir, vision, &checkpoint)?;
+    let weights_status = weights_check_auto(&models_dir, vision, &checkpoint)?;
     let download_gib = offer_weights_download(
         config,
-        models_dir,
+        &models_dir,
         vision,
         &checkpoint,
         &weights_status,

@@ -11,7 +11,7 @@ use crate::{
         images::{V2_MIN_IMAGE, image_tag_ge, image_version_local},
         loader::rewrite_config_key
     },
-    error::{AppError, AppResult},
+    error::AppResult,
     server::{server_running, stop_all_model_containers},
     weights::{
         CHECKPOINT_FILE_LEGACY, CHECKPOINT_FILE_V2, LEGACY_OVERLAY_FILE,
@@ -40,16 +40,7 @@ pub async fn prompt_quant_switch(config: &mut Config, image: &str) -> AppResult<
         );
         return Ok(());
     }
-    let models_dir = config
-        .models_dir
-        .as_ref()
-        .ok_or_else(|| AppError::ConfigInvalid {
-            path:   config
-                .source_path
-                .as_ref()
-                .map_or_default(|p| p.display().to_string()),
-            reason: "MODELS_DIR not set".to_string()
-        })?;
+    let models_dir = config.configured_models_dir()?;
     let has_w4b = models_dir.join(CHECKPOINT_FILE_LEGACY).exists();
     let has_v2 = models_dir.join(CHECKPOINT_FILE_V2).exists();
     if !has_w4b {
@@ -72,7 +63,7 @@ pub async fn prompt_quant_switch(config: &mut Config, image: &str) -> AppResult<
     report_download(
         "v2 model files",
         download_weights(
-            models_dir,
+            &models_dir,
             Some(image),
             vision,
             CHECKPOINT_FILE_V2,
@@ -94,7 +85,7 @@ pub async fn prompt_quant_switch(config: &mut Config, image: &str) -> AppResult<
         "HALOGEN_CHECKPOINT",
         "/models/qwen38-flash-next-v2.hgn"
     )?;
-    let check = weights_check_auto(models_dir, vision, CHECKPOINT_FILE_V2)?;
+    let check = weights_check_auto(&models_dir, vision, CHECKPOINT_FILE_V2)?;
     if check.has_errors {
         warn("The model file checks found issues:");
         check.print_status();
