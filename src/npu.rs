@@ -37,6 +37,44 @@ pub fn configured_npu_ids(config: &Config) -> Vec<String> {
         .collect()
 }
 
+/// Read the NPU manifest, then check the named models on disk, every model
+/// checked at once on its own thread.
+///
+/// # Errors
+///
+/// Returns an error when the manifest cannot be read.
+pub(crate) async fn checked_on_disk(
+    config: &Config,
+    ids: &[String]
+) -> AppResult<Vec<crate::registry::npu::ModelCheckResult>> {
+    let spin = crate::cli::spinner::Spinner::start("Reading the NPU manifest...");
+    let manifest = load_manifest(config).await?;
+    spin.stage("Checking the files on disk...");
+    Ok(checked_in_parallel(&manifest, ids, &npu_dir()))
+}
+
+/// Check every named model against the manifest at once, each on its own
+/// thread. The results keep the order of the ids.
+fn checked_in_parallel(
+    manifest: &crate::registry::npu::NpuManifest,
+    ids: &[String],
+    npu_dir: &std::path::Path
+) -> Vec<crate::registry::npu::ModelCheckResult> {
+    std::thread::scope(|scope| {
+        let mut handles = Vec::new();
+        for id in ids {
+            handles.push(scope.spawn(move || manifest.check_model(id, npu_dir)));
+        }
+        let mut results = Vec::new();
+        for handle in handles {
+            if let Some(result) = handle.join().ok().flatten() {
+                results.push(result);
+            }
+        }
+        results
+    })
+}
+
 /// Print one line per checked model: its state, its files, its size.
 ///
 /// # Arguments
@@ -132,11 +170,7 @@ async fn npu_status(config: &Config) -> AppResult<()> {
     if !model_ids.is_empty() {
         println!();
         println!("  On disk");
-        let results = {
-            let _spin = crate::cli::spinner::Spinner::start("Checking the NPU models...");
-            let manifest = load_manifest(config).await?;
-            manifest.check_models(&model_ids, &npu_dir())
-        };
+        let results = checked_on_disk(config, &model_ids).await?;
         print_model_check_results(&results, colors, 2);
     }
     let serving = {

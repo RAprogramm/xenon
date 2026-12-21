@@ -10,7 +10,9 @@ use crate::{
     config::Config,
     error::{AppError, AppResult},
     hash::verify_file_sha256,
-    npu::{configured_npu_ids, manifest::load_manifest, print_model_check_results},
+    npu::{
+        checked_on_disk, configured_npu_ids, manifest::load_manifest, print_model_check_results
+    },
     registry::npu::npu_dir,
     weights::resolve_url
 };
@@ -51,11 +53,7 @@ pub async fn check_npu_models(config: &Config, ids: &[String]) -> AppResult<()> 
     let colors = scheme();
     let target_ids = target_ids(config, ids)?;
     let npu_dir = npu_dir();
-    let results = {
-        let _spin = crate::cli::spinner::Spinner::start("Checking the NPU models...");
-        let manifest = load_manifest(config).await?;
-        manifest.check_models(&target_ids, &npu_dir)
-    };
+    let results = checked_on_disk(config, &target_ids).await?;
     println!("Files under {}", npu_dir.display());
     let bad: Vec<_> = results
         .iter()

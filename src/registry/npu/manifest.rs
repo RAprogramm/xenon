@@ -162,42 +162,45 @@ impl NpuManifest {
         total.div_ceil(1024 * 1024 * 1024)
     }
 
+    /// Check one model against disk, when the manifest carries it.
+    #[must_use]
+    pub fn check_model(&self, id: &str, npu_dir: &Path) -> Option<ModelCheckResult> {
+        let model = self.models.get(id)?;
+        let mut missing = 0;
+        let mut wrong = 0;
+        let mut good = 0;
+        for file in &model.files {
+            let dest = npu_dir.join(id).join(&file.path);
+            if !dest.exists() {
+                missing += 1;
+            } else if file_matches(&dest, file) {
+                good += 1;
+            } else {
+                wrong += 1;
+            }
+        }
+        let state = if missing == 0 && wrong == 0 {
+            "complete".to_string()
+        } else {
+            format!("{missing} missing, {wrong} wrong")
+        };
+        Some(ModelCheckResult {
+            id: id.to_string(),
+            state,
+            good,
+            total: model.files.len(),
+            size_gib: model.total_size_gib(),
+            missing,
+            wrong
+        })
+    }
+
     /// Check models against disk.
     #[must_use]
     pub fn check_models(&self, ids: &[String], npu_dir: &Path) -> Vec<ModelCheckResult> {
-        let mut results = Vec::new();
-        for id in ids {
-            if let Some(model) = self.models.get(id) {
-                let mut missing = 0;
-                let mut wrong = 0;
-                let mut good = 0;
-                for file in &model.files {
-                    let dest = npu_dir.join(id).join(&file.path);
-                    if !dest.exists() {
-                        missing += 1;
-                    } else if file_matches(&dest, file) {
-                        good += 1;
-                    } else {
-                        wrong += 1;
-                    }
-                }
-                let state = if missing == 0 && wrong == 0 {
-                    "complete".to_string()
-                } else {
-                    format!("{missing} missing, {wrong} wrong")
-                };
-                results.push(ModelCheckResult {
-                    id: id.clone(),
-                    state,
-                    good,
-                    total: model.files.len(),
-                    size_gib: model.total_size_gib(),
-                    missing,
-                    wrong
-                });
-            }
-        }
-        results
+        ids.iter()
+            .filter_map(|id| self.check_model(id, npu_dir))
+            .collect()
     }
 
     /// Get files that need downloading.

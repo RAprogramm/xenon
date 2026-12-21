@@ -12,7 +12,7 @@ use std::{
     time::{Duration, Instant}
 };
 
-use indicatif::{ProgressBar, ProgressStyle};
+use indicatif::{ProgressBar, ProgressDrawTarget, ProgressStyle};
 
 /// The wait a spinner earns: a collection shorter than this shows nothing.
 const SHOW_AFTER: Duration = Duration::from_millis(300);
@@ -23,22 +23,48 @@ const POLL: Duration = Duration::from_millis(20);
 ///
 /// The collection runs while the guard watches from its own thread: the
 /// first frame turns only once the wait passes [`SHOW_AFTER`], so a fast
-/// collection never flashes. The frames go to stderr and the progress
-/// target hides itself away from a terminal, so a pipe carries no frames.
-/// Dropping the guard wakes the thread, clears the line, and ends it.
+/// collection never flashes. The frames go to stderr and the bar stays
+/// hidden away from a terminal, so a pipe carries no frames. Dropping the
+/// guard wakes the thread, clears the line, and ends it.
+///
+/// A long collection names its stage as it moves: [`Spinner::stage`] turns
+/// the label to what runs now, and the bar shows the new label from its
+/// first frame on.
 pub struct Spinner {
     done:   Arc<AtomicBool>,
-    worker: Option<JoinHandle<()>>
+    worker: Option<JoinHandle<()>>,
+    bar:    ProgressBar
 }
 
 impl Spinner {
     /// Start the spinner for a collection with the given label.
     #[must_use]
     pub fn start(label: &str) -> Self {
+        Self::build(label, ProgressStyle::default_spinner(), 0)
+    }
+
+    /// Start a spinner that splits the wait into `steps` and draws a bar
+    /// that stretches the full line: the position over the total, filled as
+    /// the steps land.
+    #[must_use]
+    pub fn stepped(label: &str, steps: u64) -> Self {
+        ProgressStyle::default_bar()
+            .template("{spinner} {msg} {wide_bar:.cyan/dim} {pos}/{len}")
+            .map_or_else(
+                |_| Self::start(label),
+                |style| Self::build(label, style, steps)
+            )
+    }
+
+    fn build(label: &str, style: ProgressStyle, steps: u64) -> Self {
         let done = Arc::new(AtomicBool::new(false));
+        let bar = ProgressBar::new(steps);
+        bar.set_draw_target(ProgressDrawTarget::hidden());
+        bar.set_style(style);
+        bar.set_message(label.to_string());
         let worker = thread::spawn({
             let done = Arc::clone(&done);
-            let label = label.to_string();
+            let bar = bar.clone();
             move || {
                 let opened = Instant::now();
                 while opened.elapsed() < SHOW_AFTER && !done.load(Ordering::Relaxed) {
@@ -47,9 +73,7 @@ impl Spinner {
                 if done.load(Ordering::Relaxed) {
                     return;
                 }
-                let bar = ProgressBar::new_spinner();
-                bar.set_style(ProgressStyle::default_spinner());
-                bar.set_message(label);
+                bar.set_draw_target(ProgressDrawTarget::stderr());
                 bar.enable_steady_tick(POLL);
                 while !done.load(Ordering::Relaxed) {
                     thread::sleep(POLL);
@@ -59,8 +83,19 @@ impl Spinner {
         });
         Self {
             done,
-            worker: Some(worker)
+            worker: Some(worker),
+            bar
         }
+    }
+
+    /// Name the stage the collection runs now; the line turns to it.
+    pub fn stage(&self, message: &str) {
+        self.bar.set_message(message.to_string());
+    }
+
+    /// Mark one step of the collection done; the bar moves one forward.
+    pub fn advance(&self) {
+        self.bar.inc(1);
     }
 }
 
@@ -82,6 +117,27 @@ mod tests {
         let started = Instant::now();
         {
             let _spinner = Spinner::start("Collecting");
+        }
+        assert!(started.elapsed() < SHOW_AFTER);
+    }
+
+    #[test]
+    fn a_stage_rename_before_the_delay_draws_nothing() {
+        let spinner = Spinner::start("Reading the manifest...");
+        spinner.stage("Checking the files...");
+        drop(spinner);
+    }
+
+    #[test]
+    fn a_stepped_bar_walks_its_steps_without_waiting() {
+        let started = Instant::now();
+        {
+            let spinner = Spinner::stepped("Checking", 3);
+            spinner.advance();
+            spinner.stage("Checking one...");
+            spinner.advance();
+            spinner.stage("Checking two...");
+            spinner.advance();
         }
         assert!(started.elapsed() < SHOW_AFTER);
     }

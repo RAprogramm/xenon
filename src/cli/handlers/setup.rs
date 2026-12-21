@@ -14,7 +14,7 @@ use crate::{
         state::set_last_upgrade
     },
     dev::install::{run, staleness},
-    error::AppResult,
+    error::{AppError, AppResult},
     npu::{configured_npu_ids, load_manifest},
     paths,
     refresh::{engine_changed, upgrade_engine, upgrade_models, upgrade_npu},
@@ -142,8 +142,24 @@ pub async fn update(config: &Config) -> AppResult<()> {
         "{}",
         colors.colorize("light_blue", "Update — what the upstream has")
     );
-    let spin = crate::cli::spinner::Spinner::start("Checking what is new...");
+    let installed: Vec<(
+        crate::registry::models::ModelKey,
+        crate::registry::ModelState
+    )> = crate::registry::MODEL_KEYS
+        .iter()
+        .copied()
+        .map(|key| (key, model_state(key, config)))
+        .filter(|(_, state)| state.on_disk())
+        .collect();
+    let npu_ids = configured_npu_ids(config);
+    let spin = crate::cli::spinner::Spinner::stepped(
+        "Refreshing the registry...",
+        (installed.len() + 2 + npu_ids.len()) as u64
+    );
     let registry = refresh().await?;
+    spin.advance();
+    spin.stage("Reading the machine state...");
+    spin.advance();
     let mut table = Table::new();
     table
         .load_style(presets::UTF8_FULL_CONDENSED)
@@ -169,33 +185,13 @@ pub async fn update(config: &Config) -> AppResult<()> {
         }
     };
     table.add_row(vec![Cell::new("Engine").fg(Color::White), engine_row]);
-    for key in crate::registry::MODEL_KEYS {
-        let on_disk = model_state(*key, config);
-        if !on_disk.on_disk() {
-            continue;
-        }
-        let (state, color) = if on_disk == crate::registry::ModelState::Partial {
-            (
-                format!("partial — run `xenon model install {key}` to finish"),
-                Color::Yellow
-            )
-        } else {
-            let freshness = freshness_for(config, *key, model_dir(*key, config).as_path())?;
-            match freshness.as_deref() {
-                Some("changed") => (
-                    "installed, changed upstream — run `xenon upgrade --models`".to_string(),
-                    Color::Yellow
-                ),
-                Some("current") => ("installed, up to date".to_string(), Color::Green),
-                _ => ("installed".to_string(), Color::Green)
-            }
-        };
+    for (key, state, color) in model_rows(config, installed, &spin).await? {
         table.add_row(vec![
             Cell::new(key.to_string()).fg(Color::White),
             Cell::new(state).fg(color),
         ]);
     }
-    npu_model_rows(config, &mut table).await;
+    npu_model_rows(config, &mut table, &spin, &npu_ids).await;
     let (npu_text, npu_color) = npu_catalog_row(&registry.npu);
     table.add_row(vec![
         Cell::new("NPU catalog").fg(Color::White),
@@ -210,25 +206,111 @@ pub async fn update(config: &Config) -> AppResult<()> {
     Ok(())
 }
 
+/// Check every installed model against the catalog, all checks running at
+/// once, and step the bar forward as each one lands.
+///
+/// The rows come back in the order the models were given.
+///
+/// # Arguments
+///
+/// * `config` — the configuration the checkpoints come from.
+/// * `installed` — the models on disk, in table order.
+/// * `spin` — the guard the check names its stage on and steps forward.
+///
+/// # Errors
+///
+/// Returns an error when a check cannot run.
+async fn model_rows(
+    config: &Config,
+    installed: Vec<(
+        crate::registry::models::ModelKey,
+        crate::registry::ModelState
+    )>,
+    spin: &crate::cli::spinner::Spinner
+) -> AppResult<
+    Vec<(
+        crate::registry::models::ModelKey,
+        String,
+        comfy_table::Color
+    )>
+> {
+    use comfy_table::Color;
+
+    spin.stage("Checking the model files...");
+    let mut set = tokio::task::JoinSet::new();
+    let mut rows: Vec<(
+        usize,
+        crate::registry::models::ModelKey,
+        String,
+        comfy_table::Color
+    )> = Vec::new();
+    for (index, (key, on_disk)) in installed.into_iter().enumerate() {
+        if on_disk == crate::registry::ModelState::Partial {
+            rows.push((
+                index,
+                key,
+                format!("partial — run `xenon model install {key}` to finish"),
+                Color::Yellow
+            ));
+            spin.advance();
+            continue;
+        }
+        let config = config.clone();
+        set.spawn_blocking(move || {
+            let freshness = freshness_for(&config, key, model_dir(key, &config).as_path());
+            (index, key, freshness)
+        });
+    }
+    while let Some(joined) = set.join_next().await {
+        let (index, key, freshness) = joined.map_err(|error| AppError::Generic {
+            message: format!("the model check was interrupted: {error}")
+        })?;
+        let freshness = freshness?;
+        let (state, color) = match freshness.as_deref() {
+            Some("changed") => (
+                "installed, changed upstream — run `xenon upgrade --models`".to_string(),
+                Color::Yellow
+            ),
+            Some("current") => ("installed, up to date".to_string(), Color::Green),
+            _ => ("installed".to_string(), Color::Green)
+        };
+        rows.push((index, key, state, color));
+        spin.advance();
+    }
+    rows.sort_by_key(|(index, ..)| *index);
+    Ok(rows
+        .into_iter()
+        .map(|(_, key, state, color)| (key, state, color))
+        .collect())
+}
+
 /// Add one row per NPU model the configuration names, with its disk state.
 ///
 /// The manifest of the configured Halogen Flash decides what a complete
 /// model is; a name the manifest does not carry is reported as such instead
 /// of disappearing from the report. A manifest that cannot be read is named
-/// in a warning, and the table carries the rest.
+/// in a warning, and the table carries the rest. Every model is checked at
+/// once on its own thread, and the bar steps forward as each check lands.
 ///
 /// # Arguments
 ///
 /// * `config` — the configuration the named models come from.
 /// * `table` — the table the rows land in.
-async fn npu_model_rows(config: &Config, table: &mut comfy_table::Table) {
+/// * `spin` — the guard the check names its stage on and steps forward.
+/// * `ids` — the model ids the configuration names.
+async fn npu_model_rows(
+    config: &Config,
+    table: &mut comfy_table::Table,
+    spin: &crate::cli::spinner::Spinner,
+    ids: &[String]
+) {
     use comfy_table::{Cell, Color};
 
     use crate::cli::output::warn;
-    let configured = configured_npu_ids(config);
-    if configured.is_empty() {
+    if ids.is_empty() {
         return;
     }
+    spin.stage("Reading the NPU manifest...");
     let manifest = match load_manifest(config).await {
         Ok(manifest) => manifest,
         Err(error) => {
@@ -238,29 +320,51 @@ async fn npu_model_rows(config: &Config, table: &mut comfy_table::Table) {
             return;
         }
     };
-    let results = manifest.check_models(&configured, &npu_dir());
-    for result in &results {
-        let (state, color) = if result.missing == 0 && result.wrong == 0 {
-            ("installed".to_string(), Color::Green)
-        } else {
-            (
-                format!("{} — run `xenon upgrade --npu` to fetch", result.state),
-                Color::Yellow
-            )
+    spin.stage("Checking the NPU files...");
+    let manifest = std::sync::Arc::new(manifest);
+    let npu_dir = npu_dir();
+    let mut set = tokio::task::JoinSet::new();
+    for (index, id) in ids.iter().enumerate() {
+        let manifest = std::sync::Arc::clone(&manifest);
+        let id = id.clone();
+        let dir = npu_dir.clone();
+        set.spawn_blocking(move || {
+            let result = manifest.check_model(&id, &dir);
+            (index, id, result)
+        });
+    }
+    let mut rows: Vec<(usize, String, String, Color)> = Vec::new();
+    while let Some(joined) = set.join_next().await {
+        let Ok((index, id, result)) = joined else {
+            continue;
         };
+        match result {
+            Some(result) => {
+                let (state, color) = if result.missing == 0 && result.wrong == 0 {
+                    ("installed".to_string(), Color::Green)
+                } else {
+                    (
+                        format!("{} — run `xenon upgrade --npu` to fetch", result.state),
+                        Color::Yellow
+                    )
+                };
+                rows.push((index, result.id, state, color));
+            }
+            None => rows.push((
+                index,
+                id,
+                "not in the Halogen Flash manifest".to_string(),
+                Color::DarkGrey
+            ))
+        }
+        spin.advance();
+    }
+    rows.sort_by_key(|(index, ..)| *index);
+    for (_, id, state, color) in rows {
         table.add_row(vec![
-            Cell::new(result.id.clone()).fg(Color::White),
+            Cell::new(id).fg(Color::White),
             Cell::new(state).fg(color),
         ]);
-    }
-    let checked: Vec<&str> = results.iter().map(|result| result.id.as_str()).collect();
-    for id in &configured {
-        if !checked.contains(&id.as_str()) {
-            table.add_row(vec![
-                Cell::new(id.clone()).fg(Color::White),
-                Cell::new("not in the Halogen Flash manifest").fg(Color::DarkGrey),
-            ]);
-        }
     }
 }
 
