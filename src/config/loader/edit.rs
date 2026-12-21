@@ -106,10 +106,11 @@ pub fn remove_config_key(path: &Path, key: &str) -> AppResult<PathBuf> {
         }
     })?;
     let backup_path = backup_config_file(path)?;
+    let key = key.to_ascii_uppercase();
     let prefix = format!("{key}=");
     let kept: Vec<&str> = content
         .lines()
-        .filter(|line| !line.trim_start().starts_with(&prefix))
+        .filter(|line| !line.trim_start().to_ascii_uppercase().starts_with(&prefix))
         .collect();
     write_private_atomic(path, &format!("{}\n", kept.join("\n")))?;
     Ok(backup_path)
@@ -187,6 +188,21 @@ mod tests {
             "a lowercase line the window wrote reaches the field"
         );
         assert_eq!(config.halogen_kv_pool_positions, Some(1_048_576));
+    }
+
+    #[test]
+    fn test_remove_config_key_takes_a_lowercase_line_out() {
+        let mut file = NamedTempFile::new().unwrap();
+        writeln!(file, "BIND_HOST=127.0.0.1").unwrap();
+        writeln!(file, "halogen_cache_dir=/old").unwrap();
+        file.flush().unwrap();
+        remove_config_key(file.path(), "HALOGEN_CACHE_DIR").unwrap();
+        let content = std::fs::read_to_string(file.path()).unwrap();
+        assert!(
+            !content.to_ascii_lowercase().contains("halogen_cache_dir"),
+            "the lowercase line is gone: {content}"
+        );
+        assert!(content.contains("BIND_HOST=127.0.0.1"));
     }
 
     #[test]
