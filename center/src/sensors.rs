@@ -108,8 +108,15 @@ mod tests {
     #[test]
     fn the_busy_share_needs_two_samples_and_stays_in_range() {
         super::PREV_TICK.with(|cell| cell.set(None));
-        assert!(super::cpu_busy().is_none() || super::cpu_busy().is_some());
-        if let Some(share) = super::cpu_busy() {
+        let first = super::cpu_busy();
+        let second = super::cpu_busy();
+        if first.is_none() {
+            assert!(
+                second.is_some(),
+                "the second call answers: two samples make a rate"
+            );
+        }
+        for share in [first, second].into_iter().flatten() {
             assert!((0.0..=1.0).contains(&share));
         }
     }

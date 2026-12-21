@@ -322,9 +322,10 @@ each green and committed before the next:
       is unchanged, plus an `id` for buttons that share a label.
 3. [x] `Chip` draws through the kit `Toggle` (`outline()` variant); the
       builder API is unchanged, plus an `id` per chip.
-4. [ ] `Lb` → kit `Label` if a drop-in.
-5. [ ] `Sparkline` → kit chart if it maps without losing the capped
-      area fill.
+4. [x] `Lb` → kit `Label` (Styled, keeps the mono family and colour).
+5. [x] `Sparkline` → kit `AreaChart`: the polygon fill at 0.16 maps,
+      the line runs straight segments, no axes, no grid, no hover;
+      the stroke width stays the kit's own.
 
 ## View-model refactor (2026-12-21)
 
