@@ -65,6 +65,18 @@ pub struct Links {
     pub render: Arc<Mutex<Vec<i16>>>
 }
 
+impl Links {
+    /// The links a conversation starts with: idle, no barge-in, nothing
+    /// rendered yet.
+    fn idle() -> Self {
+        Self {
+            mode:   Arc::new(AtomicU8::new(IDLE)),
+            barge:  Arc::new(AtomicBool::new(false)),
+            render: Arc::new(Mutex::new(Vec::new()))
+        }
+    }
+}
+
 /// The listener handle the conversation loop holds.
 pub struct Listener {
     links:  Links,
@@ -169,11 +181,7 @@ pub fn start(
     stream
         .play()
         .map_err(|error| audio::device_error("microphone", &error))?;
-    let links = Links {
-        mode:   Arc::new(AtomicU8::new(IDLE)),
-        barge:  Arc::new(AtomicBool::new(false)),
-        render: Arc::new(Mutex::new(Vec::new()))
-    };
+    let links = Links::idle();
     let (sender, receiver) = mpsc::channel::<Event>();
     let thread_links = links.clone();
     let context = Context {
@@ -232,13 +240,7 @@ fn run(shared: &Arc<Mutex<Vec<i16>>>, rate: u32, context: Context) {
     let mut over = OverTalk::default();
     loop {
         sleep(Duration::from_millis(FRAME_MS));
-        let taken: Vec<i16> = {
-            let Ok(mut samples) = audio::lock(shared) else {
-                continue;
-            };
-            let take = (frame_samples - frame.len()).min(samples.len());
-            samples.drain(..take).collect()
-        };
+        let taken = audio::take_samples(shared, frame_samples - frame.len());
         frame.extend_from_slice(&taken);
         if frame.len() < frame_samples {
             continue;
@@ -334,14 +336,7 @@ const RECENT_FRAMES: usize = 67;
 
 #[cfg(test)]
 mod tests {
-    use std::{
-        sync::{
-            Arc, Mutex,
-            atomic::{AtomicBool, AtomicU8},
-            mpsc::channel
-        },
-        time::Duration
-    };
+    use std::{sync::mpsc::channel, time::Duration};
 
     use super::{Event, IDLE, Links, Listener, SPEAKING};
 
@@ -355,11 +350,7 @@ mod tests {
     fn a_turn_handed_over_the_channel_arrives() {
         let (sender, receiver) = channel();
         let listener = Listener {
-            links:  Links {
-                mode:   Arc::new(AtomicU8::new(IDLE)),
-                barge:  Arc::new(AtomicBool::new(false)),
-                render: Arc::new(Mutex::new(Vec::new()))
-            },
+            links:  Links::idle(),
             events: receiver
         };
         sender
@@ -380,11 +371,7 @@ mod tests {
     fn an_empty_wait_reports_no_turn() {
         let (_sender, receiver) = channel();
         let listener = Listener {
-            links:  Links {
-                mode:   Arc::new(AtomicU8::new(IDLE)),
-                barge:  Arc::new(AtomicBool::new(false)),
-                render: Arc::new(Mutex::new(Vec::new()))
-            },
+            links:  Links::idle(),
             events: receiver
         };
         assert!(

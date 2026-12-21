@@ -95,11 +95,7 @@ pub fn record_turn(
     let mut frame: Vec<i16> = Vec::with_capacity(frame_samples);
     loop {
         sleep(std::time::Duration::from_millis(FRAME_MS));
-        let taken: Vec<i16> = {
-            let mut samples = lock(&shared)?;
-            let take = (frame_samples - frame.len()).min(samples.len());
-            samples.drain(..take).collect()
-        };
+        let taken = take_samples(&shared, frame_samples - frame.len());
         pcm.extend_from_slice(&taken);
         frame.extend_from_slice(&taken);
         if frame.len() < frame_samples {
@@ -293,11 +289,7 @@ pub fn listen_during_playback(
             drop(stream);
             return Ok(None);
         }
-        let taken: Vec<i16> = {
-            let mut samples = lock(&shared)?;
-            let take = (frame_samples - frame.len()).min(samples.len());
-            samples.drain(..take).collect()
-        };
+        let taken = take_samples(&shared, frame_samples - frame.len());
         frame.extend_from_slice(&taken);
         if frame.len() < frame_samples {
             continue;
@@ -618,6 +610,15 @@ pub(crate) fn lock<T>(shared: &Mutex<T>) -> AppResult<std::sync::MutexGuard<'_, 
     shared.lock().map_err(|_| AppError::Generic {
         message: "The audio stream locked up.".to_string()
     })
+}
+
+/// Drain up to `room` samples from the shared microphone buffer.
+pub(crate) fn take_samples(shared: &Mutex<Vec<i16>>, room: usize) -> Vec<i16> {
+    let Ok(mut samples) = lock(shared) else {
+        return Vec::new();
+    };
+    let take = room.min(samples.len());
+    samples.drain(..take).collect()
 }
 
 fn device_missing(what: &str) -> AppError {
