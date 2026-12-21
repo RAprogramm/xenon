@@ -22,7 +22,9 @@ use crate::{
     config::Config,
     error::AppResult,
     http::{client_with_timeout, get},
-    registry::upstream::{UpstreamNpu, fetch_npu},
+    registry::upstream::{
+        NPU_REPO_PREFIX, UpstreamNpu, account_repos, fetch_npu, repo_card, repo_gib
+    },
     server::server_answers
 };
 
@@ -55,6 +57,10 @@ pub struct UpstreamEntry {
     pub purpose:     String,
     /// One sentence on what the model changes against the current fleet.
     pub difference:  String,
+    /// The model card the repository publishes, kept verbatim; empty when
+    /// the repository carries none.
+    #[serde(default)]
+    pub card:        String,
     /// When the entry was first seen, in seconds since the epoch.
     pub first_seen:  u64,
     /// When the analysis was last written, in seconds since the epoch.
@@ -148,7 +154,11 @@ pub async fn refresh(config: &Config, now: u64) -> AppResult<RefreshReport> {
     let client = client_with_timeout(super::page_timeout())?;
     let live = fetch_npu(&client).await?;
     let previous = base();
-    let (mut entries, fresh_names) = merge(&previous, &live, now);
+    let (mut entries, mut fresh_names) = merge(&previous, &live, now);
+    let added = fold_account(&client, &mut entries, &previous, now).await;
+    fresh_names.extend(added);
+    enrich_cards(&client, &mut entries).await;
+    entries.sort_by(|a, b| a.name.cmp(&b.name));
     let analyzed = if fresh_names.is_empty() {
         false
     } else {
@@ -170,6 +180,80 @@ pub async fn refresh(config: &Config, now: u64) -> AppResult<RefreshReport> {
         new: fresh_names,
         analyzed
     })
+}
+
+/// Fold the account repositories the NPU read does not cover into the
+/// entries: the big chat models with their size and their model card.
+///
+/// A repository the base already stores keeps its size, its card, and its
+/// analysis — only the names that are new cost a read. The names that
+/// appeared come back for the report.
+async fn fold_account(
+    client: &reqwest::Client,
+    entries: &mut Vec<UpstreamEntry>,
+    previous: &UpstreamBase,
+    now: u64
+) -> Vec<String> {
+    let Ok(repos) = account_repos(client).await else {
+        return Vec::new();
+    };
+    let mut added = Vec::new();
+    for repo in uncovered(&repos, entries) {
+        if let Some(entry) = previous.entries.iter().find(|entry| entry.name == repo) {
+            entries.push(entry.clone());
+            continue;
+        }
+        let gib = repo_gib(client, &format!("peonist-ai/{repo}"))
+            .await
+            .unwrap_or(0.0);
+        added.push(repo.clone());
+        entries.push(UpstreamEntry {
+            name: repo.clone(),
+            repository: format!("peonist-ai/{repo}"),
+            gib,
+            known: false,
+            category: String::new(),
+            purpose: String::new(),
+            difference: String::new(),
+            card: String::new(),
+            first_seen: now,
+            analyzed_at: 0
+        });
+    }
+    added
+}
+
+/// Give every entry the model card its repository publishes, when it has
+/// none yet — the NPU read stores names and sizes only, and the cards fill
+/// in here for all of them, big and small.
+async fn enrich_cards(client: &reqwest::Client, entries: &mut [UpstreamEntry]) {
+    for entry in entries.iter_mut() {
+        if !entry.card.is_empty() || entry.repository.is_empty() {
+            continue;
+        }
+        entry.card = repo_card(client, &entry.repository)
+            .await
+            .unwrap_or_default();
+    }
+}
+
+/// The account repositories the entries do not already cover, by the name
+/// an entry carries.
+///
+/// An NPU repository answers as its bare name (`halogen-npu-d1-2b` is the
+/// entry `d1-2b`), so the NPU read and this fold never overlap.
+fn uncovered(repos: &[String], entries: &[UpstreamEntry]) -> Vec<String> {
+    repos
+        .iter()
+        .filter_map(|repo| repo.strip_prefix("peonist-ai/"))
+        .filter(|short| {
+            let bare = short.strip_prefix(NPU_REPO_PREFIX).unwrap_or(short);
+            !entries
+                .iter()
+                .any(|entry| entry.name == *short || entry.name == bare)
+        })
+        .map(str::to_string)
+        .collect()
 }
 
 /// Refresh the stored research when the settings keep it on and the facts
@@ -223,6 +307,7 @@ fn merge(
                 category:    String::new(),
                 purpose:     String::new(),
                 difference:  String::new(),
+                card:        String::new(),
                 first_seen:  now,
                 analyzed_at: 0
             });
@@ -484,6 +569,9 @@ fn render(base: &UpstreamBase) -> String {
         if !entry.difference.is_empty() {
             let _ = writeln!(text, "- difference: {}", entry.difference);
         }
+        if !entry.card.is_empty() {
+            let _ = write!(text, "\n{}\n", entry.card.trim_end());
+        }
         let _ = writeln!(
             text,
             "- first seen: {} ({})",
@@ -556,6 +644,7 @@ mod tests {
                 category:    "decide".to_string(),
                 purpose:     "routes tasks".to_string(),
                 difference:  String::new(),
+                card:        String::new(),
                 first_seen:  100,
                 analyzed_at: 100
             }]
@@ -604,6 +693,7 @@ mod tests {
             category:    String::new(),
             purpose:     String::new(),
             difference:  String::new(),
+            card:        String::new(),
             first_seen:  10,
             analyzed_at: 0
         }];
@@ -632,6 +722,7 @@ mod tests {
                 category:    "vision".to_string(),
                 purpose:     "sees images".to_string(),
                 difference:  "no current model sees".to_string(),
+                card:        "# Halogen NPU D1\n\nSees images.".to_string(),
                 first_seen:  1_767_225_600,
                 analyzed_at: 1_767_225_600
             }]
@@ -643,6 +734,44 @@ mod tests {
         assert!(text.contains("- category: vision"));
         assert!(text.contains("- difference: no current model sees"));
         assert!(text.contains("- analysis updated: "));
+        assert!(
+            text.contains("Sees images."),
+            "the model card rides the research file: {text}"
+        );
+    }
+
+    fn bare_entry(name: &str) -> UpstreamEntry {
+        UpstreamEntry {
+            name:        name.to_string(),
+            repository:  format!("peonist-ai/{name}"),
+            gib:         1.9,
+            known:       false,
+            category:    String::new(),
+            purpose:     String::new(),
+            difference:  String::new(),
+            card:        String::new(),
+            first_seen:  0,
+            analyzed_at: 0
+        }
+    }
+
+    #[test]
+    fn the_uncovered_filter_sees_past_the_npu_prefix() {
+        let entries = vec![bare_entry("d1-2b"), bare_entry("halogen-spotter-0.6b")];
+        let repos = vec![
+            "peonist-ai/halogen-npu-d1-2b".to_string(),
+            "peonist-ai/halogen-spotter-0.6b".to_string(),
+            "peonist-ai/halogen-qwen3.8-27b-ht4".to_string(),
+        ];
+        let uncovered = uncovered(&repos, &entries);
+        assert_eq!(uncovered, vec!["halogen-qwen3.8-27b-ht4".to_string()]);
+    }
+
+    #[test]
+    fn a_stored_base_without_cards_still_loads() {
+        let stored = r#"{"fetched_at":100,"entries":[{"name":"d1-2b","repository":"peonist-ai/halogen-npu-d1-2b","gib":1.9,"known":false,"category":"vision","purpose":"sees","difference":"","first_seen":100,"analyzed_at":100}]}"#;
+        let base: UpstreamBase = serde_json::from_str(stored).expect("the old shape loads");
+        assert_eq!(base.entries[0].card, "");
     }
 
     fn config_with(upstream: Option<bool>) -> Config {

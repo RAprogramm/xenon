@@ -17,7 +17,7 @@ use crate::{error::AppResult, weights::gibibytes_f64};
 const HF_API: &str = "https://huggingface.co/api/models";
 
 /// The prefix the NPU repositories carry.
-const NPU_REPO_PREFIX: &str = "halogen-npu-";
+pub const NPU_REPO_PREFIX: &str = "halogen-npu-";
 
 /// One NPU model the upstream serves, read at refresh time.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -111,8 +111,57 @@ fn parse_doc(text: &str) -> Vec<UpstreamNpu> {
     models
 }
 
+/// Every repository of the account, big and small, as `peonist-ai/<name>`.
+///
+/// # Errors
+///
+/// Returns an error when the account listing cannot be read.
+pub async fn account_repos(client: &reqwest::Client) -> AppResult<Vec<String>> {
+    let account: Vec<serde_json::Value> = client
+        .get(format!("{HF_API}?author=peonist-ai&limit=100"))
+        .send()
+        .await?
+        .json()
+        .await?;
+    Ok(account
+        .iter()
+        .filter_map(|entry| entry.get("modelId").and_then(|value| value.as_str()))
+        .filter(|repo| repo.starts_with("peonist-ai/"))
+        .map(str::to_string)
+        .collect())
+}
+
+/// The disk size of one repository, in GiB.
+///
+/// # Errors
+///
+/// Returns an error when the file listing cannot be read.
+pub async fn repo_gib(client: &reqwest::Client, repo: &str) -> AppResult<f64> {
+    let files = fetch_files(client, repo).await?;
+    Ok(files_gib(&files))
+}
+
+/// The model card of one repository: its README, empty when it has none.
+///
+/// # Errors
+///
+/// Returns an error when the card cannot be read for a reason other than
+/// its absence.
+pub async fn repo_card(client: &reqwest::Client, repo: &str) -> AppResult<String> {
+    let response = client
+        .get(format!(
+            "https://huggingface.co/{repo}/resolve/main/README.md"
+        ))
+        .send()
+        .await?;
+    if !response.status().is_success() {
+        return Ok(String::new());
+    }
+    Ok(response.text().await?)
+}
+
 /// The file listing of one repository.
-async fn fetch_files(client: &reqwest::Client, repo: &str) -> AppResult<Vec<UpstreamFile>> {
+pub async fn fetch_files(client: &reqwest::Client, repo: &str) -> AppResult<Vec<UpstreamFile>> {
     let payload: serde_json::Value = client
         .get(format!("{HF_API}/{repo}?blobs=true"))
         .send()
