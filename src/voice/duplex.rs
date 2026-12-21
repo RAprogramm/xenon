@@ -26,8 +26,6 @@ use std::{
     time::Duration
 };
 
-use cpal::traits::{DeviceTrait, StreamTrait};
-
 use crate::{
     cli::output::warn,
     error::{AppError, AppResult},
@@ -153,34 +151,7 @@ pub fn start(
     min_record_ms: u64,
     end_silence_ms: u64
 ) -> AppResult<Listener> {
-    let config = device
-        .default_input_config()
-        .map_err(|error| audio::device_error("microphone", &error))?;
-    let rate = config.sample_rate();
-    let channels = usize::from(config.channels());
-    let shared: Arc<Mutex<Vec<i16>>> = Arc::new(Mutex::new(Vec::new()));
-    let stream_shared = Arc::clone(&shared);
-    let stream = device
-        .build_input_stream(
-            cpal::StreamConfig {
-                channels:    config.channels(),
-                sample_rate: rate,
-                buffer_size: cpal::BufferSize::Default
-            },
-            move |data: &[i16], _: &cpal::InputCallbackInfo| {
-                if let Ok(mut samples) = stream_shared.lock() {
-                    samples.extend(audio::downmix(data, channels));
-                }
-            },
-            move |error| {
-                warn(&format!("The microphone skipped a stretch: {error}"));
-            },
-            None
-        )
-        .map_err(|error| audio::device_error("microphone", &error))?;
-    stream
-        .play()
-        .map_err(|error| audio::device_error("microphone", &error))?;
+    let (rate, stream, shared) = audio::open_microphone(device)?;
     let links = Links::idle();
     let (sender, receiver) = mpsc::channel::<Event>();
     let thread_links = links.clone();
@@ -193,6 +164,7 @@ pub fn start(
     std::thread::Builder::new()
         .name("xenon-voice-listener".to_string())
         .spawn(move || {
+            let _stream = stream;
             run(&shared, rate, context);
         })
         .map_err(|error| AppError::Generic {

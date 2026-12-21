@@ -485,7 +485,7 @@ fn input_device() -> AppResult<cpal::Device> {
 ///
 /// Returns an error when the host has no input device or the device
 /// refuses the stream.
-fn open_microphone(device: &cpal::Device) -> AppResult<MicFeed> {
+pub(crate) fn open_microphone(device: &cpal::Device) -> AppResult<MicFeed> {
     let config = device
         .default_input_config()
         .map_err(|error| device_error("microphone", &error))?;

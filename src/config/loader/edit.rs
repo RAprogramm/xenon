@@ -118,15 +118,21 @@ mod tests {
 
     use super::{super::read::load_config, *};
 
+    /// A config file with the bind host seeded, in a folder of its own.
+    fn seeded_file() -> (tempfile::TempDir, NamedTempFile) {
+        let dir = tempfile::TempDir::new().unwrap();
+        let mut file = NamedTempFile::new_in(dir.path()).unwrap();
+        writeln!(file, "BIND_HOST=127.0.0.1").unwrap();
+        (dir, file)
+    }
+
     /// # Notes
     ///
     /// - the backup lands beside the file, so the file lives in a folder of its
     ///   own
     #[test]
     fn test_rewrite_config_key() {
-        let dir = tempfile::TempDir::new().unwrap();
-        let mut file = NamedTempFile::new_in(dir.path()).unwrap();
-        writeln!(file, "BIND_HOST=127.0.0.1").unwrap();
+        let (_dir, mut file) = seeded_file();
         writeln!(file, "PORT=8731").unwrap();
         file.flush().unwrap();
         let backup = rewrite_config_key(file.path(), "PORT", "9999").unwrap();
@@ -137,9 +143,7 @@ mod tests {
 
     #[test]
     fn test_rewrite_config_key_replaces_a_lowercase_line_in_place() {
-        let dir = tempfile::TempDir::new().unwrap();
-        let mut file = NamedTempFile::new_in(dir.path()).unwrap();
-        writeln!(file, "BIND_HOST=127.0.0.1").unwrap();
+        let (_dir, mut file) = seeded_file();
         writeln!(file, "halogen_npu_models=old-a,old-b").unwrap();
         file.flush().unwrap();
         rewrite_config_key(file.path(), "halogen_npu_models", "new-a").unwrap();
