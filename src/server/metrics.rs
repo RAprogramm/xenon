@@ -16,7 +16,7 @@ use std::{
 use serde::{Deserialize, Serialize};
 
 use super::status::output::StatusOutput;
-use crate::server::paths::metrics_file;
+use crate::{server::paths::metrics_file, time::now_secs};
 
 /// The samples the journal keeps, in seconds.
 const RETENTION_SECS: u64 = 7 * 24 * 60 * 60;
@@ -131,13 +131,6 @@ fn read_samples(path: &Path) -> Vec<Sample> {
         .lines()
         .filter_map(|line| serde_json::from_str(line).ok())
         .collect()
-}
-
-/// The seconds since the Unix epoch.
-fn now_secs() -> u64 {
-    std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map_or(0, |moment| moment.as_secs())
 }
 
 #[cfg(test)]

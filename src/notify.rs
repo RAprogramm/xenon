@@ -12,13 +12,15 @@
 use std::{
     collections::hash_map::DefaultHasher,
     hash::{Hash, Hasher},
-    sync::OnceLock,
-    time::{SystemTime, UNIX_EPOCH}
+    sync::OnceLock
 };
 
-use crate::config::{
-    Config, source_path,
-    state::{notified_error, set_notified_error}
+use crate::{
+    config::{
+        Config, source_path,
+        state::{notified_error, set_notified_error}
+    },
+    time::now_secs
 };
 
 /// The app name the notices carry.
@@ -99,13 +101,6 @@ fn message_hash(message: &str) -> String {
     let mut hasher = DefaultHasher::new();
     message.hash(&mut hasher);
     format!("{:x}", hasher.finish())
-}
-
-/// Seconds since the Unix epoch.
-fn now_secs() -> u64 {
-    SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map_or(0, |duration| duration.as_secs())
 }
 
 #[cfg(test)]

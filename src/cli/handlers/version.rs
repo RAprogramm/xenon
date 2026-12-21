@@ -39,7 +39,7 @@ pub async fn run() -> AppResult<()> {
     let cached = upstream::current();
     let upstream_latest = cached.latest_stable_version();
     let check_age = upstream::load_cache().map(|cache| {
-        let minutes = upstream::now_secs().saturating_sub(cache.fetched_at) / 60;
+        let minutes = crate::time::now_secs().saturating_sub(cache.fetched_at) / 60;
         ago_text(minutes)
     });
     let pinned = config.as_ref().and_then(|config| {

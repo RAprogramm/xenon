@@ -34,5 +34,6 @@ pub mod setup;
 pub mod size;
 pub mod system;
 pub mod testing;
+pub mod time;
 pub mod voice;
 pub mod weights;

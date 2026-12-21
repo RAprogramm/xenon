@@ -19,7 +19,8 @@ use std::{
 use crate::{
     error::{AppError, AppResult},
     registry::models::ModelKey,
-    server::paths::log_dir
+    server::paths::log_dir,
+    time::now_secs
 };
 
 /// The failures within the window that trip the guard.
@@ -37,14 +38,6 @@ fn guard_file() -> PathBuf {
 #[must_use]
 fn bypassed(value: Option<&str>) -> bool {
     value == Some("1")
-}
-
-/// The seconds since the Unix epoch.
-#[must_use]
-fn now_secs() -> u64 {
-    std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map_or(0, |moment| moment.as_secs())
 }
 
 /// Refuse the start while the model fails too often.

@@ -401,16 +401,7 @@ impl FleetServer {
         Parameters(request): Parameters<DocsRequest>
     ) -> Result<CallToolResult, rmcp::ErrorData> {
         if let Some(query) = request.query {
-            let found = knowledge::search(&query);
-            let body = if found.is_empty() {
-                format!("Nothing matches {query:?} in the knowledge base.")
-            } else {
-                found
-                    .into_iter()
-                    .map(|(file, lines)| format!("== {file} ==\n{lines}"))
-                    .collect::<Vec<_>>()
-                    .join("\n\n")
-            };
+            let body = knowledge::search_answer(&query);
             return Ok(CallToolResult::success(vec![ContentBlock::text(body)]));
         }
         if let Some(page) = request.page {

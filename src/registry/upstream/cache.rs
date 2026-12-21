@@ -7,15 +7,15 @@ use std::{
     collections::BTreeMap,
     fs::{create_dir_all, read_to_string, write},
     path::PathBuf,
-    sync::{OnceLock, RwLock},
-    time::{SystemTime, UNIX_EPOCH}
+    sync::{OnceLock, RwLock}
 };
 
 use super::model::{IMAGE_REPOSITORY, UpstreamImage, UpstreamModel, UpstreamRegistry};
 use crate::{
     cli::output::warn,
     error::{AppError, AppResult},
-    paths::cache_dir
+    paths::cache_dir,
+    time::now_secs
 };
 
 /// How long a cached answer stays fresh.
@@ -151,14 +151,6 @@ pub fn save_cache(registry: &UpstreamRegistry) -> AppResult<()> {
     let json = serde_json::to_string_pretty(registry)?;
     write(path, json)?;
     Ok(())
-}
-
-/// Current time in seconds since the Unix epoch.
-#[must_use]
-pub fn now_secs() -> u64 {
-    SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map_or(0, |duration| duration.as_secs())
 }
 
 #[cfg(test)]

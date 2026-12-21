@@ -336,16 +336,7 @@ async fn execute(
 /// The knowledge base answer: search, read, or list.
 fn docs_text(query: Option<&str>, page: Option<&str>) -> String {
     if let Some(query) = query {
-        let found = knowledge::search(query);
-        return if found.is_empty() {
-            format!("Nothing matches {query:?} in the knowledge base.")
-        } else {
-            found
-                .into_iter()
-                .map(|(file, lines)| format!("== {file} ==\n{lines}"))
-                .collect::<Vec<_>>()
-                .join("\n\n")
-        };
+        return knowledge::search_answer(query);
     }
     if let Some(page) = page {
         return knowledge::read_page(page).unwrap_or_else(|error| error.to_string());

@@ -11,7 +11,7 @@ use std::{
 };
 
 use super::{
-    cache::{fresh_cache, has_cache, load_cache, needs_refresh, now_secs, save_cache, store},
+    cache::{fresh_cache, has_cache, load_cache, needs_refresh, save_cache, store},
     docs::{
         DOCS_ROOT, MODEL_PAGES, find_checkpoint, find_context, find_hf_repo, find_image_tag,
         find_preview_suffix, find_serve_model
@@ -25,7 +25,8 @@ use super::{
 };
 use crate::{
     cli::output::warn,
-    error::{AppError, AppResult}
+    error::{AppError, AppResult},
+    time::now_secs
 };
 
 /// Root of the Hugging Face model API.

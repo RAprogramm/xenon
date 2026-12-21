@@ -184,6 +184,21 @@ pub fn search(query: &str) -> Vec<(String, String)> {
     found
 }
 
+/// The knowledge base answer to a query: the matching lines per page, or
+/// the note that nothing matches.
+#[must_use]
+pub fn search_answer(query: &str) -> String {
+    let found = search(query);
+    if found.is_empty() {
+        return format!("Nothing matches {query:?} in the knowledge base.");
+    }
+    found
+        .into_iter()
+        .map(|(file, lines)| format!("== {file} ==\n{lines}"))
+        .collect::<Vec<_>>()
+        .join("\n\n")
+}
+
 /// Fetch a text resource over HTTP.
 async fn fetch_text(url: &str) -> AppResult<String> {
     let client = client_with_timeout(PAGE_TIMEOUT)?;
