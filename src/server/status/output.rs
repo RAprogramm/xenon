@@ -4,7 +4,8 @@
 //! The status answer the CLI builds and prints.
 
 use super::query::{
-    container_memory, container_status, query_health, query_metrics, query_slots, search_status
+    MetricsResponse, container_memory, container_status, query_health, query_metrics, query_slots,
+    search_status
 };
 use crate::{
     config::{Config, images::image_version_local},
@@ -56,21 +57,10 @@ pub struct StatusOutput {
     pub slots:                  Option<u32>,
     pub in_flight:              Option<u32>,
     pub queued:                 Option<u32>,
-    pub decode_tok_s:           Option<f64>,
-    pub prompt_tok_s:           Option<f64>,
-    pub prompt_tokens_total:    Option<f64>,
-    pub generated_tokens_total: Option<f64>,
-    pub decode_seconds_total:   Option<f64>,
-    pub prompt_seconds_total:   Option<f64>,
-    pub requests_total:         Option<u64>,
-    pub busy_for_s:             Option<f64>,
+    pub metrics:                MetricsResponse,
     pub drafter:                Option<String>,
-    pub draft_tokens_total:     Option<f64>,
-    pub draft_accepted_total:   Option<f64>,
-    pub compact_total:          Option<u64>,
     pub kv_cache_type:          Option<String>,
     pub kv_pool_positions:      Option<u64>,
-    pub kv_used_positions:      Option<u64>,
     pub npu_sidecars:           Vec<String>,
     pub weights_freshness:      Option<String>,
     pub update_hint:            Option<String>,
@@ -108,21 +98,10 @@ impl StatusOutput {
             slots: None,
             in_flight: None,
             queued: None,
-            decode_tok_s: None,
-            prompt_tok_s: None,
-            prompt_tokens_total: None,
-            generated_tokens_total: None,
-            decode_seconds_total: None,
-            prompt_seconds_total: None,
-            requests_total: None,
-            busy_for_s: None,
+            metrics: MetricsResponse::default(),
             drafter: None,
-            draft_tokens_total: None,
-            draft_accepted_total: None,
-            compact_total: None,
             kv_cache_type: None,
             kv_pool_positions: None,
-            kv_used_positions: None,
             npu_sidecars: Vec::new(),
             weights_freshness: None,
             update_hint: None,
@@ -211,21 +190,10 @@ async fn running_status(
     output.slots = health.slots;
     output.in_flight = health.in_flight;
     output.queued = health.queued;
-    output.decode_tok_s = metrics.decode_tok_s;
-    output.prompt_tok_s = metrics.prompt_tok_s;
-    output.prompt_tokens_total = metrics.prompt_tokens_total;
-    output.generated_tokens_total = metrics.generated_tokens_total;
-    output.decode_seconds_total = metrics.decode_seconds_total;
-    output.prompt_seconds_total = metrics.prompt_seconds_total;
-    output.requests_total = metrics.requests_total;
-    output.busy_for_s = metrics.busy_for_s;
+    output.metrics = metrics;
     output.drafter = health.drafter;
-    output.draft_tokens_total = metrics.draft_tokens_total;
-    output.draft_accepted_total = metrics.draft_accepted_total;
-    output.compact_total = metrics.compact_total;
     output.kv_cache_type = health.kv_cache_type;
     output.kv_pool_positions = health.kv_pool_positions;
-    output.kv_used_positions = metrics.kv_used_positions;
     output.npu_sidecars = sidecars;
     output.weights_freshness = freshness_for(config, key, &model_dir(key, config))?;
     Ok(output)

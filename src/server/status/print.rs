@@ -210,7 +210,7 @@ impl StatusOutput {
     /// The decode speed the engine reports since its start, with the trend
     /// against the journal when the history has one.
     fn decode_line(&self, colors: &ColorScheme) -> Option<String> {
-        let tok_s = self.decode_tok_s?;
+        let tok_s = self.metrics.decode_tok_s?;
         let mut text = format!("{tok_s:.1} tok/s average");
         if let Some(trend) = crate::server::metrics::trend(self) {
             text.push_str(" · ");
@@ -222,9 +222,9 @@ impl StatusOutput {
     /// The prompt and generated counters with the prefill speed.
     fn served_line(&self, colors: &ColorScheme) -> Option<String> {
         let (prompt_tok_s, prompt_total, gen_total) = (
-            self.prompt_tok_s?,
-            self.prompt_tokens_total?,
-            self.generated_tokens_total?
+            self.metrics.prompt_tok_s?,
+            self.metrics.prompt_tokens_total?,
+            self.metrics.generated_tokens_total?
         );
         Some(format!(
             "{} {} prompt at {:.0} tok/s · {} generated",
@@ -239,7 +239,7 @@ impl StatusOutput {
     fn kv_cache_line(&self, colors: &ColorScheme) -> Option<String> {
         let kv_type = self.kv_cache_type.as_deref()?;
         let pool = self.kv_pool_positions?;
-        let Some(used) = self.kv_used_positions else {
+        let Some(used) = self.metrics.kv_used_positions else {
             let text = format!("{kv_type} · pool {} positions", fmt_num(pool));
             return Some(format!("{} {text}", colors.colorize("green", MARKER_OK)));
         };
@@ -259,10 +259,10 @@ impl StatusOutput {
 
     /// The counters the short report leaves out.
     fn push_detailed_fields(&self) {
-        if let Some(total) = self.prompt_tokens_total {
+        if let Some(total) = self.metrics.prompt_tokens_total {
             field("Prompt", &format!("{} tokens", fmt_count(total)));
         }
-        if let Some(total) = self.generated_tokens_total {
+        if let Some(total) = self.metrics.generated_tokens_total {
             field("Generated", &format!("{} tokens", fmt_count(total)));
         }
         if !self.npu_sidecars.is_empty() {

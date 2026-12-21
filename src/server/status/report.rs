@@ -317,19 +317,19 @@ impl StatusOutput {
             slots:                  self.slots,
             in_flight:              self.in_flight,
             queued:                 self.queued,
-            decode_tok_s:           self.decode_tok_s,
-            prompt_tok_s:           self.prompt_tok_s,
-            prompt_tokens_total:    self.prompt_tokens_total,
-            generated_tokens_total: self.generated_tokens_total,
-            requests_total:         self.requests_total,
-            busy_for_seconds:       self.busy_for_s,
+            decode_tok_s:           self.metrics.decode_tok_s,
+            prompt_tok_s:           self.metrics.prompt_tok_s,
+            prompt_tokens_total:    self.metrics.prompt_tokens_total,
+            generated_tokens_total: self.metrics.generated_tokens_total,
+            requests_total:         self.metrics.requests_total,
+            busy_for_seconds:       self.metrics.busy_for_s,
             drafter:                self.drafter.clone(),
-            draft_tokens_total:     self.draft_tokens_total,
-            draft_accepted_total:   self.draft_accepted_total,
-            compact_total:          self.compact_total,
+            draft_tokens_total:     self.metrics.draft_tokens_total,
+            draft_accepted_total:   self.metrics.draft_accepted_total,
+            compact_total:          self.metrics.compact_total,
             kv_cache_type:          self.kv_cache_type.clone(),
             kv_pool_positions:      self.kv_pool_positions,
-            kv_used_positions:      self.kv_used_positions,
+            kv_used_positions:      self.metrics.kv_used_positions,
             update:                 UpdateReport {
                 up_to_date:          self.update_hint.is_none(),
                 hint:                self.update_hint.clone(),
@@ -346,7 +346,7 @@ impl StatusOutput {
     /// The KV cache fill level in percent, when both numbers are known.
     #[must_use]
     pub fn kv_percent(&self) -> Option<u64> {
-        let used = self.kv_used_positions?;
+        let used = self.metrics.kv_used_positions?;
         let pool = self.kv_pool_positions?;
         Some(used.saturating_mul(100).checked_div(pool).unwrap_or(0))
     }

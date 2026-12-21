@@ -6,7 +6,7 @@
 
 pub mod output;
 mod print;
-mod query;
+pub(crate) mod query;
 mod report;
 mod text;
 pub use output::{SearchStatus, StatusOutput, server_status};

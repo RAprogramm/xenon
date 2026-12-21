@@ -61,13 +61,13 @@ pub fn trend(output: &StatusOutput) -> Option<String> {
 ///
 /// Returns an error when the file cannot be written.
 pub fn record_at(path: &Path, output: &StatusOutput, now: u64) -> std::io::Result<()> {
-    if output.decode_tok_s.is_none() {
+    if output.metrics.decode_tok_s.is_none() {
         return Ok(());
     }
     let sample = Sample {
         ts:           now,
-        decode_tok_s: output.decode_tok_s,
-        prompt_tok_s: output.prompt_tok_s,
+        decode_tok_s: output.metrics.decode_tok_s,
+        prompt_tok_s: output.metrics.prompt_tok_s,
         in_flight:    output.in_flight,
         queued:       output.queued,
         kv_used:      output.context_used_positions,
@@ -91,7 +91,7 @@ pub fn record_at(path: &Path, output: &StatusOutput, now: u64) -> std::io::Resul
 /// previous days. `None` when either side is missing.
 #[must_use]
 pub fn trend_at(path: &Path, output: &StatusOutput, now: u64) -> Option<String> {
-    let current = output.decode_tok_s?;
+    let current = output.metrics.decode_tok_s?;
     let past: Vec<f64> = read_samples(path)
         .into_iter()
         .filter(|sample| {
@@ -136,6 +136,7 @@ fn read_samples(path: &Path) -> Vec<Sample> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::server::status::query::MetricsResponse;
 
     /// A journal of its own, in a directory that goes away with the test.
     fn journal_path(tag: &str) -> (tempfile::TempDir, std::path::PathBuf) {
@@ -149,7 +150,10 @@ mod tests {
 
     fn output_with(decode: f64) -> StatusOutput {
         StatusOutput {
-            decode_tok_s: Some(decode),
+            metrics: MetricsResponse {
+                decode_tok_s: Some(decode),
+                ..MetricsResponse::default()
+            },
             ..StatusOutput::default()
         }
     }
@@ -158,7 +162,10 @@ mod tests {
     fn a_status_without_decode_is_not_recorded() {
         let (_dir, path) = journal_path("empty");
         let output = StatusOutput {
-            decode_tok_s: None,
+            metrics: MetricsResponse {
+                decode_tok_s: None,
+                ..MetricsResponse::default()
+            },
             ..StatusOutput::default()
         };
         record_at(&path, &output, 1_000).expect("record");

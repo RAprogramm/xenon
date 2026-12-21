@@ -102,7 +102,7 @@ pub async fn query_slots(client: &Client, port: u16, api_key: &str) -> AppResult
     Ok(busiest)
 }
 
-#[derive(Debug, Default)]
+#[derive(Debug, Clone, Default)]
 pub struct MetricsResponse {
     pub decode_tok_s:           Option<f64>,
     pub prompt_tok_s:           Option<f64>,

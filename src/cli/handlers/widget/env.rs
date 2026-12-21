@@ -304,42 +304,50 @@ fn status_env(
         &mut out,
         "DECODE_AVG_TOK_S",
         &decimal(average(
-            status.generated_tokens_total,
-            status.decode_seconds_total
+            status.metrics.generated_tokens_total,
+            status.metrics.decode_seconds_total
         ))
     );
     put(
         &mut out,
         "PROMPT_AVG_TOK_S",
         &decimal(average(
-            status.prompt_tokens_total,
-            status.prompt_seconds_total
+            status.metrics.prompt_tokens_total,
+            status.metrics.prompt_seconds_total
         ))
     );
     put(
         &mut out,
         "GENERATED",
-        &show(status.generated_tokens_total.as_ref())
+        &show(status.metrics.generated_tokens_total.as_ref())
     );
-    put(&mut out, "REQUESTS", &show(status.requests_total.as_ref()));
-    put(&mut out, "BUSY_FOR", &decimal(status.busy_for_s));
+    put(
+        &mut out,
+        "REQUESTS",
+        &show(status.metrics.requests_total.as_ref())
+    );
+    put(&mut out, "BUSY_FOR", &decimal(status.metrics.busy_for_s));
     put(&mut out, "DRAFTER", &show(status.drafter.as_ref()));
     put(
         &mut out,
         "DRAFT_TOTAL",
-        &show(status.draft_tokens_total.as_ref())
+        &show(status.metrics.draft_tokens_total.as_ref())
     );
     put(
         &mut out,
         "DRAFT_ACCEPTED",
-        &show(status.draft_accepted_total.as_ref())
+        &show(status.metrics.draft_accepted_total.as_ref())
     );
-    put(&mut out, "COMPACT", &show(status.compact_total.as_ref()));
+    put(
+        &mut out,
+        "COMPACT",
+        &show(status.metrics.compact_total.as_ref())
+    );
     put(&mut out, "COMPACT_MS", compact_ms);
     put(
         &mut out,
         "KV_USED",
-        &show(status.kv_used_positions.as_ref())
+        &show(status.metrics.kv_used_positions.as_ref())
     );
     put(
         &mut out,
@@ -378,37 +386,38 @@ fn decimal(value: Option<f64>) -> String {
 /// until two refreshes hold a window, and empty after a restart resets the
 /// counters. Along with them, the moment of the newest KV compaction.
 fn current_rates(status: &server::status::StatusOutput) -> AppResult<(String, String, String)> {
-    let decode_tokens = status.generated_tokens_total;
-    let prompt_tokens = status.prompt_tokens_total;
+    let decode_tokens = status.metrics.generated_tokens_total;
+    let prompt_tokens = status.metrics.prompt_tokens_total;
     let dir = server::widget_dir();
     let previous = read_to_string(dir.join("rate.env")).unwrap_or_default();
     let previous = rates::rates_of(&previous);
     let decode = rates::rate_since(
         decode_tokens,
-        status.decode_seconds_total,
+        status.metrics.decode_seconds_total,
         rates::number_of(&previous, "DECODE_TOKENS"),
         rates::number_of(&previous, "DECODE_SECONDS")
     );
     let prompt = rates::prompt_window(
         prompt_tokens,
-        status.prompt_seconds_total,
+        status.metrics.prompt_seconds_total,
         rates::number_of(&previous, "PROMPT_TOKENS"),
         rates::number_of(&previous, "PROMPT_SECONDS"),
         rates::number_of(&previous, "PROMPT_RATE")
     );
-    let (compact_total, compact_ms) = compact_counters(status.compact_total, &previous, now_ms());
+    let (compact_total, compact_ms) =
+        compact_counters(status.metrics.compact_total, &previous, now_ms());
     let mut sample = String::new();
     put(&mut sample, "DECODE_TOKENS", &show(decode_tokens.as_ref()));
     put(
         &mut sample,
         "DECODE_SECONDS",
-        &show(status.decode_seconds_total.as_ref())
+        &show(status.metrics.decode_seconds_total.as_ref())
     );
     put(&mut sample, "PROMPT_TOKENS", &show(prompt_tokens.as_ref()));
     put(
         &mut sample,
         "PROMPT_SECONDS",
-        &show(status.prompt_seconds_total.as_ref())
+        &show(status.metrics.prompt_seconds_total.as_ref())
     );
     put(&mut sample, "PROMPT_RATE", &decimal(prompt));
     put(&mut sample, "COMPACT_TOTAL", &compact_total);
