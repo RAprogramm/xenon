@@ -184,6 +184,32 @@ mod tests {
     }
 
     #[test]
+    fn a_loud_window_moves_the_state_and_stays_in_range() {
+        let mut silero = Silero::new().expect("the model loads");
+        silero
+            .speech_probability(&vec![0.0; WINDOW], SAMPLE_RATE)
+            .expect("a quiet window runs");
+        let loud: Vec<f32> = (0..WINDOW)
+            .map(|index| if index % 2 == 0 { 0.4 } else { -0.4 })
+            .collect();
+        let probability = silero
+            .speech_probability(&loud, SAMPLE_RATE)
+            .expect("a loud window runs");
+        assert!(
+            (0.0..=1.0).contains(&probability),
+            "the verdict left the range: {probability}"
+        );
+        assert!(
+            silero.state.iter().any(|value| *value != 0.0),
+            "the model carried no state after a loud window"
+        );
+        assert!(
+            silero.context.iter().any(|value| *value != 0.0),
+            "the context carried no audio from the window"
+        );
+    }
+
+    #[test]
     fn a_window_of_the_wrong_shape_is_refused() {
         let mut silero = Silero::new().expect("the model loads");
         assert!(silero.speech_probability(&[0.0; 100], SAMPLE_RATE).is_err());
