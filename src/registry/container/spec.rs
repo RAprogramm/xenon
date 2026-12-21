@@ -321,6 +321,23 @@ impl ContainerSpec {
         }
         Self::push_host_path_mounts(config, &mut env, &mut volumes);
         Self::check_kv8_composable_conflict(&env, kv8)?;
+        Self::assemble(config, gpu, publish, env, volumes, devices, false)
+    }
+
+    /// Assemble the specification every container run shares.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the configuration lacks the image.
+    fn assemble(
+        config: &Config,
+        gpu: GpuArgs,
+        publish: PublishArgs,
+        env: Vec<(String, String)>,
+        volumes: Vec<VolumeSpec>,
+        devices: Vec<String>,
+        detach: bool
+    ) -> AppResult<Self> {
         Ok(Self {
             name: MAIN_CONTAINER.to_string(),
             image: config.configured_image()?,
@@ -331,7 +348,7 @@ impl ContainerSpec {
             devices,
             extra_args: Vec::new(),
             rm: true,
-            detach: false,
+            detach,
             log_driver: None,
             log_path: None
         })
@@ -476,20 +493,10 @@ impl ContainerSpec {
             Self::push_npu_mount(&mut volumes, &dir);
         }
         Self::push_host_path_mounts(config, &mut env, &mut volumes);
-        Ok(Self {
-            name: MAIN_CONTAINER.to_string(),
-            image: config.configured_image()?,
-            gpu_args: gpu,
-            publish_args: publish,
-            env,
-            volumes,
-            devices,
-            extra_args: Vec::new(),
-            rm: true,
-            detach: true,
-            log_driver: Some("k8s-file".to_string()),
-            log_path: Some(log_path)
-        })
+        let mut spec = Self::assemble(config, gpu, publish, env, volumes, devices, true)?;
+        spec.log_driver = Some("k8s-file".to_string());
+        spec.log_path = Some(log_path);
+        Ok(spec)
     }
 
     /// Build the full podman command line.
@@ -663,14 +670,20 @@ mod cache_mount_tests {
         }
     }
 
+    /// The podman command line the mount tests assert against.
+    fn main_cmd(config: &Config) -> String {
+        ContainerSpec::for_main_model(config, false, None, None)
+            .expect("the spec builds")
+            .to_command()
+            .join(" ")
+    }
+
     #[test]
     fn a_configured_cache_dir_mounts_into_the_container() {
         let dir = tempfile::TempDir::new().expect("cache dir");
         let mut config = mount_config();
         config.halogen_cache_dir = Some(dir.path().display().to_string());
-        let spec =
-            ContainerSpec::for_main_model(&config, false, None, None).expect("the spec builds");
-        let cmd = spec.to_command().join(" ");
+        let cmd = main_cmd(&config);
         assert!(cmd.contains("-e HALOGEN_CACHE_DIR=/cache"));
         assert!(cmd.contains(":/cache"));
     }
@@ -683,9 +696,7 @@ mod cache_mount_tests {
         let mut config = mount_config();
         config.halogen_record_dir = Some(dir.path().display().to_string());
         config.halogen_chat_template = Some(template.display().to_string());
-        let spec =
-            ContainerSpec::for_main_model(&config, false, None, None).expect("the spec builds");
-        let cmd = spec.to_command().join(" ");
+        let cmd = main_cmd(&config);
         assert!(cmd.contains("-e HALOGEN_RECORD_DIR=/records"));
         assert!(cmd.contains(":/records"));
         assert!(cmd.contains("-e HALOGEN_CHAT_TEMPLATE=/templates/chat-template.jinja"));
@@ -696,9 +707,7 @@ mod cache_mount_tests {
     fn a_chat_template_that_is_not_a_file_mounts_nothing() {
         let mut config = mount_config();
         config.halogen_chat_template = Some("/no/such/template.jinja".to_string());
-        let spec =
-            ContainerSpec::for_main_model(&config, false, None, None).expect("the spec builds");
-        let cmd = spec.to_command().join(" ");
+        let cmd = main_cmd(&config);
         assert!(!cmd.contains("HALOGEN_CHAT_TEMPLATE"));
     }
 
@@ -706,9 +715,7 @@ mod cache_mount_tests {
     fn a_df2_file_rides_the_generic_pass() {
         let mut config = mount_config();
         config.halogen_df2_file = Some("/models/qwen4-35b-a3b-dflash2-mixed.hgn".to_string());
-        let spec =
-            ContainerSpec::for_main_model(&config, false, None, None).expect("the spec builds");
-        let cmd = spec.to_command().join(" ");
+        let cmd = main_cmd(&config);
         assert!(cmd.contains("-e HALOGEN_DF2_FILE=/models/qwen4-35b-a3b-dflash2-mixed.hgn"));
     }
 
@@ -716,9 +723,7 @@ mod cache_mount_tests {
     fn an_empty_cache_dir_mounts_nothing() {
         let mut config = mount_config();
         config.halogen_cache_dir = Some(String::new());
-        let spec =
-            ContainerSpec::for_main_model(&config, false, None, None).expect("the spec builds");
-        let cmd = spec.to_command().join(" ");
+        let cmd = main_cmd(&config);
         assert!(!cmd.contains("HALOGEN_CACHE_DIR"));
         assert!(!cmd.contains(":/cache"));
     }
