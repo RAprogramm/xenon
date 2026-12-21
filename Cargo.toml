@@ -65,8 +65,7 @@ clap_complete_nushell = "4.6"
 sonora = "0.3.0"
 rubato = "5.1.1"
 strsim = "0.11.1"
-silero-vad-rust = { version = "6.2.2", default-features = false }
-ort = { version = "=2.0.0-rc.10", features = ["ndarray"] }
+ort = "=2.0.0-rc.15"
 audioadapter-buffers = "5.2.0"
 num-traits = "0.2.19"
 audioadapter = "5.0.0"

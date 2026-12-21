@@ -147,6 +147,7 @@ The upstream [claudejaune/Qwen3.8-Halogen-Flash-Strix-Halo](https://github.com/c
 │   ├── profile.rs    per-model profiles: storage, overlay
 │   ├── profile_check.rs  the memory budget and the rules a profile must pass
 │   └── dev/          repository checks, changelog, releases
+├── assets/           the voice model weights, compiled into the binary
 ├── center/           the command center: the live control window for the server
 ├── mandara/          the Mandara shell plugin: the bar item and the desktop widget
 ├── crates/

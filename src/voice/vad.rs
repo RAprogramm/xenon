@@ -8,10 +8,12 @@
 //! turn: a turn ends after [`END_SILENCE_MS`] of silence that follows
 //! speech, or at [`MAX_RECORD_MS`] however it went.
 
-use num_traits::ToPrimitive;
-use silero_vad_rust::silero_vad::model::{OnnxModel, load_silero_vad};
+mod silero;
 
-use crate::error::{AppError, AppResult};
+use num_traits::ToPrimitive;
+use silero::Silero;
+
+use crate::{cli::output::warn, error::AppResult, voice::audio::resample};
 
 /// The silence that ends a spoken turn.
 pub const END_SILENCE_MS: u64 = 900;
@@ -27,7 +29,7 @@ pub const MIN_RECORD_MS: u64 = 2_500;
 pub const MAX_RECORD_MS: u64 = 45_000;
 
 /// The sample rate the detector wants; the recording is folded down to it.
-pub const VAD_RATE: u32 = 16_000;
+pub const VAD_RATE: u32 = silero::SAMPLE_RATE;
 
 /// The mean absolute sample a frame must carry to count as voice.
 ///
@@ -45,7 +47,7 @@ pub const NOISE_MARGIN: f64 = 3.0;
 
 /// The length of one detector chunk, in samples at [`VAD_RATE`]; the
 /// Silero model reads exactly this window.
-const DETECTOR_CHUNK: usize = 512;
+const DETECTOR_CHUNK: usize = silero::WINDOW;
 
 /// The length of one detector frame, in milliseconds.
 pub const FRAME_MS: u64 = 30;
@@ -157,7 +159,7 @@ impl Endpointer {
 /// the frame carries real energy above [`VOICE_FLOOR`]: a fan or a hard
 /// drive can fool one check, but not both at once.
 pub struct SpeechGate {
-    vad:    OnnxModel,
+    vad:    Silero,
     buffer: Vec<f32>,
     voiced: bool,
     warned: bool,
@@ -172,15 +174,12 @@ impl SpeechGate {
     /// Returns an error when the model cannot be loaded — the ONNX
     /// runtime is missing or broken.
     pub fn new() -> AppResult<Self> {
-        let vad = load_silero_vad().map_err(|error| AppError::Generic {
-            message: format!("The voice detector failed to load: {error}")
-        })?;
         Ok(Self {
-            vad,
+            vad:    Silero::new()?,
             buffer: Vec::new(),
             voiced: false,
             warned: false,
-            floor: NoiseFloor::default()
+            floor:  NoiseFloor::default()
         })
     }
 
@@ -197,16 +196,14 @@ impl SpeechGate {
             .extend(frame.iter().map(|sample| f32::from(*sample) / 32_768.0));
         while self.buffer.len() >= DETECTOR_CHUNK {
             let chunk: Vec<f32> = self.buffer.drain(..DETECTOR_CHUNK).collect();
-            match self.vad.forward_chunk(&chunk, VAD_RATE) {
-                Ok(probs) => {
-                    self.voiced = probs.get([0, 0]).copied().unwrap_or(0.0) >= VOICE_PROBABILITY;
+            match self.vad.speech_probability(&chunk, VAD_RATE) {
+                Ok(probability) => {
+                    self.voiced = probability >= VOICE_PROBABILITY;
                 }
                 Err(error) => {
                     if !self.warned {
                         self.warned = true;
-                        crate::cli::output::warn(&format!(
-                            "The voice detector failed once: {error}"
-                        ));
+                        warn(&format!("The voice detector failed once: {error}"));
                     }
                 }
             }
@@ -263,7 +260,7 @@ impl NoiseFloor {
 /// Returns an error when the resampler cannot be built or the buffers
 /// cannot be processed.
 pub fn to_vad_rate(samples: &[i16], from: u32) -> AppResult<Vec<i16>> {
-    crate::voice::audio::resample(samples, from, VAD_RATE)
+    resample(samples, from, VAD_RATE)
 }
 
 #[cfg(test)]
