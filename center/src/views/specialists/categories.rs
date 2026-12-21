@@ -142,7 +142,8 @@ pub(super) fn category_row(
                 .flex_col()
                 .gap(sc.px(1.0))
                 .pt(sc.px(2.0))
-                .w(sc.px(118.0))
+                .w(gpui::DefiniteLength::Fraction(0.32))
+                .min_w(px(0.0))
                 .child(
                     div()
                         .text_size(sc.txt(13.0))
@@ -166,11 +167,13 @@ pub(super) fn category_row(
                 .flex()
                 .flex_col()
                 .gap(sc.px(4.0))
+                .flex_grow(1.0)
+                .min_w(px(0.0))
                 .children(category.chips.chunks(3).map(|chunk| {
+                    let spare = 3 - chunk.len();
                     div()
                         .flex()
                         .flex_row()
-                        .flex_wrap()
                         .gap(sc.px(4.0))
                         .children(chunk.iter().map(|chip| {
                             let (dot_color, dot_fill) = if chip.on {
@@ -200,6 +203,9 @@ pub(super) fn category_row(
                                 disabled: xenon::control::busy()
                             })
                         }))
+                        .children(
+                            (0..spare).map(|_| div().flex_grow(1.0).min_w(px(0.0)))
+                        )
                 }))
         )
 }
