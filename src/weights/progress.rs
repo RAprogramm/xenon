@@ -4,7 +4,7 @@
 //! Download progress — a bar on a terminal, sparse lines in a pipe.
 
 use std::{
-    io::IsTerminal,
+    io::{IsTerminal, stderr},
     sync::{
         Arc,
         atomic::{AtomicU64, Ordering}
@@ -33,7 +33,7 @@ const fn should_print_pipe(percent: u64, previous: u64) -> bool {
 /// * `label` — what is downloading, for example the checkpoint file.
 #[must_use]
 pub fn reporter(label: &str) -> ProgressCallback {
-    let tty = std::io::stderr().is_terminal();
+    let tty = stderr().is_terminal();
     let last_percent = Arc::new(AtomicU64::new(u64::MAX));
     let label = label.to_string();
     Arc::new(move |current, total| {

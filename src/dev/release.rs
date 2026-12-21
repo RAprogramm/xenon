@@ -5,15 +5,15 @@
 //! and run the checks.
 
 use std::{
-    fs::{read_to_string, write},
+    fs::{read_dir, read_to_string, write},
     path::PathBuf
 };
 
 use serde_json::Value;
 
 use crate::{
-    cli::output::ok,
-    dev::repo_root,
+    cli::output::{hint, ok},
+    dev::{changelog::run_tagged, git_output, repo_root},
     error::{AppError, AppResult}
 };
 
@@ -85,7 +85,7 @@ pub fn classify_bump(subjects: &[&str]) -> Bump {
 ///
 /// Returns an error when git cannot be run.
 pub fn tagged_version() -> AppResult<Option<String>> {
-    let (listed, tags) = crate::dev::git_output(&["tag", "-l", "v*", "--sort=-v:refname"])?;
+    let (listed, tags) = git_output(&["tag", "-l", "v*", "--sort=-v:refname"])?;
     if !listed {
         return Err(AppError::Generic {
             message: "git could not list the tags".to_string()
@@ -109,8 +109,7 @@ pub fn auto_version() -> AppResult<String> {
             message: "no v* tag exists: pass an exact version for the first release".to_string()
         });
     };
-    let (_, subjects) =
-        crate::dev::git_output(&["log", &format!("v{current}..HEAD"), "--pretty=%s"])?;
+    let (_, subjects) = git_output(&["log", &format!("v{current}..HEAD"), "--pretty=%s"])?;
     let subjects: Vec<&str> = subjects.lines().collect();
     let bump = classify_bump(&subjects);
     next_version(&current, &bump)
@@ -128,7 +127,7 @@ pub fn write_cargo_versions(version: &str) -> AppResult<usize> {
     let root = repo_root();
     let mut manifests = vec![root.join("Cargo.toml")];
     let crates_dir = root.join("crates");
-    let members = std::fs::read_dir(&crates_dir).map_err(|error| AppError::Generic {
+    let members = read_dir(&crates_dir).map_err(|error| AppError::Generic {
         message: format!("cannot read {}: {error}", crates_dir.display())
     })?;
     for member in members.flatten() {
@@ -325,7 +324,7 @@ pub fn run(bump: &Bump, skip_checks: bool) -> AppResult<bool> {
     write_version(&next)?;
     let manifests = write_cargo_versions(&next)?;
     crate::dev::readme::run(false)?;
-    crate::dev::changelog::run_tagged(Some(&format!("v{next}")))?;
+    run_tagged(Some(&format!("v{next}")))?;
     if !skip_checks {
         let passed = crate::dev::check::run(crate::dev::check::CheckOptions {
             full: false
@@ -340,7 +339,7 @@ pub fn run(bump: &Bump, skip_checks: bool) -> AppResult<bool> {
     ok(&format!(
         "The version went to {next}: the plugin manifest and {manifests} crate manifests were          written."
     ));
-    crate::cli::output::hint(&format!(
+    hint(&format!(
         "Next: commit the release, then `git tag v{next}` pins the changelog section"
     ));
     Ok(true)

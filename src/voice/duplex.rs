@@ -22,12 +22,14 @@ use std::{
         atomic::{AtomicBool, AtomicU8, Ordering},
         mpsc
     },
+    thread::sleep,
     time::Duration
 };
 
 use cpal::traits::{DeviceTrait, StreamTrait};
 
 use crate::{
+    cli::output::warn,
     error::{AppError, AppResult},
     voice::{
         audio,
@@ -159,7 +161,7 @@ pub fn start(
                 }
             },
             move |error| {
-                crate::cli::output::warn(&format!("The microphone skipped a stretch: {error}"));
+                warn(&format!("The microphone skipped a stretch: {error}"));
             },
             None
         )
@@ -219,7 +221,7 @@ fn run(shared: &Arc<Mutex<Vec<i16>>>, rate: u32, context: Context) {
     let mut gate = match SpeechGate::new() {
         Ok(gate) => gate,
         Err(error) => {
-            crate::cli::output::warn(&format!("The listener stops: {error}"));
+            warn(&format!("The listener stops: {error}"));
             return;
         }
     };
@@ -229,7 +231,7 @@ fn run(shared: &Arc<Mutex<Vec<i16>>>, rate: u32, context: Context) {
     let mut pcm: Vec<i16> = Vec::new();
     let mut over = OverTalk::default();
     loop {
-        std::thread::sleep(Duration::from_millis(FRAME_MS));
+        sleep(Duration::from_millis(FRAME_MS));
         let taken: Vec<i16> = {
             let Ok(mut samples) = audio::lock(shared) else {
                 continue;
@@ -335,7 +337,8 @@ mod tests {
     use std::{
         sync::{
             Arc, Mutex,
-            atomic::{AtomicBool, AtomicU8}
+            atomic::{AtomicBool, AtomicU8},
+            mpsc::channel
         },
         time::Duration
     };
@@ -350,7 +353,7 @@ mod tests {
 
     #[test]
     fn a_turn_handed_over_the_channel_arrives() {
-        let (sender, receiver) = std::sync::mpsc::channel();
+        let (sender, receiver) = channel();
         let listener = Listener {
             links:  Links {
                 mode:   Arc::new(AtomicU8::new(IDLE)),
@@ -375,7 +378,7 @@ mod tests {
 
     #[test]
     fn an_empty_wait_reports_no_turn() {
-        let (_sender, receiver) = std::sync::mpsc::channel();
+        let (_sender, receiver) = channel();
         let listener = Listener {
             links:  Links {
                 mode:   Arc::new(AtomicU8::new(IDLE)),

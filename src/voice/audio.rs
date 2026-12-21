@@ -9,7 +9,9 @@
 //! speech model, folds it to the output device's rate, and plays it.
 
 use std::{
+    iter::repeat_n,
     sync::{Arc, Mutex},
+    thread::sleep,
     time::Duration
 };
 
@@ -22,7 +24,10 @@ use cpal::{
 use num_traits::ToPrimitive;
 use rubato::Resampler;
 
-use crate::error::{AppError, AppResult};
+use crate::{
+    cli::output::warn,
+    error::{AppError, AppResult}
+};
 
 /// The rate the speech model's streaming PCM answers at.
 pub const SPEECH_RATE: u32 = 24_000;
@@ -98,7 +103,7 @@ pub fn record_turn(
                 }
             },
             move |error| {
-                crate::cli::output::warn(&format!("The microphone skipped a stretch: {error}"));
+                warn(&format!("The microphone skipped a stretch: {error}"));
             },
             None
         )
@@ -113,7 +118,7 @@ pub fn record_turn(
     let mut pcm: Vec<i16> = Vec::new();
     let mut frame: Vec<i16> = Vec::with_capacity(frame_samples);
     loop {
-        std::thread::sleep(std::time::Duration::from_millis(FRAME_MS));
+        sleep(std::time::Duration::from_millis(FRAME_MS));
         let taken: Vec<i16> = {
             let mut samples = lock(&shared)?;
             let take = (frame_samples - frame.len()).min(samples.len());
@@ -158,7 +163,7 @@ fn capture_interrupt(
     let mut silence_ms = 0u64;
     let mut total_ms = 0u64;
     loop {
-        std::thread::sleep(std::time::Duration::from_millis(
+        sleep(std::time::Duration::from_millis(
             crate::voice::vad::FRAME_MS
         ));
         let taken: Vec<i16> = {
@@ -314,7 +319,7 @@ pub fn listen_during_playback(
                 }
             },
             move |error| {
-                crate::cli::output::warn(&format!("The microphone skipped a stretch: {error}"));
+                warn(&format!("The microphone skipped a stretch: {error}"));
             },
             None
         )
@@ -331,7 +336,7 @@ pub fn listen_during_playback(
             message: format!("The echo delay refused: {error}")
         })?;
     loop {
-        std::thread::sleep(std::time::Duration::from_millis(FRAME_MS));
+        sleep(std::time::Duration::from_millis(FRAME_MS));
         if ended.load(Ordering::Relaxed) && !barge.load(Ordering::Relaxed) {
             drop(stream);
             return Ok(None);
@@ -402,7 +407,7 @@ pub fn play_stream(chunks: impl Iterator<Item = AppResult<Vec<u8>>>) -> AppResul
                 }
             },
             move |error| {
-                crate::cli::output::warn(&format!("The speaker skipped a stretch: {error}"));
+                warn(&format!("The speaker skipped a stretch: {error}"));
             },
             None
         )
@@ -424,7 +429,7 @@ pub fn play_stream(chunks: impl Iterator<Item = AppResult<Vec<u8>>>) -> AppResul
     let render_ms = u64::try_from(lock(&queue)?.len()).unwrap_or(0) * 1000
         / u64::from(rate * u32::try_from(channels).unwrap_or(1));
     for _ in 0..(render_ms / 50 + 120) {
-        std::thread::sleep(std::time::Duration::from_millis(50));
+        sleep(std::time::Duration::from_millis(50));
         if lock(&queue)?.is_empty() {
             break;
         }
@@ -440,7 +445,7 @@ pub fn expand(samples: &[i16], channels: usize) -> Vec<i16> {
     }
     samples
         .iter()
-        .flat_map(|sample| std::iter::repeat_n(*sample, channels))
+        .flat_map(|sample| repeat_n(*sample, channels))
         .collect()
 }
 

@@ -9,7 +9,7 @@
 //! hardware widget shows: the degrees, the watts, the load and the memory.
 
 use std::{
-    fs::read_to_string,
+    fs::{read_dir, read_to_string},
     path::{Path, PathBuf}
 };
 
@@ -106,7 +106,7 @@ pub fn read(device_dir: &Path) -> Telemetry {
 #[must_use]
 pub fn first_device() -> Option<PathBuf> {
     let root = Path::new("/sys/class/drm");
-    let mut cards: Vec<PathBuf> = std::fs::read_dir(root)
+    let mut cards: Vec<PathBuf> = read_dir(root)
         .ok()?
         .flatten()
         .map(|entry| entry.path())
@@ -126,7 +126,7 @@ pub fn first_device() -> Option<PathBuf> {
 /// The hwmon folders of a device, sorted for stable answers.
 fn hwmon_dirs(device_dir: &Path) -> Vec<PathBuf> {
     let hwmon = device_dir.join("hwmon");
-    let mut dirs: Vec<PathBuf> = std::fs::read_dir(hwmon).map_or_else(
+    let mut dirs: Vec<PathBuf> = read_dir(hwmon).map_or_else(
         |_| Vec::new(),
         |entries| entries.flatten().map(|entry| entry.path()).collect()
     );
@@ -141,22 +141,27 @@ fn read_u64(path: &Path) -> Option<u64> {
 
 #[cfg(test)]
 mod tests {
+    use std::{
+        env::temp_dir,
+        fs::{create_dir_all, write}
+    };
+
     use super::*;
 
     /// A fixture card: edge and junction temperatures, power, busy share,
     /// VRAM — the files the amdgpu driver writes.
     fn fixture() -> PathBuf {
-        let dir = std::env::temp_dir().join(format!("fleet-telemetry-{}", std::process::id()));
+        let dir = temp_dir().join(format!("fleet-telemetry-{}", std::process::id()));
         let hwmon = dir.join("hwmon").join("hwmon0");
-        std::fs::create_dir_all(&hwmon).expect("the fixture is created");
-        std::fs::write(hwmon.join("temp1_input"), "61500").expect("temp1");
-        std::fs::write(hwmon.join("temp2_input"), "72300").expect("temp2");
-        std::fs::write(hwmon.join("power1_average"), "85000000").expect("power");
-        std::fs::write(dir.join("gpu_busy_percent"), "42").expect("busy");
-        std::fs::write(dir.join("mem_info_vram_used"), "1073741824").expect("vram used");
-        std::fs::write(dir.join("mem_info_vram_total"), "137438953472").expect("vram total");
-        std::fs::write(dir.join("mem_info_gtt_used"), "25831940096").expect("gtt used");
-        std::fs::write(dir.join("mem_info_gtt_total"), "128849018880").expect("gtt total");
+        create_dir_all(&hwmon).expect("the fixture is created");
+        write(hwmon.join("temp1_input"), "61500").expect("temp1");
+        write(hwmon.join("temp2_input"), "72300").expect("temp2");
+        write(hwmon.join("power1_average"), "85000000").expect("power");
+        write(dir.join("gpu_busy_percent"), "42").expect("busy");
+        write(dir.join("mem_info_vram_used"), "1073741824").expect("vram used");
+        write(dir.join("mem_info_vram_total"), "137438953472").expect("vram total");
+        write(dir.join("mem_info_gtt_used"), "25831940096").expect("gtt used");
+        write(dir.join("mem_info_gtt_total"), "128849018880").expect("gtt total");
         dir
     }
 
@@ -177,9 +182,8 @@ mod tests {
 
     #[test]
     fn an_empty_card_answers_nothing_without_an_error() {
-        let dir =
-            std::env::temp_dir().join(format!("fleet-telemetry-empty-{}", std::process::id()));
-        std::fs::create_dir_all(&dir).expect("the empty fixture");
+        let dir = temp_dir().join(format!("fleet-telemetry-empty-{}", std::process::id()));
+        create_dir_all(&dir).expect("the empty fixture");
         let telemetry = read(&dir);
         assert_eq!(telemetry, Telemetry::default());
     }

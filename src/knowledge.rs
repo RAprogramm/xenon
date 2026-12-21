@@ -17,6 +17,7 @@ use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
 use crate::{
+    cli::output::warn,
     error::{AppError, AppResult},
     http::{client_with_timeout, get},
     paths::cache_dir,
@@ -135,7 +136,7 @@ pub async fn refresh(now: u64) -> AppResult<Vec<Page>> {
                 stored.push(page);
             }
             Err(error) => {
-                crate::cli::output::warn(&format!("The page {} did not load: {error}", page.url));
+                warn(&format!("The page {} did not load: {error}", page.url));
             }
         }
     }

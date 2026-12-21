@@ -10,14 +10,22 @@
 //! words the assistant speaks aloud; four rounds is the ceiling.
 
 use std::{
+    env::var,
     fmt::Write as _,
+    fs::{create_dir_all, write},
     time::{SystemTime, UNIX_EPOCH}
 };
 
 use fleet_models::catalog::FLEET;
 use serde_json::{Value, json};
 
-use crate::{error::AppResult, http::client_with_timeout, knowledge};
+use crate::{
+    cli::output::info,
+    error::AppResult,
+    http::client_with_timeout,
+    knowledge,
+    voice::{chat_timeout, decide_timeout, image_timeout, web_timeout}
+};
 
 /// The rounds the tool loop may take before the model must answer.
 const MAX_ROUNDS: usize = 4;
@@ -86,7 +94,7 @@ pub(super) async fn route(port: u16, api_key: &str, heard: &str) -> (bool, bool)
 
 /// The decider's answers object, `None` when the call or the shape fails.
 async fn answers(port: u16, api_key: &str, body: &Value) -> Option<Value> {
-    let client = client_with_timeout(crate::voice::decide_timeout()).ok()?;
+    let client = client_with_timeout(decide_timeout()).ok()?;
     let mut request = client
         .post(format!("http://127.0.0.1:{port}/v1/systemone"))
         .json(body);
@@ -193,7 +201,7 @@ async fn complete(
     if with_tools {
         body["tools"] = tool_specs();
     }
-    let client = client_with_timeout(crate::voice::chat_timeout())?;
+    let client = client_with_timeout(chat_timeout())?;
     let mut request = client
         .post(format!("http://127.0.0.1:{port}/v1/chat/completions"))
         .json(&body);
@@ -302,7 +310,7 @@ async fn execute(
     arguments: &Value,
     spoken_voice: &mut String
 ) -> String {
-    crate::cli::output::info(&format!("Tool {name}: {}", brief(arguments)));
+    info(&format!("Tool {name}: {}", brief(arguments)));
     match name {
         "fleet" => fleet_text(),
         "docs" => docs_text(
@@ -355,7 +363,7 @@ fn docs_text(query: Option<&str>, page: Option<&str>) -> String {
 /// The request declares the server-side `WebSearch` tool, the way the
 /// search test does; the results come back inside the answer.
 async fn web_text(port: u16, api_key: &str, chat_id: &str, query: &str) -> String {
-    let Ok(client) = client_with_timeout(crate::voice::web_timeout()) else {
+    let Ok(client) = client_with_timeout(web_timeout()) else {
         return "The web client did not start.".to_string();
     };
     let mut request = client
@@ -418,7 +426,7 @@ async fn image_text(port: u16, api_key: &str, prompt: &str) -> String {
         "model": "flux2-klein-4b",
         "prompt": prompt
     });
-    let Ok(client) = client_with_timeout(crate::voice::image_timeout()) else {
+    let Ok(client) = client_with_timeout(image_timeout()) else {
         return "The image client did not start.".to_string();
     };
     let mut request = client
@@ -453,14 +461,14 @@ fn decode_png(encoded: &str) -> Result<Vec<u8>, ()> {
 
 /// The file the rendered picture lands in.
 fn save_picture(bytes: &[u8]) -> AppResult<std::path::PathBuf> {
-    let home = std::env::var("HOME").unwrap_or_else(|_| "/tmp".to_string());
+    let home = var("HOME").unwrap_or_else(|_| "/tmp".to_string());
     let dir = std::path::PathBuf::from(home).join("Pictures");
-    std::fs::create_dir_all(&dir)?;
+    create_dir_all(&dir)?;
     let now = SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map_or(0, |since| since.as_secs());
     let path = dir.join(format!("xenon-{now}.png"));
-    std::fs::write(&path, bytes)?;
+    write(&path, bytes)?;
     Ok(path)
 }
 

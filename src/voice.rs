@@ -10,6 +10,16 @@
 //! The recording ends on silence, the way a listener would; the devices
 //! are captured and played in the process, by [`audio`].
 
+use std::{
+    env::temp_dir,
+    fs::{create_dir_all, read, remove_file, rename},
+    sync::mpsc::sync_channel
+};
+
+use crate::{
+    cli::output::warn,
+    config::{fields::try_set_all, loader::rewrite_config_key, source_path}
+};
 pub mod agent;
 pub mod audio;
 pub mod duplex;
@@ -170,9 +180,7 @@ async fn talk(config: &Config) -> AppResult<()> {
         let heard = match session.listen().await {
             Ok(heard) => heard,
             Err(error) => {
-                crate::cli::output::warn(&format!(
-                    "The listening failed, I keep talking: {error}"
-                ));
+                warn(&format!("The listening failed, I keep talking: {error}"));
                 continue;
             }
         };
@@ -185,7 +193,7 @@ async fn talk(config: &Config) -> AppResult<()> {
         let reply = match session.respond(&task, &history, forced).await {
             Ok(reply) => reply,
             Err(error) => {
-                crate::cli::output::warn(&format!("The turn failed, I keep talking: {error}"));
+                warn(&format!("The turn failed, I keep talking: {error}"));
                 continue;
             }
         };
@@ -247,8 +255,8 @@ impl Session {
                 message: "The server is not running. Start it: xenon start".to_string()
             });
         }
-        let work_dir = std::env::temp_dir().join(format!("xenon-voice-{}", std::process::id()));
-        std::fs::create_dir_all(&work_dir)?;
+        let work_dir = temp_dir().join(format!("xenon-voice-{}", std::process::id()));
+        create_dir_all(&work_dir)?;
         let (mic, _mic_name) = audio::input_device_for(&config.get_string(
             "VOICE_INPUT_DEVICE",
             "VOICE_INPUT_DEVICE",
@@ -281,7 +289,7 @@ impl Session {
             barge_delay_ms: config.get("BARGE_DELAY_MS", "BARGE_DELAY_MS", 180),
             mic: mic.clone(),
             speaker: speaker_name,
-            source: crate::config::source_path(),
+            source: source_path(),
             links: None,
             asr_language: config
                 .get_string("ASR_LANGUAGE", "ASR_LANGUAGE", "")
@@ -335,7 +343,7 @@ impl Session {
             match saved {
                 Ok(()) => {}
                 Err(error) => {
-                    crate::cli::output::warn(&format!("The voice switch did not save: {error}"));
+                    warn(&format!("The voice switch did not save: {error}"));
                 }
             }
         }
@@ -373,7 +381,7 @@ impl Session {
             .max()
             .unwrap_or(0);
         if peak < 200 {
-            crate::cli::output::warn(&format!(
+            warn(&format!(
                 "The recording is almost silent (peak {peak} of 32768) — check the microphone input."
             ));
         }
@@ -391,15 +399,15 @@ impl Session {
             let kept = self
                 .work_dir
                 .join(format!("failed-{}.wav", std::process::id()));
-            let _ = std::fs::rename(&recording, &kept);
-            crate::cli::output::warn(&format!(
+            let _ = rename(&recording, &kept);
+            warn(&format!(
                 "The recording carried no recognizable speech (peak {peak}, {seconds} s, \
                  {} Hz). Kept for diagnosis: {}",
                 recorded.sample_rate,
                 kept.display()
             ));
         } else {
-            let _ = std::fs::remove_file(&recording);
+            let _ = remove_file(&recording);
         }
         Ok(transcript)
     }
@@ -414,7 +422,7 @@ impl Session {
         let path = self.work_dir.join("interrupted.wav");
         write_wav(&path, captured)?;
         let transcript = self.transcribe(&path).await?;
-        let _ = std::fs::remove_file(&path);
+        let _ = remove_file(&path);
         Ok(transcript)
     }
 
@@ -450,7 +458,7 @@ impl Session {
                 }
             )?;
             let text = self.upload(&path).await?;
-            let _ = std::fs::remove_file(&path);
+            let _ = remove_file(&path);
             if !text.is_empty() {
                 parts.push(text);
             }
@@ -539,7 +547,7 @@ impl Session {
         let mut response = post(&client, &url, &self.api_key, &body)
             .await?
             .error_for_status()?;
-        let (sender, receiver) = std::sync::mpsc::sync_channel::<AppResult<Vec<u8>>>(32);
+        let (sender, receiver) = sync_channel::<AppResult<Vec<u8>>>(32);
         let player = spawn_blocking(move || audio::play_stream(receiver.into_iter()));
         info("Speaking...");
         if let Some(links) = &self.links {
@@ -645,17 +653,12 @@ fn pcm_of(chunk: &[u8]) -> Vec<i16> {
 /// Returns an error when the file cannot be read or written.
 fn persist_voice(path: &std::path::Path, voice: &str) -> AppResult<()> {
     let mut config = Config::load(path)?;
-    if !crate::config::fields::try_set_all(
-        &mut config,
-        "VOICE",
-        voice,
-        &path.display().to_string()
-    )? {
+    if !try_set_all(&mut config, "VOICE", voice, &path.display().to_string())? {
         return Err(AppError::Generic {
             message: format!("VOICE names no setting: {voice}")
         });
     }
-    crate::config::loader::rewrite_config_key(path, "VOICE", voice)?;
+    rewrite_config_key(path, "VOICE", voice)?;
     Ok(())
 }
 
@@ -685,7 +688,7 @@ fn build_multipart(
     recording: &std::path::Path,
     language: &str
 ) -> AppResult<Vec<u8>> {
-    let content = std::fs::read(recording)?;
+    let content = read(recording)?;
     let mut body = multipart("model", model, "audio.wav", "audio/wav", &content);
     if !language.is_empty() {
         body.extend_from_slice(format!("--{MULTIPART_BOUNDARY}\r\n").as_bytes());
@@ -759,7 +762,7 @@ async fn daemon(config: &Config) -> AppResult<()> {
                 continue;
             }
             Err(error) => {
-                crate::cli::output::warn(&format!("The listener stopped: {error}"));
+                warn(&format!("The listener stopped: {error}"));
                 return Err(error);
             }
         };
@@ -767,7 +770,7 @@ async fn daemon(config: &Config) -> AppResult<()> {
             Ok(Some(command)) => command,
             Ok(None) => continue,
             Err(error) => {
-                crate::cli::output::warn(&format!("The turn failed, I keep listening: {error}"));
+                warn(&format!("The turn failed, I keep listening: {error}"));
                 continue;
             }
         };
@@ -788,7 +791,6 @@ async fn daemon(config: &Config) -> AppResult<()> {
                 Ok(Some(over)) => turn = over,
                 Ok(None) => {
                     listener.set_mode(duplex::IDLE);
-
                     if follow_up_secs == 0 {
                         info(
                             "Speak anytime without the wake word; a minute of silence puts me to \
@@ -802,9 +804,7 @@ async fn daemon(config: &Config) -> AppResult<()> {
                     break;
                 }
                 Err(error) => {
-                    crate::cli::output::warn(&format!(
-                        "The turn failed, I keep listening: {error}"
-                    ));
+                    warn(&format!("The turn failed, I keep listening: {error}"));
                     listener.set_mode(duplex::IDLE);
                     break;
                 }
@@ -826,9 +826,7 @@ async fn heard_turn(
 ) -> AppResult<Option<String>> {
     let heard = session.transcribe_samples(recording).await?;
     if heard.is_empty() {
-        crate::cli::output::warn(
-            "The recording carried no recognizable speech; it is kept in the work directory."
-        );
+        warn("The recording carried no recognizable speech; it is kept in the work directory.");
         return Ok(None);
     }
     if dialogue {
@@ -863,7 +861,7 @@ async fn answer_turn(
     let reply = match session.respond(&task, history, forced).await {
         Ok(reply) => reply,
         Err(error) => {
-            crate::cli::output::warn(&format!("The turn failed, I keep listening: {error}"));
+            warn(&format!("The turn failed, I keep listening: {error}"));
             listener.set_mode(duplex::IDLE);
             return Ok(None);
         }
@@ -884,9 +882,7 @@ async fn answer_turn(
             }
             Ok(_) => Ok(None),
             Err(error) => {
-                crate::cli::output::warn(&format!(
-                    "The interruption failed to transcribe: {error}"
-                ));
+                warn(&format!("The interruption failed to transcribe: {error}"));
                 Ok(None)
             }
         },
@@ -1053,6 +1049,8 @@ fn strip_think(reply: &str) -> String {
 
 #[cfg(test)]
 mod tests {
+    use std::{fs::remove_file, thread::spawn};
+
     use super::*;
 
     #[test]
@@ -1178,7 +1176,7 @@ mod tests {
             let listener =
                 std::net::TcpListener::bind("127.0.0.1:0").expect("a free port for the mock");
             let port = listener.local_addr().expect("the bound address").port();
-            std::thread::spawn(move || {
+            spawn(move || {
                 for stream in listener.incoming().flatten() {
                     answer(stream);
                 }
@@ -1258,7 +1256,7 @@ mod tests {
         assert_eq!(transcript, "heard over the wire");
         let reply = session.reply("hello", &[], false).await.expect("replied");
         assert_eq!(reply, "mock reply");
-        let _ = std::fs::remove_file(&recording);
+        let _ = remove_file(&recording);
     }
 
     #[tokio::test]

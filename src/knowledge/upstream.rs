@@ -18,9 +18,10 @@ use chrono::DateTime;
 use serde::{Deserialize, Serialize};
 
 use crate::{
+    cli::output::warn,
     config::Config,
     error::AppResult,
-    http::client_with_timeout,
+    http::{client_with_timeout, get},
     registry::upstream::{UpstreamNpu, fetch_npu},
     server::server_answers
 };
@@ -228,9 +229,7 @@ async fn analyze(
         .await
         .is_ok_and(|answers| answers)
     {
-        crate::cli::output::warn(
-            "The server is off — the new upstream models are stored without classifications."
-        );
+        warn("The server is off — the new upstream models are stored without classifications.");
         return false;
     }
     let analyst = config
@@ -240,13 +239,13 @@ async fn analyze(
     let answer = match ask_analyst(port, &api_key, &analyst, entries).await {
         Ok(text) => text,
         Err(error) => {
-            crate::cli::output::warn(&format!("The analyst did not answer: {error}"));
+            warn(&format!("The analyst did not answer: {error}"));
             return false;
         }
     };
     let classes = parse_analyst(&answer);
     if classes.is_empty() {
-        crate::cli::output::warn("The analyst answer carried no classifications.");
+        warn("The analyst answer carried no classifications.");
         return false;
     }
     let fresh: Vec<&str> = fresh_names.iter().map(String::as_str).collect();
@@ -312,7 +311,7 @@ async fn listed_chat_model(port: u16, api_key: &str) -> String {
     let Ok(client) = client_with_timeout(std::time::Duration::from_secs(10)) else {
         return String::new();
     };
-    let Ok(response) = crate::http::get(
+    let Ok(response) = get(
         &client,
         &format!("http://127.0.0.1:{port}/v1/models"),
         api_key
@@ -438,7 +437,7 @@ fn add_research_page() {
     )
     .is_err()
     {
-        crate::cli::output::warn("The research page did not reach the manifest.");
+        warn("The research page did not reach the manifest.");
     }
 }
 

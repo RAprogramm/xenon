@@ -16,7 +16,10 @@ use std::{
     time::{SystemTime, UNIX_EPOCH}
 };
 
-use crate::config::{Config, source_path};
+use crate::config::{
+    Config, source_path,
+    state::{notified_error, set_notified_error}
+};
 
 /// The app name the notices carry.
 const APP_NAME: &str = "halogen";
@@ -67,11 +70,7 @@ pub fn notify_error(error: &dyn std::fmt::Display) {
 
 /// Whether the same message was not sent inside the window.
 fn notice_due(message: &str) -> bool {
-    notice_due_at(
-        crate::config::state::notified_error().as_deref(),
-        message,
-        now_secs()
-    )
+    notice_due_at(notified_error().as_deref(), message, now_secs())
 }
 
 /// Whether the notice may go out at `now`, judged from the last record.
@@ -92,7 +91,7 @@ fn notice_due_at(record: Option<&str>, message: &str, now: u64) -> bool {
 /// Remember the notice the desktop was just sent.
 fn record_notice(message: &str) {
     let record = format!("{}-{}", message_hash(message), now_secs());
-    let _ = crate::config::state::set_notified_error(&record);
+    let _ = set_notified_error(&record);
 }
 
 /// The hash that identifies one notice text.

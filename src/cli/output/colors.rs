@@ -3,7 +3,10 @@
 
 //! Colors of the terminal and the scheme every message colors with.
 
-use std::{env::var, io::IsTerminal};
+use std::{
+    env::var,
+    io::{IsTerminal, stdout}
+};
 /// The width of the labels in a report.
 ///
 /// Every report lines its labels up to this width, so the values of the
@@ -13,7 +16,7 @@ pub const LABEL_WIDTH: usize = 14;
 /// Initialize colors based on terminal and `NO_COLOR`.
 #[must_use]
 pub fn init_colors() -> ColorScheme {
-    if std::io::stdout().is_terminal() && var("NO_COLOR").is_err() {
+    if stdout().is_terminal() && var("NO_COLOR").is_err() {
         ColorScheme::colored()
     } else {
         ColorScheme::plain()

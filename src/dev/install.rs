@@ -11,7 +11,7 @@ use std::{
 };
 
 use crate::{
-    cli::output::ok,
+    cli::output::{ok, warn},
     dev::{repo_root, run_command},
     error::{AppError, AppResult}
 };
@@ -137,9 +137,7 @@ fn install_widget() {
         return;
     };
     if !wasm_target_installed() {
-        crate::cli::output::warn(
-            "The widget was not built: wasm32-wasip2 is not in the toolchain."
-        );
+        warn("The widget was not built: wasm32-wasip2 is not in the toolchain.");
         return;
     }
     let Ok(built_ok) = run_command(
@@ -154,24 +152,24 @@ fn install_widget() {
             "--quiet"
         ]
     ) else {
-        crate::cli::output::warn("The widget was not built: the wasm build failed.");
+        warn("The widget was not built: the wasm build failed.");
         return;
     };
     if !built_ok {
-        crate::cli::output::warn("The widget was not built: the wasm build failed.");
+        warn("The widget was not built: the wasm build failed.");
         return;
     }
     let built = repo_root().join("target/wasm32-wasip2/release/mandara_hfh.wasm");
     let temp = dest_dir.join("plugin.wasm.tmp");
     if copy(&built, &temp).is_err() {
-        crate::cli::output::warn("The widget could not be copied into the plugins folder.");
+        warn("The widget could not be copied into the plugins folder.");
         let _ = remove_file(&temp);
         return;
     }
     let dest_name = dest_dir.join("plugin.wasm");
     if rename(&temp, &dest_name).is_err() {
         let _ = remove_file(&temp);
-        crate::cli::output::warn("The widget could not replace the deployed plugin.");
+        warn("The widget could not replace the deployed plugin.");
         return;
     }
     ok("The Mandara widget is updated in plugins-dev.");

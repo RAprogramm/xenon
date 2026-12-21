@@ -5,7 +5,7 @@
 //! rates it carries between refreshes.
 
 use std::{
-    fs::{create_dir_all, read_to_string},
+    fs::{create_dir_all, metadata, read_to_string},
     time::{SystemTime, UNIX_EPOCH}
 };
 
@@ -16,8 +16,10 @@ use crate::{
     cli::handlers::pretty_log::format_for_widget,
     config::Config,
     error::{AppError, AppResult},
+    http::{client_with_timeout, get},
     paths::write_atomic,
-    server::{self, status::SearchStatus}
+    server::{self, status::SearchStatus},
+    weights::gibibytes_f64
 };
 
 /// The seconds between the full refreshes while the widget is open.
@@ -111,9 +113,9 @@ async fn full_write(config: &Config, dir: &std::path::Path) -> AppResult<()> {
 async fn bar_write(config: &Config, dir: &std::path::Path) -> AppResult<()> {
     let port = config.server_port();
     let api_key = config.api_key_or_empty();
-    let client = crate::http::client_with_timeout(std::time::Duration::from_secs(3))?;
+    let client = client_with_timeout(std::time::Duration::from_secs(3))?;
     let metrics: String = async {
-        let response = crate::http::get(
+        let response = get(
             &client,
             &format!("http://127.0.0.1:{port}/metrics"),
             &api_key
@@ -125,7 +127,7 @@ async fn bar_write(config: &Config, dir: &std::path::Path) -> AppResult<()> {
     .await
     .unwrap_or_default();
     let in_flight: Option<u64> = async {
-        let response = crate::http::get(
+        let response = get(
             &client,
             &format!("http://127.0.0.1:{port}/health"),
             &api_key
@@ -137,7 +139,6 @@ async fn bar_write(config: &Config, dir: &std::path::Path) -> AppResult<()> {
     }
     .await
     .unwrap_or(None);
-
     let running = if metrics.is_empty() { "0" } else { "1" };
     let predicted = metrics_value(&metrics, "llamacpp:tokens_predicted_total");
     let predicted_seconds = metrics_value(&metrics, "llamacpp:tokens_predicted_seconds_total");
@@ -183,7 +184,7 @@ fn metrics_value(metrics: &str, name: &str) -> Option<f64> {
 
 /// The seconds since a file was last touched, large when it is missing.
 fn file_age_secs(path: &std::path::Path) -> u64 {
-    let Ok(meta) = std::fs::metadata(path) else {
+    let Ok(meta) = metadata(path) else {
         return u64::MAX;
     };
     let modified = meta
@@ -206,7 +207,7 @@ pub fn widget_secs(config: &Config, key: &str, default: &str) -> u64 {
 
 /// The gibibytes a byte count turns into, without losing bits on the way.
 fn gib_from_bytes(bytes: u64) -> f64 {
-    crate::weights::gibibytes_f64(bytes)
+    gibibytes_f64(bytes)
 }
 
 /// The hardware telemetry of the machine, as extra `KEY=value` lines.
@@ -457,7 +458,7 @@ mod tests {
     };
 
     use super::{Cadence, OPEN_SECS_DEFAULT, cadence, widget_secs};
-    use crate::config::Config;
+    use crate::config::{Config, fields::try_set_all};
 
     /// A file in `dir`, aged by the given number of seconds.
     fn aged(dir: &Path, name: &str, secs: u64) {
@@ -516,8 +517,7 @@ mod tests {
     #[test]
     fn a_configured_interval_wins_over_the_default() {
         let mut config = Config::default();
-        crate::config::fields::try_set_all(&mut config, "WIDGET_OPEN_SECS", "2", "test")
-            .expect("the value fits");
+        try_set_all(&mut config, "WIDGET_OPEN_SECS", "2", "test").expect("the value fits");
         assert_eq!(
             widget_secs(&config, "WIDGET_OPEN_SECS", OPEN_SECS_DEFAULT),
             2

@@ -4,7 +4,7 @@
 //! Preflight the machine and weights, then start the container.
 
 use std::{
-    io::IsTerminal,
+    io::{IsTerminal, stdin},
     path::{Path, PathBuf},
     process::{Command, Stdio}
 };
@@ -85,7 +85,7 @@ async fn offer_weights_download(
     eprintln!();
     let actual = weights_remaining_gib(models_dir, vision, checkpoint, None);
     let download_gib = if actual > 0 { actual } else { download_gib };
-    if !std::io::stdin().is_terminal() {
+    if !stdin().is_terminal() {
         warn("This is not a terminal, so the download is not offered.");
         warn(
             "The server fetches a missing model file on start; a corrupt one needs `xenon init`."

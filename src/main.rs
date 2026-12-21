@@ -4,7 +4,7 @@
 //! CLI entry point for the `xenon` binary.
 
 use std::{
-    io::{IsTerminal, Write},
+    io::{IsTerminal, Write, stdout},
     process::ExitCode
 };
 
@@ -46,7 +46,7 @@ async fn main() -> ExitCode {
 /// command without a terminal — the widget timer, the boot autoload — has
 /// stderr nobody watches, so the desktop notice is its channel.
 fn desktop_error_channel(cli: &Cli) -> bool {
-    !std::io::stdout().is_terminal() && !cli.runs_detached()
+    !stdout().is_terminal() && !cli.runs_detached()
 }
 
 /// Report the failure on stderr and return the failure code.

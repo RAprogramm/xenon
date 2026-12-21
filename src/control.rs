@@ -11,6 +11,7 @@
 //! clicks, MCP calls, and CLI invocations never interleave container work.
 
 use std::{
+    env::var_os,
     fs,
     io::{self, Write},
     path::{Path, PathBuf},
@@ -101,7 +102,7 @@ pub fn parse(text: &str) -> Option<Command> {
 /// The control queue path under the runtime directory.
 #[must_use]
 pub fn queue_path() -> Option<PathBuf> {
-    std::env::var_os("XDG_RUNTIME_DIR")
+    var_os("XDG_RUNTIME_DIR")
         .map(PathBuf::from)
         .map(|dir| dir.join("xenon-control.jsonl"))
 }
@@ -230,6 +231,7 @@ pub fn apply(command: &Command) {
 #[cfg(test)]
 mod tests {
     use std::{
+        env::temp_dir,
         fs,
         sync::{
             Arc,
@@ -286,7 +288,7 @@ mod tests {
 
     #[test]
     fn the_queue_round_trips_in_order_and_clears() {
-        let dir = std::env::temp_dir().join(format!("xenon-control-test-{}", std::process::id()));
+        let dir = temp_dir().join(format!("xenon-control-test-{}", std::process::id()));
         assert!(fs::create_dir_all(&dir).is_ok());
         let path = dir.join("queue.jsonl");
         let _ = fs::remove_file(&path);

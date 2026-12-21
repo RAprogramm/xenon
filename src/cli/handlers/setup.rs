@@ -3,7 +3,7 @@
 
 //! The commands that prepare and refresh the machine.
 
-use std::io::IsTerminal;
+use std::io::{IsTerminal, stdin};
 
 use crate::{
     cli::output::have,
@@ -15,6 +15,7 @@ use crate::{
     },
     dev::install::{run, staleness},
     error::AppResult,
+    npu::{configured_npu_ids, load_manifest},
     paths,
     refresh::{engine_changed, upgrade_engine, upgrade_models, upgrade_npu},
     registry::{
@@ -103,7 +104,7 @@ pub async fn init(config: &Config, lowvram: bool, yes: bool) -> AppResult<()> {
 /// Returns an error when the bootstrap fails.
 async fn bootstrap(config: &Config, lowvram: bool, yes: bool) -> AppResult<()> {
     use crate::cli::output::{ask_yes_no, info};
-    let interactive = std::io::stdin().is_terminal();
+    let interactive = stdin().is_terminal();
     let proceeds = yes || (interactive && ask_yes_no("Set the machine up now?", true)?);
     if !proceeds {
         info("Run `xenon init` any time to set the machine up.");
@@ -222,11 +223,11 @@ async fn npu_model_rows(config: &Config, table: &mut comfy_table::Table) {
     use comfy_table::{Cell, Color};
 
     use crate::cli::output::warn;
-    let configured = crate::npu::configured_npu_ids(config);
+    let configured = configured_npu_ids(config);
     if configured.is_empty() {
         return;
     }
-    let manifest = match crate::npu::load_manifest(config).await {
+    let manifest = match load_manifest(config).await {
         Ok(manifest) => manifest,
         Err(error) => {
             warn(&format!(
