@@ -351,19 +351,29 @@ fn facts_of(status: &StatusOutput) -> Vec<UpdateFact> {
     facts
 }
 
-/// The tag and colour one log line carries: the tags the mockup names
-/// draw in their colours, every other line stays muted.
+/// The tag and colour one log line carries: every category the engine
+/// writes draws its own colour, a free-form line stays muted.
 fn tag_of(text: &str, theme: &Theme) -> (&'static str, Rgba) {
     if text.contains("serve_api") {
         ("serve_api", theme.gpu)
     } else if text.contains("flash_serve") {
-        ("flash_serve", theme.gpu)
+        ("flash_serve", theme.seg_work)
     } else if text.contains("kv") {
         ("kv", theme.seg_kv)
     } else if text.contains("npu") {
         ("npu", theme.npu)
     } else if text.contains("health") {
         ("health", theme.green)
+    } else if text.contains("READY") {
+        ("ready", theme.text)
+    } else if text.contains("halogen") || text.contains("HALOGEN") {
+        ("halogen", theme.cpu)
+    } else if text.contains("checkpoint") {
+        ("checkpoint", theme.amber)
+    } else if text.contains("overlay") {
+        ("overlay", theme.warn_fg)
+    } else if text.contains("startup") {
+        ("startup", theme.dim)
     } else {
         ("", theme.muted)
     }
@@ -695,6 +705,39 @@ mod tests {
     }
 
     #[test]
+    fn the_journal_gives_every_engine_category_its_own_colour() {
+        let theme = Theme::default();
+        let cases = [
+            ("[serve_api] serve_api: request", "serve_api"),
+            ("[flash_serve] flash_serve: gen", "flash_serve"),
+            ("[kv] kv pool: host RAM", "kv"),
+            ("[npu] halogen npu: the Flash", "npu"),
+            ("halogen: halogen-flash-server", "halogen"),
+            ("READY hidden 1024 layers", "ready"),
+            ("checkpoint: mapped 16", "checkpoint"),
+            ("overlay: 36 tensors", "overlay"),
+            ("startup [ 3.4 s] wait", "startup"),
+            ("a free-form line", "")
+        ];
+        for (text, tag) in cases {
+            assert_eq!(tag_of(text, &theme).0, tag, "tag of {text}");
+        }
+        let colours: Vec<Rgba> = cases
+            .iter()
+            .map(|(text, _)| tag_of(text, &theme).1)
+            .collect();
+        for (i, a) in colours.iter().enumerate() {
+            for b in colours.iter().skip(i + 1) {
+                assert_ne!(
+                    (a.r, a.g, a.b, a.a),
+                    (b.r, b.g, b.b, b.a),
+                    "two categories share a colour"
+                );
+            }
+        }
+    }
+
+    #[test]
     fn the_low_flag_tracks_free_under_ten_gib() {
         let config = Config::default();
         let status = StatusOutput::default();
@@ -803,7 +846,7 @@ mod tests {
         );
         assert_eq!(rows.len(), 6);
         assert_eq!(rows[0].color, theme::GPU);
-        assert_eq!(rows[1].color, theme::GPU);
+        assert_eq!(rows[1].color, SEG_WORK);
         assert_eq!(rows[2].color, SEG_KV);
         assert_eq!(rows[2].tag, "kv");
         assert_eq!(rows[3].color, theme::NPU);
