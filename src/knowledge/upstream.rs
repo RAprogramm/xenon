@@ -252,7 +252,7 @@ async fn fold_account(
     step: Option<Step<'_>>
 ) -> Vec<String> {
     say(step, "Reading the account repository list...");
-    let Ok(repos) = account_repos(client).await else {
+    let Ok(repos) = account_repos(client, "peonist-ai").await else {
         return Vec::new();
     };
     let mut added = Vec::new();

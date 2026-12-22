@@ -111,24 +111,53 @@ fn parse_doc(text: &str) -> Vec<UpstreamNpu> {
     models
 }
 
-/// Every repository of the account, big and small, as `peonist-ai/<name>`.
+/// Every repository of the account, big and small, as `<owner>/<name>`.
+///
+/// The listing paginates: the answer carries the cursor of the next page in
+/// its `Link` header, and every page is walked until the last one.
+///
+/// # Arguments
+///
+/// * `client` — the HTTP client the listing goes through.
+/// * `owner` — the Hugging Face account to list.
 ///
 /// # Errors
 ///
 /// Returns an error when the account listing cannot be read.
-pub async fn account_repos(client: &reqwest::Client) -> AppResult<Vec<String>> {
-    let account: Vec<serde_json::Value> = client
-        .get(format!("{HF_API}?author=peonist-ai&limit=100"))
-        .send()
-        .await?
-        .json()
-        .await?;
-    Ok(account
-        .iter()
-        .filter_map(|entry| entry.get("modelId").and_then(|value| value.as_str()))
-        .filter(|repo| repo.starts_with("peonist-ai/"))
+pub async fn account_repos(client: &reqwest::Client, owner: &str) -> AppResult<Vec<String>> {
+    let prefix = format!("{owner}/");
+    let mut repos = Vec::new();
+    let mut url = format!("{HF_API}?author={owner}&limit=100");
+    for _ in 0..20 {
+        let response = client.get(&url).send().await?;
+        let next = response
+            .headers()
+            .get(reqwest::header::LINK)
+            .and_then(|value| value.to_str().ok())
+            .and_then(link_next_url);
+        let page: Vec<serde_json::Value> = response.json().await?;
+        repos.extend(
+            page.iter()
+                .filter_map(|entry| entry.get("modelId").and_then(|value| value.as_str()))
+                .filter(|repo| repo.starts_with(&prefix))
+                .map(str::to_string)
+        );
+        let Some(next) = next else { break };
+        url = next;
+    }
+    Ok(repos)
+}
+
+/// The URL of the `rel="next"` page of a paginated answer, when there is one.
+fn link_next_url(header: &str) -> Option<String> {
+    header
+        .split(',')
+        .map(str::trim)
+        .find(|part| part.contains("rel=\"next\""))
+        .and_then(|part| part.split('<').nth(1))
+        .and_then(|part| part.split('>').next())
+        .filter(|url| url.starts_with("http"))
         .map(str::to_string)
-        .collect())
 }
 
 /// The disk size of one repository, in GiB.

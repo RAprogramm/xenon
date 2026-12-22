@@ -100,6 +100,84 @@ pub async fn install_model(config: &Config, model: ModelKey, yes: bool) -> AppRe
     Ok(())
 }
 
+/// Add models from a Hugging Face author or a repository link.
+///
+/// The source is scanned for repositories that carry halogen weights; every
+/// one the stock catalog does not already cover joins the added-model
+/// catalog and shows in the model list.
+///
+/// # Errors
+///
+/// Returns an error when the source is unusable, the listing cannot be
+/// read, or the catalog cannot be saved.
+pub async fn add_models(source: &str, all: bool) -> AppResult<()> {
+    let source = crate::registry::parse_source(source)?;
+    info(&format!("Scanning {} on Hugging Face...", source.display()));
+    let found = crate::registry::scan(&source).await?;
+    if found.is_empty() {
+        info(&format!(
+            "No halogen weights under {} — a repository carries weights when it holds a .hgn checkpoint.",
+            source.display()
+        ));
+        return Ok(());
+    }
+    let (found, held_back) = if all {
+        (found, 0usize)
+    } else {
+        let budget = crate::system::machine::memory().total * 8 / 10;
+        let total = found.len();
+        let fitting = found
+            .iter()
+            .filter(|entry| entry.model.total_bytes() <= budget)
+            .cloned()
+            .collect::<Vec<_>>();
+        let held_back = total.saturating_sub(fitting.len());
+        (fitting, held_back)
+    };
+    if found.is_empty() {
+        info("Every model it found is larger than the machine memory can hold.");
+        hint("See them all: `xenon model add <source> --all`");
+        return Ok(());
+    }
+    if held_back > 0 {
+        info(&format!(
+            "{held_back} larger model(s) do not fit the machine memory and stay out of the list."
+        ));
+        hint("See them all: `xenon model add <source> --all`");
+    }
+    let stock_repos: Vec<String> = crate::registry::MODEL_KEYS
+        .iter()
+        .map(ModelKey::source_repo)
+        .collect();
+    let mut catalog = crate::registry::local::load()?;
+    let mut added = 0usize;
+    for model in found {
+        let known = stock_repos.contains(&model.model.hf_repo)
+            || catalog
+                .iter()
+                .any(|entry| entry.model.hf_repo == model.model.hf_repo);
+        if known {
+            continue;
+        }
+        catalog.push(model);
+        added += 1;
+    }
+    if added == 0 {
+        info(&format!(
+            "{} is already in the model list.",
+            source.display()
+        ));
+        return Ok(());
+    }
+    crate::registry::local::save(&catalog)?;
+    ok(&format!(
+        "Added {added} model(s) from {}.",
+        source.display()
+    ));
+    hint("They join the list: `xenon model list`");
+    Ok(())
+}
+
 /// Remove a model (delete weights, cleanup).
 ///
 /// # Errors

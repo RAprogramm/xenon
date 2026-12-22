@@ -112,7 +112,8 @@ fn print_grouped_by_type(models: &[ModelDisplay], colors: &ColorScheme) {
     let group_order = [
         (ModelGroup::GpuMain, "Models on the graphics processor"),
         (ModelGroup::GpuPreview, "Preview models"),
-        (ModelGroup::NpuSidecar, "Models on the accelerator")
+        (ModelGroup::NpuSidecar, "Models on the accelerator"),
+        (ModelGroup::Local, "Added models")
     ];
     for (group, title) in group_order {
         if let Some(list) = groups.get(&group)

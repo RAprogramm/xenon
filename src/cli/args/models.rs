@@ -37,8 +37,22 @@ pub enum ModelsCmd {
         names_only: bool
     },
 
+    /// Add models from a Hugging Face author or a repository link.
+    ///
+    /// The source is scanned for repositories that carry halogen weights
+    /// (a `.hgn` checkpoint); every one it finds joins the model list as an
+    /// added model. The author comes out of a repository link on its own.
+    Add {
+        /// The author (`owner`), the repository (`owner/repo`), or the full
+        /// huggingface.co link to either.
+        source: String,
+
+        /// Keep the models that do not fit the machine memory as well.
+        #[arg(long)]
+        all: bool
+    },
+
     /// Install a model: download the weights and pull the image.
-    #[command(alias = "add")]
     Install {
         /// The model key or the number from the list.
         #[arg(add = crate::completions::available_model_completer())]

@@ -49,7 +49,8 @@ pub struct NpuModelInfo {
 pub enum ModelGroup {
     GpuMain,
     GpuPreview,
-    NpuSidecar
+    NpuSidecar,
+    Local
 }
 
 pub const fn matches_filter(model: &ModelDisplay, filter: &crate::cli::args::ModelFilter) -> bool {
@@ -59,7 +60,10 @@ pub const fn matches_filter(model: &ModelDisplay, filter: &crate::cli::args::Mod
         crate::cli::args::ModelFilter::Available => matches!(model.state, ModelState::Missing),
         crate::cli::args::ModelFilter::Running => model.running,
         crate::cli::args::ModelFilter::Gpu => {
-            matches!(model.group, ModelGroup::GpuMain | ModelGroup::GpuPreview)
+            matches!(
+                model.group,
+                ModelGroup::GpuMain | ModelGroup::GpuPreview | ModelGroup::Local
+            )
         }
         crate::cli::args::ModelFilter::Npu => matches!(model.group, ModelGroup::NpuSidecar)
     }
@@ -252,6 +256,45 @@ fn npu_model_displays(config: &Config) -> Vec<ModelDisplay> {
         .collect()
 }
 
+/// The models the user added, as the local catalog lists them.
+fn local_model_displays(config: &Config) -> Vec<ModelDisplay> {
+    let Ok(catalog) = crate::registry::local::load() else {
+        return Vec::new();
+    };
+    catalog
+        .iter()
+        .map(|entry| {
+            let dir = entry.dir(config);
+            let downloaded = entry.is_downloaded(config);
+            ModelDisplay {
+                name:        entry.model.key.clone(),
+                group:       ModelGroup::Local,
+                state:       if downloaded {
+                    ModelState::Complete
+                } else {
+                    ModelState::Missing
+                },
+                running:     false,
+                last_used:   false,
+                size:        if downloaded {
+                    dir_size_human(&dir)
+                } else {
+                    format!(
+                        "~{} GiB",
+                        crate::registry::gibibytes(entry.model.total_bytes())
+                    )
+                },
+                local_path:  downloaded.then(|| dir.to_string_lossy().to_string()),
+                remote_url:  format!("https://huggingface.co/{}", entry.model.hf_repo),
+                image:       None,
+                context:     entry.model.context,
+                description: format!("added from {}", entry.source),
+                npu_info:    None
+            }
+        })
+        .collect()
+}
+
 /// Collect all model display info dynamically from manifests
 pub fn collect_model_displays(config: &Config) -> AppResult<Vec<ModelDisplay>> {
     let running = running_model_key()?;
@@ -259,6 +302,7 @@ pub fn collect_model_displays(config: &Config) -> AppResult<Vec<ModelDisplay>> {
     let mut displays = main_model_displays(config, running, last_used);
     displays.extend(preview_model_displays(config, running, last_used));
     displays.extend(npu_model_displays(config));
+    displays.extend(local_model_displays(config));
     Ok(displays)
 }
 

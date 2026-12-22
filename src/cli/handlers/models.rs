@@ -8,7 +8,7 @@ use crate::{
     config::Config,
     error::AppResult,
     models::{
-        commands::{detail_model, install_model, remove_model, switch_model},
+        commands::{add_models, detail_model, install_model, remove_model, switch_model},
         status::show,
         table::print_models_table
     },
@@ -30,6 +30,10 @@ pub async fn run(config: &Config, cmd: ModelsCmd, colors: &ColorScheme) -> AppRe
             reverse,
             names_only
         } => print_models_table(config, filter, group, sort, reverse, names_only, colors).await,
+        ModelsCmd::Add {
+            source,
+            all
+        } => add_models(&source, all).await,
         ModelsCmd::Install {
             model,
             yes

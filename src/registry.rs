@@ -6,6 +6,7 @@
 
 pub mod container;
 mod dir;
+pub mod local;
 pub mod models;
 pub mod npu;
 pub(crate) mod size;
@@ -14,6 +15,7 @@ pub mod upstream;
 
 pub use container::{ContainerSpec, GpuArgs, NpuMount, PublishArgs};
 pub use dir::model_dir;
+pub use local::{LocalModel, local_dir, parse_source, scan};
 pub use models::{MAIN_CONTAINER, MODEL_KEYS, ModelKey, ModelLabel, ModelRegistry};
 pub use npu::{NpuDevice, NpuManifest, NpuModel};
 pub use size::{dir_size_human, gibibytes, model_size_human};
