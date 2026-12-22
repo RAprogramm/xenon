@@ -440,18 +440,20 @@ mod tests {
                 let mut side = echo_reference.lock().expect("the reference unlocks");
                 side.extend_from_slice(chunk);
             }
-            let out = crate::voice::audio::listen_frame(
-                &mut processing,
-                &echo_reference,
-                chunk,
-                rate
-            )
-            .expect("the chain runs");
+            let out =
+                crate::voice::audio::listen_frame(&mut processing, &echo_reference, chunk, rate)
+                    .expect("the chain runs");
             assert_eq!(out.len(), chunk.len());
             cleaned.extend_from_slice(&out);
         }
-        write(std::env::temp_dir().join("echo_raw16.wav").as_path(), &mixed);
-        write(std::env::temp_dir().join("echo_clean16.wav").as_path(), &cleaned);
+        write(
+            std::env::temp_dir().join("echo_raw16.wav").as_path(),
+            &mixed
+        );
+        write(
+            std::env::temp_dir().join("echo_clean16.wav").as_path(),
+            &cleaned
+        );
         println!(
             "raw level {}, clean level {}",
             crate::voice::audio::frame_level(&mixed),
@@ -463,10 +465,10 @@ mod tests {
         let mut writer = hound::WavWriter::create(
             path,
             hound::WavSpec {
-                channels: 1,
-                sample_rate: 16_000,
+                channels:        1,
+                sample_rate:     16_000,
                 bits_per_sample: 16,
-                sample_format: hound::SampleFormat::Int
+                sample_format:   hound::SampleFormat::Int
             }
         )
         .expect("the writer opens");

@@ -140,14 +140,14 @@ mod tests {
     fn an_added_key_resolves_to_an_added_target() {
         let entry = LocalModel {
             model:  crate::registry::upstream::UpstreamModel {
-                key:        "swift-qwen4-35b-a3b-ht4-hgn".to_string(),
-                label:      "Swift-Qwen4-35B-A3B-ht4-HGN".to_string(),
-                hf_repo:    "someone/Swift-Qwen4-35B-A3B-ht4-HGN".to_string(),
-                image_tag:  None,
-                checkpoint: Some("qwen4-35b-a3b-ht4.hgn".to_string()),
-                context:    None,
+                key:         "swift-qwen4-35b-a3b-ht4-hgn".to_string(),
+                label:       "Swift-Qwen4-35B-A3B-ht4-HGN".to_string(),
+                hf_repo:     "someone/Swift-Qwen4-35B-A3B-ht4-HGN".to_string(),
+                image_tag:   None,
+                checkpoint:  Some("qwen4-35b-a3b-ht4.hgn".to_string()),
+                context:     None,
                 serve_model: None,
-                files:      Vec::new()
+                files:       Vec::new()
             },
             source: "someone".to_string()
         };

@@ -201,14 +201,11 @@ pub fn check(preset: &Preset, host_total_gib: f64) -> Report {
             );
         }
     } else {
-        let Some(entry) = crate::registry::local::load()
-            .ok()
-            .and_then(|models| {
-                models
-                    .into_iter()
-                    .find(|entry| entry.model.key == preset.model.key)
-            })
-        else {
+        let Some(entry) = crate::registry::local::load().ok().and_then(|models| {
+            models
+                .into_iter()
+                .find(|entry| entry.model.key == preset.model.key)
+        }) else {
             report.findings.push(Finding::error(format!(
                 "`{}` is not a model this machine serves; name a registry key or the key of an added model",
                 preset.model.key
@@ -450,9 +447,19 @@ fn check_budget(
     let ctx = preset.model.ctx.unwrap_or(262_144);
     let positions = preset.model.kv_pool.unwrap_or(2 * ctx);
     let kv8 = preset.model.kv8 == Some(true);
-    let chosen = cost.and_then(|cost| if kv8 { cost.kv8.or(cost.normal) } else { cost.normal });
+    let chosen = cost.and_then(|cost| {
+        if kv8 {
+            cost.kv8.or(cost.normal)
+        } else {
+            cost.normal
+        }
+    });
     let pool = chosen.map(|kib| positions_f64(positions) * kib / (1024.0 * 1024.0));
-    if kv8 && cost.as_ref().is_some_and(|cost| cost.kv8.is_none() && cost.normal.is_some()) {
+    if kv8
+        && cost
+            .as_ref()
+            .is_some_and(|cost| cost.kv8.is_none() && cost.normal.is_some())
+    {
         report.findings.push(Finding::warning(format!(
             "no published position cost with KV8 for {name}; the budget uses the 16-bit number"
         )));

@@ -3,6 +3,8 @@
 
 //! The use flow: pick the target, stop what runs, start the model.
 
+use std::str::FromStr;
+
 use super::{
     launch::{spawn_start, wait_for_answer},
     options::UseOptions,
@@ -16,13 +18,12 @@ use crate::{
     podman::pull_image_if_missing,
     registry::{LocalModel, model_dir, model_state, models::ModelKey},
     server::{
-        RunOptions, check_machine, container_running, crash_guard::guard, last_used_name,
-        log_dir, model_stop_name, new_log_file, run_model, running_model_key,
-        running_model_name, server_answers, server_without_checkpoint, set_last_used_model,
-        set_last_used_name, spawn_search_when_up, stop_model, trim_run_logs
+        RunOptions, check_machine, container_running, crash_guard::guard, last_used_name, log_dir,
+        model_stop_name, new_log_file, run_model, running_model_key, running_model_name,
+        server_answers, server_without_checkpoint, set_last_used_model, set_last_used_name,
+        spawn_search_when_up, stop_model, trim_run_logs
     }
 };
-use std::str::FromStr;
 
 /// Use a model: choose it and load it into the server.
 ///
@@ -203,7 +204,10 @@ async fn start_added(config: &Config, entry: &LocalModel, options: &UseOptions) 
             && running.as_deref() == Some(name.as_str())
             && server_answers(port, &api_key).await?
         {
-            info(&format!("{} is already running (no changes).", entry.model.label));
+            info(&format!(
+                "{} is already running (no changes).",
+                entry.model.label
+            ));
             info(&format!("Restart it: xenon model use {name} --force"));
             return Ok(());
         }
@@ -215,10 +219,8 @@ async fn start_added(config: &Config, entry: &LocalModel, options: &UseOptions) 
     } else if let Some(running) = running.as_deref()
         && running != name
     {
-        let running_container =
-            ModelKey::from_str(running).map_or(crate::registry::MAIN_CONTAINER, |key| {
-                key.container_name()
-            });
+        let running_container = ModelKey::from_str(running)
+            .map_or(crate::registry::MAIN_CONTAINER, |key| key.container_name());
         info(&format!(
             "Stopping {running} — {} needs its port...",
             entry.model.label
@@ -261,7 +263,9 @@ fn run_added(config: &Config, entry: &LocalModel) -> AppResult<()> {
     )?;
     let search = spawn_search_when_up(config, &spec.name);
     let cmd = spec.to_command();
-    let status = std::process::Command::new(&cmd[0]).args(&cmd[1..]).status()?;
+    let status = std::process::Command::new(&cmd[0])
+        .args(&cmd[1..])
+        .status()?;
     drop(search);
     if !status.success() {
         return Err(AppError::PodmanError {

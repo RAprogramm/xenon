@@ -67,7 +67,11 @@ pub fn collect(config: &Config) -> AppResult<Vec<Page>> {
     }
     let mut stored = manifest();
     for page in pages.clone() {
-        match stored.pages.iter_mut().find(|known| known.file == page.file) {
+        match stored
+            .pages
+            .iter_mut()
+            .find(|known| known.file == page.file)
+        {
             Some(known) => *known = page,
             None => stored.pages.push(page)
         }
@@ -107,8 +111,10 @@ fn digest(card: &str, repository: &str) -> String {
         out.push_str(line);
         out.push('\n');
         if out.len() > DIGEST_CAP {
-            out.push_str("\n… the digest is cut; the full card stays in the \
-                         model's folder.\n");
+            out.push_str(
+                "\n… the digest is cut; the full card stays in the \
+                         model's folder.\n"
+            );
             break;
         }
     }

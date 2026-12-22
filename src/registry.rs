@@ -21,10 +21,6 @@ pub use npu::{NpuDevice, NpuManifest, NpuModel};
 pub use size::{dir_size_human, gibibytes, model_size_human};
 pub(crate) use state::resolve_shared_container_model;
 pub use state::{
-    ModelState,
-    model_state,
-    running_added_model,
-    running_model_key,
-    running_model_name,
+    ModelState, model_state, running_added_model, running_model_key, running_model_name,
     server_running
 };

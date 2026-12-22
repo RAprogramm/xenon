@@ -142,7 +142,7 @@ impl StatusOutput {
             rows.push(ModelRow {
                 id,
                 label,
-                state:        ModelRowState::Ready,
+                state: ModelRowState::Ready,
                 memory_bytes: memory.engine.map(|kib| kib.saturating_mul(1024)),
                 stop_command: stop.to_string(),
                 source

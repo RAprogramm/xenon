@@ -354,11 +354,22 @@ async fn execute(
 /// runtime must not hold its breath through it. The spoken verdict comes
 /// from the executor's own answer: a failed action never reads as done.
 async fn machine_text(arguments: &Value) -> String {
-    let action = arguments.get("action").and_then(Value::as_str).unwrap_or_default();
+    let action = arguments
+        .get("action")
+        .and_then(Value::as_str)
+        .unwrap_or_default();
     match action {
         "status" => status_text(crate::registry::running_model_name().ok().flatten()),
-        "start" => verdict(action, None, apply_command(crate::control::Command::Serve(None)).await),
-        "stop" => verdict(action, None, apply_command(crate::control::Command::Stop).await),
+        "start" => verdict(
+            action,
+            None,
+            apply_command(crate::control::Command::Serve(None)).await
+        ),
+        "stop" => verdict(
+            action,
+            None,
+            apply_command(crate::control::Command::Stop).await
+        ),
         "switch" => match arguments.get("model").and_then(Value::as_str) {
             Some(model) => {
                 let outcome =
@@ -367,11 +378,14 @@ async fn machine_text(arguments: &Value) -> String {
             }
             None => "Name the model to switch to.".to_string()
         },
-        other => format!("No machine action named {other}; the actions: start, stop, switch, status.")
+        other => {
+            format!("No machine action named {other}; the actions: start, stop, switch, status.")
+        }
     }
 }
 
-/// Run one control command on a blocking thread and carry the executor's verdict back.
+/// Run one control command on a blocking thread and carry the executor's
+/// verdict back.
 async fn apply_command(command: crate::control::Command) -> Result<(), String> {
     tokio::task::spawn_blocking(move || crate::control::apply_report(&command))
         .await
@@ -553,9 +567,7 @@ mod tests {
             .as_array()
             .expect("the specs are an array")
             .iter()
-            .find(|spec| {
-                spec.pointer("/function/name").and_then(Value::as_str) == Some("machine")
-            })
+            .find(|spec| spec.pointer("/function/name").and_then(Value::as_str) == Some("machine"))
             .expect("the machine tool is in the specs");
         let required = machine
             .pointer("/function/parameters/required")
@@ -588,10 +600,7 @@ mod tests {
     fn the_verdict_follows_the_executors_answer() {
         let done = verdict("switch", Some("swift-x"), Ok(()));
         assert_eq!(done, "The server now serves swift-x.");
-        assert_eq!(
-            verdict("stop", None, Ok(())),
-            "The server is stopped."
-        );
+        assert_eq!(verdict("stop", None, Ok(())), "The server is stopped.");
         assert_eq!(
             verdict("start", None, Ok(())),
             "The server is up and serving the last used model."

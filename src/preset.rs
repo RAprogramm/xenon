@@ -515,7 +515,10 @@ mod tests {
             preset_for_name(&preset, "swift-qwen4-35b-a3b-ht4-hgn"),
             preset
         );
-        assert_eq!(preset_for_name(&preset, "qwen4-35b").model, ModelSection::default());
+        assert_eq!(
+            preset_for_name(&preset, "qwen4-35b").model,
+            ModelSection::default()
+        );
     }
 
     #[test]

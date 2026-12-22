@@ -206,7 +206,10 @@ pub fn running_model_name() -> AppResult<Option<String>> {
         return Ok(Some(resolve_shared_container_model().to_string()));
     }
     for key in MODEL_KEYS {
-        if running.iter().any(|container| container == key.container_name()) {
+        if running
+            .iter()
+            .any(|container| container == key.container_name())
+        {
             return Ok(Some(key.to_string()));
         }
     }
