@@ -32,7 +32,7 @@ use crate::{
     error::{AppError, AppResult},
     voice::{
         audio,
-        vad::{Endpointer, FRAME_MS, SpeechGate, TurnState, VAD_RATE, to_vad_rate}
+        vad::{Endpointer, FRAME_MS, SpeechGate, TurnState, VAD_RATE}
     }
 };
 
@@ -179,10 +179,14 @@ pub fn start(
 
 /// The frame loop: the whole listening life of the daemon.
 ///
-/// The mode decides what a frame means: in [`SPEAKING`] the cleaned
-/// residual is watched for an onset and otherwise dropped — the echo of
-/// the reply is never a turn — and in [`IDLE`] and [`PROCESSING`] the
-/// frames build a turn the way a listener would hear one.
+/// Every frame runs through the echo canceller, in every mode: while
+/// the reply plays, the cleaned residual is watched for an onset and
+/// otherwise dropped; in [`IDLE`] and [`PROCESSING`] the cleaned frames
+/// build a turn, so the assistant's own tail — still ringing in the
+/// room after the reply stopped — never becomes a turn. A render
+/// reference the player is no longer feeding is retired by
+/// [`RenderWatch`], so the canceller never adapts to audio that is
+/// already over.
 /// What the frame loop needs for its whole life.
 struct Context {
     links:          Links,
@@ -193,9 +197,9 @@ struct Context {
 
 /// # Notes
 ///
-/// - The canceller needs its render reference: only while the reply plays.
-/// - Idle: the render is empty, and the canceller would only damp the speaker's
-///   voice — the turn stays raw, as in `record_turn`.
+/// - The canceller runs on every frame: an empty reference subtracts nothing,
+///   so the turn is only ever damped by the echo it is told about, never by the
+///   speaker's voice.
 /// - A frame reaches a consumer only by ownership: [`FrameStore::take_frame`]
 ///   empties the store in the same step, so a full frame can never be processed
 ///   as an empty buffer however the loop below is edited.
@@ -218,6 +222,7 @@ fn run(shared: &Arc<Mutex<Vec<i16>>>, rate: u32, context: Context) {
     let mut store = FrameStore::new(audio::frame_sample_count(rate));
     let mut pcm: Vec<i16> = Vec::new();
     let mut over = OverTalk::default();
+    let mut watch = RenderWatch::default();
     loop {
         sleep(Duration::from_millis(FRAME_MS));
         store.fill(shared);
@@ -226,12 +231,19 @@ fn run(shared: &Arc<Mutex<Vec<i16>>>, rate: u32, context: Context) {
         }
         let frame = store.take_frame();
         let mode = links.mode.load(Ordering::Relaxed);
+        let render_len = links.render.lock().map_or(0, |queue| queue.len());
+        if !watch.watch(mode == SPEAKING, render_len)
+            && let Ok(mut queue) = links.render.lock()
+        {
+            queue.clear();
+        }
         if mode == SPEAKING {
             if let Ok(cleaned) = audio::listen_frame(&mut processing, &links.render, &frame, rate)
             {
                 over.frame(&links, &cleaned, &sender);
             }
-        } else if let Ok(mono) = to_vad_rate(&frame, rate) {
+        } else if let Ok(mono) = audio::listen_frame(&mut processing, &links.render, &frame, rate)
+        {
             pcm.extend_from_slice(&mono);
             let state = endpointer.feed_frame(gate.gate(&mono));
             if matches!(state, TurnState::Ended) {
@@ -245,6 +257,39 @@ fn run(shared: &Arc<Mutex<Vec<i16>>>, rate: u32, context: Context) {
         store.recycle(frame);
     }
 }
+
+/// The watchdog that retires a render reference the player no longer feeds.
+///
+/// The canceller is told what the speaker plays, and it only cancels what
+/// matches that reference. A reference that stops growing is audio that is
+/// already over; feeding its tail frame after frame tells the canceller the
+/// reply is still playing and blurs the alignment of the next one. Once the
+/// queue sits unchanged long enough for the room to settle, the reference
+/// is stale and the listener clears it.
+#[derive(Default)]
+struct RenderWatch {
+    last_len: usize,
+    stale_ms: u64
+}
+
+impl RenderWatch {
+    /// Fold one frame of the render queue; whether the reference still
+    /// describes what the speaker is playing.
+    const fn watch(&mut self, speaking: bool, len: usize) -> bool {
+        if speaking || len != self.last_len {
+            self.stale_ms = 0;
+        } else {
+            self.stale_ms += FRAME_MS;
+        }
+        self.last_len = len;
+        self.stale_ms < REFERENCE_STALE_MS
+    }
+}
+
+/// How long the render queue may sit unchanged before its tail counts as
+/// a reference no longer playing: long enough for the room's tail to ring
+/// out, short enough that the next reply aligns on a fresh reference.
+const REFERENCE_STALE_MS: u64 = 480;
 
 /// The frame store of the listener loop.
 ///
@@ -364,7 +409,45 @@ mod tests {
         time::Duration
     };
 
-    use super::{Event, FrameStore, IDLE, Links, Listener, SPEAKING};
+    use super::{Event, FrameStore, IDLE, Links, Listener, RenderWatch, SPEAKING};
+
+    #[test]
+    fn the_watch_stays_fresh_while_the_reply_feeds_the_queue() {
+        let mut watch = RenderWatch::default();
+        for len in (0..2_000).step_by(480) {
+            assert!(
+                watch.watch(true, len),
+                "a growing queue is a live reference"
+            );
+        }
+    }
+
+    #[test]
+    fn the_watch_marks_a_reference_that_stopped_growing_stale() {
+        let mut watch = RenderWatch::default();
+        let stale_after = super::REFERENCE_STALE_MS / super::FRAME_MS;
+        watch.watch(false, 1_500);
+        for call in 1..stale_after {
+            assert!(
+                watch.watch(false, 1_500),
+                "fresh while the tail rings, call {call}"
+            );
+        }
+        assert!(!watch.watch(false, 1_500), "the tail is no longer playing");
+    }
+
+    #[test]
+    fn the_watch_returns_to_fresh_when_a_new_reply_arrives() {
+        let mut watch = RenderWatch::default();
+        let stale_after = super::REFERENCE_STALE_MS / super::FRAME_MS;
+        for _ in 0..stale_after {
+            watch.watch(false, 1_500);
+        }
+        assert!(
+            watch.watch(true, 1_800),
+            "the new reply revives the reference"
+        );
+    }
 
     fn filled_store(samples: &[i16]) -> (FrameStore, Arc<Mutex<Vec<i16>>>) {
         let shared: Arc<Mutex<Vec<i16>>> = Arc::new(Mutex::new(samples.to_vec()));
