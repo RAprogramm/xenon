@@ -4,9 +4,11 @@
 //! The metrics journal: what the server did, over time.
 //!
 //! Every status build appends one sample — the speeds, the queue, the KV
-//! fill. The journal answers the question a live value cannot: is the
-//! machine slower today than it was. The samples older than a week are
-//! pruned on write.
+//! fill, the engine version that served it, and the busy share of the GPU.
+//! The journal answers the question a live value cannot: is the machine
+//! slower today than it was, and does a drop read as the version or as the
+//! GPU taken by another client. The samples older than a week are pruned
+//! on write.
 
 use std::{
     fs::{create_dir_all, read_to_string, write},
@@ -16,28 +18,38 @@ use std::{
 use serde::{Deserialize, Serialize};
 
 use super::status::output::StatusOutput;
-use crate::{server::paths::metrics_file, time::now_secs};
+use crate::{server::paths::metrics_file, system::sensors, time::now_secs};
 
 /// The samples the journal keeps, in seconds.
 const RETENTION_SECS: u64 = 7 * 24 * 60 * 60;
 
 /// One sampled moment of the server.
-#[derive(Debug, Clone, Copy, Serialize, Deserialize)]
+///
+/// The fields default on read: a journal line written before a field existed
+/// still parses.
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Sample {
     /// The moment of the sample, in seconds since the Unix epoch.
-    pub ts:           u64,
+    pub ts:               u64,
     /// The decode speed the engine reported, in tokens per second.
-    pub decode_tok_s: Option<f64>,
+    pub decode_tok_s:     Option<f64>,
     /// The prefill speed the engine reported, in tokens per second.
-    pub prompt_tok_s: Option<f64>,
+    pub prompt_tok_s:     Option<f64>,
     /// The conversations generating at the moment.
-    pub in_flight:    Option<u32>,
+    pub in_flight:        Option<u32>,
     /// The requests waiting for a slot.
-    pub queued:       Option<u32>,
+    pub queued:           Option<u32>,
     /// The KV positions in use.
-    pub kv_used:      Option<u64>,
+    pub kv_used:          Option<u64>,
     /// The KV positions the pool holds.
-    pub kv_total:     Option<u64>
+    pub kv_total:         Option<u64>,
+    /// The version of the engine that served the sample.
+    #[serde(default)]
+    pub engine_version:   Option<String>,
+    /// The share of the GPU busy at the sample, in percent: a high figure
+    /// beside a low speed reads as the GPU belonging to another client.
+    #[serde(default)]
+    pub gpu_busy_percent: Option<u32>
 }
 
 /// Record a sample of the status into the journal.
@@ -65,13 +77,15 @@ pub fn record_at(path: &Path, output: &StatusOutput, now: u64) -> std::io::Resul
         return Ok(());
     }
     let sample = Sample {
-        ts:           now,
-        decode_tok_s: output.metrics.decode_tok_s,
-        prompt_tok_s: output.metrics.prompt_tok_s,
-        in_flight:    output.in_flight,
-        queued:       output.queued,
-        kv_used:      output.context_used_positions,
-        kv_total:     output.kv_pool_positions
+        ts:               now,
+        decode_tok_s:     output.metrics.decode_tok_s,
+        prompt_tok_s:     output.metrics.prompt_tok_s,
+        in_flight:        output.in_flight,
+        queued:           output.queued,
+        kv_used:          output.context_used_positions,
+        kv_total:         output.kv_pool_positions,
+        engine_version:   output.version.clone(),
+        gpu_busy_percent: sensors::machine().busy_percent
     };
     let mut kept: Vec<Sample> = read_samples(path)
         .into_iter()
@@ -206,5 +220,34 @@ mod tests {
         let (_dir, path) = journal_path("none");
         let output = output_with(100.0);
         assert!(trend_at(&path, &output, 100).is_none());
+    }
+
+    #[test]
+    fn a_sample_line_names_the_engine_and_the_gpu() {
+        let (_dir, path) = journal_path("engine");
+        let mut output = output_with(100.0);
+        output.version = Some("0.23.12".to_string());
+        record_at(&path, &output, 1_000).expect("record");
+        let line = read_to_string(&path).expect("the journal line");
+        assert!(
+            line.contains("\"engine_version\":\"0.23.12\""),
+            "line: {line}"
+        );
+        assert!(
+            line.contains("\"gpu_busy_percent\":"),
+            "the line names the busy share: {line}"
+        );
+    }
+
+    #[test]
+    fn an_old_line_without_the_new_fields_still_parses() {
+        let (_dir, path) = journal_path("old");
+        let line = r#"{"ts":10,"decode_tok_s":90.0,"prompt_tok_s":null,"in_flight":null,"queued":null,"kv_used":null,"kv_total":null}"#;
+        write(&path, format!("{line}\n")).expect("the old line");
+        let samples = read_samples(&path);
+        assert_eq!(samples.len(), 1, "the old line parses");
+        assert_eq!(samples[0].engine_version, None);
+        assert_eq!(samples[0].gpu_busy_percent, None);
+        assert_eq!(samples[0].decode_tok_s, Some(90.0));
     }
 }

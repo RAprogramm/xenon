@@ -11,4 +11,5 @@ pub mod check;
 pub mod doctor;
 pub mod machine;
 pub mod report;
+pub mod sensors;
 pub mod systemd;
