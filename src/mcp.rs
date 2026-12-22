@@ -139,8 +139,8 @@ pub struct DocsRequest {
     /// The page to read, as its file name (`api.md`, `NPU.md`, `FLAGS.md`).
     /// Leave empty to list the pages the base holds.
     pub page:  Option<String>,
-    /// Search the pages for this text and return the matching lines,
-    /// instead of reading a whole page.
+    /// Search the pages for this text and return the matching passages,
+    /// each kept whole with its heading, instead of reading a whole page.
     pub query: Option<String>
 }
 
@@ -477,7 +477,7 @@ impl FleetServer {
 
     /// Read the server's official documentation, offline.
     #[tool(
-        description = "Read the local knowledge base of the server, written by its author: every documentation page (FLAGS, api, NPU, images, sessions, quantize, gguf, troubleshooting and the rest), fetched by `xenon learn`. Call with no arguments to list the pages, with a page to read it whole, or with a query to find the matching lines across every page. Use before guessing how the server or its models behave."
+        description = "Read the local knowledge base of the server, written by its author: every documentation page (FLAGS, api, NPU, images, sessions, quantize, gguf, troubleshooting and the rest), fetched by `xenon learn`. Call with no arguments to list the pages, with a page to read it whole, or with a query to find the matching passages across every page, each kept whole with its heading. Use before guessing how the server or its models behave."
     )]
     pub async fn docs(
         &self,
