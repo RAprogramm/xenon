@@ -16,7 +16,7 @@ use crate::{
     error::{AppError, AppResult},
     integrations::claude::sync_claude_config,
     podman::{container_rm, pull_image_if_missing},
-    profile::overlay,
+    preset::overlay,
     registry::{
         ContainerSpec, MAIN_CONTAINER,
         models::ModelKey,

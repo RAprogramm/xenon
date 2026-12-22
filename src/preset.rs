@@ -1,17 +1,17 @@
 // SPDX-FileCopyrightText: 2026 RAprogramm <andrey.rozanov.vl@gmail.com>
 // SPDX-License-Identifier: MIT
 
-//! Per-model profiles: a named set of settings applied on the next start.
+//! Per-model presets: a named set of settings applied on the next start.
 //!
-//! A profile names the big model and its memory shape (context, KV pool,
+//! A preset names the big model and its memory shape (context, KV pool,
 //! slots, `MAX_TOK`, the answer-changing opt-ins) and the NPU models served
-//! beside it. Applying a profile means the next `model use` or `restart`
+//! beside it. Applying a preset means the next `model use` or `restart`
 //! carries the settings; a running server never changes under the user.
 //!
-//! The precedence is the config one: the environment beats the profile, and
-//! the profile beats the configuration file. A one-off
+//! The precedence is the config one: the environment beats the preset, and
+//! the preset beats the configuration file. A one-off
 //! `HALOGEN_REASONING_EFFORT=medium xenon model use` therefore keeps working
-//! with a profile in place.
+//! with a preset in place.
 
 use std::{collections::BTreeMap, env::var, fs, path::PathBuf};
 
@@ -27,20 +27,20 @@ use crate::{
     paths::write_private_atomic
 };
 
-/// The directory the profile files live in.
+/// The directory the preset files live in.
 #[must_use]
-pub fn profiles_dir() -> PathBuf {
-    base_config_dir().join("profiles")
+pub fn presets_dir() -> PathBuf {
+    base_config_dir().join("presets")
 }
 
-/// The file one profile is stored in.
+/// The file one preset is stored in.
 #[must_use]
-pub fn profile_path(name: &str) -> PathBuf {
-    profiles_dir().join(format!("{name}.toml"))
+pub fn preset_path(name: &str) -> PathBuf {
+    presets_dir().join(format!("{name}.toml"))
 }
 
-/// The state key the active profile name is stored under.
-pub const ACTIVE_PROFILE_KEY: &str = "ACTIVE_PROFILE";
+/// The state key the active preset name is stored under.
+pub const ACTIVE_PRESET_KEY: &str = "ACTIVE_PRESET";
 
 /// The big model and its memory shape.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -89,9 +89,9 @@ pub struct NpuSection {
     pub models: Vec<String>
 }
 
-/// The named profile.
+/// The named preset.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
-pub struct Profile {
+pub struct Preset {
     /// The section the settings are stored in.
     #[serde(default)]
     pub model:     ModelSection,
@@ -103,7 +103,7 @@ pub struct Profile {
     pub cache_dir: Option<String>
 }
 
-/// A name error a profile operation carries.
+/// A name error a preset operation carries.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum NameError {
     /// The name is empty.
@@ -119,20 +119,20 @@ impl NameError {
     #[must_use]
     pub const fn text(self) -> &'static str {
         match self {
-            Self::Empty => "the profile name is empty",
+            Self::Empty => "the preset name is empty",
             Self::Character => {
-                "the profile name takes letters, digits, dots, dashes and underscores"
+                "the preset name takes letters, digits, dots, dashes and underscores"
             }
             Self::Reserved => "this name is reserved"
         }
     }
 }
 
-/// Whether the name can be a profile file name.
+/// Whether the name can be a preset file name.
 ///
 /// # Errors
 ///
-/// Returns an error when the name cannot be a profile file name.
+/// Returns an error when the name cannot be a preset file name.
 pub fn valid_name(name: &str) -> Result<(), NameError> {
     if name.is_empty() {
         return Err(NameError::Empty);
@@ -149,13 +149,13 @@ pub fn valid_name(name: &str) -> Result<(), NameError> {
     Ok(())
 }
 
-/// Every profile on the machine, sorted by name.
+/// Every preset on the machine, sorted by name.
 ///
 /// A file that does not parse is reported as an error entry so a broken
-/// profile is visible instead of silently missing.
+/// preset is visible instead of silently missing.
 #[must_use]
-pub fn list() -> Vec<Result<(String, Profile), (String, String)>> {
-    let Ok(entries) = fs::read_dir(profiles_dir()) else {
+pub fn list() -> Vec<Result<(String, Preset), (String, String)>> {
+    let Ok(entries) = fs::read_dir(presets_dir()) else {
         return Vec::new();
     };
     let mut found = Vec::new();
@@ -169,9 +169,9 @@ pub fn list() -> Vec<Result<(String, Profile), (String, String)>> {
         }
         match fs::read_to_string(&path)
             .map_err(|error| error.to_string())
-            .and_then(|text| toml::from_str::<Profile>(&text).map_err(|error| error.to_string()))
+            .and_then(|text| toml::from_str::<Preset>(&text).map_err(|error| error.to_string()))
         {
-            Ok(profile) => found.push(Ok((stem.to_string(), profile))),
+            Ok(preset) => found.push(Ok((stem.to_string(), preset))),
             Err(error) => found.push(Err((stem.to_string(), error)))
         }
     }
@@ -181,29 +181,29 @@ pub fn list() -> Vec<Result<(String, Profile), (String, String)>> {
     found
 }
 
-/// Read one profile by name.
+/// Read one preset by name.
 ///
 /// # Errors
 ///
 /// Returns an error when the name is invalid, the file is missing or the
 /// file does not parse.
-pub fn load(name: &str) -> AppResult<Profile> {
+pub fn load(name: &str) -> AppResult<Preset> {
     valid_name(name).map_err(|error| AppError::InvalidArgument {
         details: error.text().to_string()
     })?;
-    load_at(&profiles_dir(), name)
+    load_at(&presets_dir(), name)
 }
 
-/// Read one profile from one directory.
+/// Read one preset from one directory.
 ///
-/// Split from [`load`] so the resolution of the profiles directory stays out
+/// Split from [`load`] so the resolution of the presets directory stays out
 /// of the read logic, and tests can target a directory directly instead of
 /// moving the process environment.
 ///
 /// # Errors
 ///
 /// Returns an error when the file is missing or does not parse.
-pub fn load_at(dir: &std::path::Path, name: &str) -> AppResult<Profile> {
+pub fn load_at(dir: &std::path::Path, name: &str) -> AppResult<Preset> {
     let path = dir.join(format!("{name}.toml"));
     let text = fs::read_to_string(&path).map_err(|_| AppError::ConfigNotFound {
         path: path.display().to_string()
@@ -214,36 +214,36 @@ pub fn load_at(dir: &std::path::Path, name: &str) -> AppResult<Profile> {
     })
 }
 
-/// Write one profile by name, creating the directory when needed.
+/// Write one preset by name, creating the directory when needed.
 ///
 /// # Errors
 ///
 /// Returns an error when the name is invalid or the file cannot be written.
-pub fn save(name: &str, profile: &Profile) -> AppResult<PathBuf> {
+pub fn save(name: &str, preset: &Preset) -> AppResult<PathBuf> {
     valid_name(name).map_err(|error| AppError::InvalidArgument {
         details: error.text().to_string()
     })?;
-    save_at(&profiles_dir(), name, profile)
+    save_at(&presets_dir(), name, preset)
 }
 
-/// Write one profile into one directory.
+/// Write one preset into one directory.
 ///
 /// Split from [`save`] for the same reason as [`load_at`].
 ///
 /// # Errors
 ///
 /// Returns an error when the file cannot be written.
-pub fn save_at(dir: &std::path::Path, name: &str, profile: &Profile) -> AppResult<PathBuf> {
+pub fn save_at(dir: &std::path::Path, name: &str, preset: &Preset) -> AppResult<PathBuf> {
     let path = dir.join(format!("{name}.toml"));
     if let Some(parent) = path.parent() {
         fs::create_dir_all(parent)?;
     }
-    let body = toml::to_string_pretty(profile)?;
+    let body = toml::to_string_pretty(preset)?;
     write_private_atomic(&path, &body)?;
     Ok(path)
 }
 
-/// Delete one profile by name.
+/// Delete one preset by name.
 ///
 /// # Errors
 ///
@@ -252,7 +252,7 @@ pub fn delete(name: &str) -> AppResult<()> {
     valid_name(name).map_err(|error| AppError::InvalidArgument {
         details: error.text().to_string()
     })?;
-    let path = profile_path(name);
+    let path = preset_path(name);
     match fs::remove_file(&path) {
         Ok(()) => Ok(()),
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(()),
@@ -260,37 +260,37 @@ pub fn delete(name: &str) -> AppResult<()> {
     }
 }
 
-/// The name of the profile the next start applies.
+/// The name of the preset the next start applies.
 #[must_use]
 pub fn active() -> Option<String> {
-    read_state(ACTIVE_PROFILE_KEY).filter(|name| !name.is_empty())
+    read_state(ACTIVE_PRESET_KEY).filter(|name| !name.is_empty())
 }
 
-/// Point the next start at a profile.
+/// Point the next start at a preset.
 ///
 /// # Errors
 ///
-/// Returns an error when the profile does not exist or the state cannot be
+/// Returns an error when the preset does not exist or the state cannot be
 /// written.
 pub fn set_active(name: &str) -> AppResult<()> {
     load(name)?;
-    write_state(ACTIVE_PROFILE_KEY, name)
+    write_state(ACTIVE_PRESET_KEY, name)
 }
 
-/// Clear the active profile.
+/// Clear the active preset.
 ///
 /// # Errors
 ///
 /// Returns an error when the state cannot be written.
 pub fn clear_active() -> AppResult<()> {
-    write_state(ACTIVE_PROFILE_KEY, "")
+    write_state(ACTIVE_PRESET_KEY, "")
 }
 
-/// The key-value pairs a profile contributes, in its field order.
+/// The key-value pairs a preset contributes, in its field order.
 #[must_use]
-pub fn pairs(profile: &Profile) -> Vec<(&'static str, String)> {
+pub fn pairs(preset: &Preset) -> Vec<(&'static str, String)> {
     let mut pairs = Vec::new();
-    let model = &profile.model;
+    let model = &preset.model;
     if let Some(checkpoint) = &model.checkpoint {
         pairs.push(("HALOGEN_CHECKPOINT", checkpoint.clone()));
     }
@@ -321,19 +321,19 @@ pub fn pairs(profile: &Profile) -> Vec<(&'static str, String)> {
     if let Some(effort) = &model.reasoning_effort {
         pairs.push(("HALOGEN_REASONING_EFFORT", effort.clone()));
     }
-    if !profile.npu.models.is_empty() {
-        pairs.push(("HALOGEN_NPU_MODELS", profile.npu.models.join(",")));
+    if !preset.npu.models.is_empty() {
+        pairs.push(("HALOGEN_NPU_MODELS", preset.npu.models.join(",")));
     }
-    if let Some(dir) = &profile.cache_dir {
+    if let Some(dir) = &preset.cache_dir {
         pairs.push(("HALOGEN_CACHE_DIR", dir.clone()));
     }
     pairs
 }
 
-/// Apply the active profile for a model to the configuration.
+/// Apply the active preset for a model to the configuration.
 ///
-/// The environment wins over the profile: a key the session explicitly sets
-/// keeps its value. The configuration file always loses to the profile,
+/// The environment wins over the preset: a key the session explicitly sets
+/// keeps its value. The configuration file always loses to the preset,
 /// which is the point of having one.
 ///
 /// # Arguments
@@ -343,32 +343,32 @@ pub fn pairs(profile: &Profile) -> Vec<(&'static str, String)> {
 ///
 /// # Errors
 ///
-/// Returns an error when the active profile does not parse or names a field
+/// Returns an error when the active preset does not parse or names a field
 /// the configuration does not know.
 pub fn overlay(config: &Config, model: &crate::registry::models::ModelKey) -> AppResult<Config> {
     overlay_named(config, model.as_str())
 }
 
-/// Apply the active profile to the configuration for one model, named the
+/// Apply the active preset to the configuration for one model, named the
 /// way the commands name it: a registry key or the key of an added model.
 ///
 /// # Errors
 ///
-/// Returns an error when the active profile does not parse or names a field
+/// Returns an error when the active preset does not parse or names a field
 /// the configuration does not know.
 pub fn overlay_named(config: &Config, name: &str) -> AppResult<Config> {
-    let Some(profile_name) = active() else {
+    let Some(preset_name) = active() else {
         return Ok(config.clone());
     };
-    let profile = load(&profile_name)?;
-    let owned = profile_for_name(&profile, name);
+    let preset = load(&preset_name)?;
+    let owned = preset_for_name(&preset, name);
     let mut effective = config.clone();
     for (key, value) in pairs(&owned) {
         let from_session = var(key).is_ok_and(|set| !set.trim().is_empty());
         if from_session {
             continue;
         }
-        let source = format!("profile {profile_name}");
+        let source = format!("preset {preset_name}");
         let applied = try_set_all(&mut effective, key, &value, &source)?;
         if !applied {
             return Err(AppError::InvalidArgument {
@@ -379,45 +379,45 @@ pub fn overlay_named(config: &Config, name: &str) -> AppResult<Config> {
     Ok(effective)
 }
 
-/// The profile as it applies to one model, named the way the commands name
+/// The preset as it applies to one model, named the way the commands name
 /// it.
 ///
-/// A profile is written for the model in its `model.key` — a registry key,
+/// A preset is written for the model in its `model.key` — a registry key,
 /// an alias of one, or the key of an added model. When the start is about to
 /// run a different model, only the parts that are not tied to the checkpoint
 /// carry over. Today that is the NPU set: the memory shape of a different
 /// checkpoint would be nonsense.
 #[must_use]
-pub fn profile_for_name(profile: &Profile, name: &str) -> Profile {
-    let matches = profile.model.key == name
-        || profile
+pub fn preset_for_name(preset: &Preset, name: &str) -> Preset {
+    let matches = preset.model.key == name
+        || preset
             .model
             .key
             .parse::<crate::registry::models::ModelKey>()
             .is_ok_and(|key| key.as_str() == name);
     if matches {
-        return profile.clone();
+        return preset.clone();
     }
-    Profile {
+    Preset {
         model:     ModelSection::default(),
         npu:       NpuSection {
-            models: profile.npu.models.clone()
+            models: preset.npu.models.clone()
         },
-        cache_dir: profile.cache_dir.clone()
+        cache_dir: preset.cache_dir.clone()
     }
 }
 
-/// The profile the machine would apply at the next start, if any.
+/// The preset the machine would apply at the next start, if any.
 #[must_use]
-pub fn active_summary() -> Option<(String, Profile)> {
+pub fn active_summary() -> Option<(String, Preset)> {
     let name = active()?;
-    load(&name).ok().map(|profile| (name, profile))
+    load(&name).ok().map(|preset| (name, preset))
 }
 
-/// The profile fields as a display map for the CLI.
+/// The preset fields as a display map for the CLI.
 #[must_use]
-pub fn display(profile: &Profile) -> BTreeMap<&'static str, String> {
-    pairs(profile)
+pub fn display(preset: &Preset) -> BTreeMap<&'static str, String> {
+    pairs(preset)
         .into_iter()
         .map(|(key, value)| {
             let label = key.strip_prefix("HALOGEN_").unwrap_or(key);
@@ -432,8 +432,8 @@ mod tests {
 
     use super::*;
 
-    fn sample() -> Profile {
-        Profile {
+    fn sample() -> Preset {
+        Preset {
             model:     ModelSection {
                 key:              "qwen4-35b".to_string(),
                 checkpoint:       None,
@@ -471,9 +471,9 @@ mod tests {
     }
 
     #[test]
-    fn a_profile_roundtrips_through_toml() {
+    fn a_preset_roundtrips_through_toml() {
         let text = toml::to_string_pretty(&sample()).unwrap_or_default();
-        let parsed: Profile = toml::from_str(&text).unwrap_or_default();
+        let parsed: Preset = toml::from_str(&text).unwrap_or_default();
         assert_eq!(parsed, sample());
     }
 
@@ -491,31 +491,31 @@ mod tests {
     }
 
     #[test]
-    fn an_empty_profile_carries_no_pairs() {
-        assert_eq!(pairs(&Profile::default()).len(), 0);
+    fn an_empty_preset_carries_no_pairs() {
+        assert_eq!(pairs(&Preset::default()).len(), 0);
     }
 
     #[test]
-    fn a_profile_for_another_model_keeps_only_the_npu_set() {
-        let carried = profile_for_name(&sample(), "inkling");
+    fn a_preset_for_another_model_keeps_only_the_npu_set() {
+        let carried = preset_for_name(&sample(), "inkling");
         assert_eq!(carried.npu, sample().npu);
         assert_eq!(carried.model, ModelSection::default());
     }
 
     #[test]
-    fn a_profile_for_its_own_model_carries_everything() {
-        assert_eq!(profile_for_name(&sample(), "qwen4-35b"), sample());
+    fn a_preset_for_its_own_model_carries_everything() {
+        assert_eq!(preset_for_name(&sample(), "qwen4-35b"), sample());
     }
 
     #[test]
-    fn a_profile_answers_to_an_added_model_key() {
-        let mut profile = sample();
-        profile.model.key = "swift-qwen4-35b-a3b-ht4-hgn".to_string();
+    fn a_preset_answers_to_an_added_model_key() {
+        let mut preset = sample();
+        preset.model.key = "swift-qwen4-35b-a3b-ht4-hgn".to_string();
         assert_eq!(
-            profile_for_name(&profile, "swift-qwen4-35b-a3b-ht4-hgn"),
-            profile
+            preset_for_name(&preset, "swift-qwen4-35b-a3b-ht4-hgn"),
+            preset
         );
-        assert_eq!(profile_for_name(&profile, "qwen4-35b").model, ModelSection::default());
+        assert_eq!(preset_for_name(&preset, "qwen4-35b").model, ModelSection::default());
     }
 
     #[test]
@@ -526,14 +526,14 @@ mod tests {
     }
 
     #[test]
-    fn storage_roundtrips_a_profile_in_a_directory() {
+    fn storage_roundtrips_a_preset_in_a_directory() {
         let dir = tempfile::TempDir::new().expect("a directory of its own");
         let saved = save_at(dir.path(), "test-roundtrip", &sample()).unwrap_or_default();
         assert!(saved.exists());
         let loaded = load_at(dir.path(), "test-roundtrip").unwrap_or_default();
         assert_eq!(loaded, sample());
         let listed = list();
-        assert!(listed.is_empty(), "the machine's profiles stay untouched");
+        assert!(listed.is_empty(), "the machine's presets stay untouched");
         remove_file(&saved).unwrap_or_default();
         assert!(load_at(dir.path(), "test-roundtrip").is_err());
     }

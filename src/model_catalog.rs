@@ -10,7 +10,7 @@
 //! upstream documentation: the model pages for the big checkpoints and
 //! `docs/NPU.md` for the small ones.
 //!
-//! The rules a profile must obey are task rules: one big model runs at a
+//! The rules a preset must obey are task rules: one big model runs at a
 //! time (structural — the engine loads one checkpoint), at most one
 //! speech-to-text model and at most one text-to-speech model are served
 //! (documented), and the rest coexist inside the memory budget.
@@ -327,7 +327,7 @@ pub enum Rule {
 
 /// The rules the named set breaks, in a stable order.
 ///
-/// The set is the NPU list of a profile; the big model is checked apart, as
+/// The set is the NPU list of a preset; the big model is checked apart, as
 /// the one slot the server fills.
 #[must_use]
 pub fn rule_violations(models: &[String]) -> Vec<Rule> {

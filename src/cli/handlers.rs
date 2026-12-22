@@ -11,7 +11,7 @@ pub mod knowledge;
 pub mod log;
 pub mod models;
 pub mod pretty_log;
-pub mod profile;
+pub mod preset;
 pub mod search;
 pub mod server;
 pub mod setup;

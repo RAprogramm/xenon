@@ -24,7 +24,7 @@ pub fn cache_dir() -> PathBuf {
 
 /// The prompt-cache directory the server persists conversations into.
 ///
-/// The configuration's `HALOGEN_CACHE_DIR` or the profile's `cache_dir`
+/// The configuration's `HALOGEN_CACHE_DIR` or the preset's `cache_dir`
 /// overrides this. When neither is set, the server uses the default cache
 /// directory under the user's cache folder.
 #[must_use]

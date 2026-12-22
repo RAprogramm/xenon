@@ -1,61 +1,61 @@
 // SPDX-FileCopyrightText: 2026 RAprogramm <andrey.rozanov.vl@gmail.com>
 // SPDX-License-Identifier: MIT
 
-//! The commands that work with the named profiles.
+//! The commands that work with the named presets.
 
 use crate::{
     cli::{
-        args::ProfileCmd,
+        args::PresetCmd,
         output::{field, heading, hint, info, ok, scheme, warn}
     },
     config::{Config, load_machine_settings},
     error::{AppError, AppResult},
-    profile, profile_check,
-    profile_check::{cache_reset_hint, position_cost},
+    preset, preset_check,
+    preset_check::{cache_reset_hint, position_cost},
     server,
     server::status::server_status,
     system,
     weights::gibibytes_f64
 };
 
-/// Run one profile command.
+/// Run one preset command.
 ///
 /// # Errors
 ///
-/// Returns an error when the named profile is missing or cannot be parsed.
-pub async fn run(command: ProfileCmd) -> AppResult<()> {
+/// Returns an error when the named preset is missing or cannot be parsed.
+pub async fn run(command: PresetCmd) -> AppResult<()> {
     match command {
-        ProfileCmd::List => {
+        PresetCmd::List => {
             list();
             Ok(())
         }
-        ProfileCmd::Show {
+        PresetCmd::Show {
             name
         } => show(&name),
-        ProfileCmd::Check {
+        PresetCmd::Check {
             name
         } => check(&name).await,
-        ProfileCmd::Use {
+        PresetCmd::Use {
             name
-        } => use_profile(&name),
-        ProfileCmd::Unset => {
+        } => use_preset(&name),
+        PresetCmd::Unset => {
             unset();
             Ok(())
         }
     }
 }
 
-/// List the profiles and name the active one.
+/// List the presets and name the active one.
 fn list() {
     let colors = scheme();
-    let active = profile::active();
-    heading(colors, "Profiles");
+    let active = preset::active();
+    heading(colors, "Presets");
     println!();
-    let found = profile::list();
+    let found = preset::list();
     if found.is_empty() {
         info(&format!(
-            "No profiles yet. Write one into {}",
-            profile::profiles_dir().display()
+            "No presets yet. Write one into {}",
+            preset::presets_dir().display()
         ));
         hint("The shape: a `[model]` section with the key, the memory, and an `npu` list.");
         return;
@@ -81,17 +81,17 @@ fn list() {
     }
     if active.is_none() {
         println!();
-        info("No profile is active; the next start uses the settings file.");
+        info("No preset is active; the next start uses the settings file.");
     }
 }
 
-/// Show one profile's settings.
+/// Show one preset's settings.
 fn show(name: &str) -> AppResult<()> {
-    let prof = profile::load(name)?;
+    let prof = preset::load(name)?;
     let colors = scheme();
-    heading(colors, &format!("Profile {name}"));
+    heading(colors, &format!("Preset {name}"));
     println!();
-    for (label, value) in profile::display(&prof) {
+    for (label, value) in preset::display(&prof) {
         field(label, &value);
     }
     if !prof.npu.models.is_empty() {
@@ -103,11 +103,11 @@ fn show(name: &str) -> AppResult<()> {
     Ok(())
 }
 
-/// Check one profile against this machine without starting anything.
+/// Check one preset against this machine without starting anything.
 async fn check(name: &str) -> AppResult<()> {
-    let prof = profile::load(name)?;
+    let prof = preset::load(name)?;
     let host_total = gibibytes_f64(system::report::detect_and_check(None).0.memory.total);
-    let report = profile_check::check(&prof, host_total);
+    let report = preset_check::check(&prof, host_total);
     let current = load_machine_settings();
     if let Some(hint) = cache_reset_hint(
         &prof,
@@ -124,7 +124,7 @@ async fn check(name: &str) -> AppResult<()> {
     let colors = scheme();
     heading(
         colors,
-        &format!("Profile {name} — the machine has {host_total:.0} GiB")
+        &format!("Preset {name} — the machine has {host_total:.0} GiB")
     );
     println!();
     if let Some(budget) = report.budget {
@@ -149,11 +149,11 @@ async fn check(name: &str) -> AppResult<()> {
         let divergence = ((active_pool - computed_pool).abs() / computed_pool) * 100.0;
         if divergence > 5.0 {
             warn(&format!(
-                "Pool divergence: profile computes {computed_pool:.1} GiB, server uses {active_pool:.1} GiB ({divergence:.0}% diff) — the upstream lowered the pool to fit"
+                "Pool divergence: preset computes {computed_pool:.1} GiB, server uses {active_pool:.1} GiB ({divergence:.0}% diff) — the upstream lowered the pool to fit"
             ));
         } else if divergence > 0.0 {
             info(&format!(
-                "Pool matches: profile {computed_pool:.1} GiB, server {active_pool:.1} GiB ({divergence:.0}% diff)"
+                "Pool matches: preset {computed_pool:.1} GiB, server {active_pool:.1} GiB ({divergence:.0}% diff)"
             ));
         }
     }
@@ -161,8 +161,8 @@ async fn check(name: &str) -> AppResult<()> {
     let warnings = report.warnings().count();
     for finding in &report.findings {
         match finding.level {
-            profile_check::Level::Error => warn(&format!("✗ {}", finding.text)),
-            profile_check::Level::Warning => warn(&finding.text)
+            preset_check::Level::Error => warn(&format!("✗ {}", finding.text)),
+            preset_check::Level::Warning => warn(&finding.text)
         }
     }
     println!();
@@ -170,14 +170,14 @@ async fn check(name: &str) -> AppResult<()> {
         warn(&format!("{errors} error(s), {warnings} warning(s)"));
         hint("Fix what is marked ✗; the upstream refuses these at start.");
     } else if warnings > 0 {
-        ok(&format!("The profile fits; {warnings} warning(s) to read."));
+        ok(&format!("The preset fits; {warnings} warning(s) to read."));
     } else {
-        ok("The profile fits with nothing to warn about.");
+        ok("The preset fits with nothing to warn about.");
     }
     Ok(())
 }
 
-async fn query_live_pool(prof: &profile::Profile) -> AppResult<f64> {
+async fn query_live_pool(prof: &preset::Preset) -> AppResult<f64> {
     let config = Config::default();
     if !server::server_running() {
         return Err(AppError::Generic {
@@ -212,17 +212,17 @@ async fn query_live_pool(prof: &profile::Profile) -> AppResult<f64> {
     Ok(positions * kib / (1024.0 * 1024.0))
 }
 
-/// Point the next start at a profile.
-fn use_profile(name: &str) -> AppResult<()> {
-    profile::set_active(name)?;
+/// Point the next start at a preset.
+fn use_preset(name: &str) -> AppResult<()> {
+    preset::set_active(name)?;
     ok(&format!("{name} applies on the next model use or restart."));
     hint("The running server keeps its settings until then.");
     Ok(())
 }
 
-/// Clear the active profile.
+/// Clear the active preset.
 fn unset() {
-    if let Err(error) = profile::clear_active() {
+    if let Err(error) = preset::clear_active() {
         warn(&error.to_string());
     }
     ok("The next start uses the settings file alone.");

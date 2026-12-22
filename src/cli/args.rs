@@ -89,7 +89,7 @@ pub enum Commands {
         yes: bool
     },
 
-    /// Work with the named profiles: a model, its memory shape, and the NPU
+    /// Work with the named presets: a model, its memory shape, and the NPU
     /// set that applies on the next start.
     /// Show the versions and the last update dates.
     Version,
@@ -98,10 +98,10 @@ pub enum Commands {
     /// memory carve-out, GTT, memlock, IOMMU, NPU, the client alias.
     Doctor,
 
-    /// Work with the named profiles: a model, its memory shape, and the NPU
+    /// Work with the named presets: a model, its memory shape, and the NPU
     /// set that applies on the next start.
-    #[command(subcommand, name = "profile")]
-    Profile(ProfileCmd),
+    #[command(subcommand, name = "preset")]
+    Preset(PresetCmd),
 
     /// Check the CLI itself, the engine, the models, and the NPU sidecars
     /// for updates.
@@ -398,30 +398,30 @@ impl CompletionsAction {
     }
 }
 
-/// The profile commands.
+/// The preset commands.
 ///
-/// A profile is a TOML file in the machine's profiles directory; the files
+/// A preset is a TOML file in the machine's presets directory; the files
 /// are written by hand and read by every command here.
 #[derive(Debug, Clone, Subcommand)]
-pub enum ProfileCmd {
-    /// List the profiles and name the active one.
+pub enum PresetCmd {
+    /// List the presets and name the active one.
     List,
-    /// Show one profile's settings.
+    /// Show one preset's settings.
     Show {
-        /// The profile to show.
+        /// The preset to show.
         name: String
     },
-    /// Check a profile against this machine without starting anything.
+    /// Check a preset against this machine without starting anything.
     Check {
-        /// The profile to check.
+        /// The preset to check.
         name: String
     },
-    /// Point the next start at a profile.
+    /// Point the next start at a preset.
     Use {
-        /// The profile to apply.
+        /// The preset to apply.
         name: String
     },
-    /// Clear the active profile; the next start uses the settings file.
+    /// Clear the active preset; the next start uses the settings file.
     Unset
 }
 

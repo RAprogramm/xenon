@@ -525,7 +525,7 @@ fn check_cache_budget(config: &Config) -> AppResult<()> {
         paths::prune_prompt_cache(config, 30)?;
     } else {
         hint(
-            "Set HALOGEN_CACHE_PRUNE_OLD=1 to auto-prune on upgrade, or run `xenon profile check` to see the budget"
+            "Set HALOGEN_CACHE_PRUNE_OLD=1 to auto-prune on upgrade, or run `xenon preset check` to see the budget"
         );
     }
     Ok(())
