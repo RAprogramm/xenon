@@ -18,9 +18,10 @@ use crate::{
     profile::overlay,
     registry::{ContainerSpec, MAIN_CONTAINER, models::ModelKey, npu::npu_device_for_container},
     server::{
-        check_start_preflight, container_exists, container_running, log_dir, new_log_file,
-        ready_timeout, server_without_checkpoint, spawn_search_when_up, status::server_status,
-        stop_all_model_containers, stop_model, trim_run_logs, wait_until_answers
+        check_npu_weights, check_start_preflight, container_exists, container_running, log_dir,
+        new_log_file, ready_timeout, server_without_checkpoint, spawn_search_when_up,
+        status::server_status, stop_all_model_containers, stop_model, trim_run_logs,
+        wait_until_answers
     },
     system::{check::enforce, machine::detect},
     weights::{
@@ -181,6 +182,7 @@ pub async fn run_model(config: &Config, options: RunOptions) -> AppResult<()> {
     check_machine(config)?;
     check_start_preflight(options.model)?;
     let config = &overlay(config, &options.model)?;
+    check_npu_weights(config)?;
     if options.model != ModelKey::Qwen {
         return run_registry_model(config, &options);
     }

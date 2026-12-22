@@ -3,7 +3,10 @@
 
 //! Strict KEY=value parsing of config.env lines.
 
-use std::{collections::HashSet, path::Path};
+use std::{
+    collections::{HashMap, HashSet},
+    path::Path
+};
 
 use crate::{
     cli::output::warn,
@@ -13,6 +16,35 @@ use crate::{
     },
     error::{AppError, AppResult}
 };
+
+/// What one duplicate line does to the value an earlier line set.
+///
+/// A duplicate key shadows the value above it, and a shadowed setting is the
+/// kind of mistake nothing notices: the file looks right, the server runs
+/// with the other value. The reader calls the pair out instead.
+fn duplicate_problem(
+    key: &str,
+    first_line: usize,
+    line_num: usize,
+    policy: LinePolicy,
+    path_text: &str
+) -> AppResult<()> {
+    match policy {
+        LinePolicy::Fail => Err(AppError::ConfigInvalid {
+            path:   path_text.to_string(),
+            reason: format!(
+                "line {line_num}: {key} is set again; line {first_line} already sets it"
+            )
+        }),
+        LinePolicy::Skip => {
+            warn(&format!(
+                "Line {line_num} of config.env sets {key} again — line {first_line} already \
+                 set it, this value wins."
+            ));
+            Ok(())
+        }
+    }
+}
 
 /// What the parser does with a line it cannot use.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -102,6 +134,7 @@ where
         source_path: Some(path.to_path_buf()),
         ..Config::default()
     };
+    let mut seen: HashMap<String, usize> = HashMap::new();
     for (index, raw) in content.lines().enumerate() {
         let line_num = index + 1;
         let line = raw.trim_end_matches('\r').trim();
@@ -148,15 +181,14 @@ where
                 }
             }
         };
-        let effective = lookup(&key.to_ascii_uppercase())
+        let upper = key.to_ascii_uppercase();
+        if let Some(first_line) = seen.insert(upper.clone(), line_num) {
+            duplicate_problem(&upper, first_line, line_num, policy, &path_text)?;
+        }
+        let effective = lookup(&upper)
             .filter(|env_value| !env_value.is_empty())
             .unwrap_or_else(|| value.to_string());
-        if let Err(error) = try_set_all(
-            &mut config,
-            &key.to_ascii_uppercase(),
-            &effective,
-            &path_text
-        ) {
+        if let Err(error) = try_set_all(&mut config, &upper, &effective, &path_text) {
             match policy {
                 LinePolicy::Fail => return Err(error),
                 LinePolicy::Skip => warn(&format!(
@@ -166,4 +198,49 @@ where
         }
     }
     Ok(config)
+}
+
+#[cfg(test)]
+mod tests {
+    use std::io::Write;
+
+    use tempfile::NamedTempFile;
+
+    use super::*;
+
+    /// A two-line file where the second line shadows the first.
+    fn shadowed_file() -> NamedTempFile {
+        let mut file = NamedTempFile::new().unwrap();
+        writeln!(file, "PORT=8731").unwrap();
+        writeln!(file, "port=9000").unwrap();
+        file.flush().unwrap();
+        file
+    }
+
+    #[test]
+    fn a_duplicate_key_fails_the_strict_read() {
+        let file = shadowed_file();
+        let result = parse_config_env(file.path(), |_| None, LinePolicy::Fail);
+        assert!(
+            matches!(result, Err(AppError::ConfigInvalid { reason, .. }) if reason.contains("line 2: PORT is set again"))
+        );
+    }
+
+    #[test]
+    fn a_duplicate_key_warns_and_the_last_value_wins() {
+        let file = shadowed_file();
+        let config = parse_config_env(file.path(), |_| None, LinePolicy::Skip).unwrap();
+        assert_eq!(config.port, Some(9000));
+    }
+
+    #[test]
+    fn distinct_keys_stay_ignorant_of_each_other() {
+        let mut file = NamedTempFile::new().unwrap();
+        writeln!(file, "PORT=8731").unwrap();
+        writeln!(file, "BIND_HOST=127.0.0.1").unwrap();
+        file.flush().unwrap();
+        let config = parse_config_env(file.path(), |_| None, LinePolicy::Fail).unwrap();
+        assert_eq!(config.port, Some(8731));
+        assert_eq!(config.bind_host.as_deref(), Some("127.0.0.1"));
+    }
 }

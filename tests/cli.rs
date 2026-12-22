@@ -83,7 +83,7 @@ impl Sandbox {
         write(path, registry.to_string()).expect("registry cache");
     }
 
-    /// Write the test configuration.
+    /// Write the test configuration into the machine path the CLI reads.
     fn write_config(&self) {
         let config = format!(
             "BIND_HOST=127.0.0.1\n\
@@ -94,7 +94,9 @@ impl Sandbox {
              HALOGEN_KV_SLOTS=4\n",
             self.root.join("models").display()
         );
-        write(self.root.join("config.env"), config).expect("config");
+        let path = self.root.join("config/xenon/config.env");
+        create_dir_all(path.parent().expect("the config path has a parent")).expect("config dir");
+        write(path, config).expect("config");
     }
 
     /// The path of the container state file.

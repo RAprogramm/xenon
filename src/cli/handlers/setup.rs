@@ -17,7 +17,9 @@ use crate::{
     error::{AppError, AppResult},
     npu::{checked_in_parallel, configured_npu_ids, load_manifest},
     paths,
-    refresh::{engine_changed, upgrade_engine, upgrade_models, upgrade_npu},
+    refresh::{
+        engine_changed, prompt_prune_stale_folders, upgrade_engine, upgrade_models, upgrade_npu
+    },
     registry::{
         model_dir, model_state,
         npu::{npu_dir, npu_models},
@@ -480,6 +482,7 @@ pub async fn upgrade(
             }
         }
     }
+    prompt_prune_stale_folders(options.yes)?;
     let applied: Vec<&str> = scopes
         .clone()
         .iter()

@@ -10,11 +10,13 @@ pub mod models;
 pub mod prune;
 pub mod quant_switch;
 pub mod sidecars;
+pub mod stale;
 pub mod weights_recheck;
 
 pub use engine::{engine_changed, upgrade_engine};
 pub use models::upgrade_models;
 pub use sidecars::upgrade_npu;
+pub use stale::{find_stale_folders, prompt_prune_stale_folders};
 
 /// The parts of the machine an upgrade covers.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

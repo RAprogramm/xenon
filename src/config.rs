@@ -57,31 +57,22 @@ pub const SETTINGS_ENV: &str = "XENON_CONFIG";
 /// The file the settings are read from and written to.
 ///
 /// The answer is always absolute, so every message names a file that opens
-/// from any folder.
+/// from any folder. `XENON_CONFIG` names the file outright; without it the
+/// machine-level `config.env` is the one source of truth, whatever folder the
+/// command runs from.
 #[must_use]
 pub fn source_path() -> PathBuf {
-    let named = var_os(SETTINGS_ENV).filter(|name| !name.is_empty());
-    pick_settings(
-        named.as_ref().map(Path::new),
-        Path::new("config.env"),
-        &config_fallback_path()
-    )
+    settings_file(var_os(SETTINGS_ENV).as_deref())
 }
 
-/// Choose between the three places the settings file can live.
+/// Resolve the settings file from the `XENON_CONFIG` value, when set.
 ///
-/// `named` points at a file outright and is taken as given, whether or not it
-/// exists yet. `local` wins when one is kept in the working directory, so a
-/// checkout that carries its own settings keeps using them. `machine` is the
-/// home the settings go to when nothing else claims them.
-fn pick_settings(named: Option<&Path>, local: &Path, machine: &Path) -> PathBuf {
-    if let Some(path) = named {
-        return absolute(path);
-    }
-    if local.exists() {
-        return absolute(local);
-    }
-    absolute(machine)
+/// Split from [`source_path`] so tests target the resolution without
+/// mutating the environment the whole process shares.
+fn settings_file(named: Option<&std::ffi::OsStr>) -> PathBuf {
+    named
+        .filter(|name| !name.is_empty())
+        .map_or_else(config_fallback_path, |name| absolute(Path::new(name)))
 }
 
 /// The same path seen from the root of the filesystem.
@@ -167,43 +158,28 @@ mod tests {
     }
 
     #[test]
-    fn a_file_named_outright_wins_over_every_folder() {
+    fn a_file_named_outright_wins_over_the_machine_file() {
         let dir = tempfile::TempDir::new().unwrap();
         let named = dir.path().join("chosen.env");
-        let local = dir.path().join("config.env");
-        let machine = dir.path().join("machine.env");
-        write(&local, "PORT=8731\n").unwrap();
-        assert_eq!(pick_settings(Some(&named), &local, &machine), named);
-    }
-
-    #[test]
-    fn a_file_kept_in_the_folder_wins_over_the_machine() {
-        let dir = tempfile::TempDir::new().unwrap();
-        let local = dir.path().join("config.env");
-        let machine = dir.path().join("machine.env");
-        write(&local, "PORT=8731\n").unwrap();
-        assert_eq!(pick_settings(None, &local, &machine), local);
+        assert_eq!(settings_file(Some(named.as_os_str())), named);
+        assert!(settings_file(Some(named.as_os_str())).is_absolute());
     }
 
     #[test]
     fn the_machine_file_is_the_home_when_nothing_claims_it() {
-        let dir = tempfile::TempDir::new().unwrap();
-        let local = dir.path().join("config.env");
-        let machine = dir.path().join("machine.env");
-        assert_eq!(pick_settings(None, &local, &machine), machine);
+        assert_eq!(settings_file(None), config_fallback_path());
+    }
+
+    #[test]
+    fn an_empty_name_leaves_the_choice_to_the_machine_file() {
+        assert_eq!(
+            settings_file(Some(std::ffi::OsStr::new(""))),
+            config_fallback_path()
+        );
     }
 
     #[test]
     fn every_answer_names_the_file_from_the_root() {
-        let dir = tempfile::TempDir::new().unwrap();
-        let named = dir.path().join("chosen.env");
-        let answer = pick_settings(
-            Some(&named),
-            Path::new("config.env"),
-            &config_fallback_path()
-        );
-        assert_eq!(answer, named);
-        assert!(answer.is_absolute());
         assert!(absolute(Path::new("config.env")).is_absolute());
         assert!(absolute(Path::new("/nowhere/machine.env")).is_absolute());
     }
