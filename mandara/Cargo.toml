@@ -1,6 +1,6 @@
 [package]
 name = "mandara-hfh"
-version = "1.6.0"
+version = "0.6.0"
 edition = "2024"
 description = "The Xenon server status and log as a Mandara bar item and desktop widget"
 
