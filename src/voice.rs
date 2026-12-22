@@ -201,10 +201,8 @@ async fn talk(config: &Config) -> AppResult<()> {
                 continue;
             }
         };
-        history.push((heard, reply.clone()));
+        history.push((heard, reply));
         history.truncate(HISTORY_TURNS);
-        let voice = session.voice.clone();
-        session.speak(&voice, &reply).await?;
     }
 }
 
@@ -291,7 +289,7 @@ impl Session {
                 .get_string("VOICE", "VOICE", "serena")
                 .trim()
                 .to_lowercase(),
-            end_silence_ms: config.get("VOICE_SILENCE_MS", "VOICE_SILENCE_MS", 1_200),
+            end_silence_ms: config.get("VOICE_SILENCE_MS", "VOICE_SILENCE_MS", 600),
             min_record_ms: config.get("VOICE_MIN_RECORD_MS", "VOICE_MIN_RECORD_MS", 1_200),
             turns: 0,
             barge: config.get("BARGE_IN", "BARGE_IN", false),
@@ -310,8 +308,12 @@ impl Session {
     }
 
     /// Answer one spoken request: the decider routes it, the tool loop or
-    /// the plain reply answers it, and the voice switch is kept for the
-    /// turns that follow.
+    /// the plain reply answers it, the answer is spoken, and the voice
+    /// switch is kept for the turns that follow.
+    ///
+    /// The plain reply is spoken sentence by sentence while the model is
+    /// still writing it; the tool answer, whole in hand, is spoken after
+    /// the voice switch.
     ///
     /// # Errors
     ///
@@ -324,6 +326,7 @@ impl Session {
     ) -> AppResult<String> {
         let (tool, auto_think) = agent::route(self.port, &self.api_key, heard).await;
         let think = forced || auto_think;
+        let mut streamed = false;
         let outcome = if tool {
             agent::respond(
                 self.port,
@@ -340,8 +343,9 @@ impl Session {
                 self.speak(&voice, filler(self.turns)).await?;
             }
             self.turns += 1;
+            streamed = true;
             agent::Outcome {
-                text:  self.reply(heard, history, think).await?,
+                text:  self.speak_reply(heard, history, think).await?,
                 voice: self.voice.clone()
             }
         };
@@ -355,6 +359,9 @@ impl Session {
                     warn(&format!("The voice switch did not save: {error}"));
                 }
             }
+        }
+        if !streamed {
+            self.speak(&self.voice, &outcome.text).await?;
         }
         Ok(outcome.text)
     }
@@ -501,12 +508,41 @@ impl Session {
             .to_string())
     }
 
-    /// Ask the Flash model, with the earlier turns in view.
+    /// The chat request body: the earlier turns in view, the thinking flag,
+    /// and whether the answer streams.
+    fn chat_body(
+        &self,
+        heard: &str,
+        history: &[(String, String)],
+        think: bool,
+        stream: bool
+    ) -> serde_json::Value {
+        let mut messages = Vec::new();
+        for (heard, reply) in history {
+            messages.push(serde_json::json!({"role": "user", "content": heard}));
+            messages.push(serde_json::json!({"role": "assistant", "content": reply}));
+        }
+        messages.push(serde_json::json!({"role": "user", "content": heard}));
+        serde_json::json!({
+            "model": self.chat_id,
+            "messages": messages,
+            "max_tokens": if think { 4096 } else { 2048 },
+            "chat_template_kwargs": {"enable_thinking": think},
+            "stream": stream
+        })
+    }
+
+    /// Ask the model and speak the reply as it arrives, a sentence at a
+    /// time: the stream is read as it is written, every whole sentence
+    /// goes to the speech model right away, and the first words sound
+    /// while the rest of the answer is still being made. Returns the
+    /// whole reply, cleaned for speech, for the history.
     ///
-    /// Thinking is off and the answer is bounded, so a spoken reply comes
-    /// in seconds, not minutes; a thinking turn reasons first, and the
-    /// reasoning never reaches the speaker.
-    async fn reply(
+    /// # Errors
+    ///
+    /// Returns an error when the request fails, the stream breaks, or a
+    /// sentence fails to render.
+    async fn speak_reply(
         &self,
         heard: &str,
         history: &[(String, String)],
@@ -514,20 +550,40 @@ impl Session {
     ) -> AppResult<String> {
         let client = client_with_timeout(CHAT_TIMEOUT)?;
         let url = format!("http://127.0.0.1:{}/v1/chat/completions", self.port);
-        let mut messages = Vec::new();
-        for (heard, reply) in history {
-            messages.push(serde_json::json!({"role": "user", "content": heard}));
-            messages.push(serde_json::json!({"role": "assistant", "content": reply}));
+        let body = self.chat_body(heard, history, think, true);
+        let mut response = post(&client, &url, &self.api_key, &body)
+            .await?
+            .error_for_status()?;
+        let mut fold = ReplyFold::default();
+        let mut lines = String::new();
+        let mut spoken = String::new();
+        let mut barged = false;
+        'stream: while let Some(chunk) = response.chunk().await? {
+            lines.push_str(&String::from_utf8_lossy(&chunk));
+            while let Some(end) = lines.find('\n') {
+                let line: String = lines.drain(..=end).collect();
+                if let Some(delta) = chat_delta(line.trim()) {
+                    fold.push(&delta);
+                    for sentence in fold.take_sentences() {
+                        spoken.push_str(&sentence);
+                        spoken.push(' ');
+                        self.speak(&self.voice, &sentence).await?;
+                        if self.links.as_ref().is_some_and(|links| {
+                            links.barge.load(std::sync::atomic::Ordering::Relaxed)
+                        }) {
+                            barged = true;
+                            break 'stream;
+                        }
+                    }
+                }
+            }
         }
-        messages.push(serde_json::json!({"role": "user", "content": heard}));
-        let body = serde_json::json!({
-            "model": self.chat_id,
-            "messages": messages,
-            "max_tokens": if think { 4096 } else { 2048 },
-            "chat_template_kwargs": {"enable_thinking": think}
-        });
-        let response = post(&client, &url, &self.api_key, &body).await?;
-        crate::http::chat_content(response).await
+        let tail = fold.finish();
+        if !tail.trim().is_empty() && !barged {
+            spoken.push_str(&tail);
+            self.speak(&self.voice, &tail).await?;
+        }
+        Ok(spoken.trim().to_string())
     }
 
     /// Render the text and stream the audio into the player as it is made.
@@ -893,10 +949,8 @@ async fn answer_turn(
         "Reply in {:.1} s.",
         turn_began.elapsed().as_secs_f32()
     ));
-    history.push((turn.to_string(), reply.clone()));
+    history.push((turn.to_string(), reply));
     history.truncate(HISTORY_TURNS);
-    let voice = session.voice.clone();
-    session.speak(&voice, &reply).await?;
     match listener.try_turn() {
         Some(captured) => match session.transcribe_samples(&captured).await {
             Ok(over) if !over.is_empty() => {
@@ -1052,6 +1106,83 @@ pub fn speech_text(reply: &str) -> String {
         .join(" ")
 }
 
+/// The text one chat stream line carries: the first choice's content
+/// delta, `None` for any line that is not a data event.
+fn chat_delta(line: &str) -> Option<String> {
+    let rest = line.strip_prefix("data:")?.trim();
+    if rest == "[DONE]" {
+        return Some(String::new());
+    }
+    let value: serde_json::Value = serde_json::from_str(rest).ok()?;
+    value
+        .pointer("/choices/0/delta/content")
+        .and_then(serde_json::Value::as_str)
+        .map(String::from)
+}
+
+/// The offset just past the first whole sentence in `text`: `.` `!` and
+/// `?` end one when the end of the text or a space follows, so a decimal
+/// point inside a number never cuts.
+fn sentence_end(text: &str) -> Option<usize> {
+    for (index, mark) in text.char_indices() {
+        if !matches!(mark, '.' | '!' | '?') {
+            continue;
+        }
+        let after = index + mark.len_utf8();
+        if text[after..].chars().next().is_none_or(char::is_whitespace) {
+            return Some(after);
+        }
+    }
+    None
+}
+
+/// The accumulating reply stream: holds the tail that is not whole yet,
+/// drops the reasoning block, and hands out whole sentences.
+#[derive(Default)]
+struct ReplyFold {
+    pending:  String,
+    in_think: bool
+}
+
+impl ReplyFold {
+    /// Fold one delta in, skipping whatever sits inside the reasoning
+    /// block, so a thinking turn's thoughts never reach the speaker.
+    fn push(&mut self, delta: &str) {
+        let mut rest = delta;
+        if self.in_think {
+            if let Some(close) = rest.find("</think>") {
+                self.in_think = false;
+                rest = &rest[close + "</think>".len()..];
+            } else {
+                return;
+            }
+        }
+        if let Some(open) = rest.find("<think>") {
+            self.pending.push_str(&rest[..open]);
+            self.in_think = true;
+            return;
+        }
+        self.pending.push_str(rest);
+    }
+
+    /// The whole sentences at the head of the buffer, leaving the tail.
+    fn take_sentences(&mut self) -> Vec<String> {
+        let mut done = Vec::new();
+        while let Some(cut) = sentence_end(&self.pending) {
+            let head: String = self.pending.drain(..cut).collect();
+            if !head.trim().is_empty() {
+                done.push(head);
+            }
+        }
+        done
+    }
+
+    /// What is left when the stream ends.
+    fn finish(&mut self) -> String {
+        std::mem::take(&mut self.pending)
+    }
+}
+
 /// The reply without the model's reasoning: the reader hears the answer,
 /// not the thoughts that led to it.
 #[must_use]
@@ -1171,6 +1302,43 @@ mod tests {
     }
 
     #[test]
+    fn a_chat_delta_comes_off_the_stream_line() {
+        let line = r#"data: {"choices":[{"delta":{"content":"привет"}}]}"#;
+        assert_eq!(chat_delta(line).as_deref(), Some("привет"));
+        assert_eq!(chat_delta("data: [DONE]").as_deref(), Some(""));
+        assert_eq!(chat_delta(": keep-alive"), None);
+        assert_eq!(chat_delta("event: done"), None);
+    }
+
+    #[test]
+    fn a_sentence_ends_at_the_mark_and_not_inside_a_number() {
+        assert_eq!(sentence_end("Первое. Второе"), Some("Первое.".len()));
+        assert_eq!(sentence_end("Стоит 3.14 рублей"), None);
+        assert_eq!(sentence_end("Точка в конце."), Some(25));
+        assert_eq!(sentence_end("без конца"), None);
+    }
+
+    #[test]
+    fn the_fold_hands_out_whole_sentences_and_keeps_the_tail() {
+        let mut fold = ReplyFold::default();
+        fold.push("Первое предложе");
+        assert_eq!(fold.take_sentences(), Vec::<String>::new());
+        fold.push("ние. Второе");
+        let done = fold.take_sentences();
+        assert_eq!(done, vec!["Первое предложение."]);
+        assert_eq!(fold.finish(), " Второе");
+    }
+
+    #[test]
+    fn the_fold_drops_the_reasoning_block() {
+        let mut fold = ReplyFold::default();
+        fold.push("<think>размышл");
+        fold.push("яю, два два четыре</think> Ответ готов.");
+        let done = fold.take_sentences();
+        assert_eq!(done, vec![" Ответ готов."]);
+    }
+
+    #[test]
     fn the_first_listed_model_wins() {
         let listed = vec![
             "flash".to_string(),
@@ -1235,8 +1403,10 @@ mod tests {
         .expect("the wav is written");
         let transcript = session.transcribe(&recording).await.expect("transcribed");
         assert_eq!(transcript, "heard over the wire");
-        let reply = session.reply("hello", &[], false).await.expect("replied");
-        assert_eq!(reply, "mock reply");
+        let body = session.chat_body("hello", &[], false, true);
+        assert_eq!(body["model"], "mock-flash");
+        assert_eq!(body["stream"], serde_json::json!(true));
+        assert_eq!(body["chat_template_kwargs"]["enable_thinking"], false);
         let _ = remove_file(&recording);
     }
 

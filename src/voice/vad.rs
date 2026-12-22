@@ -16,7 +16,7 @@ use silero::Silero;
 use crate::{cli::output::warn, error::AppResult, voice::audio::resample};
 
 /// The silence that ends a spoken turn.
-pub const END_SILENCE_MS: u64 = 900;
+pub const END_SILENCE_MS: u64 = 600;
 
 /// The least a recording runs, so the speaker has the time to say a phrase
 /// after the tone.
