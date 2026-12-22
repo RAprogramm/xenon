@@ -13,7 +13,8 @@
 use std::{
     env::var_os,
     fs,
-    io::{self, Write},
+    io::{self, Read, Write},
+    os::unix::io::AsRawFd,
     path::{Path, PathBuf},
     sync::{
         Mutex, PoisonError,
@@ -107,12 +108,28 @@ pub fn queue_path() -> Option<PathBuf> {
         .map(|dir| dir.join("xenon-control.jsonl"))
 }
 
+/// Takes the exclusive advisory lock that makes the queue atomic: it
+/// serializes appends against the read-and-clear of a drain. The lock
+/// releases when the file closes, so there is no explicit unlock.
+///
+/// The `flock` call itself is safe: the descriptor belongs to the open file
+/// and stays valid for the call, and the kernel drops the lock when the
+/// file closes.
+fn lock(file: &fs::File) -> io::Result<()> {
+    let status = unsafe { libc::flock(file.as_raw_fd(), libc::LOCK_EX) };
+    if status == 0 {
+        Ok(())
+    } else {
+        Err(io::Error::last_os_error())
+    }
+}
+
 /// Appends one command to the queue at `path`. A wire form carrying a line
 /// break is refused: the queue is line based and such a line would corrupt it.
 ///
 /// # Errors
 ///
-/// Returns an error when the queue file cannot be opened or written.
+/// Returns an error when the queue file cannot be opened, locked, or written.
 pub fn enqueue_to(path: &Path, command: &Command) -> io::Result<()> {
     let wire = command.wire();
     if wire.is_empty() || wire.contains(['\n', '\r']) {
@@ -125,6 +142,7 @@ pub fn enqueue_to(path: &Path, command: &Command) -> io::Result<()> {
         .create(true)
         .append(true)
         .open(path)?;
+    lock(&file)?;
     writeln!(file, "{wire}")
 }
 
@@ -135,12 +153,15 @@ pub fn enqueue_to(path: &Path, command: &Command) -> io::Result<()> {
 ///
 /// Returns an error when the queue file cannot be read or truncated.
 pub fn drain_from(path: &Path) -> io::Result<Vec<Command>> {
-    let Ok(content) = fs::read_to_string(path) else {
+    let Ok(mut file) = fs::OpenOptions::new().read(true).write(true).open(path) else {
         return Ok(vec![]);
     };
+    lock(&file)?;
+    let mut content = String::new();
+    file.read_to_string(&mut content)?;
     let commands: Vec<Command> = content.lines().filter_map(parse).collect();
     if !commands.is_empty() {
-        fs::write(path, "")?;
+        file.set_len(0)?;
     }
     Ok(commands)
 }
@@ -247,7 +268,7 @@ mod tests {
         fs,
         sync::{
             Arc,
-            atomic::{AtomicUsize, Ordering}
+            atomic::{AtomicBool, AtomicUsize, Ordering}
         },
         thread,
         time::Duration
@@ -320,6 +341,37 @@ mod tests {
         assert_eq!(empty, Vec::new());
         let broken = Command::Serve(Some("two\nlines".to_string()));
         assert!(enqueue_to(&path, &broken).is_err());
+    }
+
+    #[test]
+    fn the_queue_loses_nothing_under_concurrent_enqueue_and_drain() {
+        const ROUNDS: usize = 6;
+        const PER_ROUND: usize = 500;
+        let dir = tempfile::TempDir::new().expect("a directory of its own");
+        let path = dir.path().join("queue.jsonl");
+        let drained = Arc::new(AtomicUsize::new(0));
+        let producer_done = Arc::new(AtomicBool::new(false));
+        let producer = {
+            let path = path.clone();
+            let producer_done = Arc::clone(&producer_done);
+            thread::spawn(move || {
+                for round in 0..ROUNDS {
+                    for index in 0..PER_ROUND {
+                        let command = Command::Navigate(format!("nav-target-{round}-{index}"));
+                        enqueue_to(&path, &command).expect("the enqueue lands");
+                    }
+                }
+                producer_done.store(true, Ordering::SeqCst);
+            })
+        };
+        while !producer_done.load(Ordering::SeqCst) {
+            let batch = drain_from(&path).expect("the drain reads");
+            drained.fetch_add(batch.len(), Ordering::SeqCst);
+        }
+        producer.join().expect("the producer thread joins");
+        let tail = drain_from(&path).expect("the final drain reads");
+        drained.fetch_add(tail.len(), Ordering::SeqCst);
+        assert_eq!(drained.load(Ordering::SeqCst), ROUNDS * PER_ROUND);
     }
 
     #[test]
