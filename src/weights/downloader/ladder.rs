@@ -13,7 +13,11 @@ use crate::{
     cli::output::ok,
     error::{AppError, AppResult},
     podman::image_exists_async,
-    weights::{HF_REPO_ID, hf_download_excludes}
+    weights::{
+        HF_REPO_ID, VISION_FILE, hf_download_excludes, quant_files_for_checkpoint,
+        sizes::{expected_size, missing_bytes},
+        space::{Room, free_space, refusal, room_check}
+    }
 };
 
 pub type ProgressCallback = Arc<dyn Fn(u64, u64) + Send + Sync>;
@@ -73,6 +77,57 @@ enum CurlPlan<'a> {
     }
 }
 
+/// Refuse a download the weights filesystem cannot hold.
+///
+/// The check reads the free bytes before the download starts and compares
+/// them with the bytes the download still writes. When the room is short
+/// the refusal names the bytes needed and the bytes free, and nothing
+/// downloads.
+///
+/// # Errors
+///
+/// Returns an error when the filesystem cannot be read or the room is
+/// short.
+fn check_room(dir: &Path, plan: &CurlPlan<'_>) -> AppResult<()> {
+    let (free, place) = free_space(dir)?;
+    let room = room_check(needed_bytes(dir, plan), free);
+    match room {
+        Room::Fits => Ok(()),
+        Room::Short {
+            needed,
+            free
+        } => Err(AppError::Generic {
+            message: refusal(needed, free, &place)
+        })
+    }
+}
+
+/// The bytes the download still writes: every file the plan names, less
+/// what the folder already holds at its expected size.
+fn needed_bytes(dir: &Path, plan: &CurlPlan<'_>) -> u64 {
+    match plan {
+        CurlPlan::Main {
+            vision,
+            checkpoint
+        } => {
+            let mut files = quant_files_for_checkpoint(checkpoint);
+            if *vision {
+                files.push(VISION_FILE.to_string());
+            }
+            files
+                .iter()
+                .map(|file| missing_bytes(dir, file, expected_size(None, file)))
+                .sum()
+        }
+        CurlPlan::Catalog {
+            files, ..
+        } => files
+            .iter()
+            .map(|file| missing_bytes(dir, &file.path, file.size))
+            .sum()
+    }
+}
+
 /// Run one rung of the ladder, recording its answer as the failure so far.
 ///
 /// # Returns
@@ -92,7 +147,9 @@ async fn run_rung(
 
 /// Try the download methods in order until one succeeds.
 ///
-/// The methods are tried in order: the `hf` command on the host, the `hf`
+/// The room check runs before any method starts: a download the weights
+/// filesystem cannot hold is refused there, and nothing downloads. The
+/// methods are tried in order: the `hf` command on the host, the `hf`
 /// command through `uvx`, the `hf` command inside the engine image, and
 /// `curl` with a resumable walk of the plan. The first one that works wins.
 /// A method that fails or goes silent hands the work to the next one, so a
@@ -105,6 +162,7 @@ async fn download_with_ladder(
     plan: CurlPlan<'_>,
     progress: Option<ProgressCallback>
 ) -> AppResult<DownloadResult> {
+    check_room(dir, &plan)?;
     create_dir_all(dir)?;
     let mut failure = DownloadResult::NoTool;
     let repo = match &plan {
@@ -183,7 +241,8 @@ async fn download_with_ladder(
 ///
 /// # Errors
 ///
-/// Returns an error when the operation fails.
+/// Returns an error when the operation fails, or when the filesystem that
+/// holds the folder has less free space than the download needs.
 pub async fn download_weights(
     dir: &Path,
     image: Option<&str>,
@@ -222,8 +281,9 @@ pub async fn download_weights(
 ///
 /// # Errors
 ///
-/// Returns an error when no download tool is available or the folder
-/// cannot be created.
+/// Returns an error when no download tool is available, the folder cannot
+/// be created, or the filesystem that holds the folder has less free space
+/// than the download needs.
 pub async fn download_repo(
     dir: &Path,
     repo: &str,

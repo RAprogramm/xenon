@@ -94,7 +94,7 @@ pub fn weights_remaining_gib(
 
 /// Expected byte size of a weights file, taken from the remote listing when
 /// available.
-fn expected_size(remote_table: Option<&Vec<RemoteFileInfo>>, file: &str) -> u64 {
+pub(super) fn expected_size(remote_table: Option<&Vec<RemoteFileInfo>>, file: &str) -> u64 {
     let local_estimate = quant_expected_gib(file) * 1024 * 1024 * 1024;
     remote_table.map_or(local_estimate, |table| {
         table
@@ -105,7 +105,7 @@ fn expected_size(remote_table: Option<&Vec<RemoteFileInfo>>, file: &str) -> u64 
 }
 
 /// Number of bytes still missing for a weights file on disk.
-fn missing_bytes(dir: &Path, file: &str, expected: u64) -> u64 {
+pub(super) fn missing_bytes(dir: &Path, file: &str, expected: u64) -> u64 {
     match dir.join(file).metadata() {
         Ok(meta) if meta.len() < expected => expected - meta.len(),
         Ok(_) => 0,

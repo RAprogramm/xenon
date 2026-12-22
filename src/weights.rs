@@ -21,6 +21,7 @@ mod constants;
 mod freshness;
 mod quant;
 mod sizes;
+mod space;
 
 pub use checker::{WeightsCheck, weights_check, weights_check_auto, weights_fresh};
 pub use checkpoint::selected_checkpoint;
