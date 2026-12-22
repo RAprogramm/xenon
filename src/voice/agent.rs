@@ -61,7 +61,9 @@ pub(super) async fn route(port: u16, api_key: &str, heard: &str) -> (bool, bool)
                              opinions, general knowledge, small talk",
                     "tool": "answering needs live machine data, a document \
                              from the knowledge base, a web search, a \
-                             picture, or a change of the speaking voice"
+                             picture, a change of the speaking voice, or a \
+                             move of the machine: starting it, stopping it, \
+                             or switching the model it serves"
                 },
                 "instructions": "Pick how the assistant must answer."
             },
@@ -261,6 +263,17 @@ fn tool_specs() -> Value {
             "parameters": {"type": "object", "properties": {
                 "voice": {"type": "string", "description": "one of the presets"}
             }, "required": ["voice"]}
+        }},
+        {"type": "function", "function": {
+            "name": "machine",
+            "description": "Control the machine: start the server (action \
+                            start), stop it (stop), switch the model it \
+                            serves (switch, with the model name), or read \
+                            what runs now (status).",
+            "parameters": {"type": "object", "properties": {
+                "action": {"type": "string", "description": "start, stop, switch, or status"},
+                "model": {"type": "string", "description": "the model name for switch"}
+            }, "required": ["action"]}
         }}
     ])
 }
@@ -329,8 +342,54 @@ async fn execute(
             || format!("Name the voice; the presets: {}.", VOICES.join(", ")),
             |preset| switch_voice(preset, spoken_voice)
         ),
+        "machine" => machine_text(arguments).await,
         other => format!("No tool named {other}.")
     }
+}
+
+/// The machine control: start, stop, switch, or read the state.
+///
+/// The actions run through the serialized control executor on a blocking
+/// thread — a start waits for the server to answer, and the daemon's async
+/// runtime must not hold its breath through it.
+async fn machine_text(arguments: &Value) -> String {
+    let action = arguments.get("action").and_then(Value::as_str).unwrap_or_default();
+    match action {
+        "status" => status_text(crate::registry::running_model_name().ok().flatten()),
+        "start" => {
+            apply_command(crate::control::Command::Serve(None)).await;
+            "The server is up and serving the last used model.".to_string()
+        }
+        "stop" => {
+            apply_command(crate::control::Command::Stop).await;
+            "The server is stopped.".to_string()
+        }
+        "switch" => match arguments.get("model").and_then(Value::as_str) {
+            Some(model) => {
+                apply_command(crate::control::Command::Serve(Some(model.to_string()))).await;
+                format!("The server now serves {model}.")
+            }
+            None => "Name the model to switch to.".to_string()
+        },
+        other => format!("No machine action named {other}; the actions: start, stop, switch, status.")
+    }
+}
+
+/// Run one control command on a blocking thread and read the executor's verdict.
+async fn apply_command(command: crate::control::Command) {
+    let _ = tokio::task::spawn_blocking(move || {
+        crate::control::apply(&command);
+        crate::control::last_error()
+    })
+    .await;
+}
+
+/// The state line the status action speaks.
+fn status_text(running: Option<String>) -> String {
+    running.map_or_else(
+        || "The server runs no model.".to_string(),
+        |name| format!("The server serves {name}.")
+    )
 }
 
 /// The knowledge base answer: search, read, or list.
@@ -474,5 +533,38 @@ fn switch_voice(preset: &str, spoken_voice: &mut String) -> String {
             "{preset} is not a preset. The presets: {}.",
             VOICES.join(", ")
         )
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_machine_tool_offers_the_four_actions() {
+        let specs = tool_specs();
+        let machine = specs
+            .as_array()
+            .expect("the specs are an array")
+            .iter()
+            .find(|spec| {
+                spec.pointer("/function/name").and_then(Value::as_str) == Some("machine")
+            })
+            .expect("the machine tool is in the specs");
+        let required = machine
+            .pointer("/function/parameters/required")
+            .and_then(Value::as_array)
+            .expect("the action is required");
+        assert_eq!(required.len(), 1);
+        assert_eq!(required[0].as_str(), Some("action"));
+    }
+
+    #[test]
+    fn the_status_line_names_the_running_model() {
+        assert_eq!(
+            status_text(Some("swift-x".to_string())),
+            "The server serves swift-x."
+        );
+        assert_eq!(status_text(None), "The server runs no model.");
     }
 }
