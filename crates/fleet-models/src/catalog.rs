@@ -81,7 +81,23 @@ pub const FLEET: &[FleetEntry] = &[
         endpoint:    "/v1/chat/completions",
         size:        "40 GiB",
         installed:   true,
-        description: "The main model: deep chat, agents, tool calls, code. Use it for everything a specialized model below does not cover; it is the default a request with no model name reaches."
+        description: "The main model: deep chat, agents, tool calls, code. Use it for everything a specialized model below does not cover; it is the default a request with no model name reaches, and the stable alias that follows the model in use."
+    },
+    FleetEntry {
+        model:       "halogen-qwen4-35b-a3b",
+        task:        Task::Chat,
+        endpoint:    "/v1/chat/completions",
+        size:        "17 GiB",
+        installed:   true,
+        description: "Qwen4-35B-A3B, the flagship on the GPU: a mixture of experts with about 3B active, image input and 262k of context."
+    },
+    FleetEntry {
+        model:       "inkling",
+        task:        Task::Chat,
+        endpoint:    "/v1/chat/completions",
+        size:        "19 GiB",
+        installed:   true,
+        description: "Inkling 2 Mini on the GPU: chat with image input, a preview model beside the flagship."
     },
     FleetEntry {
         model:       "decider-0.8b",
@@ -122,6 +138,14 @@ pub const FLEET: &[FleetEntry] = &[
         size:        "0.8 GiB",
         installed:   true,
         description: "The streaming guard: a reply of the big model is labeled as it is written, a stretch at a time, when the request carries guard: true."
+    },
+    FleetEntry {
+        model:       "halogen-spotter-0.6b",
+        task:        Task::Moderate,
+        endpoint:    "/v1/moderations",
+        size:        "0.8 GiB",
+        installed:   true,
+        description: "The agent guard: reads what the agent's tools return and flags an injection or a leaked secret. The engine fetches and serves it on the NPU on its own when the agent guard is on, beside the models the settings name."
     },
     FleetEntry {
         model:       "flux2-klein-4b",

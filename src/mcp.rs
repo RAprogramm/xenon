@@ -139,6 +139,19 @@ pub struct DocsRequest {
     pub query: Option<String>
 }
 
+/// The arguments of the raw route tool.
+#[derive(Serialize, Deserialize, JsonSchema)]
+pub struct RouteRequest {
+    /// The path of the route to call, as the API names it:
+    /// `/v1/chat/completions`, `/v1/models`, `/v1/embeddings`,
+    /// `/v1/moderations`, `/v1/audio/speech` — any route of the API.
+    pub path: String,
+    /// The JSON body of the request. With a body the call POSTs it;
+    /// without one the call GETs the path. The body carries the `model`
+    /// field, which names the model the route serves it with.
+    pub body: Option<serde_json::Value>
+}
+
 /// The arguments of the config tool.
 #[derive(Serialize, Deserialize, JsonSchema)]
 pub struct ConfigRequest {
@@ -202,12 +215,77 @@ impl FleetServer {
         }
         lines.push(String::new());
         lines.push(format!(
-            "Every row is a thin wrapper over the OpenAI-shaped API at {}. Code can \
-             call those routes directly — in loops, batches and pipelines — instead of \
-             making one tool call at a time.",
+            "Every row is a thin wrapper over the OpenAI-shaped API at {}. The route \
+             tool calls any of those paths directly — loops, batches and pipelines run \
+             in your code, instead of one tool call at a time.",
             self.local.base_url()
         ));
         lines.join("\n")
+    }
+
+    /// Call any route of the API with any JSON body — the code mode of
+    /// the fleet.
+    #[tool(
+        description = "Call any route of the OpenAI-shaped API directly: name the path (/v1/chat/completions, /v1/models, /v1/embeddings, /v1/moderations, ...) and the JSON body — with a body the call POSTs, without one it GETs. The answer carries the status and the body as they arrived. Use to reach the models the dedicated tools do not wrap (the streaming guard, the spotter, a newly installed model), to batch several requests, and to pipeline them in your own code. fleet lists the models and their routes; /v1/models lists the served ids."
+    )]
+    pub async fn route(
+        &self,
+        Parameters(request): Parameters<RouteRequest>
+    ) -> Result<CallToolResult, rmcp::ErrorData> {
+        let path = request.path.trim();
+        if !path.starts_with("/v1/") {
+            return Ok(CallToolResult::success(vec![ContentBlock::text(format!(
+                "`{path}` names no route of the API — a path starts with `/v1/`, \
+                 and `fleet` names the routes the models serve."
+            ))]));
+        }
+        let body = request.body.as_ref();
+        let answer = self.local.route(path, body).await.map_err(|error| {
+            tool_error(
+                "the route could not be called",
+                &error,
+                &serde_json::json!({"path": path})
+            )
+        })?;
+        let head = match &answer.content_type {
+            Some(kind) => format!("HTTP {} ({kind})", answer.status),
+            None => format!("HTTP {}", answer.status)
+        };
+        let kind = answer.content_type.as_deref().unwrap_or_default();
+        if kind.starts_with("audio/") {
+            let nanos = std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap_or_default()
+                .as_nanos();
+            let ext = if kind.contains("wav") {
+                "wav"
+            } else if kind.contains("mpeg") {
+                "mp3"
+            } else {
+                "bin"
+            };
+            let path =
+                temp_dir().join(format!("xenon-route-{}-{nanos}.{ext}", std::process::id()));
+            write(&path, &answer.body).map_err(|error| {
+                rmcp::ErrorData::internal_error(
+                    format!("the route answered but the file could not be written: {error}"),
+                    None
+                )
+            })?;
+            return Ok(CallToolResult::success(vec![ContentBlock::text(format!(
+                "{head} — the audio answer was written to {}; play the file or send \
+                 it on, the bytes never ride the context.",
+                path.display()
+            ))]));
+        }
+        let body_text = match serde_json::from_slice::<serde_json::Value>(&answer.body) {
+            Ok(value) => serde_json::to_string_pretty(&value)
+                .unwrap_or_else(|_| String::from_utf8_lossy(&answer.body).into_owned()),
+            Err(_) => String::from_utf8_lossy(&answer.body).into_owned()
+        };
+        Ok(CallToolResult::success(vec![ContentBlock::text(format!(
+            "{head}\n{body_text}"
+        ))]))
     }
 
     /// Render an image from a text prompt.
@@ -598,7 +676,10 @@ impl rmcp::ServerHandler for FleetServer {
              model; the big chat model stays the default for everything the tools \
              below do not cover. The machine itself is under the same door: status \
              reports the machine and the server, start and stop bring the server up \
-             and down, and config reads and writes the settings."
+             and down, and config reads and writes the settings. The API behind \
+             every tool is OpenAI-shaped: the route tool calls any of its paths with \
+             any JSON body, so several requests run as one piece of your code — \
+             loops, batches and pipelines — instead of a tool call at a time."
                 .to_string()
         );
         info
@@ -719,7 +800,13 @@ mod tests {
 
     /// Answer a request with what its route means to the tools.
     fn tools_responder(route: &str, _body: &[u8]) -> Vec<u8> {
-        if route.contains("/v1/images/generations") {
+        if route.contains("/v1/models") {
+            b"{\"data\":[{\"id\":\"mock-model\"}]}".to_vec()
+        } else if route.contains("/v1/chat/completions") {
+            b"{\"choices\":[{\"message\":{\"content\":\"mock reply\"}}]}".to_vec()
+        } else if route.contains("/v1/plain") {
+            b"plain text answer".to_vec()
+        } else if route.contains("/v1/images/generations") {
             b"{\"data\":[{\"b64_json\":\"aGVsbG8=\"}]}".to_vec()
         } else if route.contains("/v1/audio/transcriptions") {
             b"{\"text\":\"mock transcript\"}".to_vec()
@@ -896,10 +983,72 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn the_route_tool_calls_a_path_and_returns_the_status_and_body() {
+        let server = mock_server();
+        let fleet = server_at(server.port);
+        let listed = fleet
+            .route(Parameters(RouteRequest {
+                path: "/v1/models".to_string(),
+                body: None
+            }))
+            .await
+            .expect("the route call answers");
+        let text = format!("{listed:?}");
+        assert!(text.contains("HTTP 200"), "the status is named: {text}");
+        assert!(text.contains("mock-model"), "the body rides along: {text}");
+        let replied = fleet
+            .route(Parameters(RouteRequest {
+                path: "/v1/chat/completions".to_string(),
+                body: Some(serde_json::json!({
+                    "model": "mock-model",
+                    "messages": [{"role": "user", "content": "hi"}]
+                }))
+            }))
+            .await
+            .expect("the route call answers");
+        assert!(
+            format!("{replied:?}").contains("mock reply"),
+            "the POST body carries: {replied:?}"
+        );
+    }
+
+    #[tokio::test]
+    async fn the_route_tool_refuses_a_path_outside_the_api() {
+        let server = mock_server();
+        let reply = server_at(server.port)
+            .route(Parameters(RouteRequest {
+                path: "/etc/passwd".to_string(),
+                body: None
+            }))
+            .await
+            .expect("the refusal answers as text, not an error");
+        assert!(
+            format!("{reply:?}").contains("/v1/"),
+            "the refusal names the shape a path takes: {reply:?}"
+        );
+    }
+
+    #[tokio::test]
+    async fn the_route_tool_returns_a_plain_answer_as_text() {
+        let server = mock_server();
+        let reply = server_at(server.port)
+            .route(Parameters(RouteRequest {
+                path: "/v1/plain".to_string(),
+                body: None
+            }))
+            .await
+            .expect("the route call answers");
+        assert!(
+            format!("{reply:?}").contains("plain text answer"),
+            "the raw text rides along: {reply:?}"
+        );
+    }
+
+    #[tokio::test]
     async fn the_control_tools_are_named_by_the_door() {
         let tools = FleetServer::tool_router().list_all();
         let names: Vec<&str> = tools.iter().map(|tool| tool.name.as_ref()).collect();
-        for expected in ["status", "start", "stop", "config"] {
+        for expected in ["status", "start", "stop", "config", "route"] {
             assert!(
                 names.contains(&expected),
                 "the door names {expected}: {names:?}"

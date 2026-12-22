@@ -49,7 +49,9 @@ Cargo workspace: root package `xenon` (lib + bin), plus
   sync, readme generation.
 - `src/testing/` — stand-in binaries so tests run against a binary
   named `podman`/`curl`.
-- `src/mcp.rs` — MCP stdio server over the model fleet.
+- `src/mcp.rs` — MCP stdio server over the model fleet: dedicated task
+  tools plus the `route` tool (any `/v1/...` path, any JSON body — the code
+  mode), built on `src/mcp/client.rs`.
 - Top-level modules: `error.rs` (`AppError`/`AppResult`), `fleet.rs`,
   `profile.rs`/`profile_check.rs`, `control.rs`, `completions.rs`,
   `paths.rs`, `http.rs`, `notify.rs`, `podman.rs`, `voice.rs`.

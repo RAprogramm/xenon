@@ -20,6 +20,17 @@ use crate::{
 /// How long a request to the server may take; a cold render is slow.
 const SERVER_TIMEOUT: Duration = Duration::from_secs(300);
 
+/// The raw answer of a route call, however the server frames it.
+#[derive(Debug, Clone)]
+pub struct RouteAnswer {
+    /// The HTTP status the server answered with.
+    pub status:       u16,
+    /// The content type of the answer, when the server names one.
+    pub content_type: Option<String>,
+    /// The bytes of the answer, as they arrived on the wire.
+    pub body:         Vec<u8>
+}
+
 /// The connection to the local server.
 #[derive(Debug, Clone)]
 pub struct LocalServer {
@@ -122,6 +133,44 @@ impl LocalServer {
     pub async fn post_json_bytes(&self, route: &str, body: &Value) -> AppResult<Vec<u8>> {
         let response = self.send_json(route, body).await?;
         Ok(response.bytes().await?.to_vec())
+    }
+
+    /// Call any route of the API with any JSON body, the way code calls it.
+    ///
+    /// With a body the call POSTs the body as JSON, without one it GETs.
+    /// A refusal is an answer like any other: the status and the bytes of
+    /// the refusal travel back instead of an error, so the caller decides
+    /// what a 404 or a 401 means. Only the transport itself fails.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the request never reaches the server.
+    pub async fn route(&self, path: &str, body: Option<&Value>) -> AppResult<RouteAnswer> {
+        let client = client_with_timeout(SERVER_TIMEOUT)?;
+        let url = self.address(path);
+        let mut request = if body.is_some() {
+            client.post(&url)
+        } else {
+            client.get(&url)
+        };
+        if !self.api_key.is_empty() {
+            request = request.header("Authorization", format!("Bearer {}", self.api_key));
+        }
+        if let Some(body) = body {
+            request = request.json(body);
+        }
+        let response = request.send().await?;
+        let status = response.status().as_u16();
+        let content_type = response
+            .headers()
+            .get(reqwest::header::CONTENT_TYPE)
+            .and_then(|value| value.to_str().ok())
+            .map(String::from);
+        Ok(RouteAnswer {
+            status,
+            content_type,
+            body: response.bytes().await?.to_vec()
+        })
     }
 
     /// The base address of the local server, the door an agent's code can
