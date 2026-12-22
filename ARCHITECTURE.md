@@ -1,0 +1,218 @@
+# Architecture
+
+High-level architecture of Xenon, a Rust management CLI for the
+Halogen Flash Server (local LLM inference on AMD Strix Halo).
+One binary runs the server in a Podman container, switches models,
+manages NPU sidecars, serves profiles, checks updates, provides a
+voice loop, and exposes the model fleet over MCP.
+
+## Directory layout
+
+Cargo workspace: root package `xenon` (lib + bin), plus
+`crates/fleet-models` and `mandara`.
+
+- `src/main.rs`, `src/lib.rs` — binary entry and 29 public modules.
+- `src/cli/` — argument parsing (`args.rs`, `args/{models,server,tools}.rs`),
+  the dispatcher (`main.rs`), per-command `handlers/` (server, models,
+  profile, doctor, widget, voice, search, setup, integrations, config,
+  knowledge, dev, log, version), terminal output, spinner, reports.
+- `src/config/` — `config.env` KEY=value loader/validator (`loader/`),
+  declarative field groups (`fields/`), machine state (`state.rs`),
+  SearXNG config (`search/`), image references (`images.rs`).
+- `src/server/` — container lifecycle: `run/` (preflight, startup,
+  signals), `use_cmd/` (model-switch flow), `status/` (health, metrics,
+  tables, JSON report), `stop.rs`, `npu_serve.rs`, `crash_guard.rs`,
+  `metrics.rs`, `probe.rs`, `search.rs` (SearXNG sidecar).
+- `src/registry/` — model registry: `models.rs` (single source of truth
+  for model definitions), `upstream/` (live reads of GHCR tags, Hugging
+  Face weights, NPU manifests, with cache + embedded fallback),
+  `container/` (Podman spec), `npu/` (device/model shapes),
+  `state.rs` (last-used model, per-model state).
+- `src/weights/` — download engine: `downloader/` (hf tools, `curl`
+  fallback), `hf_api.rs` (synchronous `ureq` client), size/freshness
+  math, quant rules, progress bars.
+- `src/npu/` — NPU sidecar serve/stop, IOMMU/fabric-clock gates
+  (`host/`), autostart, probe, manifest cache.
+- `src/refresh/` — `upgrade` scopes: engine image pull/prune, model
+  quant switch, NPU sidecars, CLI self-rebuild, stale-folder sweep.
+- `src/setup/` — `xenon init` bootstrap: preflight, prompts,
+  `config.env` writer with backup, weights download, integrations.
+- `src/models/` — models table rendering and model commands
+  (install/remove/use/detail).
+- `src/voice/` — voice talk loop: mic → Flash model → speaker, with
+  NPU speech models (`audio.rs` uses `cpal`).
+- `src/knowledge/` — local knowledge base of scraped upstream docs
+  (fed by `xenon learn`).
+- `src/integrations/` — Claude Code / OpenCode plugin wiring, shell
+  env, hooks (`claude.rs` syncs the client config after a switch).
+- `src/dev/` — git hooks, pre-push checks, CI, changelog, release,
+  sync, readme generation.
+- `src/testing/` — stand-in binaries so tests run against a binary
+  named `podman`/`curl`.
+- `src/mcp.rs` — MCP stdio server over the model fleet.
+- Top-level modules: `error.rs` (`AppError`/`AppResult`), `fleet.rs`,
+  `profile.rs`/`profile_check.rs`, `control.rs`, `completions.rs`,
+  `paths.rs`, `http.rs`, `notify.rs`, `podman.rs`, `voice.rs`.
+- `crates/fleet-models/` — shared data-layer crate: fleet catalog,
+  status document, rate-window math, GPU telemetry.
+- `mandara/` — `mandara-hfh`, a cdylib WASM plugin (wit-bindgen)
+  rendering server status/log as a bar item / desktop widget; reads
+  `status.env`/`log.txt` written by `xenon widget`.
+- `docs/` — how-it-works, troubleshooting, audit. `tests/` —
+  integration tests using the stand-ins. `.claude-plugin/`,
+  `.claude/`, `.opencode/` — agent plugin configs.
+
+## Key types and relationships
+
+No custom `pub trait` definitions exist; abstraction is via enums and
+derive macros (`clap`, `serde`, `masterror::Error`, `rmcp` tool macros).
+
+- `Cli { command: Option<Commands> }` — `src/cli/args.rs`. `Commands`
+  enum: Status, Start, Stop, Model, Search, System, Init, Version,
+  Doctor, Profile, Update, Upgrade, Log, Widget, Voice, Mcp, Learn,
+  Completions, Config, Integrations, Hook, Dev. `effective_command()`
+  defaults to Status.
+- `Config` (`src/config/model.rs`, ~100 `Option<T>` fields) — loaded
+  from `config.env` with environment overrides; holds bind host/port,
+  image/API key/model id, context, NPU settings, sampling knobs,
+  engine tuning, `hf_token`, `source_path`.
+- `AppError` (`src/error.rs`) — error enum (`ConfigNotFound`,
+  `ModelNotFound`, `PodmanError`, `DownloadFailed`,
+  `InsufficientResources`, ...). `code()` feeds `--json` output;
+  `AppResult<T>` is the crate-wide result alias.
+- `ModelKey` (`src/registry/models.rs`) — enum of the model fleet
+  (Qwen, Inkling, Flint, Qwen27B, Qwen4_35B); a `clap::ValueEnum`
+  with label/image/context/serve-name lookups. `MODEL_KEYS` is the
+  catalog list; `ModelRegistry::from_key` merges built-in defaults
+  with the upstream catalog. `ModelState`/`model_state`
+  (`registry/state.rs`) reports weights-on-disk vs catalog.
+- `crates/fleet-models` — `FleetEntry`/`FLEET` (catalog.rs: model,
+  task, endpoint, size), `Task` enum (Chat, Decide, Embed, Rerank,
+  ...), `StatusDocument` (status.rs: parsed from the widget's
+  `status.env`), `Telemetry`/`GpuTelemetry` (telemetry.rs: amdgpu
+  sysfs reads). Shared by the main crate and MCP server.
+- `FleetServer` (`src/mcp.rs`) — holds `Arc<Config>` and an
+  OpenAI-shaped `LocalServer` HTTP client; `#[tool_router]` macro
+  implements rmcp's `ServerHandler`.
+
+## Control flow
+
+Entry gates in `src/main.rs::main` (tokio), in order:
+
+1. Restore SIGPIPE default (safe piping under `panic = "abort"`).
+2. Dynamic shell completions (`clap_complete`) — exits if invoked as
+   a completer.
+3. Test stand-in mode: argv[0] of `podman`/`curl` → test double
+   (`src/testing/`).
+4. Dev hooks mode: invoked as a git hook → run the hook
+   (`src/dev/hooks.rs`).
+5. Normal CLI: parse `Cli`, call `xenon::cli::main::run`.
+
+`cli/main.rs::run` loads `Config` per command, refreshes the upstream
+registry cache in the background (unless the command refreshes it
+itself), then dispatches to `handlers/*`. Non-terminal runs raise a
+desktop notification on error (`notify.rs`).
+
+**Start** (`handlers::server::start`): resolve autoload model from
+`registry::state` (last-used, gated by `halogen_autoload_model`),
+check `model_state`; if weights exist, Start is a wrapper over the
+`model use` flow, otherwise start the server bare (`npu_serve.rs`).
+
+**Model Use** (`handlers::models::run` → `server::use_model`,
+`src/server/use_cmd/switch.rs`): resolve target key (reject
+ambiguity), crash-guard, then either detached
+`server::run::run_model` (preflight, weights check, container start,
+wait for endpoint) or attached flow (`ModelRegistry::from_key`,
+`ensure_installed`, `prepare_switch` stopping the old model,
+`launch::spawn_start`, poll until the engine answers). On success:
+`set_last_used_model` and `integrations::claude::sync_claude_config`.
+
+## Data flow
+
+- Config: `config.env` (data, never evaluated) + environment > profile
+  (TOML in `~/.config/xenon/profiles/`) > defaults; `config set`
+  rewrites one key atomically. Runtime machine state lives separately
+  in `state.env`.
+- Registry: upstream (GHCR tags, HF weights, NPU manifests) is read
+  live with a ≤24 h cache and an embedded build-time snapshot
+  fallback; merged into `ModelRegistry` definitions.
+- Weights: HF API (`ureq`, synchronous) resolves quant/checkpoint
+  metadata; downloads via hf tools or `curl` fallback; sha2 checksums
+  verify; sizes computed against the profile memory budget.
+- Server: Podman container on a fixed port (8731) serving the
+  OpenAI-shaped API behind a stable model alias, so client configs
+  never change on a model switch.
+- Widget: `xenon widget --timer` writes `status.env`/`log.txt`; the
+  Mandara WASM plugin parses them via `fleet_models::StatusDocument`.
+- MCP: agents call `fleet` first for discovery, then task tools that
+  post JSON to the local engine routes; control tools call into the
+  crate's own modules. `--json` CLI output uses `schema_version`,
+  raw units in field names, and stable error codes.
+
+## Design decisions
+
+See `DECISIONS.md` (D1–D11). Highlights:
+
+- Rust-only; patterns ported from hal0, not its architecture.
+- Stable client-side model alias — switches never rewrite client
+  configs (D3).
+- Settings are env-var, startup-only; precedence environment >
+  profile > settings file.
+- Single model, single port; no multi-slot arbitration, no SQLite
+  registry, no web dashboard (D10).
+- NPU catalog is data; profiles own a memory budget —
+  sum(NPU sizes) + weights + KV pool + host reserve ≤ RAM (D8).
+- Stop/start switching with 60 s grace; `--rm` containers, no digest
+  pins (D5, D9).
+- Upstream facts auto-refresh in the background; applying updates is
+  always manual (D6).
+- One check gate everywhere: terminal, git hooks, and CI all run
+  `xenon dev check` (rustfmt nightly, clippy `-D warnings`,
+  `cargo test --all-features`, `cargo doc`).
+- Conventional commits generate CHANGELOG.md (git-cliff), the plugin
+  version, and releases (`xenon dev release`).
+- Message style discipline per `MESSAGE_STYLE.md`; terminology:
+  "Halogen Flash", "Xenon", "model".
+
+## Dependencies
+
+- `clap` + `clap_complete`/`clap_complete_nushell` — CLI parsing and
+  dynamic completions.
+- `tokio` — async runtime; `reqwest` (rustls) for async HTTP;
+  `ureq` for synchronous HF API calls (works inside and outside
+  tokio).
+- `rmcp` — MCP stdio server (`src/mcp.rs`); `schemars` for tool
+  parameter schemas.
+- `podman` via subprocess (wrapped in `src/podman.rs`,
+  `registry/container/`) — server and SearXNG sidecar containers.
+- `masterror` — error infrastructure (`AppError`).
+- `serde`/`serde_json`/`toml` — config, profiles, JSON contracts.
+- `cpal`, `hound`, `sonora`, `rubato`, `ort` — voice loop: capture,
+  WAV I/O, playback/resampling, ONNX inference.
+- `scraper` — doc scraping for the knowledge base.
+- `comfy-table`, `indicatif` — tables, progress bars.
+- `sha2`, `hex` — weight checksums; `notify-rust` — desktop error
+  notifications; `which` — locate external binaries; `dirs`,
+  `tempfile`, `url`, `flate2`, `tar` — paths, temp files, archives.
+- Release profile: LTO, `codegen-units = 1`, strip, `panic = "abort"`;
+  MSRV 1.100; nightly rustfmt (max_width 99).
+
+## Entry points
+
+- **CLI**: `src/main.rs` → `cli/main.rs::run` (default command is
+  Status). Setup via `xenon init`, then `xenon start`/`stop`,
+  `xenon model use`.
+- **MCP server**: `xenon mcp` → `src/mcp.rs::run`, stdio transport.
+- **Voice loop**: `xenon voice` → `src/voice.rs`.
+- **Widget runtime**: Mandara loads the `mandara` WASM cdylib
+  (`mandara/src/lib.rs`), which reads files produced by
+  `xenon widget`.
+- **Tests**: integration tests in `tests/` run against the
+  `src/testing/` stand-ins selected by argv[0].
+
+## Instructions for agents
+
+When you discover new architectural information about this
+codebase, add it to this file so future explorations start
+with the full picture. Keep the document under ~300 lines
+of code total. Keep entries concise and link to specific source files.
