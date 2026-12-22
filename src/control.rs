@@ -228,6 +228,19 @@ pub fn apply(command: &Command) {
     let _ = run_serialized(command, domain);
 }
 
+/// Applies one command and reports the executor's verdict.
+///
+/// The caller speaks the outcome, so a failed action must never read as a
+/// success: the `Err` carries the executor's own words.
+///
+/// # Errors
+///
+/// Returns the executor's own failure text when the command did not
+/// complete; the machine keeps whatever state it reached.
+pub fn apply_report(command: &Command) -> Result<(), String> {
+    run_serialized(command, domain)
+}
+
 #[cfg(test)]
 mod tests {
     use std::{

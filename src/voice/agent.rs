@@ -351,23 +351,19 @@ async fn execute(
 ///
 /// The actions run through the serialized control executor on a blocking
 /// thread — a start waits for the server to answer, and the daemon's async
-/// runtime must not hold its breath through it.
+/// runtime must not hold its breath through it. The spoken verdict comes
+/// from the executor's own answer: a failed action never reads as done.
 async fn machine_text(arguments: &Value) -> String {
     let action = arguments.get("action").and_then(Value::as_str).unwrap_or_default();
     match action {
         "status" => status_text(crate::registry::running_model_name().ok().flatten()),
-        "start" => {
-            apply_command(crate::control::Command::Serve(None)).await;
-            "The server is up and serving the last used model.".to_string()
-        }
-        "stop" => {
-            apply_command(crate::control::Command::Stop).await;
-            "The server is stopped.".to_string()
-        }
+        "start" => verdict(action, None, apply_command(crate::control::Command::Serve(None)).await),
+        "stop" => verdict(action, None, apply_command(crate::control::Command::Stop).await),
         "switch" => match arguments.get("model").and_then(Value::as_str) {
             Some(model) => {
-                apply_command(crate::control::Command::Serve(Some(model.to_string()))).await;
-                format!("The server now serves {model}.")
+                let outcome =
+                    apply_command(crate::control::Command::Serve(Some(model.to_string()))).await;
+                verdict(action, Some(model), outcome)
             }
             None => "Name the model to switch to.".to_string()
         },
@@ -375,13 +371,23 @@ async fn machine_text(arguments: &Value) -> String {
     }
 }
 
-/// Run one control command on a blocking thread and read the executor's verdict.
-async fn apply_command(command: crate::control::Command) {
-    let _ = tokio::task::spawn_blocking(move || {
-        crate::control::apply(&command);
-        crate::control::last_error()
-    })
-    .await;
+/// Run one control command on a blocking thread and carry the executor's verdict back.
+async fn apply_command(command: crate::control::Command) -> Result<(), String> {
+    tokio::task::spawn_blocking(move || crate::control::apply_report(&command))
+        .await
+        .map_err(|error| error.to_string())?
+}
+
+/// The spoken verdict of one machine action, true to the executor's answer.
+fn verdict(action: &str, model: Option<&str>, outcome: Result<(), String>) -> String {
+    match outcome {
+        Ok(()) => match action {
+            "start" => "The server is up and serving the last used model.".to_string(),
+            "stop" => "The server is stopped.".to_string(),
+            _ => format!("The server now serves {}.", model.unwrap_or_default())
+        },
+        Err(error) => format!("The machine action {action} did not complete: {error}")
+    }
 }
 
 /// The state line the status action speaks.
@@ -566,5 +572,29 @@ mod tests {
             "The server serves swift-x."
         );
         assert_eq!(status_text(None), "The server runs no model.");
+    }
+
+    #[test]
+    fn a_failed_action_never_reads_as_done() {
+        let failed = verdict("start", None, Err("the disk is full".to_string()));
+        assert_eq!(
+            failed,
+            "The machine action start did not complete: the disk is full"
+        );
+        assert!(!failed.contains("is up"));
+    }
+
+    #[test]
+    fn the_verdict_follows_the_executors_answer() {
+        let done = verdict("switch", Some("swift-x"), Ok(()));
+        assert_eq!(done, "The server now serves swift-x.");
+        assert_eq!(
+            verdict("stop", None, Ok(())),
+            "The server is stopped."
+        );
+        assert_eq!(
+            verdict("start", None, Ok(())),
+            "The server is up and serving the last used model."
+        );
     }
 }
