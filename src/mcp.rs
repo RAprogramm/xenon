@@ -108,10 +108,11 @@ pub struct RerankRequest {
 pub struct DecideRequest {
     /// The text the questions are about: a message, a passage, a review.
     pub state:     String,
-    /// The questions, in the System One shape: each key is a question with
-    /// a type (`choice`, `noul`, `score`) and its options or levels. A
-    /// choice takes 2 to 10 options; the answer carries a probability for
-    /// every option.
+    /// The questions in the System One shape: each carries a `type`
+    /// (`choice`, `noul`, `score`), `instructions` naming the question, and
+    /// `criteria` — for a `choice`, a map of option to description (2 to 10
+    /// options); for a `score`, an ordered list of levels. The answer
+    /// carries a probability for every option.
     pub questions: serde_json::Value
 }
 
@@ -436,7 +437,7 @@ impl FleetServer {
 
     /// Decide with probabilities over named options.
     #[tool(
-        description = "One-pass decisions with a probability for every option, in tens of milliseconds, with Decider. Use for routing, classification, yes-or-no and scoring questions about a text — where the big model would think for seconds. state is the text to judge; questions follow the System One shape, a choice takes 2 to 10 options."
+        description = "One-pass decisions with a probability for every option, in tens of milliseconds, with Decider. Use for routing, classification, yes-or-no and scoring questions about a text — where the big model would think for seconds. state is the text to judge; questions carry a type (`choice`, `noul`, `score`), `instructions`, and `criteria` — a map of option to description for a choice (2 to 10), an ordered list of levels for a score."
     )]
     pub async fn decide(
         &self,
