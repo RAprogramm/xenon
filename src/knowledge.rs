@@ -24,6 +24,7 @@ use crate::{
     registry::upstream::DOCS_ROOT
 };
 
+pub mod community;
 pub mod upstream;
 
 /// How long one fetch may take, for the modules that ride the learn run.

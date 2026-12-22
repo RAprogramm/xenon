@@ -50,7 +50,27 @@ pub async fn run(config: &Config, force: bool) -> AppResult<()> {
         }
     }
     learn_upstream(config, now, force).await;
+    learn_community(config);
     Ok(())
+}
+
+/// Distil the cards of the added models into the base, unless there are none.
+///
+/// A failure warns and lets the run finish: the pages already stored stay.
+fn learn_community(config: &Config) {
+    match knowledge::community::collect(config) {
+        Ok(pages) if pages.is_empty() => {}
+        Ok(pages) => {
+            ok(&format!(
+                "The community cards are digested: {} added model(s).",
+                pages.len()
+            ));
+            for page in &pages {
+                info(&format!("  {} — {}", page.title, page.file));
+            }
+        }
+        Err(error) => warn(&format!("The community digests did not complete: {error}"))
+    }
 }
 
 /// Refresh the upstream research, unless the configuration keeps it off.
