@@ -196,6 +196,9 @@ struct Context {
 /// - The canceller needs its render reference: only while the reply plays.
 /// - Idle: the render is empty, and the canceller would only damp the speaker's
 ///   voice — the turn stays raw, as in `record_turn`.
+/// - A frame reaches a consumer only by ownership: [`FrameStore::take_frame`]
+///   empties the store in the same step, so a full frame can never be processed
+///   as an empty buffer however the loop below is edited.
 fn run(shared: &Arc<Mutex<Vec<i16>>>, rate: u32, context: Context) {
     let Context {
         links,
@@ -212,41 +215,78 @@ fn run(shared: &Arc<Mutex<Vec<i16>>>, rate: u32, context: Context) {
         }
     };
     let mut endpointer = Endpointer::with_timing(min_record_ms, end_silence_ms);
-    let frame_samples = audio::frame_sample_count(rate);
-    let mut frame: Vec<i16> = Vec::with_capacity(frame_samples);
+    let mut store = FrameStore::new(audio::frame_sample_count(rate));
     let mut pcm: Vec<i16> = Vec::new();
     let mut over = OverTalk::default();
     loop {
         sleep(Duration::from_millis(FRAME_MS));
-        let taken = audio::take_samples(shared, frame_samples - frame.len());
-        frame.extend_from_slice(&taken);
-        if frame.len() < frame_samples {
+        store.fill(shared);
+        if !store.ready() {
             continue;
         }
+        let frame = store.take_frame();
         let mode = links.mode.load(Ordering::Relaxed);
         if mode == SPEAKING {
-            let Ok(cleaned) = audio::listen_frame(&mut processing, &links.render, &frame, rate)
-            else {
-                frame.clear();
-                continue;
-            };
-            frame.clear();
-            over.frame(&links, &cleaned, &sender);
-            continue;
+            if let Ok(cleaned) = audio::listen_frame(&mut processing, &links.render, &frame, rate)
+            {
+                over.frame(&links, &cleaned, &sender);
+            }
+        } else if let Ok(mono) = to_vad_rate(&frame, rate) {
+            pcm.extend_from_slice(&mono);
+            let state = endpointer.feed_frame(gate.gate(&mono));
+            if matches!(state, TurnState::Ended) {
+                endpointer = Endpointer::with_timing(min_record_ms, end_silence_ms);
+                let _ = sender.send(Event::Turn(audio::Recording {
+                    samples:     take(&mut pcm),
+                    sample_rate: VAD_RATE
+                }));
+            }
         }
+        store.recycle(frame);
+    }
+}
+
+/// The frame store of the listener loop.
+///
+/// It fills from the microphone up to one frame, hands the frame out by
+/// ownership, and takes it back afterwards for its capacity. While a frame
+/// is out, the store is empty by construction: the only way to hold a frame
+/// is to have taken it, so a consumer can never find the buffer emptied
+/// underneath it.
+struct FrameStore {
+    samples:       Vec<i16>,
+    frame_samples: usize
+}
+
+impl FrameStore {
+    fn new(frame_samples: usize) -> Self {
+        Self {
+            samples: Vec::with_capacity(frame_samples),
+            frame_samples
+        }
+    }
+
+    /// Fill the store from the microphone buffer, up to one full frame.
+    fn fill(&mut self, shared: &Arc<Mutex<Vec<i16>>>) {
+        let room = self.frame_samples - self.samples.len();
+        self.samples
+            .extend_from_slice(&audio::take_samples(shared, room));
+    }
+
+    /// Whether one full frame has accumulated.
+    const fn ready(&self) -> bool {
+        self.samples.len() >= self.frame_samples
+    }
+
+    /// Take the accumulated frame out; the store is left empty.
+    fn take_frame(&mut self) -> Vec<i16> {
+        take(&mut self.samples)
+    }
+
+    /// Return a processed frame to the store, emptied, for its capacity.
+    fn recycle(&mut self, mut frame: Vec<i16>) {
         frame.clear();
-        let Ok(mono) = to_vad_rate(&frame, rate) else {
-            continue;
-        };
-        pcm.extend_from_slice(&mono);
-        let state = endpointer.feed_frame(gate.gate(&mono));
-        if matches!(state, TurnState::Ended) {
-            endpointer = Endpointer::with_timing(min_record_ms, end_silence_ms);
-            let _ = sender.send(Event::Turn(audio::Recording {
-                samples:     take(&mut pcm),
-                sample_rate: VAD_RATE
-            }));
-        }
+        self.samples = frame;
     }
 }
 
@@ -319,9 +359,45 @@ const RECENT_FRAMES: usize = 67;
 
 #[cfg(test)]
 mod tests {
-    use std::{sync::mpsc::channel, time::Duration};
+    use std::{
+        sync::{Arc, Mutex, mpsc::channel},
+        time::Duration
+    };
 
-    use super::{Event, IDLE, Links, Listener, SPEAKING};
+    use super::{Event, FrameStore, IDLE, Links, Listener, SPEAKING};
+
+    fn filled_store(samples: &[i16]) -> (FrameStore, Arc<Mutex<Vec<i16>>>) {
+        let shared: Arc<Mutex<Vec<i16>>> = Arc::new(Mutex::new(samples.to_vec()));
+        let mut store = FrameStore::new(samples.len());
+        store.fill(&shared);
+        (store, shared)
+    }
+
+    #[test]
+    fn a_taken_frame_carries_exactly_what_the_microphone_delivered() {
+        let (mut store, _shared) = filled_store(&[1, 2, 3, 4]);
+        assert!(store.ready());
+        assert_eq!(store.take_frame(), vec![1, 2, 3, 4]);
+    }
+
+    #[test]
+    fn the_store_is_empty_while_a_frame_is_in_flight() {
+        let (mut store, _shared) = filled_store(&[1, 2, 3, 4]);
+        let frame = store.take_frame();
+        assert!(!store.ready(), "the taken frame left the store empty");
+        assert_eq!(frame.len(), 4);
+    }
+
+    #[test]
+    fn a_recycled_frame_reuses_its_capacity_and_starts_empty() {
+        let (mut store, shared) = filled_store(&[1, 2, 3, 4]);
+        let frame = store.take_frame();
+        store.recycle(frame);
+        assert_eq!(store.samples, [] as [i16; 0]);
+        assert!(store.samples.capacity() >= 4);
+        store.fill(&shared);
+        assert!(!store.ready(), "an emptied store fills from zero again");
+    }
 
     #[test]
     fn the_modes_are_distinct() {

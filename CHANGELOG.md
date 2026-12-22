@@ -5,6 +5,7 @@ All notable changes are generated from the commit history by `xenon dev changelo
 ## Unreleased
 
 ### Added
+- the route tool — code mode over the fleet API
 - install added models by name
 - add community models through the model catalog
 - stream the reply sentence by sentence to the speaker
@@ -42,6 +43,7 @@ All notable changes are generated from the commit history by `xenon dev changelo
 
 
 ### Fixed
+- the voice listener hears the frame it took, not an emptied buffer
 - the stale sweep, the config editor, and the catalog read stop guessing
 - two voice sessions no longer share one scratch folder
 
@@ -51,6 +53,7 @@ All notable changes are generated from the commit history by `xenon dev changelo
 
 
 ### Other
+- fix all cargo qual issues — named format args, imported paths, blank lines
 - rustfmt formatting fixes
 - Revert "chore: ignore the mockup screenshots in the project root"
 
