@@ -85,7 +85,7 @@ impl ModelEntry {
 pub const BIG_MODELS: &[ModelEntry] = &[
     ModelEntry {
         name:       "qwen3.8",
-        tasks:      &[Task::Text],
+        tasks:      &[Task::Text, Task::Image],
         device:     Device::Gpu,
         gib:        62.1,
         requires:   &[],
@@ -423,11 +423,11 @@ mod tests {
     }
 
     #[test]
-    fn the_big_model_serves_text_and_may_serve_images() {
+    fn the_big_model_serves_text_and_images() {
         let qwen4 = info("qwen4-35b").unwrap_or_else(|| panic!("qwen4-35b is in the catalog"));
         assert!(qwen4.serves(Task::Text) && qwen4.serves(Task::Image));
         let flash = info("qwen3.8").unwrap_or_else(|| panic!("qwen3.8 is in the catalog"));
-        assert!(flash.serves(Task::Text) && !flash.serves(Task::Image));
+        assert!(flash.serves(Task::Text) && flash.serves(Task::Image));
     }
 
     #[test]

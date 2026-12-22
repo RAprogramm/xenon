@@ -198,7 +198,7 @@ mod tests {
             .find(|model| model.name == "qwen3.8")
             .unwrap_or_else(|| panic!("qwen3.8 in the fleet"));
         assert!(!flash.active);
-        assert!(flash.serves(Task::Text) && !flash.serves(Task::Image));
+        assert!(flash.serves(Task::Text) && flash.serves(Task::Image));
     }
 
     #[test]
@@ -229,6 +229,9 @@ mod tests {
         let names: Vec<&str> = images.iter().map(|model| model.name.as_str()).collect();
         assert!(names.contains(&"qwen4-35b"));
         assert!(names.contains(&"flux2-klein-4b"));
-        assert!(!names.contains(&"qwen3.8"), "flash-next serves text only");
+        assert!(
+            names.contains(&"qwen3.8"),
+            "flash-next reads images with its vision tower: {names:?}"
+        );
     }
 }

@@ -81,7 +81,7 @@ pub const FLEET: &[FleetEntry] = &[
         endpoint:    "/v1/chat/completions",
         size:        "40 GiB",
         installed:   true,
-        description: "The main model: deep chat, agents, tool calls, code. Use it for everything a specialized model below does not cover; it is the default a request with no model name reaches, and the stable alias that follows the model in use."
+        description: "The main model: deep chat, agents, tool calls, code; it reads images with its vision tower. Use it for everything a specialized model below does not cover; it is the default a request with no model name reaches, and the stable alias that follows the model in use."
     },
     FleetEntry {
         model:       "halogen-qwen4-35b-a3b",
@@ -267,6 +267,20 @@ mod tests {
         names.sort_unstable();
         names.dedup();
         assert_eq!(names.len(), count, "a model is listed twice");
+    }
+
+    #[test]
+    fn the_main_model_row_names_the_image_input() {
+        let main = FLEET
+            .iter()
+            .find(|entry| entry.model == "halogen-flash")
+            .expect("the fleet carries the main model");
+        assert_eq!(main.task, Task::Chat);
+        assert!(
+            main.description.contains("reads images") && main.description.contains("vision tower"),
+            "the row names the vision the main model serves: {}",
+            main.description
+        );
     }
 
     #[test]
