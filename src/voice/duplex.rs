@@ -31,7 +31,7 @@ use crate::{
     error::{AppError, AppResult},
     voice::{
         audio,
-        vad::{Endpointer, FRAME_MS, SpeechGate, TurnState, VAD_RATE}
+        vad::{Endpointer, FRAME_MS, SpeechGate, TurnState, VAD_RATE, to_vad_rate}
     }
 };
 
@@ -218,17 +218,26 @@ fn run(shared: &Arc<Mutex<Vec<i16>>>, rate: u32, context: Context) {
             continue;
         }
         let mode = links.mode.load(Ordering::Relaxed);
-        let Ok(cleaned) = audio::listen_frame(&mut processing, &links.render, &frame, rate) else {
-            frame.clear();
-            continue;
-        };
-        frame.clear();
         if mode == SPEAKING {
+            // The canceller needs its render reference: only while the
+            // reply plays.
+            let Ok(cleaned) = audio::listen_frame(&mut processing, &links.render, &frame, rate)
+            else {
+                frame.clear();
+                continue;
+            };
+            frame.clear();
             over.frame(&links, &cleaned, &sender);
             continue;
         }
-        pcm.extend_from_slice(&cleaned);
-        let state = endpointer.feed_frame(gate.gate(&cleaned));
+        frame.clear();
+        // Idle: the render is empty, and the canceller would only damp
+        // the speaker's voice — the turn stays raw, as in `record_turn`.
+        let Ok(mono) = to_vad_rate(&frame, rate) else {
+            continue;
+        };
+        pcm.extend_from_slice(&mono);
+        let state = endpointer.feed_frame(gate.gate(&mono));
         if matches!(state, TurnState::Ended) {
             endpointer = Endpointer::with_timing(min_record_ms, end_silence_ms);
             let _ = sender.send(Event::Turn(audio::Recording {

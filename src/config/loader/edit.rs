@@ -212,7 +212,11 @@ mod tests {
         file.flush().unwrap();
         rewrite_config_key(file.path(), "PORT", "9999").unwrap();
         let config = load_config(file.path()).unwrap();
-        assert_eq!(config.port, Some(9999), "the spaced line is the one rewritten");
+        assert_eq!(
+            config.port,
+            Some(9999),
+            "the spaced line is the one rewritten"
+        );
         let content = read_to_string(file.path()).unwrap();
         assert_eq!(
             content
