@@ -174,20 +174,56 @@ fn weights_gib(key: ModelKey) -> Option<f64> {
 }
 
 /// Check one profile against a machine with `host_total_gib` of memory.
+///
+/// The model key names a registry model, an alias of one, or an added model;
+/// the added model is checked against the size its catalog entry publishes,
+/// with no position cost the upstream does not know.
 #[must_use]
 pub fn check(profile: &Profile, host_total_gib: f64) -> Report {
     let mut report = Report::default();
-    let Ok(key) = profile.model.key.parse::<ModelKey>() else {
-        report.findings.push(Finding::error(format!(
-            "`{}` is not a model this machine serves; name one of the registry keys",
-            profile.model.key
-        )));
-        return report;
-    };
-    check_npu(profile, &mut report);
-    check_context(key, profile, &mut report);
-    check_caps(profile, &mut report);
-    check_budget(key, profile, host_total_gib, &mut report);
+    match profile.model.key.parse::<ModelKey>() {
+        Ok(key) => {
+            check_npu(profile, &mut report);
+            check_context(key, profile, &mut report);
+            check_caps(profile, &mut report);
+            if let Some(weights) = weights_gib(key) {
+                check_budget(
+                    key.as_str(),
+                    weights,
+                    Some(position_cost(key)),
+                    profile,
+                    host_total_gib,
+                    &mut report
+                );
+            }
+        }
+        Err(_) => {
+            let Some(entry) = crate::registry::local::load()
+                .ok()
+                .and_then(|models| {
+                    models
+                        .into_iter()
+                        .find(|entry| entry.model.key == profile.model.key)
+                })
+            else {
+                report.findings.push(Finding::error(format!(
+                    "`{}` is not a model this machine serves; name a registry key or the key of an added model",
+                    profile.model.key
+                )));
+                return report;
+            };
+            check_npu(profile, &mut report);
+            check_caps(profile, &mut report);
+            check_budget(
+                entry.model.key.as_str(),
+                crate::registry::gibibytes(entry.model.total_bytes()) as f64,
+                None,
+                profile,
+                host_total_gib,
+                &mut report
+            );
+        }
+    }
     if let Some(dir) = &profile.cache_dir {
         warn_volatile_cache_dir(dir, filesystem_of(dir), &mut report);
     }
@@ -401,30 +437,27 @@ fn check_caps(profile: &Profile, report: &mut Report) {
 }
 
 /// The memory budget: weights, pool, working memory, NPU, reserve.
-fn check_budget(key: ModelKey, profile: &Profile, host_total_gib: f64, report: &mut Report) {
-    let Some(weights) = weights_gib(key) else {
-        return;
-    };
+fn check_budget(
+    name: &str,
+    weights: f64,
+    cost: Option<PositionCost>,
+    profile: &Profile,
+    host_total_gib: f64,
+    report: &mut Report
+) {
     let ctx = profile.model.ctx.unwrap_or(262_144);
     let positions = profile.model.kv_pool.unwrap_or(2 * ctx);
     let kv8 = profile.model.kv8 == Some(true);
-    let cost = position_cost(key);
-    let chosen = if kv8 {
-        cost.kv8.or(cost.normal)
-    } else {
-        cost.normal
-    };
+    let chosen = cost.and_then(|cost| if kv8 { cost.kv8.or(cost.normal) } else { cost.normal });
     let pool = chosen.map(|kib| positions_f64(positions) * kib / (1024.0 * 1024.0));
-    if kv8 && cost.kv8.is_none() && cost.normal.is_some() {
+    if kv8 && cost.as_ref().is_some_and(|cost| cost.kv8.is_none() && cost.normal.is_some()) {
         report.findings.push(Finding::warning(format!(
-            "no published position cost with KV8 for {}; the budget uses the 16-bit number",
-            key.as_str()
+            "no published position cost with KV8 for {name}; the budget uses the 16-bit number"
         )));
     }
     if pool.is_none() {
         report.findings.push(Finding::warning(format!(
-            "{} publishes no position cost; the server sizes the pool itself — verify the actual pool after the start",
-            key.as_str()
+            "{name} publishes no position cost; the server sizes the pool itself — verify the actual pool after the start"
         )));
     }
     let max_tok = profile.model.max_tok.unwrap_or(32_768);

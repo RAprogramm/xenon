@@ -346,18 +346,29 @@ pub fn pairs(profile: &Profile) -> Vec<(&'static str, String)> {
 /// Returns an error when the active profile does not parse or names a field
 /// the configuration does not know.
 pub fn overlay(config: &Config, model: &crate::registry::models::ModelKey) -> AppResult<Config> {
-    let Some(name) = active() else {
+    overlay_named(config, model.as_str())
+}
+
+/// Apply the active profile to the configuration for one model, named the
+/// way the commands name it: a registry key or the key of an added model.
+///
+/// # Errors
+///
+/// Returns an error when the active profile does not parse or names a field
+/// the configuration does not know.
+pub fn overlay_named(config: &Config, name: &str) -> AppResult<Config> {
+    let Some(profile_name) = active() else {
         return Ok(config.clone());
     };
-    let profile = load(&name)?;
-    let owned = profile_for_model(&profile, model);
+    let profile = load(&profile_name)?;
+    let owned = profile_for_name(&profile, name);
     let mut effective = config.clone();
     for (key, value) in pairs(&owned) {
         let from_session = var(key).is_ok_and(|set| !set.trim().is_empty());
         if from_session {
             continue;
         }
-        let source = format!("profile {name}");
+        let source = format!("profile {profile_name}");
         let applied = try_set_all(&mut effective, key, &value, &source)?;
         if !applied {
             return Err(AppError::InvalidArgument {
@@ -368,19 +379,22 @@ pub fn overlay(config: &Config, model: &crate::registry::models::ModelKey) -> Ap
     Ok(effective)
 }
 
-/// The profile as it applies to one model.
+/// The profile as it applies to one model, named the way the commands name
+/// it.
 ///
-/// A profile is written for the model in its `model.key`; when the start is
-/// about to run a different model, only the parts that are not tied to the
-/// checkpoint carry over. Today that is the NPU set: the memory shape of a
-/// different checkpoint would be nonsense.
+/// A profile is written for the model in its `model.key` — a registry key,
+/// an alias of one, or the key of an added model. When the start is about to
+/// run a different model, only the parts that are not tied to the checkpoint
+/// carry over. Today that is the NPU set: the memory shape of a different
+/// checkpoint would be nonsense.
 #[must_use]
-pub fn profile_for_model(profile: &Profile, model: &crate::registry::models::ModelKey) -> Profile {
-    let matches = profile
-        .model
-        .key
-        .parse::<crate::registry::models::ModelKey>()
-        .is_ok_and(|key| key == *model);
+pub fn profile_for_name(profile: &Profile, name: &str) -> Profile {
+    let matches = profile.model.key == name
+        || profile
+            .model
+            .key
+            .parse::<crate::registry::models::ModelKey>()
+            .is_ok_and(|key| key.as_str() == name);
     if matches {
         return profile.clone();
     }
@@ -483,16 +497,25 @@ mod tests {
 
     #[test]
     fn a_profile_for_another_model_keeps_only_the_npu_set() {
-        let other = crate::registry::models::ModelKey::Qwen;
-        let carried = profile_for_model(&sample(), &other);
+        let carried = profile_for_name(&sample(), "inkling");
         assert_eq!(carried.npu, sample().npu);
         assert_eq!(carried.model, ModelSection::default());
     }
 
     #[test]
     fn a_profile_for_its_own_model_carries_everything() {
-        let same = crate::registry::models::ModelKey::Qwen4_35B;
-        assert_eq!(profile_for_model(&sample(), &same), sample());
+        assert_eq!(profile_for_name(&sample(), "qwen4-35b"), sample());
+    }
+
+    #[test]
+    fn a_profile_answers_to_an_added_model_key() {
+        let mut profile = sample();
+        profile.model.key = "swift-qwen4-35b-a3b-ht4-hgn".to_string();
+        assert_eq!(
+            profile_for_name(&profile, "swift-qwen4-35b-a3b-ht4-hgn"),
+            profile
+        );
+        assert_eq!(profile_for_name(&profile, "qwen4-35b").model, ModelSection::default());
     }
 
     #[test]

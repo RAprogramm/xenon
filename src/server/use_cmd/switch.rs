@@ -168,9 +168,10 @@ async fn start_stock(config: &Config, target: ModelKey, options: &UseOptions) ->
 ///
 /// Returns an error when the model is not installed or the start fails.
 async fn start_added(config: &Config, entry: &LocalModel, options: &UseOptions) -> AppResult<()> {
+    let name = entry.model.key.clone();
+    let config = &crate::profile::overlay_named(config, &name)?;
     config.validate_for_start()?;
     check_machine(config)?;
-    let name = entry.model.key.clone();
     if !entry.dir(config).exists() {
         return Err(AppError::Generic {
             message: format!(
