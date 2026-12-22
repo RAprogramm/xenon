@@ -132,6 +132,9 @@ pub(crate) async fn apply_set(
     if key == "HALOGEN_START_AT_BOOT" {
         reconcile_boot(config).await;
     }
+    if let Some(warning) = fields::answer_change_warning(key, previous.as_deref(), value) {
+        warn(&warning);
+    }
     if matches!(key, "HALOGEN_CTX" | "HALOGEN_KV8")
         && previous.as_deref() != Some(value)
         && config

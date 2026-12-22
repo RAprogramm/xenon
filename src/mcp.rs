@@ -648,16 +648,22 @@ async fn config_set(config: &Config, key: Option<&str>, value: Option<&str>) -> 
         return "set needs a key and a value — list shows every key.".to_string();
     };
     let key = key.to_ascii_uppercase();
+    let previous = fields::try_get_all(config, &key);
     let mut config = config.clone();
     if let Err(error) = apply_set(&mut config, &key, value, &source_path()).await {
         return format!("the setting was refused: {error}");
     }
-    format!(
+    let mut answer = format!(
         "{} = {} — the file is written; the setting applies on the next start, or restart the \
          model to apply it now.",
         key,
         crate::cli::handlers::config::masked(&key, value)
-    )
+    );
+    if let Some(warning) = fields::answer_change_warning(&key, previous.as_deref(), value) {
+        answer.push(' ');
+        answer.push_str(&warning);
+    }
+    answer
 }
 
 /// The lint below fires inside the code the `tool_handler` macro writes,

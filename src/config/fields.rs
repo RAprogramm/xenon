@@ -388,6 +388,48 @@ pub fn try_get_all(config: &Config, key: &str) -> Option<String> {
     GROUPS.iter().find_map(|group| (group.get)(config, key))
 }
 
+/// The warning a setting that changes what the model answers earns.
+///
+/// The answer-changing opt-ins keep the attention cache in 8 bits, rescale
+/// every position, widen the attended context, or reuse earlier work, so the
+/// text the model writes is no longer the trained one. Every other key leaves
+/// the answers alone and earns no warning. The returned line names the
+/// setting and what it does to the answer.
+///
+/// # Arguments
+///
+/// * `key` — the setting that changed.
+/// * `previous` — the value it held before, when it held one.
+/// * `value` — the value it is set to now.
+#[must_use]
+pub fn answer_change_warning(key: &str, previous: Option<&str>, value: &str) -> Option<String> {
+    if previous == Some(value) {
+        return None;
+    }
+    let text = match key {
+        "HALOGEN_KV8" => {
+            "HALOGEN_KV8 keeps the attention cache in 8 bits: the answers stay close to the 16-bit ones but are not identical."
+        }
+        "HALOGEN_ROPE_YARN" => {
+            "HALOGEN_ROPE_YARN rescales every position, short prompts included: a different model configuration, so the answers change."
+        }
+        "HALOGEN_INDEXER_BUDGET" => {
+            "HALOGEN_INDEXER_BUDGET changes how much context each query attends: past the trained value, the answers are no longer identical."
+        }
+        "HALOGEN_COMPOSABLE_CONTEXT" => {
+            "HALOGEN_COMPOSABLE_CONTEXT reuses work on repeated messages: a reused answer is close to the fresh one but not identical."
+        }
+        "HALOGEN_COMPOSABLE_CONTEXT_FLOOR" => {
+            "HALOGEN_COMPOSABLE_CONTEXT_FLOOR is the smallest message that gets reused: change it and a different set of answers shifts."
+        }
+        "HALOGEN_COMPOSABLE_CONTEXT_BYTES" => {
+            "HALOGEN_COMPOSABLE_CONTEXT_BYTES is the memory the retained messages fill: change it and a different number of answers shifts."
+        }
+        _ => return None
+    };
+    Some(text.to_string())
+}
+
 /// Keys that belong to xenon itself and never reach the container.
 const XENON_ONLY_KEYS: [&str; 12] = [
     "HALOGEN_AUTOLOAD_MODEL",
@@ -443,7 +485,7 @@ pub fn engine_env(config: &Config) -> Vec<(String, String)> {
 
 #[cfg(test)]
 mod tests {
-    use super::{Config, GROUPS, engine_env, try_get_all, try_set_all};
+    use super::{Config, GROUPS, answer_change_warning, engine_env, try_get_all, try_set_all};
 
     #[test]
     fn every_key_has_one_owner() {
@@ -613,5 +655,34 @@ mod tests {
                 "{key} did not reach the container env"
             );
         }
+    }
+
+    #[test]
+    fn every_answer_changing_key_warns() {
+        let keys = [
+            "HALOGEN_KV8",
+            "HALOGEN_ROPE_YARN",
+            "HALOGEN_INDEXER_BUDGET",
+            "HALOGEN_COMPOSABLE_CONTEXT",
+            "HALOGEN_COMPOSABLE_CONTEXT_FLOOR",
+            "HALOGEN_COMPOSABLE_CONTEXT_BYTES"
+        ];
+        for key in keys {
+            let warning = answer_change_warning(key, None, "1").expect("a warning");
+            assert!(warning.contains(key), "the warning names {key}: {warning}");
+            assert!(
+                warning.to_ascii_lowercase().contains("answer"),
+                "the warning says what {key} does to the answer: {warning}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_key_that_changes_no_answers_warns_nothing() {
+        assert!(answer_change_warning("HALOGEN_PREFILL_CHUNK", None, "8192").is_none());
+        assert!(
+            answer_change_warning("HALOGEN_KV8", Some("true"), "true").is_none(),
+            "a value that did not move earns no warning"
+        );
     }
 }
