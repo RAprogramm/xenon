@@ -49,10 +49,11 @@ pub fn rewrite_config_key(path: &Path, key: &str, value: &str) -> AppResult<Path
     let mut new_content = String::with_capacity(content.len() + key.len() + value.len() + 10);
     let mut seen = false;
     let entry = format!("{key}={value}\n");
-    let prefix = format!("{key}=");
     for line in content.lines() {
-        let trimmed = line.trim_start();
-        if trimmed.to_ascii_uppercase().starts_with(&prefix) {
+        if matches_key(line, &key) {
+            if seen {
+                continue;
+            }
             seen = true;
             new_content.push_str(&entry);
         } else {
@@ -88,13 +89,19 @@ pub fn remove_config_key(path: &Path, key: &str) -> AppResult<PathBuf> {
     let content = super::read_env_file(path)?;
     let backup_path = backup_config_file(path)?;
     let key = key.to_ascii_uppercase();
-    let prefix = format!("{key}=");
     let kept: Vec<&str> = content
         .lines()
-        .filter(|line| !line.trim_start().to_ascii_uppercase().starts_with(&prefix))
+        .filter(|line| !matches_key(line, &key))
         .collect();
     write_private_atomic(path, &format!("{}\n", kept.join("\n")))?;
     Ok(backup_path)
+}
+
+/// True when the line sets the key: the parser accepts `KEY = value`
+/// with spaces, so the key is the trimmed text before the first `=`.
+fn matches_key(line: &str, key: &str) -> bool {
+    line.split_once('=')
+        .is_some_and(|(name, _)| name.trim_end().to_ascii_uppercase() == key)
 }
 
 /// Generate a new API key: hl-gn- + 24 hex chars.
@@ -163,6 +170,27 @@ mod tests {
     }
 
     #[test]
+    fn test_rewrite_config_key_collapses_a_duplicate_pair() {
+        let (_dir, mut file) = seeded_file();
+        writeln!(file, "HALOGEN_NPU_MODELS=a,b").unwrap();
+        writeln!(file, "halogen_npu_models=c,d").unwrap();
+        file.flush().unwrap();
+        rewrite_config_key(file.path(), "HALOGEN_NPU_MODELS", "new").unwrap();
+        let content = read_to_string(file.path()).unwrap();
+        assert_eq!(
+            content
+                .lines()
+                .filter(|line| line.to_ascii_uppercase().starts_with("HALOGEN_NPU_MODELS="))
+                .count(),
+            1,
+            "the duplicate pair collapses to one line: {content}"
+        );
+        assert!(content.contains("HALOGEN_NPU_MODELS=new"));
+        let config = load_config(file.path()).unwrap();
+        assert_eq!(config.halogen_npu_models.as_deref(), Some("new"));
+    }
+
+    #[test]
     fn test_load_config_tolerates_lowercase_keys() {
         let mut file = NamedTempFile::new().unwrap();
         writeln!(file, "halogen_npu_models=asr,tts").unwrap();
@@ -175,6 +203,25 @@ mod tests {
             "a lowercase line the window wrote reaches the field"
         );
         assert_eq!(config.halogen_kv_pool_positions, Some(1_048_576));
+    }
+
+    #[test]
+    fn test_rewrite_config_key_replaces_a_spaced_line() {
+        let (_dir, mut file) = seeded_file();
+        writeln!(file, "PORT = 8731").unwrap();
+        file.flush().unwrap();
+        rewrite_config_key(file.path(), "PORT", "9999").unwrap();
+        let config = load_config(file.path()).unwrap();
+        assert_eq!(config.port, Some(9999), "the spaced line is the one rewritten");
+        let content = read_to_string(file.path()).unwrap();
+        assert_eq!(
+            content
+                .lines()
+                .filter(|line| matches_key(line, "PORT"))
+                .count(),
+            1,
+            "no leftover line breaks the strict loader: {content}"
+        );
     }
 
     #[test]

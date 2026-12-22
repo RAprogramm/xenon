@@ -21,7 +21,16 @@ pub async fn download_with_curl(
     progress: Option<ProgressCallback>
 ) -> AppResult<DownloadResult> {
     let api = crate::weights::hf_api::HfApi::new();
-    let remote_table = api.fetch_tree().ok();
+    // The catalog read is synchronous `ureq`; it runs off the async runtime,
+    // and a failed read ends the download instead of quietly skipping the
+    // size and checksum verification.
+    let remote_table = Some(
+        tokio::task::spawn_blocking(move || api.fetch_tree())
+            .await
+            .map_err(|_| AppError::Generic {
+                message: "the catalog read was interrupted".to_string()
+            })??
+    );
     let files = quant_files_for_checkpoint(checkpoint);
     let mut all_files = files;
     if vision {
