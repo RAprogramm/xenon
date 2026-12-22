@@ -11,10 +11,11 @@
 //! are captured and played in the process, by [`audio`].
 
 use std::{
+    collections::VecDeque,
     env::temp_dir,
     fs::{create_dir_all, read, remove_dir_all, remove_file, rename},
     mem::take,
-    sync::mpsc::sync_channel
+    sync::{Mutex, mpsc::sync_channel}
 };
 
 use crate::{
@@ -47,6 +48,18 @@ const TTS_MODELS: &[&str] = &["qwen3-tts-0.6b-customvoice", "qwen3-tts-1.7b-cust
 
 /// How many recordings that carried no speech stay on disk for diagnosis.
 const KEPT_RECORDINGS: usize = 5;
+
+/// How many of the assistant's own sentences stay in its memory, so a
+/// tail of the reply heard after the playback still finds its words.
+const OWN_VOICE_MEMORY: usize = 12;
+
+/// The shortest heard phrase the own-voice gate considers: shorter turns
+/// are too easy to mirror by chance to be judged on their words.
+const MIN_ECHO_CHARS: usize = 8;
+
+/// How close a heard phrase must read to a sentence the assistant said
+/// for it to count as its own voice coming back.
+const OWN_VOICE_MATCH: f64 = 0.6;
 
 /// The phrases a spoken request carries when it asks for reasoning.
 const THINK_TRIGGERS: &[&str] = &["подумай", "думай", "поразмысли", "хорошенько"];
@@ -241,7 +254,8 @@ struct Session {
     source:             std::path::PathBuf,
     links:              Option<duplex::Links>,
     asr_language:       String,
-    work_dir:           PathBuf
+    work_dir:           PathBuf,
+    own_voice:          Mutex<VecDeque<String>>
 }
 
 impl Session {
@@ -305,7 +319,8 @@ impl Session {
             asr_language: config
                 .get_string("ASR_LANGUAGE", "ASR_LANGUAGE", "")
                 .trim()
-                .to_string()
+                .to_string(),
+            own_voice: Mutex::new(VecDeque::new())
         };
         create_dir_all(&session.work_dir)?;
         Ok(session)
@@ -600,6 +615,7 @@ impl Session {
         if spoken.is_empty() {
             return Ok(None);
         }
+        remember(&self.own_voice, text);
         let client = client_with_timeout(SPEECH_TIMEOUT)?;
         let url = format!("http://127.0.0.1:{}/v1/audio/speech", self.port);
         let body = serde_json::json!({
@@ -898,9 +914,10 @@ async fn daemon(config: &Config) -> AppResult<()> {
 
 /// Transcribe one captured recording and gate it by the wake word.
 ///
-/// A recording with no speech in it reads as no command; while the
-/// dialogue is open, every turn is addressed, and while it sleeps only
-/// the wake word opens it.
+/// A recording with no speech in it reads as no command; a recording
+/// that mirrors the assistant's own recent sentences is its voice
+/// coming back, never a request; while the dialogue is open, every
+/// turn is addressed, and while it sleeps only the wake word opens it.
 async fn heard_turn(
     session: &Session,
     recording: &audio::Recording,
@@ -912,6 +929,14 @@ async fn heard_turn(
         warn("The turn is dropped: the recording carried no recognizable speech.");
         return Ok(None);
     }
+    let spoken: Vec<String> = session
+        .own_voice
+        .lock()
+        .map_or_else(|_| Vec::new(), |recent| recent.iter().cloned().collect());
+    if heard_is_own_voice(&spoken, &heard) {
+        warn("The turn is dropped: that was my own voice coming back.");
+        return Ok(None);
+    }
     if dialogue {
         return Ok(Some(heard));
     }
@@ -919,6 +944,49 @@ async fn heard_turn(
         return Ok(None);
     };
     Ok(Some(if command.is_empty() { heard } else { command }))
+}
+
+/// Keep one sentence the assistant just said in the ring of its own voice.
+fn remember(own_voice: &Mutex<VecDeque<String>>, said: &str) {
+    if let Ok(mut recent) = own_voice.lock() {
+        recent.push_back(said.to_string());
+        while recent.len() > OWN_VOICE_MEMORY {
+            recent.pop_front();
+        }
+    }
+}
+
+/// Whether the heard phrase is one of the assistant's own sentences
+/// coming back through the microphone.
+///
+/// The echo canceller subtracts the reply while it plays, but a tail
+/// that rings after the playback can still reach the transcription. The
+/// ring of recent sentences is the second gate: a heard phrase that
+/// mirrors one — whole, a fragment of it, or a close read of it — is
+/// the assistant's voice, and the turn is dropped.
+fn heard_is_own_voice(spoken: &[String], heard: &str) -> bool {
+    let heard = normalize_speech(heard);
+    if heard.chars().count() < MIN_ECHO_CHARS {
+        return false;
+    }
+    spoken.iter().any(|said| {
+        let said = normalize_speech(said);
+        let mirrored = said.chars().count() >= MIN_ECHO_CHARS
+            && (said.contains(&heard) || heard.contains(&said));
+        mirrored || strsim::normalized_damerau_levenshtein(&said, &heard) >= OWN_VOICE_MATCH
+    })
+}
+
+/// The words of a phrase with case and punctuation folded away, so an
+/// echo of a sentence and the sentence itself read the same.
+fn normalize_speech(text: &str) -> String {
+    text.chars()
+        .map(|c| c.to_lowercase().next().unwrap_or(c))
+        .filter(|c| c.is_alphanumeric() || c.is_whitespace())
+        .collect::<String>()
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ")
 }
 
 /// Answer one spoken turn and hand back the words said over the reply.
@@ -1210,6 +1278,62 @@ mod tests {
     use std::fs::remove_file;
 
     use super::*;
+
+    fn spoken() -> Vec<String> {
+        vec![
+            "Проверил связь, всё в порядке.".to_string(),
+            "Отвечаю: сервер работает.".to_string(),
+        ]
+    }
+
+    #[test]
+    fn a_tail_of_a_recent_sentence_is_the_own_voice() {
+        assert!(heard_is_own_voice(&spoken(), "всё в порядке"));
+        assert!(heard_is_own_voice(&spoken(), "сервер работает"));
+    }
+
+    #[test]
+    fn a_close_read_of_a_recent_sentence_is_the_own_voice() {
+        assert!(heard_is_own_voice(
+            &spoken(),
+            "Проверил связь все в порядке!"
+        ));
+    }
+
+    #[test]
+    fn a_fresh_request_is_not_the_own_voice() {
+        assert!(!heard_is_own_voice(&spoken(), "какая погода в москве"));
+        assert!(!heard_is_own_voice(&spoken(), "открой терминал"));
+    }
+
+    #[test]
+    fn a_short_fragment_is_never_judged_as_the_own_voice() {
+        assert!(!heard_is_own_voice(&spoken(), "всё"));
+        assert!(!heard_is_own_voice(&spoken(), "сервер"));
+    }
+
+    #[test]
+    fn the_ring_keeps_only_the_recent_sentences() {
+        let ring = Mutex::new(VecDeque::new());
+        for i in 0..(OWN_VOICE_MEMORY + 5) {
+            remember(&ring, &format!("фраза номер {i}"));
+        }
+        let kept: Vec<String> = {
+            let ring = ring.lock().expect("the ring is not poisoned");
+            ring.iter().cloned().collect()
+        };
+        assert_eq!(kept.len(), OWN_VOICE_MEMORY);
+        assert!(!kept.iter().any(|said| said.ends_with("номер 0")));
+        assert!(
+            kept.iter()
+                .any(|said| said.ends_with(&format!("номер {}", OWN_VOICE_MEMORY + 4)))
+        );
+    }
+
+    #[test]
+    fn normalization_folds_case_and_punctuation() {
+        assert_eq!(normalize_speech("Привет,  мир!"), "привет мир");
+    }
 
     #[test]
     fn the_wake_word_strips_off_the_task() {

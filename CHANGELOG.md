@@ -43,6 +43,7 @@ All notable changes are generated from the commit history by `xenon dev changelo
 
 
 ### Fixed
+- the daemon rejects its own voice coming back
 - the listener cancels its own echo in every mode
 - the voice listener hears the frame it took, not an emptied buffer
 - the stale sweep, the config editor, and the catalog read stop guessing
