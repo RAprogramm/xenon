@@ -10,3 +10,5 @@ TODO.md
 .opencode/**/background-worker.*
 .ruff_cache/
 target/
+/mockup-*.png
+/dummy-close.png
