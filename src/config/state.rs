@@ -180,6 +180,15 @@ pub fn last_used_model() -> Option<String> {
     read_state("LAST_MODEL")
 }
 
+/// The recorded last used model in one state file.
+///
+/// Split from [`last_used_model`] so a reader of the machine state names the
+/// file it reads, and a test can point at a file of its own.
+#[must_use]
+pub fn last_used_name_at(path: &Path) -> Option<String> {
+    read_state_at(path, "LAST_MODEL")
+}
+
 /// Set the last used model key.
 ///
 /// # Errors

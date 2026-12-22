@@ -6,3 +6,4 @@
 pub mod commands;
 pub mod status;
 pub mod table;
+pub mod unused;

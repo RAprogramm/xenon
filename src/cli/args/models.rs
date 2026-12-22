@@ -112,6 +112,13 @@ pub enum ModelsCmd {
     /// sidecars.
     Status,
 
+    /// Name the model files this machine does not use: a second size of the
+    /// model, a model nothing serves, the source a converter keeps beside the
+    /// model, and an empty folder. Each with the space it takes.
+    ///
+    /// The report removes nothing.
+    Unused,
+
     /// Show what is known about a model: files, context, vision, and NPU
     /// sidecars.
     #[command(alias = "info", alias = "show")]

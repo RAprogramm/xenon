@@ -28,7 +28,7 @@ pub async fn run(cli: Cli) -> AppResult<()> {
     let colors = init_colors();
     let cmd = cli.effective_command();
     let mut config = load_config_for_cmd(&cmd)?;
-    if !refreshes_registry_itself(&cmd) {
+    if wants_registry_fetch(&cmd) {
         ensure_fresh(waits_for_first_fetch(&cmd)).await;
     }
     match cmd {
@@ -155,6 +155,20 @@ const fn refreshes_registry_itself(cmd: &Commands) -> bool {
     )
 }
 
+/// Whether the background registry refresh is worth its fetch for this
+/// command.
+///
+/// A command that answers from this machine alone has no use for the upstream:
+/// the disk report reads the settings and the files.
+const fn wants_registry_fetch(cmd: &Commands) -> bool {
+    !refreshes_registry_itself(cmd) && !reads_only_this_machine(cmd)
+}
+
+/// Whether the command answers from this machine alone.
+const fn reads_only_this_machine(cmd: &Commands) -> bool {
+    matches!(cmd, Commands::Model(ModelsCmd::Unused))
+}
+
 /// Whether the command may hold for the first registry fetch.
 ///
 /// Only the setup does: it expects the network anyway, and a machine without
@@ -202,6 +216,7 @@ fn load_config_for_cmd(cmd: &Commands) -> AppResult<Config> {
                     | ModelsCmd::Npu(
                         NpuCommand::List | NpuCommand::HostCheck | NpuCommand::HostInstall
                     )
+                    | ModelsCmd::Unused
             )
     );
     let source = source_path();
