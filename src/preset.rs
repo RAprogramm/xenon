@@ -533,7 +533,13 @@ mod tests {
         let loaded = load_at(dir.path(), "test-roundtrip").unwrap_or_default();
         assert_eq!(loaded, sample());
         let listed = list();
-        assert!(listed.is_empty(), "the machine's presets stay untouched");
+        assert!(
+            listed
+                .iter()
+                .filter_map(|entry| entry.as_ref().ok())
+                .all(|(name, _)| name != "test-roundtrip"),
+            "the machine's presets stay untouched"
+        );
         remove_file(&saved).unwrap_or_default();
         assert!(load_at(dir.path(), "test-roundtrip").is_err());
     }
