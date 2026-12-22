@@ -13,13 +13,13 @@
 use std::{
     env::temp_dir,
     fs::{create_dir_all, read, remove_dir_all, remove_file, rename},
-    sync::mpsc::sync_channel,
+    sync::mpsc::sync_channel
 };
 
 use crate::{
     cli::output::warn,
     config::{fields::try_set_all, loader::rewrite_config_key, source_path},
-    server::{trim_kept_recordings, voice_kept_dir},
+    server::{trim_kept_recordings, voice_kept_dir}
 };
 pub mod agent;
 pub mod audio;
@@ -35,7 +35,7 @@ use crate::{
     config::Config,
     error::{AppError, AppResult},
     http::{MULTIPART_BOUNDARY, client_with_timeout, get, multipart, multipart_post},
-    server::server_answers,
+    server::server_answers
 };
 
 /// The speech-to-text model the server serves, in the order preferred.
@@ -55,7 +55,7 @@ const THINK_TRIGGERS: &[&str] = &["подумай", "думай", "поразм�
 const THINK_FILLERS: &[&str] = &[
     "Дай подумаю.",
     "Секунду, сейчас подумаю.",
-    "Сейчас прикину.",
+    "Сейчас прикину."
 ];
 
 /// The filler for one thinking turn, rotating over the session's turns.
@@ -145,12 +145,12 @@ pub enum VoiceCommand {
     /// Speak one text on the speaker.
     Say {
         /// The text to speak.
-        text: String,
+        text:  String,
         /// The preset voice the speech model renders with.
-        voice: String,
+        voice: String
     },
     /// Record, transcribe, and print what it hears.
-    Hear,
+    Hear
 }
 
 /// Run one voice command.
@@ -163,8 +163,11 @@ pub async fn run(config: &Config, command: VoiceCommand) -> AppResult<()> {
     match command {
         VoiceCommand::Talk => talk(config).await,
         VoiceCommand::Daemon => daemon(config).await,
-        VoiceCommand::Say { text, voice } => say(config, &text, &voice).await,
-        VoiceCommand::Hear => hear(config).await,
+        VoiceCommand::Say {
+            text,
+            voice
+        } => say(config, &text, &voice).await,
+        VoiceCommand::Hear => hear(config).await
     }
 }
 
@@ -223,23 +226,23 @@ async fn hear(config: &Config) -> AppResult<()> {
 /// Everything one session needs: the server, the models, the speaking
 /// voice, and the work directory the audio lands in.
 struct Session {
-    pub(super) port: u16,
+    pub(super) port:    u16,
     pub(super) api_key: String,
-    asr: String,
-    tts: String,
+    asr:                String,
+    tts:                String,
     pub(super) chat_id: String,
-    pub(super) voice: String,
-    end_silence_ms: u64,
-    min_record_ms: u64,
-    turns: usize,
-    barge: bool,
-    barge_delay_ms: u64,
-    mic: cpal::Device,
-    speaker: String,
-    source: std::path::PathBuf,
-    links: Option<duplex::Links>,
-    asr_language: String,
-    work_dir: PathBuf,
+    pub(super) voice:   String,
+    end_silence_ms:     u64,
+    min_record_ms:      u64,
+    turns:              usize,
+    barge:              bool,
+    barge_delay_ms:     u64,
+    mic:                cpal::Device,
+    speaker:            String,
+    source:             std::path::PathBuf,
+    links:              Option<duplex::Links>,
+    asr_language:       String,
+    work_dir:           PathBuf
 }
 
 impl Session {
@@ -253,18 +256,18 @@ impl Session {
         let api_key = config.api_key_or_empty();
         if !server_answers(port, &api_key).await? {
             return Err(AppError::Generic {
-                message: "The server is not running. Start it: xenon start".to_string(),
+                message: "The server is not running. Start it: xenon start".to_string()
             });
         }
         let (mic, _mic_name) = audio::input_device_for(&config.get_string(
             "VOICE_INPUT_DEVICE",
             "VOICE_INPUT_DEVICE",
-            "",
+            ""
         ))?;
         let (_output, speaker_name) = audio::output_device_for(&config.get_string(
             "VOICE_OUTPUT_DEVICE",
             "VOICE_OUTPUT_DEVICE",
-            "",
+            ""
         ))?;
         let listed = listed_models(port, &api_key).await;
         let session = Self {
@@ -300,7 +303,7 @@ impl Session {
             asr_language: config
                 .get_string("ASR_LANGUAGE", "ASR_LANGUAGE", "")
                 .trim()
-                .to_string(),
+                .to_string()
         };
         create_dir_all(&session.work_dir)?;
         Ok(session)
@@ -317,7 +320,7 @@ impl Session {
         &mut self,
         heard: &str,
         history: &[(String, String)],
-        forced: bool,
+        forced: bool
     ) -> AppResult<String> {
         let (tool, auto_think) = agent::route(self.port, &self.api_key, heard).await;
         let think = forced || auto_think;
@@ -328,7 +331,7 @@ impl Session {
                 &self.chat_id,
                 &self.voice,
                 heard,
-                history,
+                history
             )
             .await?
         } else {
@@ -338,8 +341,8 @@ impl Session {
             }
             self.turns += 1;
             agent::Outcome {
-                text: self.reply(heard, history, think).await?,
-                voice: self.voice.clone(),
+                text:  self.reply(heard, history, think).await?,
+                voice: self.voice.clone()
             }
         };
         let previous = self.voice.clone();
@@ -375,10 +378,10 @@ impl Session {
         let recorded = spawn_blocking(move || audio::record_turn(&mic, None, silence, floor_ms))
             .await
             .map_err(|error| AppError::Generic {
-                message: format!("The recording task failed: {error}"),
+                message: format!("The recording task failed: {error}")
             })??;
         let recorded = recorded.ok_or_else(|| AppError::Generic {
-            message: "The recording ended before any speech.".to_string(),
+            message: "The recording ended before any speech.".to_string()
         })?;
         let peak = recorded
             .samples
@@ -445,14 +448,14 @@ impl Session {
     /// trips; the pieces join with a space.
     async fn transcribe(&self, recording: &std::path::Path) -> AppResult<String> {
         let mut reader = hound::WavReader::open(recording).map_err(|error| AppError::Generic {
-            message: format!("The recording cannot be read: {error}"),
+            message: format!("The recording cannot be read: {error}")
         })?;
         let rate = reader.spec().sample_rate;
         let samples: Vec<i16> = reader
             .samples::<i16>()
             .collect::<Result<Vec<i16>, _>>()
             .map_err(|error| AppError::Generic {
-                message: format!("The recording cannot be read: {error}"),
+                message: format!("The recording cannot be read: {error}")
             })?;
         drop(reader);
         let folded = audio::resample(&samples, rate, ASR_RATE)?;
@@ -460,7 +463,7 @@ impl Session {
             usize::try_from(u64::from(ASR_RATE) * UPLOAD_CHUNK_SECS).map_err(|_| {
                 AppError::Generic {
                     message: "The recording exceeds the upload chunk size the platform can hold."
-                        .to_string(),
+                        .to_string()
                 }
             })?;
         let mut parts: Vec<String> = Vec::new();
@@ -469,9 +472,9 @@ impl Session {
             write_wav(
                 &path,
                 &audio::Recording {
-                    samples: chunk.to_vec(),
-                    sample_rate: ASR_RATE,
-                },
+                    samples:     chunk.to_vec(),
+                    sample_rate: ASR_RATE
+                }
             )?;
             let text = self.upload(&path).await?;
             let _ = remove_file(&path);
@@ -507,7 +510,7 @@ impl Session {
         &self,
         heard: &str,
         history: &[(String, String)],
-        think: bool,
+        think: bool
     ) -> AppResult<String> {
         let client = client_with_timeout(CHAT_TIMEOUT)?;
         let url = format!("http://127.0.0.1:{}/v1/chat/completions", self.port);
@@ -569,7 +572,7 @@ impl Session {
             }
             drop(sender);
             player.await.map_err(|error| AppError::Generic {
-                message: format!("The playback task failed: {error}"),
+                message: format!("The playback task failed: {error}")
             })??;
             links.mode.store(duplex::PROCESSING, Ordering::Relaxed);
             return Ok(None);
@@ -577,7 +580,7 @@ impl Session {
         if self.barge {
             use std::sync::{
                 Arc, Mutex,
-                atomic::{AtomicBool, Ordering},
+                atomic::{AtomicBool, Ordering}
             };
             let ended = Arc::new(AtomicBool::new(false));
             let barge = Arc::new(AtomicBool::new(false));
@@ -594,7 +597,7 @@ impl Session {
                         render.as_ref(),
                         ended.as_ref(),
                         barge.as_ref(),
-                        delay,
+                        delay
                     )
                 }
             });
@@ -612,10 +615,10 @@ impl Session {
             drop(sender);
             ended.store(true, Ordering::Relaxed);
             let heard = monitor.await.map_err(|error| AppError::Generic {
-                message: format!("The barge monitor failed: {error}"),
+                message: format!("The barge monitor failed: {error}")
             })??;
             player.await.map_err(|error| AppError::Generic {
-                message: format!("The playback task failed: {error}"),
+                message: format!("The playback task failed: {error}")
             })??;
             return Ok(heard);
         }
@@ -626,7 +629,7 @@ impl Session {
         }
         drop(sender);
         player.await.map_err(|error| AppError::Generic {
-            message: format!("The playback task failed: {error}"),
+            message: format!("The playback task failed: {error}")
         })??;
         Ok(None)
     }
@@ -675,7 +678,7 @@ fn persist_voice(path: &std::path::Path, voice: &str) -> AppResult<()> {
     let mut config = Config::load(path)?;
     if !try_set_all(&mut config, "VOICE", voice, &path.display().to_string())? {
         return Err(AppError::Generic {
-            message: format!("VOICE names no setting: {voice}"),
+            message: format!("VOICE names no setting: {voice}")
         });
     }
     rewrite_config_key(path, "VOICE", voice)?;
@@ -685,13 +688,13 @@ fn persist_voice(path: &std::path::Path, voice: &str) -> AppResult<()> {
 /// Write the recorded samples as a WAV file, by `hound`.
 fn write_wav(path: &std::path::Path, recorded: &audio::Recording) -> AppResult<()> {
     let refused = |error: hound::Error| AppError::Generic {
-        message: format!("The recording cannot be written: {error}"),
+        message: format!("The recording cannot be written: {error}")
     };
     let spec = hound::WavSpec {
-        channels: 1,
-        sample_rate: recorded.sample_rate,
+        channels:        1,
+        sample_rate:     recorded.sample_rate,
         bits_per_sample: 16,
-        sample_format: hound::SampleFormat::Int,
+        sample_format:   hound::SampleFormat::Int
     };
     let mut writer = hound::WavWriter::create(path, spec).map_err(refused)?;
     for sample in &recorded.samples {
@@ -706,7 +709,7 @@ fn write_wav(path: &std::path::Path, recorded: &audio::Recording) -> AppResult<(
 fn build_multipart(
     model: &str,
     recording: &std::path::Path,
-    language: &str,
+    language: &str
 ) -> AppResult<Vec<u8>> {
     let content = read(recording)?;
     let mut body = multipart("model", model, "audio.wav", "audio/wav", &content);
@@ -714,7 +717,7 @@ fn build_multipart(
         body.extend_from_slice(format!("--{MULTIPART_BOUNDARY}\r\n").as_bytes());
         body.extend_from_slice(
             format!("Content-Disposition: form-data; name=\"language\"\r\n\r\n{language}\r\n")
-                .as_bytes(),
+                .as_bytes()
         );
         body.extend_from_slice(format!("--{MULTIPART_BOUNDARY}--\r\n").as_bytes());
     }
@@ -726,7 +729,7 @@ async fn post(
     client: &reqwest::Client,
     url: &str,
     api_key: &str,
-    body: &serde_json::Value,
+    body: &serde_json::Value
 ) -> AppResult<reqwest::Response> {
     let mut request = client.post(url);
     if !api_key.is_empty() {
@@ -761,7 +764,7 @@ async fn daemon(config: &Config) -> AppResult<()> {
             Ok(listener) => listener,
             Err(error) => {
                 return Err(AppError::Generic {
-                    message: format!("The listener failed to start: {error}"),
+                    message: format!("The listener failed to start: {error}")
                 });
             }
         };
@@ -772,7 +775,7 @@ async fn daemon(config: &Config) -> AppResult<()> {
         let wait = match dialogue {
             true if follow_up_secs > 0 => Some(Duration::from_secs(follow_up_secs)),
             true => Some(Duration::from_secs(sleep_secs.max(1))),
-            false => None,
+            false => None
         };
         let recording = match listener.turn(wait) {
             Ok(Some(recording)) => recording,
@@ -814,7 +817,7 @@ async fn daemon(config: &Config) -> AppResult<()> {
                     if follow_up_secs == 0 {
                         info(
                             "Speak anytime without the wake word; a minute of silence puts me to \
-                             sleep.",
+                             sleep."
                         );
                     } else {
                         info(&format!(
@@ -842,7 +845,7 @@ async fn heard_turn(
     session: &Session,
     recording: &audio::Recording,
     wake_word: &str,
-    dialogue: bool,
+    dialogue: bool
 ) -> AppResult<Option<String>> {
     let heard = session.transcribe_samples(recording).await?;
     if heard.is_empty() {
@@ -867,7 +870,7 @@ async fn answer_turn(
     session: &mut Session,
     listener: &mut duplex::Listener,
     history: &mut Vec<(String, String)>,
-    turn: &str,
+    turn: &str
 ) -> AppResult<Option<String>> {
     info(&format!("Heard: {turn}"));
     let (task, forced) = extract_thinking(turn);
@@ -906,7 +909,7 @@ async fn answer_turn(
                 Ok(None)
             }
         },
-        None => Ok(None),
+        None => Ok(None)
     }
 }
 
@@ -942,12 +945,12 @@ fn wake_variants(wake_word: &str) -> Vec<String> {
             "зен",
             "zen",
             "зено",
-            "zeno",
+            "zeno"
         ]
         .map(String::from)
         .into_iter()
         .collect(),
-        other => vec![other.to_string()],
+        other => vec![other.to_string()]
     }
 }
 
@@ -1012,7 +1015,7 @@ fn missing_model(name: &str) -> AppError {
     AppError::Generic {
         message: format!(
             "{name} is not served. Add it: xenon config set HALOGEN_NPU_MODELS ...,{name} — then restart the model"
-        ),
+        )
     }
 }
 
@@ -1063,7 +1066,7 @@ fn strip_think(reply: &str) -> String {
         |close| {
             let after = &tail[close + "</think>".len()..];
             format!("{}{}", &reply[..open], after.trim_start())
-        },
+        }
     )
 }
 
@@ -1225,9 +1228,9 @@ mod tests {
         write_wav(
             &recording,
             &audio::Recording {
-                samples: vec![0_i16; 1_600],
-                sample_rate: 16_000,
-            },
+                samples:     vec![0_i16; 1_600],
+                sample_rate: 16_000
+            }
         )
         .expect("the wav is written");
         let transcript = session.transcribe(&recording).await.expect("transcribed");
