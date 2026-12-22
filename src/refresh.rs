@@ -13,7 +13,7 @@ pub mod sidecars;
 pub mod stale;
 pub mod weights_recheck;
 
-pub use engine::{engine_changed, upgrade_engine};
+pub use engine::{engine_changed, upgrade_engine, upgrade_target};
 pub use models::upgrade_models;
 pub use sidecars::upgrade_npu;
 pub use stale::{find_stale_folders, prompt_prune_stale_folders};

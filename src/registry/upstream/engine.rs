@@ -79,6 +79,39 @@ pub fn notify_due(latest: Option<&str>, notified: Option<&str>) -> bool {
     }
 }
 
+/// The newer stable version the upstream publishes over the version the
+/// image carries.
+///
+/// The answer comes from the cached upstream answer, the same source the
+/// update command and the desktop note read. `None` when the cache is not
+/// fresh or the upstream publishes nothing newer, so the upgrade has no move
+/// to make and the configured tag stands.
+///
+/// # Arguments
+///
+/// * `current` — the image the configuration names.
+#[must_use]
+pub fn newer_stable_version(current: &str) -> Option<String> {
+    let latest = fresh_cache().and_then(|cache| cache.latest_stable_version())?;
+    publishes_newer(&latest, current).then_some(latest)
+}
+
+/// Whether the upstream publishes a stable version newer than the version
+/// the image carries.
+///
+/// A numeric tag names the version it carries. An unknown version counts as
+/// older, so a moving tag such as `latest` moves.
+///
+/// # Arguments
+///
+/// * `published` — the newest stable tag the upstream publishes.
+/// * `current` — the image the configuration names.
+fn publishes_newer(published: &str, current: &str) -> bool {
+    image_version(current)
+        .ok()
+        .is_none_or(|current| version_compare(published, &current).is_gt())
+}
+
 /// Notify the desktop when the upstream publishes a newer engine than the
 /// configuration pins.
 ///
@@ -132,5 +165,12 @@ mod tests {
             EngineUpdate::Available("0.24.0 available".to_string()).available(),
             Some("0.24.0 available".to_string())
         );
+    }
+
+    #[test]
+    fn a_published_newer_stable_moves_the_upgrade() {
+        assert!(publishes_newer("0.23.11", "ghcr.io/x:0.23.10"));
+        assert!(!publishes_newer("0.23.10", "ghcr.io/x:0.23.10"));
+        assert!(!publishes_newer("0.23.9", "ghcr.io/x:0.23.10"));
     }
 }

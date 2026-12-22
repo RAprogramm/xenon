@@ -30,7 +30,9 @@ mod site;
 
 pub use cache::{current, current_model, embedded, fresh_cache, load_cache, save_cache};
 pub use catalog::{ensure_fresh, fetch_catalog, refresh, refresh_in_background};
-pub use engine::{EngineUpdate, engine_update, notify_due, notify_engine_update_if_new};
+pub use engine::{
+    EngineUpdate, engine_update, newer_stable_version, notify_due, notify_engine_update_if_new
+};
 pub use model::{IMAGE_REPOSITORY, UpstreamFile, UpstreamImage, UpstreamModel, UpstreamRegistry};
 pub use npu::{
     NPU_REPO_PREFIX, UpstreamNpu, account_repos, fetch as fetch_npu, repo_card, repo_gib

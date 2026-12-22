@@ -102,7 +102,8 @@ pub fn tag_of(image: &str) -> &str {
 /// # Arguments
 ///
 /// * `image` — image reference, with or without a tag.
-fn numeric_tag(image: &str) -> Option<&str> {
+#[must_use]
+pub fn numeric_tag(image: &str) -> Option<&str> {
     let tag = tag_of(image);
     tag.starts_with(|c: char| c.is_ascii_digit()).then_some(tag)
 }

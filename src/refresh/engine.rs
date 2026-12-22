@@ -7,11 +7,15 @@ use crate::{
     cli::output::{ask_yes_no, info, ok, warn},
     config::{
         Config,
-        images::{image_version, normalize_image, tag_of, version_compare},
+        images::{
+            HALOGEN_IMAGE_REPO, image_version, normalize_image, numeric_tag, tag_of,
+            version_compare
+        },
         loader::rewrite_config_key
     },
     error::{AppError, AppResult},
-    refresh::{image::pull_image, prune::prompt_prune_old_images}
+    refresh::{image::pull_image, prune::prompt_prune_old_images},
+    registry::upstream::newer_stable_version
 };
 
 /// Upgrade the engine: pull the image, stop the models, rewrite the
@@ -46,9 +50,7 @@ pub async fn upgrade_engine(
             ),
             reason: "HALOGEN_IMAGE not set".to_string()
         })?;
-    let new_image = image_override
-        .as_deref()
-        .map_or_else(|| current_image.clone(), normalize_image);
+    let new_image = upgrade_target(&current_image, image_override.as_deref());
     let changed = engine_changed(&current_image, &new_image);
     if !changed && image_override.is_none() {
         let tag = tag_of(&new_image);
@@ -63,9 +65,50 @@ pub async fn upgrade_engine(
         "HALOGEN_IMAGE",
         &new_image
     )?;
-    let tag = tag_of(&new_image);
-    ok(&format!("Halogen Flash {tag} runs now."));
+    ok(&upgrade_line(
+        numeric_tag(&current_image),
+        tag_of(&new_image)
+    ));
     prompt_prune_old_images(&new_image, yes).await
+}
+
+/// The image reference the upgrade pulls.
+///
+/// The override names an exact image. Without an override the upgrade moves
+/// to the newer stable the upstream publishes over the configured image,
+/// when the cached upstream answer knows one, and stays on the configured
+/// image otherwise.
+///
+/// # Arguments
+///
+/// * `current` — the image the configuration names.
+/// * `override_image` — the image the `--image` option names.
+#[must_use]
+pub fn upgrade_target(current: &str, override_image: Option<&str>) -> String {
+    override_image.map_or_else(
+        || {
+            newer_stable_version(current).map_or_else(
+                || current.to_string(),
+                |tag| format!("{HALOGEN_IMAGE_REPO}:{tag}")
+            )
+        },
+        normalize_image
+    )
+}
+
+/// The success line of the engine upgrade: it names the versions the engine
+/// moved through, the pair when the configuration named a previous numeric
+/// tag and the new one alone otherwise.
+///
+/// # Arguments
+///
+/// * `old` — the numeric tag the configuration named before the rewrite.
+/// * `new` — the tag the upgrade moves to.
+fn upgrade_line(old: Option<&str>, new: &str) -> String {
+    old.map_or_else(
+        || format!("Halogen Flash {new} runs now."),
+        |old| format!("Halogen Flash {old} -> {new} runs now.")
+    )
 }
 
 /// Whether the engine image needs a pull.
@@ -115,4 +158,31 @@ fn stop_server_if_running(yes: bool) -> AppResult<()> {
     stop_all_model_containers()?;
     warn("The models stay stopped. Start one with `xenon model use`.");
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_upgrade_line_names_the_pair_of_versions() {
+        assert_eq!(
+            upgrade_line(Some("0.23.10"), "0.23.11"),
+            "Halogen Flash 0.23.10 -> 0.23.11 runs now."
+        );
+    }
+
+    #[test]
+    fn the_upgrade_line_names_the_new_version_alone() {
+        assert_eq!(
+            upgrade_line(None, "0.23.11"),
+            "Halogen Flash 0.23.11 runs now."
+        );
+    }
+
+    #[test]
+    fn a_numeric_newer_tag_moves_and_the_same_tag_stays() {
+        assert!(engine_changed("ghcr.io/x:0.23.10", "ghcr.io/x:0.23.11"));
+        assert!(!engine_changed("ghcr.io/x:0.23.11", "ghcr.io/x:0.23.11"));
+    }
 }

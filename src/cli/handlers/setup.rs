@@ -7,19 +7,15 @@ use std::io::{IsTerminal, stdin};
 
 use crate::{
     cli::output::{have, hint, warn},
-    config::{
-        Config,
-        images::{normalize_image, tag_of},
-        source_path,
-        state::set_last_upgrade
-    },
+    config::{Config, images::tag_of, source_path, state::set_last_upgrade},
     dev::install::{run, staleness},
     error::{AppError, AppResult},
     knowledge::upstream::{note, refresh_if_stale},
     npu::{checked_in_parallel, configured_npu_ids, load_manifest},
     paths,
     refresh::{
-        engine_changed, prompt_prune_stale_folders, upgrade_engine, upgrade_models, upgrade_npu
+        engine_changed, prompt_prune_stale_folders, upgrade_engine, upgrade_models, upgrade_npu,
+        upgrade_target
     },
     registry::{
         model_dir, model_state,
@@ -556,10 +552,7 @@ fn print_engine_plan(config: &Config, options: &crate::refresh::UpgradeOptions) 
         .halogen_image
         .clone()
         .unwrap_or_else(|| "not set".to_string());
-    let new_image = options
-        .image_override
-        .as_deref()
-        .map_or_else(|| current_image.clone(), normalize_image);
+    let new_image = upgrade_target(&current_image, options.image_override.as_deref());
     let changed = engine_changed(&current_image, &new_image);
     if !changed && options.image_override.is_none() {
         let tag = tag_of(&new_image);
