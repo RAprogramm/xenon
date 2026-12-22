@@ -5,6 +5,8 @@ All notable changes are generated from the commit history by `xenon dev changelo
 ## Unreleased
 
 ### Added
+- install added models by name
+- add community models through the model catalog
 - stream the reply sentence by sentence to the speaker
 - the loader names the element the research parses
 - collect the official site page as a knowledge page

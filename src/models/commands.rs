@@ -174,7 +174,64 @@ pub async fn add_models(source: &str, all: bool) -> AppResult<()> {
         "Added {added} model(s) from {}.",
         source.display()
     ));
-    hint("They join the list: `xenon model list`");
+    hint("Install one: `xenon model install <name>`");
+    Ok(())
+}
+
+/// Install one added model: download the weights its catalog entry lists.
+///
+/// # Errors
+///
+/// Returns an error when the weights directory cannot be created, the
+/// image cannot be pulled, or the weights cannot be downloaded.
+pub async fn install_local_model(
+    config: &Config,
+    entry: &crate::registry::LocalModel,
+    yes: bool
+) -> AppResult<()> {
+    let dir = entry.dir(config);
+    if entry.is_downloaded(config) {
+        ok(&format!(
+            "{} already installed at {}",
+            entry.model.label,
+            dir.display()
+        ));
+        return Ok(());
+    }
+    if !yes {
+        info(&format!(
+            "Install {} (~{} GiB)?",
+            entry.model.label,
+            crate::registry::gibibytes(entry.model.total_bytes())
+        ));
+        if !ask_yes_no("Proceed?", true)? {
+            return Ok(());
+        }
+    }
+    create_dir_all(&dir)?;
+    if let Some(image) = config.halogen_image.as_deref() {
+        pull_image(image).await?;
+    }
+    info("Downloading the model files...");
+    let progress = Some(reporter(
+        entry
+            .model
+            .checkpoint
+            .as_deref()
+            .unwrap_or(entry.model.label.as_str())
+    ));
+    report_download(
+        "model files",
+        download_repo(
+            &dir,
+            &entry.model.hf_repo,
+            &entry.model.files,
+            config.halogen_image.as_deref(),
+            progress
+        )
+        .await?
+    )?;
+    ok(&format!("{} is installed.", entry.model.label));
     Ok(())
 }
 

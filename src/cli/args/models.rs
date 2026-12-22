@@ -54,9 +54,8 @@ pub enum ModelsCmd {
 
     /// Install a model: download the weights and pull the image.
     Install {
-        /// The model key or the number from the list.
-        #[arg(add = crate::completions::available_model_completer())]
-        model: ModelKey,
+        /// The model name from the list: a registry key or an added model.
+        model: String,
 
         /// Skip the confirmation.
         #[arg(long)]

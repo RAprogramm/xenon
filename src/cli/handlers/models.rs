@@ -8,7 +8,10 @@ use crate::{
     config::Config,
     error::AppResult,
     models::{
-        commands::{add_models, detail_model, install_model, remove_model, switch_model},
+        commands::{
+            add_models, detail_model, install_local_model, install_model, remove_model,
+            switch_model
+        },
         status::show,
         table::print_models_table
     },
@@ -37,7 +40,7 @@ pub async fn run(config: &Config, cmd: ModelsCmd, colors: &ColorScheme) -> AppRe
         ModelsCmd::Install {
             model,
             yes
-        } => install_model(config, model, yes).await,
+        } => install(config, &model, yes).await,
         ModelsCmd::Remove {
             model,
             yes
@@ -66,6 +69,26 @@ pub async fn run(config: &Config, cmd: ModelsCmd, colors: &ColorScheme) -> AppRe
         ModelsCmd::Detail {
             model
         } => detail_model(config, model).await
+    }
+}
+
+/// Install the model the name picks: a registry key or an added model.
+///
+/// # Errors
+///
+/// Returns an error when the name matches no model or the install fails.
+async fn install(config: &Config, name: &str, yes: bool) -> AppResult<()> {
+    if let Ok(key) = name.parse::<crate::registry::ModelKey>() {
+        return install_model(config, key, yes).await;
+    }
+    match crate::registry::local::find(name) {
+        Some(entry) => install_local_model(config, &entry, yes).await,
+        None => Err(crate::error::AppError::ModelNotFound {
+            key: format!(
+                "model not found: {name} — xenon model list shows the models, \
+xenon model add brings new ones"
+            )
+        })
     }
 }
 
