@@ -136,6 +136,21 @@ mod tests {
         )
     }
 
+    /// Assert that the chunks, joined and whitespace-normalized, reproduce
+    /// the normalized page: the splitter dropped no character.
+    fn assert_keeps_every_character(page: &str, chunks: &[Chunk]) {
+        assert_eq!(
+            normalized(
+                &chunks
+                    .iter()
+                    .map(|chunk| chunk.text.as_str())
+                    .collect::<Vec<_>>()
+                    .join(" ")
+            ),
+            normalized(page)
+        );
+    }
+
     #[test]
     fn split_keeps_small_sections_whole_under_their_heading() {
         let page = (0..20).map(small_section).collect::<String>();
@@ -145,16 +160,7 @@ mod tests {
             assert!(chunk.text.chars().count() <= HARD_CAP);
             assert!(chunk.text.starts_with('#'));
         }
-        assert_eq!(
-            normalized(
-                &chunks
-                    .iter()
-                    .map(|chunk| chunk.text.as_str())
-                    .collect::<Vec<_>>()
-                    .join(" ")
-            ),
-            normalized(&page)
-        );
+        assert_keeps_every_character(&page, &chunks);
     }
 
     #[test]
@@ -167,16 +173,7 @@ mod tests {
             assert!(chunk.text.chars().count() <= HARD_CAP);
             assert_ne!(chunk.text, "");
         }
-        assert_eq!(
-            normalized(
-                &chunks
-                    .iter()
-                    .map(|chunk| chunk.text.as_str())
-                    .collect::<Vec<_>>()
-                    .join(" ")
-            ),
-            normalized(&page)
-        );
+        assert_keeps_every_character(&page, &chunks);
     }
 
     #[test]
@@ -185,16 +182,7 @@ mod tests {
             + &"word ".repeat(5000)
             + "\n\n# Heading\n\nBody.\n\n\t  spaces at the boundary  \n\nEnd.\n";
         let chunks = split(&page);
-        assert_eq!(
-            normalized(
-                &chunks
-                    .iter()
-                    .map(|chunk| chunk.text.as_str())
-                    .collect::<Vec<_>>()
-                    .join(" ")
-            ),
-            normalized(&page)
-        );
+        assert_keeps_every_character(&page, &chunks);
     }
 
     #[test]

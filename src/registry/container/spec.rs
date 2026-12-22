@@ -227,6 +227,28 @@ impl ContainerSpec {
         }
     }
 
+    /// Push the checkpoint and vision-tower environment of a model.
+    ///
+    /// The checkpoint the server loads mounts under `/models`. The vision
+    /// tower turns on only when the model carries a `vision.hgn` file and
+    /// the configuration asks for it.
+    fn push_model_checkpoint_env(
+        env: &mut Vec<(String, String)>,
+        checkpoint: &str,
+        has_vision_file: bool,
+        config: &Config
+    ) {
+        env.push((
+            "HALOGEN_CHECKPOINT".to_string(),
+            format!("/models/{checkpoint}")
+        ));
+        if config.get_bool("HALOGEN_VISION_TOWER", "HALOGEN_VISION_TOWER", false)
+            && has_vision_file
+        {
+            env.push(("HALOGEN_VISION_TOWER".to_string(), "1".to_string()));
+        }
+    }
+
     /// The NPU side of a spec: the env the sidecars need, the device
     /// nodes they run on, and the folder that holds their weights when
     /// the machine has one.
@@ -268,6 +290,54 @@ impl ContainerSpec {
             target:   "/models/npu".to_string(),
             readonly: false
         });
+    }
+
+    /// Mount the models folder and the NPU weights where the engine reads
+    /// them.
+    ///
+    /// The models folder mounts at `/models`; the NPU folder joins it at
+    /// `/models/npu` so a start carries no bytes.
+    fn push_mounts(
+        volumes: &mut Vec<VolumeSpec>,
+        models_dir: PathBuf,
+        models_readonly: bool,
+        npu_dir: Option<&Path>
+    ) {
+        volumes.push(VolumeSpec {
+            source:   models_dir,
+            target:   "/models".to_string(),
+            readonly: models_readonly
+        });
+        if let Some(dir) = npu_dir {
+            Self::push_npu_mount(volumes, dir);
+        }
+    }
+
+    /// Assemble the runtime the model container runs with: the common env,
+    /// the NPU side, the configured engine flags, and the mounts.
+    ///
+    /// # Returns
+    ///
+    /// The device nodes the container runs on.
+    fn assemble_model_env_and_mounts(
+        env: &mut Vec<(String, String)>,
+        volumes: &mut Vec<VolumeSpec>,
+        models_dir: PathBuf,
+        models_readonly: bool,
+        config: &Config
+    ) -> Vec<String> {
+        Self::push_common_env(env, config);
+        let models = npu_models(config);
+        let device = if models.is_some() {
+            npu_device_for_container(config)
+        } else {
+            None
+        };
+        let (devices, npu_dir) = Self::npu_side(env, models.as_deref(), device.as_deref(), config);
+        Self::push_configured_env(env, config);
+        Self::push_mounts(volumes, models_dir, models_readonly, npu_dir.as_deref());
+        Self::push_host_path_mounts(config, env, volumes);
+        devices
     }
 
     /// Check for kv8 + composable context conflict.
@@ -314,14 +384,8 @@ impl ContainerSpec {
         let mut env = Self::main_model_env(config, kv8);
         let (devices, npu_dir) = Self::npu_side(&mut env, npu_models, npu_device, config);
         Self::push_configured_env(&mut env, config);
-        let mut volumes = vec![VolumeSpec {
-            source:   models_dir,
-            target:   "/models".to_string(),
-            readonly: false
-        }];
-        if let Some(dir) = npu_dir {
-            Self::push_npu_mount(&mut volumes, &dir);
-        }
+        let mut volumes = Vec::new();
+        Self::push_mounts(&mut volumes, models_dir, false, npu_dir.as_deref());
         Self::push_host_path_mounts(config, &mut env, &mut volumes);
         Self::check_kv8_composable_conflict(&env, kv8)?;
         Self::assemble(config, gpu, publish, env, volumes, devices, false)
@@ -401,39 +465,21 @@ impl ContainerSpec {
         if let Some(entry) = catalog.model(key.upstream_key())
             && let Some(checkpoint) = &entry.checkpoint
         {
-            env.push((
-                "HALOGEN_CHECKPOINT".to_string(),
-                format!("/models/{checkpoint}")
-            ));
-            if config.get_bool("HALOGEN_VISION_TOWER", "HALOGEN_VISION_TOWER", false)
-                && entry.file_by_suffix("vision.hgn").is_some()
-            {
-                env.push(("HALOGEN_VISION_TOWER".to_string(), "1".to_string()));
-            }
+            Self::push_model_checkpoint_env(
+                &mut env,
+                checkpoint,
+                entry.file_by_suffix("vision.hgn").is_some(),
+                config
+            );
         }
-        Self::push_common_env(&mut env, config);
-        let npu_models = npu_models(config);
-        let npu_device = if npu_models.is_some() {
-            npu_device_for_container(config)
-        } else {
-            None
-        };
-        let (devices, npu_dir) = Self::npu_side(
+        let mut volumes = Vec::new();
+        let devices = Self::assemble_model_env_and_mounts(
             &mut env,
-            npu_models.as_deref(),
-            npu_device.as_deref(),
+            &mut volumes,
+            model_dir,
+            registry.mount_readonly,
             config
         );
-        Self::push_configured_env(&mut env, config);
-        let mut volumes = vec![VolumeSpec {
-            source:   model_dir,
-            target:   "/models".to_string(),
-            readonly: registry.mount_readonly
-        }];
-        if let Some(dir) = npu_dir {
-            Self::push_npu_mount(&mut volumes, &dir);
-        }
-        Self::push_host_path_mounts(config, &mut env, &mut volumes);
         Ok(Self {
             name: registry.container,
             image,
@@ -488,43 +534,16 @@ impl ContainerSpec {
             env.push(("HALOGEN_CTX".to_string(), ctx.to_string()));
         }
         if let Some(checkpoint) = &entry.model.checkpoint {
-            env.push((
-                "HALOGEN_CHECKPOINT".to_string(),
-                format!("/models/{checkpoint}")
-            ));
-            if config.get_bool("HALOGEN_VISION_TOWER", "HALOGEN_VISION_TOWER", false)
-                && entry
-                    .model
-                    .files
-                    .iter()
-                    .any(|file| file.path.ends_with("vision.hgn"))
-            {
-                env.push(("HALOGEN_VISION_TOWER".to_string(), "1".to_string()));
-            }
+            let has_vision_file = entry
+                .model
+                .files
+                .iter()
+                .any(|file| file.path.ends_with("vision.hgn"));
+            Self::push_model_checkpoint_env(&mut env, checkpoint, has_vision_file, config);
         }
-        Self::push_common_env(&mut env, config);
-        let npu_models = npu_models(config);
-        let npu_device = if npu_models.is_some() {
-            npu_device_for_container(config)
-        } else {
-            None
-        };
-        let (devices, npu_dir) = Self::npu_side(
-            &mut env,
-            npu_models.as_deref(),
-            npu_device.as_deref(),
-            config
-        );
-        Self::push_configured_env(&mut env, config);
-        let mut volumes = vec![VolumeSpec {
-            source:   model_dir,
-            target:   "/models".to_string(),
-            readonly: false
-        }];
-        if let Some(dir) = npu_dir {
-            Self::push_npu_mount(&mut volumes, &dir);
-        }
-        Self::push_host_path_mounts(config, &mut env, &mut volumes);
+        let mut volumes = Vec::new();
+        let devices =
+            Self::assemble_model_env_and_mounts(&mut env, &mut volumes, model_dir, false, config);
         Ok(Self {
             name: MAIN_CONTAINER.to_string(),
             image,

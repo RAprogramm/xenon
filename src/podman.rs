@@ -301,6 +301,26 @@ pub fn pull_image_if_missing(image: &str, progress: &str) -> AppResult<()> {
     image_pull(image)
 }
 
+/// Run the container command to completion and report a podman failure.
+///
+/// The command blocks until the container exits. A container that exits
+/// non-zero becomes an [`AppError::PodmanError`] naming the exit status.
+///
+/// # Errors
+///
+/// Returns an error when the command cannot be spawned or the container
+/// exits non-zero.
+pub fn run_container_command(cmd: &[String]) -> AppResult<()> {
+    let status = Command::new(&cmd[0]).args(&cmd[1..]).status()?;
+    if !status.success() {
+        return Err(AppError::PodmanError {
+            command: "podman run".to_string(),
+            message: format!("Container exited with status: {status}")
+        });
+    }
+    Ok(())
+}
+
 /// Get the image digest for a local image.
 ///
 /// # Errors

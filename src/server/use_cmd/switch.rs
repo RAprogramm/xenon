@@ -15,7 +15,7 @@ use crate::{
     config::Config,
     error::{AppError, AppResult},
     integrations::claude::sync_claude_config,
-    podman::pull_image_if_missing,
+    podman::{pull_image_if_missing, run_container_command},
     registry::{LocalModel, model_dir, model_state, models::ModelKey},
     server::{
         RunOptions, check_machine, container_running, crash_guard::guard, last_used_name, log_dir,
@@ -262,17 +262,8 @@ fn run_added(config: &Config, entry: &LocalModel) -> AppResult<()> {
         &format!("The server is not here yet; fetching {} ...", spec.image)
     )?;
     let search = spawn_search_when_up(config, &spec.name);
-    let cmd = spec.to_command();
-    let status = std::process::Command::new(&cmd[0])
-        .args(&cmd[1..])
-        .status()?;
+    run_container_command(&spec.to_command())?;
     drop(search);
-    if !status.success() {
-        return Err(AppError::PodmanError {
-            command: "podman run".to_string(),
-            message: format!("Container exited with status: {status}")
-        });
-    }
     Ok(())
 }
 

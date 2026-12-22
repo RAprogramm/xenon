@@ -15,7 +15,7 @@ use crate::{
     config::Config,
     error::{AppError, AppResult},
     integrations::claude::sync_claude_config,
-    podman::{container_rm, pull_image_if_missing},
+    podman::{container_rm, pull_image_if_missing, run_container_command},
     preset::overlay,
     registry::{
         ContainerSpec, MAIN_CONTAINER,
@@ -303,15 +303,8 @@ fn run_registry_model(config: &Config, options: &RunOptions) -> AppResult<()> {
         &format!("The server is not here yet; fetching {} ...", spec.image)
     )?;
     let search = spawn_search_when_up(config, &container_name);
-    let cmd = spec.to_command();
-    let status = Command::new(&cmd[0]).args(&cmd[1..]).status()?;
+    run_container_command(&spec.to_command())?;
     drop(search);
-    if !status.success() {
-        return Err(AppError::PodmanError {
-            command: "podman run".to_string(),
-            message: format!("Container exited with status: {status}")
-        });
-    }
     Ok(())
 }
 
