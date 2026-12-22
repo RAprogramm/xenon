@@ -74,10 +74,11 @@ pub async fn upgrade_engine(
 
 /// The image reference the upgrade pulls.
 ///
-/// The override names an exact image. Without an override the upgrade moves
-/// to the newer stable the upstream publishes over the configured image,
-/// when the cached upstream answer knows one, and stays on the configured
-/// image otherwise.
+/// The override names an exact image. A configuration that names a moving
+/// tag keeps it: the upgrade pulls the freshest the tag carries, and the
+/// tag never turns into a version pin on its own. A numeric tag moves to
+/// the newer stable the upstream publishes over it, when the cached
+/// upstream answer knows one, and stays otherwise.
 ///
 /// # Arguments
 ///
@@ -87,6 +88,9 @@ pub async fn upgrade_engine(
 pub fn upgrade_target(current: &str, override_image: Option<&str>) -> String {
     override_image.map_or_else(
         || {
+            if numeric_tag(current).is_none() {
+                return current.to_string();
+            }
             newer_stable_version(current).map_or_else(
                 || current.to_string(),
                 |tag| format!("{HALOGEN_IMAGE_REPO}:{tag}")
@@ -184,5 +188,10 @@ mod tests {
     fn a_numeric_newer_tag_moves_and_the_same_tag_stays() {
         assert!(engine_changed("ghcr.io/x:0.23.10", "ghcr.io/x:0.23.11"));
         assert!(!engine_changed("ghcr.io/x:0.23.11", "ghcr.io/x:0.23.11"));
+    }
+
+    #[test]
+    fn a_moving_tag_stays_moving_and_never_becomes_a_pin() {
+        assert_eq!(upgrade_target("ghcr.io/x:latest", None), "ghcr.io/x:latest");
     }
 }
