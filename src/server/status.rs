@@ -1,8 +1,8 @@
 // SPDX-FileCopyrightText: 2026 RAprogramm <andrey.rozanov.vl@gmail.com>
 // SPDX-License-Identifier: MIT
 
-//! Status — the CLI itself, the machine, the server, and the loaded models
-//! with the memory each takes.
+//! Status — the CLI itself, the machine, the server, and the models the
+//! server serves, each with the state it is in and the memory it takes.
 
 pub mod output;
 mod print;

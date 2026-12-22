@@ -200,7 +200,7 @@ fn status_json_is_one_clean_document() {
     let document: serde_json::Value = serde_json::from_str(&stdout)
         .unwrap_or_else(|error| panic!("the status JSON does not parse: {error}\n{stdout}"));
     assert_eq!(
-        document["schema_version"], 1,
+        document["schema_version"], 2,
         "the schema version is missing"
     );
     for section in ["cli", "machine", "server", "models", "warnings"] {

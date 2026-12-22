@@ -28,6 +28,8 @@ pub fn container_status(name: &str) -> AppResult<String> {
 
 #[derive(Debug, Default)]
 pub struct HealthResponse {
+    /// The model id the server answers as, its main model.
+    pub served_model:      Option<String>,
     pub context:           Option<u64>,
     pub vision:            Option<bool>,
     pub slots:             Option<u32>,
@@ -48,6 +50,10 @@ pub async fn query_health(client: &Client, port: u16, api_key: &str) -> AppResul
     }
     let json: serde_json::Value = response.json().await?;
     Ok(HealthResponse {
+        served_model:      json
+            .get("model")
+            .and_then(serde_json::Value::as_str)
+            .map(String::from),
         context:           json.get("context").and_then(serde_json::Value::as_u64),
         vision:            json
             .get("vision")
@@ -77,6 +83,40 @@ pub async fn query_health(client: &Client, port: u16, api_key: &str) -> AppResul
             .get("kv_pool_positions")
             .and_then(serde_json::Value::as_u64)
     })
+}
+
+/// The model ids the server serves on `/v1/models`.
+///
+/// This is what the server answers at the moment of the call: the main
+/// model and every specialized model beside it, the ones the engine holds
+/// in memory and the ones that load on their first request alike.
+///
+/// # Errors
+///
+/// Returns an error when the model list cannot be read.
+pub async fn query_served_models(
+    client: &Client,
+    port: u16,
+    api_key: &str
+) -> AppResult<Vec<String>> {
+    let url = format!("http://127.0.0.1:{port}/v1/models");
+    let response = get(client, &url, api_key).await?;
+    if !response.status().is_success() {
+        return Err(AppError::NetworkError {
+            message: format!("Model list failed: {}", response.status())
+        });
+    }
+    let json: serde_json::Value = response.json().await?;
+    Ok(json
+        .get("data")
+        .and_then(serde_json::Value::as_array)
+        .map_or_default(|models| {
+            models
+                .iter()
+                .filter_map(|model| model.get("id").and_then(serde_json::Value::as_str))
+                .map(String::from)
+                .collect()
+        }))
 }
 
 /// The largest context the engine's slots hold right now, in positions, or

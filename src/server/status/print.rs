@@ -101,8 +101,10 @@ impl StatusOutput {
         field("Web search", &self.search_line(colors));
     }
 
-    /// Print the models that are loaded and ready, the memory each takes,
-    /// and the command that stops them.
+    /// Print every model the server serves: the state each is in — the
+    /// main model answers, a resident model sits in memory, the rest load
+    /// on their first request — the memory each takes, and the command
+    /// that stops the ones that are up.
     fn print_models(&self, colors: &ColorScheme) {
         let rows = self.model_rows();
         if rows.is_empty() {
@@ -111,9 +113,10 @@ impl StatusOutput {
         let mut table = styled_table();
         table.set_header(header_cells(&["MODEL", "STATE", "MEMORY", "STOP"]));
         for row in rows {
-            let state = match row.state {
-                ModelRowState::Ready => "ready · answers",
-                ModelRowState::Served => "served"
+            let (state, color) = match row.state {
+                ModelRowState::Ready => ("ready · answers", Color::Green),
+                ModelRowState::Resident => ("resident", Color::Green),
+                ModelRowState::OnRequest => ("loads on request", Color::DarkGrey)
             };
             let model_cell = match &row.source {
                 Some(source) => format!("{}\n{}", row.label, source),
@@ -121,14 +124,14 @@ impl StatusOutput {
             };
             table.add_row(vec![
                 Cell::new(model_cell).fg(Color::White),
-                Cell::new(state).fg(Color::Green),
+                Cell::new(state).fg(color),
                 size_cell(row.memory_bytes.map(crate::weights::gibibytes_f64)),
                 Cell::new(row.stop_command).fg(Color::DarkGrey),
             ]);
         }
         println!(
             "\n{}\n{table}",
-            colors.colorize("light_blue", "Models — loaded and ready")
+            colors.colorize("light_blue", "Models — what the server serves")
         );
     }
 

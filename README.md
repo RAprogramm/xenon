@@ -185,7 +185,7 @@ The `/xenon` surface, generated from the plugin's command files (`xenon dev read
 <!-- commands:start -->
 | Category | Command | Description |
 |---|---|---|
-| Server | `/xenon:status` | Show the status: the CLI itself, the machine, the server, and the loaded models with the memory each takes |
+| Server | `/xenon:status` | Show the status: the CLI itself, the machine, the server, and the models the server serves, each with the state it is in and the memory it takes |
 | Server | `/xenon:start (run)` | Start the server with the last used model |
 | Server | `/xenon:stop` | Stop the server and all models on it |
 | Server | `/xenon:restart (reload)` | Restart the running or last used model |

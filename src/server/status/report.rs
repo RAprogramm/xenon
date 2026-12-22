@@ -115,7 +115,7 @@ pub struct StatusReport {
     machine:        MachineReport,
     /// The server, its engine, and its counters.
     server:         ServerReport,
-    /// The models loaded and ready.
+    /// The models the server serves, each resident or loading on request.
     models:         Vec<ModelReport>,
     /// The warnings, each with its code and its fix.
     warnings:       Vec<Warning>
@@ -251,11 +251,14 @@ struct ModelReport {
     id:           String,
     /// The name the terminal shows.
     label:        String,
-    /// The state: `ready` for the big model, `served` for a sidecar.
+    /// The state: `ready` for the main model, `resident` for a model the
+    /// engine holds in memory, `on_request` for one that loads on its
+    /// first request.
     state:        &'static str,
     /// The memory the model takes, in bytes.
     memory_bytes: Option<u64>,
-    /// The command that stops the model.
+    /// The command that stops the model, or an em dash when there is
+    /// nothing to stop.
     stop_command: String,
     /// The weights folder the model runs from, when it is an added model.
     source:       Option<String>
@@ -354,7 +357,8 @@ impl StatusOutput {
     }
 }
 
-/// The loaded models of the report, with the memory and the stop command.
+/// The models of the report — every id the server serves — with the memory
+/// and the stop command.
 fn model_reports(status: &StatusOutput) -> Vec<ModelReport> {
     status
         .model_rows()
@@ -364,7 +368,8 @@ fn model_reports(status: &StatusOutput) -> Vec<ModelReport> {
             label:        row.label,
             state:        match row.state {
                 ModelRowState::Ready => "ready",
-                ModelRowState::Served => "served"
+                ModelRowState::Resident => "resident",
+                ModelRowState::OnRequest => "on_request"
             },
             memory_bytes: row.memory_bytes,
             stop_command: row.stop_command,

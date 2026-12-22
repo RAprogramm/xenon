@@ -11,7 +11,7 @@ use crate::{cli::output::MARKER_WARN, error::AppError};
 /// The version of the JSON contract every `--json` document carries.
 ///
 /// Adding fields keeps the version; renaming or removing one bumps it.
-pub const SCHEMA_VERSION: u32 = 1;
+pub const SCHEMA_VERSION: u32 = 2;
 
 /// The code of one warning.
 ///

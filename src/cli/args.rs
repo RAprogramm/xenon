@@ -44,7 +44,8 @@ const CLI_STYLES: Styles = Styles::styled()
 #[derive(Subcommand, Debug, Clone)]
 pub enum Commands {
     /// Show the status: the CLI itself, the machine, the server, and the
-    /// loaded models with the memory each takes.
+    /// models the server serves, each with the state it is in and the
+    /// memory it takes.
     Status(StatusArgs),
 
     /// Start the server with the last used model.

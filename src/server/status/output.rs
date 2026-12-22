@@ -4,8 +4,8 @@
 //! The status answer the CLI builds and prints.
 
 use super::query::{
-    MetricsResponse, container_memory, container_status, query_health, query_metrics, query_slots,
-    search_status
+    MetricsResponse, container_memory, container_status, query_health, query_metrics,
+    query_served_models, query_slots, search_status
 };
 use crate::{
     config::{Config, images::image_version_local},
@@ -25,8 +25,10 @@ use crate::{
 pub enum ModelRowState {
     /// The main model, ready and answering.
     Ready,
-    /// An NPU sidecar the server serves.
-    Served
+    /// A model the engine holds in memory right now.
+    Resident,
+    /// A model the server serves that loads on its first request.
+    OnRequest
 }
 
 /// One loaded model row, built once and rendered by both status printers.
@@ -40,7 +42,8 @@ pub struct ModelRow {
     pub state:        ModelRowState,
     /// The memory the model takes, in bytes.
     pub memory_bytes: Option<u64>,
-    /// The command that stops the model.
+    /// The command that stops the model, or an em dash when there is
+    /// nothing to stop.
     pub stop_command: String,
     /// The weights folder the model runs from, when it is an added model.
     pub source:       Option<String>
@@ -65,6 +68,9 @@ pub struct StatusOutput {
     pub kv_cache_type:          Option<String>,
     pub kv_pool_positions:      Option<u64>,
     pub npu_sidecars:           Vec<String>,
+    /// The model ids the server serves beside the main model, resident and
+    /// loading-on-request alike.
+    pub served_models:          Vec<String>,
     pub weights_freshness:      Option<String>,
     pub update_hint:            Option<String>,
     pub search_status:          SearchStatus
@@ -106,18 +112,29 @@ impl StatusOutput {
             kv_cache_type: None,
             kv_pool_positions: None,
             npu_sidecars: Vec::new(),
+            served_models: Vec::new(),
             weights_freshness: None,
             update_hint: None,
             search_status: search_status()
         }
     }
 
-    /// The loaded model rows: the main model and the NPU sidecars.
+    /// The model rows: the main model and every model the server serves.
     ///
     /// The rows stay empty when the server does not run or names no model.
-    /// An NPU-only status carries no row of its own, only its sidecars.
+    /// Each served id gets a row that says whether the engine holds it in
+    /// memory or loads it on the first request. An NPU-only status carries
+    /// no row of its own, only its sidecars.
     #[must_use]
     pub fn model_rows(&self) -> Vec<ModelRow> {
+        self.rows_for(crate::registry::running_added_model())
+    }
+
+    /// Build the rows from the served facts and the added model.
+    ///
+    /// The added model, when the machine runs one, names the row the main
+    /// model takes: its id, its label, and the weights folder it runs from.
+    fn rows_for(&self, added: Option<(String, String, std::path::PathBuf)>) -> Vec<ModelRow> {
         let mut rows = Vec::new();
         if !self.is_running() {
             return rows;
@@ -133,7 +150,7 @@ impl StatusOutput {
             } else {
                 "xenon model npu serve"
             };
-            let (id, label, source) = match crate::registry::running_added_model() {
+            let (id, label, source) = match added {
                 Some((added_key, added_label, dir)) => {
                     (added_key, added_label, Some(dir.display().to_string()))
                 }
@@ -152,9 +169,22 @@ impl StatusOutput {
             rows.push(ModelRow {
                 id:           id.clone(),
                 label:        id.clone(),
-                state:        ModelRowState::Served,
+                state:        ModelRowState::Resident,
                 memory_bytes: model_size_bytes(id),
                 stop_command: format!("xenon model npu stop {id}"),
+                source:       None
+            });
+        }
+        for id in &self.served_models {
+            if self.npu_sidecars.contains(id) {
+                continue;
+            }
+            rows.push(ModelRow {
+                id:           id.clone(),
+                label:        id.clone(),
+                state:        ModelRowState::OnRequest,
+                memory_bytes: model_size_bytes(id),
+                stop_command: "—".to_string(),
                 source:       None
             });
         }
@@ -180,16 +210,18 @@ async fn running_status(
     api_key: &str
 ) -> AppResult<StatusOutput> {
     let client = client()?;
-    let (health, metrics, context_used, sidecars) = tokio::join!(
+    let (health, metrics, context_used, sidecars, served) = tokio::join!(
         query_health(&client, port, api_key),
         query_metrics(&client, port, api_key),
         query_slots(&client, port, api_key),
-        crate::server::resident_sidecars(config)
+        crate::server::resident_sidecars(config),
+        query_served_models(&client, port, api_key)
     );
     let health = health.unwrap_or_default();
     let metrics = metrics.unwrap_or_default();
     let context_used = context_used.unwrap_or(None);
     let sidecars = sidecars?;
+    let served = served_beside_main(served.unwrap_or_default(), health.served_model.as_deref());
     let version = server_version(key.container_name());
     let mut output = StatusOutput::idle(port);
     output.model = Some(key);
@@ -206,8 +238,18 @@ async fn running_status(
     output.kv_cache_type = health.kv_cache_type;
     output.kv_pool_positions = health.kv_pool_positions;
     output.npu_sidecars = sidecars;
+    output.served_models = served;
     output.weights_freshness = freshness_for(config, key, &model_dir(key, config))?;
     Ok(output)
+}
+
+/// The served ids that are not the main model: the ones that get a row
+/// beside the main model.
+fn served_beside_main(served: Vec<String>, main: Option<&str>) -> Vec<String> {
+    served
+        .into_iter()
+        .filter(|id| main != Some(id.as_str()))
+        .collect()
 }
 
 /// The status of a machine where no model runs.
@@ -286,10 +328,120 @@ fn image_update_hint(config: &Config) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::testing::mock_server::MockServer;
+
+    /// The ten ids the live server answers on `/v1/models`: the main model
+    /// and the nine it serves beside it.
+    const SERVED: [&str; 10] = [
+        "halogen-qwen4-35b-a3b",
+        "decider-0.8b",
+        "halogen-spotter-0.6b",
+        "qwen3-asr-0.6b",
+        "qwen3-embedding-0.6b",
+        "qwen3-reranker-0.6b",
+        "qwen3-tts-0.6b-customvoice",
+        "qwen3.5-2b",
+        "qwen3guard-gen-0.6b",
+        "qwen3guard-stream-0.6b"
+    ];
+
+    /// The ids the engine holds in memory, as `/health` names them.
+    const RESIDENT: [&str; 2] = ["halogen-spotter-0.6b", "qwen3-tts-0.6b-customvoice"];
+
+    /// The mock server answer: `/v1/models` lists the served ids, `/health`
+    /// names the main model and the resident ones.
+    fn served_answer(route: &str, _body: &[u8]) -> Vec<u8> {
+        let body = if route == "/v1/models" {
+            serde_json::json!({
+                "data": SERVED.iter().map(|id| serde_json::json!({ "id": id })).collect::<Vec<_>>()
+            })
+        } else {
+            serde_json::json!({
+                "model": SERVED[0],
+                "npu": { "loaded": RESIDENT }
+            })
+        };
+        serde_json::to_vec(&body).expect("the mock answer serializes")
+    }
+
+    /// A running status built from the mock server answer: the served ids
+    /// and the resident split as the live queries read them.
+    async fn status_from_mock(port: u16) -> StatusOutput {
+        let client = crate::http::client().expect("the http client");
+        let health = query_health(&client, port, "")
+            .await
+            .expect("the health answer");
+        let served = query_served_models(&client, port, "")
+            .await
+            .expect("the served list");
+        let mut output = StatusOutput::idle(port);
+        output.container_status = "Up 3 hours".to_string();
+        output.model = Some(ModelKey::Qwen4_35B);
+        output.served_models = served_beside_main(served, health.served_model.as_deref());
+        output.npu_sidecars = RESIDENT.iter().map(|id| (*id).to_string()).collect();
+        output
+    }
 
     #[test]
     fn test_search_status_enum() {
         assert_eq!(SearchStatus::Running, SearchStatus::Running);
         assert_ne!(SearchStatus::Running, SearchStatus::Stopped);
+    }
+
+    #[tokio::test]
+    async fn ten_served_ids_make_ten_rows() {
+        let server = MockServer::start(served_answer);
+        let status = status_from_mock(server.port).await;
+        let rows = status.rows_for(None);
+        assert_eq!(rows.len(), SERVED.len());
+        assert_eq!(
+            rows.iter()
+                .filter(|row| row.state == ModelRowState::Ready)
+                .count(),
+            1
+        );
+        let resident = rows
+            .iter()
+            .filter(|row| row.state == ModelRowState::Resident)
+            .collect::<Vec<_>>();
+        assert_eq!(resident.len(), RESIDENT.len());
+        assert!(
+            resident
+                .iter()
+                .all(|row| RESIDENT.contains(&row.id.as_str()))
+        );
+        let on_request = rows
+            .iter()
+            .filter(|row| row.state == ModelRowState::OnRequest)
+            .collect::<Vec<_>>();
+        assert_eq!(on_request.len(), SERVED.len() - 1 - RESIDENT.len());
+        assert!(
+            !on_request
+                .iter()
+                .any(|row| RESIDENT.contains(&row.id.as_str()))
+        );
+        let main = rows.first().expect("the main model row");
+        assert_eq!(main.id, ModelKey::Qwen4_35B.to_string());
+        assert_eq!(main.state, ModelRowState::Ready);
+    }
+
+    #[tokio::test]
+    async fn the_added_model_row_keeps_its_source_line() {
+        let server = MockServer::start(served_answer);
+        let status = status_from_mock(server.port).await;
+        let dir = std::path::PathBuf::from("/home/ra/models/added/thing");
+        let rows = status.rows_for(Some((
+            "added-thing".to_string(),
+            "Added Thing".to_string(),
+            dir.clone()
+        )));
+        assert_eq!(rows.len(), 10);
+        let main = rows.first().expect("the main model row");
+        assert_eq!(main.id, "added-thing");
+        assert_eq!(main.label, "Added Thing");
+        assert_eq!(
+            main.source.as_deref(),
+            Some(dir.to_str().expect("the path"))
+        );
     }
 }
