@@ -186,13 +186,9 @@ pub(crate) fn listen_frame(
     let captured = resample(frame, rate, VAD_RATE)?;
     let mut far = {
         let queue = lock(render)?;
-        let wanted = (u64::from(VAD_RATE) * crate::voice::vad::FRAME_MS / 1000) as usize;
-        queue
-            .iter()
-            .rev()
-            .take(wanted)
-            .copied()
-            .collect::<Vec<i16>>()
+        let wanted = usize::try_from(u64::from(VAD_RATE) * crate::voice::vad::FRAME_MS / 1000)
+            .unwrap_or(480);
+        recent_render(&queue, wanted)
     };
     {
         let mut queue = lock(render)?;
@@ -210,6 +206,20 @@ pub(crate) fn listen_frame(
             message: format!("The echo render failed: {error}")
         })?;
     clean_capture(processing, &captured)
+}
+
+/// The last `wanted` samples of the render side, oldest sample first.
+///
+/// The canceller needs the reference in order, not reversed: feeding it
+/// backwards makes the alignment meaningless, so the echo it is told to
+/// cancel is a phantom that never matches — and the residual it leaves
+/// behind is the speaker's own voice, which the floor then drops.
+fn recent_render(queue: &[i16], wanted: usize) -> Vec<i16> {
+    if queue.len() <= wanted {
+        return queue.to_vec();
+    }
+    let start = queue.len() - wanted;
+    queue[start..].to_vec()
 }
 
 /// Clean one captured frame through the echo canceller.

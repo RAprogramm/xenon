@@ -411,6 +411,71 @@ mod tests {
 
     use super::{Event, FrameStore, IDLE, Links, Listener, RenderWatch, SPEAKING};
 
+    /// A speech-like test signal: a voiced fundamental with its harmonic
+    /// and a small deterministic jitter, so the chain sees something like
+    /// a person talking without a file on disk.
+    fn voice_like(length: usize) -> Vec<i16> {
+        (0..length)
+            .map(|index| {
+                let t = i64::try_from(index).unwrap_or(i64::MAX);
+                let fundamental = (((t / 24) % 2) * 2 - 1) * 9_000;
+                let harmonic = (((t / 8) % 2) * 2 - 1) * 3_000;
+                let jitter = (t.wrapping_mul(1_103_515_245) >> 18) % 512 - 256;
+                fundamental + harmonic + jitter
+            })
+            .map(|sample| i16::try_from(sample).unwrap_or(i16::MAX))
+            .collect()
+    }
+
+    #[test]
+    fn the_echo_chain_runs_end_to_end_on_a_synthetic_signal() {
+        let rate = 16_000;
+        let frame_samples = 16_000 * 30 / 1000;
+        let mixed = voice_like(frame_samples * 4);
+        let echo_reference: std::sync::Mutex<Vec<i16>> = std::sync::Mutex::new(Vec::new());
+        let mut processing = crate::voice::audio::echo_processing();
+        let mut cleaned: Vec<i16> = Vec::new();
+        for chunk in mixed.chunks(frame_samples) {
+            {
+                let mut side = echo_reference.lock().expect("the reference unlocks");
+                side.extend_from_slice(chunk);
+            }
+            let out = crate::voice::audio::listen_frame(
+                &mut processing,
+                &echo_reference,
+                chunk,
+                rate
+            )
+            .expect("the chain runs");
+            assert_eq!(out.len(), chunk.len());
+            cleaned.extend_from_slice(&out);
+        }
+        write(std::env::temp_dir().join("echo_raw16.wav").as_path(), &mixed);
+        write(std::env::temp_dir().join("echo_clean16.wav").as_path(), &cleaned);
+        println!(
+            "raw level {}, clean level {}",
+            crate::voice::audio::frame_level(&mixed),
+            crate::voice::audio::frame_level(&cleaned)
+        );
+    }
+
+    fn write(path: &std::path::Path, samples: &[i16]) {
+        let mut writer = hound::WavWriter::create(
+            path,
+            hound::WavSpec {
+                channels: 1,
+                sample_rate: 16_000,
+                bits_per_sample: 16,
+                sample_format: hound::SampleFormat::Int
+            }
+        )
+        .expect("the writer opens");
+        for sample in samples {
+            writer.write_sample(*sample).expect("the sample writes");
+        }
+        writer.finalize().expect("the writer closes");
+    }
+
     #[test]
     fn the_watch_stays_fresh_while_the_reply_feeds_the_queue() {
         let mut watch = RenderWatch::default();
