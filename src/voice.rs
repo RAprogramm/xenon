@@ -29,7 +29,7 @@ pub mod vad;
 
 use std::time::Duration;
 
-use tokio::task::spawn_blocking;
+use tokio::task::{JoinHandle, spawn_blocking};
 
 use crate::{
     cli::output::{info, ok},
@@ -400,11 +400,11 @@ impl Session {
         let floor_ms = self.min_record_ms;
         let mic = self.mic.clone();
         let began = std::time::Instant::now();
-        let recorded = spawn_blocking(move || audio::record_turn(&mic, None, silence, floor_ms))
-            .await
-            .map_err(|error| AppError::Generic {
-                message: format!("The recording task failed: {error}")
-            })??;
+        let recorded = joined(
+            spawn_blocking(move || audio::record_turn(&mic, None, silence, floor_ms)),
+            "recording task"
+        )
+        .await??;
         let recorded = recorded.ok_or_else(|| AppError::Generic {
             message: "The recording ended before any speech.".to_string()
         })?;
@@ -646,9 +646,7 @@ impl Session {
                 }
             }
             drop(sender);
-            player.await.map_err(|error| AppError::Generic {
-                message: format!("The playback task failed: {error}")
-            })??;
+            joined(player, "playback task").await??;
             links.mode.store(duplex::PROCESSING, Ordering::Relaxed);
             return Ok(None);
         }
@@ -689,12 +687,8 @@ impl Session {
             }
             drop(sender);
             ended.store(true, Ordering::Relaxed);
-            let heard = monitor.await.map_err(|error| AppError::Generic {
-                message: format!("The barge monitor failed: {error}")
-            })??;
-            player.await.map_err(|error| AppError::Generic {
-                message: format!("The playback task failed: {error}")
-            })??;
+            let heard = joined(monitor, "barge monitor").await??;
+            joined(player, "playback task").await??;
             return Ok(heard);
         }
         while let Some(chunk) = response.chunk().await? {
@@ -703,11 +697,21 @@ impl Session {
             }
         }
         drop(sender);
-        player.await.map_err(|error| AppError::Generic {
-            message: format!("The playback task failed: {error}")
-        })??;
+        joined(player, "playback task").await??;
         Ok(None)
     }
+}
+
+/// The value of a blocking task once it returns, naming the task when the
+/// join fails.
+///
+/// # Errors
+///
+/// Returns an error when the task panicked or was cancelled.
+async fn joined<T>(task: JoinHandle<T>, name: &str) -> AppResult<T> {
+    task.await.map_err(|error| AppError::Generic {
+        message: format!("The {name} failed: {error}")
+    })
 }
 
 /// The sequence number of the kept diagnostic recordings: the clock's
