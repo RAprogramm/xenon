@@ -24,6 +24,7 @@ use crate::{
     registry::upstream::DOCS_ROOT
 };
 
+pub mod chunks;
 pub mod community;
 pub mod upstream;
 
@@ -164,7 +165,11 @@ pub fn read_page(file: &str) -> AppResult<String> {
     })
 }
 
-/// The pages whose text carries the query, with the matching lines.
+/// The pages whose text carries the query, with the matching passages.
+///
+/// Each page contributes whole chunks — the text keeps the heading and the
+/// surrounding lines of the passage — up to
+/// [`chunks::MAX_CHUNKS_PER_PAGE`] of them, joined into the second element.
 #[must_use]
 pub fn search(query: &str) -> Vec<(String, String)> {
     let needle = query.to_lowercase();
@@ -173,19 +178,20 @@ pub fn search(query: &str) -> Vec<(String, String)> {
         let Ok(text) = read_to_string(knowledge_dir().join(&page.file)) else {
             continue;
         };
-        let lines: Vec<String> = text
-            .lines()
-            .filter(|line| line.to_lowercase().contains(&needle))
-            .map(std::string::ToString::to_string)
-            .collect();
-        if !lines.is_empty() {
-            found.push((page.file, lines.join("\n")));
+        let chunks = chunks::select(&text, &needle, chunks::MAX_CHUNKS_PER_PAGE);
+        if !chunks.is_empty() {
+            let passages = chunks
+                .iter()
+                .map(|chunk| chunk.text.as_str())
+                .collect::<Vec<_>>()
+                .join("\n\n");
+            found.push((page.file, passages));
         }
     }
     found
 }
 
-/// The knowledge base answer to a query: the matching lines per page, or
+/// The knowledge base answer to a query: the matching passages per page, or
 /// the note that nothing matches.
 #[must_use]
 pub fn search_answer(query: &str) -> String {
