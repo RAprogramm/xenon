@@ -12,8 +12,7 @@
 
 use std::{
     collections::VecDeque,
-    env::temp_dir,
-    fs::{create_dir_all, read, remove_dir_all, remove_file, rename},
+    fs::{create_dir_all, read, remove_file, rename},
     mem::take,
     sync::{Mutex, mpsc::sync_channel}
 };
@@ -28,7 +27,7 @@ pub mod audio;
 pub mod duplex;
 pub mod vad;
 
-use std::{path::PathBuf, time::Duration};
+use std::time::Duration;
 
 use tokio::task::spawn_blocking;
 
@@ -254,8 +253,13 @@ struct Session {
     source:             std::path::PathBuf,
     links:              Option<duplex::Links>,
     asr_language:       String,
-    work_dir:           PathBuf,
-    own_voice:          Mutex<VecDeque<String>>
+
+    /// The scratch folder the audio lands in. It goes with the session, so
+    /// a run leaves nothing behind in the system's temporary folder; a
+    /// recording kept for diagnosis already lives in the state folder.
+    scratch: tempfile::TempDir,
+
+    own_voice: Mutex<VecDeque<String>>
 }
 
 impl Session {
@@ -293,11 +297,7 @@ impl Session {
             api_key,
             asr: pick_model(&listed, ASR_MODELS).ok_or_else(|| missing_model(ASR_MODELS[0]))?,
             tts: pick_model(&listed, TTS_MODELS).ok_or_else(|| missing_model(TTS_MODELS[0]))?,
-            work_dir: temp_dir().join(format!(
-                "xenon-voice-{}-{}",
-                std::process::id(),
-                unique_nanos()
-            )),
+            scratch: tempfile::TempDir::new()?,
             chat_id: listed
                 .iter()
                 .find(|id| !speech_model(id))
@@ -322,7 +322,6 @@ impl Session {
                 .to_string(),
             own_voice: Mutex::new(VecDeque::new())
         };
-        create_dir_all(&session.work_dir)?;
         Ok(session)
     }
 
@@ -390,7 +389,7 @@ impl Session {
     /// A desktop notification with the system sound marks the moment to
     /// speak — the channel the machine already has, no tone generation.
     async fn listen(&self) -> AppResult<String> {
-        let recording = self.work_dir.join("recording.wav");
+        let recording = self.scratch.path().join("recording.wav");
         let _ = notify_rust::Notification::new()
             .summary("Xenon")
             .body("Говорите — запись началась.")
@@ -436,7 +435,7 @@ impl Session {
             let kept = kept_dir.join(format!(
                 "failed-{}-{}.wav",
                 std::process::id(),
-                unique_nanos()
+                KEPT_SEQ.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
             ));
             let _ = rename(&recording, &kept);
             let _ = trim_kept_recordings(&kept_dir, KEPT_RECORDINGS);
@@ -459,7 +458,7 @@ impl Session {
     ///
     /// Returns an error when the file or the transcription fails.
     async fn transcribe_samples(&self, captured: &audio::Recording) -> AppResult<String> {
-        let path = self.work_dir.join("interrupted.wav");
+        let path = self.scratch.path().join("interrupted.wav");
         write_wav(&path, captured)?;
         let transcript = self.transcribe(&path).await?;
         let _ = remove_file(&path);
@@ -494,7 +493,7 @@ impl Session {
             })?;
         let mut parts: Vec<String> = Vec::new();
         for (index, chunk) in folded.chunks(chunk_samples).enumerate() {
-            let path = self.work_dir.join(format!("upload-{index}.wav"));
+            let path = self.scratch.path().join(format!("upload-{index}.wav"));
             write_wav(
                 &path,
                 &audio::Recording {
@@ -711,23 +710,10 @@ impl Session {
     }
 }
 
-/// The clock's nanoseconds, unique per call across processes in practice:
-/// names built from the process id alone collide when two sessions run at
-/// once, and one session's cleanup then deletes the other's recordings.
-fn unique_nanos() -> u128 {
-    std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map_or(0, |since| since.as_nanos())
-}
-
-/// The scratch folder goes with the session, so a run leaves nothing behind
-/// in the system's temporary folder; a recording kept for diagnosis already
-/// lives in the state folder.
-impl Drop for Session {
-    fn drop(&mut self) {
-        let _ = remove_dir_all(&self.work_dir);
-    }
-}
+/// The sequence number of the kept diagnostic recordings: the clock's
+/// nanoseconds can read the same twice in one process, and the rename then
+/// replaces one kept recording with the other.
+static KEPT_SEQ: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
 
 /// The little-endian i16 samples a TTS chunk carries.
 fn pcm_of(chunk: &[u8]) -> Vec<i16> {
@@ -1520,7 +1506,7 @@ mod tests {
         assert_eq!(session.chat_id, "mock-flash");
         assert_eq!(session.asr, "qwen3-asr-0.6b");
         assert_eq!(session.tts, "qwen3-tts-0.6b-customvoice");
-        let recording = session.work_dir.join("test.wav");
+        let recording = session.scratch.path().join("test.wav");
         write_wav(
             &recording,
             &audio::Recording {
@@ -1541,10 +1527,10 @@ mod tests {
     #[tokio::test]
     async fn the_scratch_folder_goes_with_the_session() {
         let (_server, session) = prepared_session().await;
-        let work_dir = session.work_dir.clone();
-        assert!(work_dir.is_dir(), "the session makes its folder");
+        let scratch = session.scratch.path().to_path_buf();
+        assert!(scratch.is_dir(), "the session makes its folder");
         drop(session);
-        assert!(!work_dir.exists(), "the folder goes with the session");
+        assert!(!scratch.exists(), "the folder goes with the session");
     }
 
     #[tokio::test]
