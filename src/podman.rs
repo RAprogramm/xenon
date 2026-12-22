@@ -110,6 +110,30 @@ pub fn container_env(name: &str) -> AppResult<Vec<String>> {
     Ok(env.lines().map(std::string::ToString::to_string).collect())
 }
 
+/// The host folder a running container mounts at a target, when it does.
+///
+/// The mount source is the machine's own answer about what a container
+/// serves: two models can share a checkpoint name, but only one folder can
+/// sit at the same mount target.
+#[must_use]
+pub fn container_mount_source(name: &str, target: &str) -> Option<String> {
+    let output = podman_output(&[
+        "inspect",
+        name,
+        "--format",
+        "{{range .Mounts}}{{.Source}}\t{{.Destination}}{{println}}{{end}}"
+    ])
+    .ok()?;
+    if !output.status.success() {
+        return None;
+    }
+    String::from_utf8_lossy(&output.stdout)
+        .lines()
+        .filter_map(|line| line.split_once('\t'))
+        .find(|(_, destination)| *destination == target)
+        .map(|(source, _)| source.to_string())
+}
+
 /// Stop a container with a timeout.
 ///
 /// # Errors

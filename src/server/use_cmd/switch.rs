@@ -6,42 +6,43 @@
 use super::{
     launch::{spawn_start, wait_for_answer},
     options::UseOptions,
-    selection::{print_start_update_hints, resolve_model}
+    selection::{Target, print_start_update_hints, resolve_model}
 };
 use crate::{
     cli::output::{info, scheme},
     config::Config,
     error::{AppError, AppResult},
     integrations::claude::sync_claude_config,
-    registry::{model_dir, model_state, models::ModelKey},
+    podman::pull_image_if_missing,
+    registry::{LocalModel, model_dir, model_state, models::ModelKey},
     server::{
-        RunOptions, container_running, crash_guard::guard, last_used_model, log_dir,
-        model_stop_name, new_log_file, run_model, running_model_key, server_answers,
-        server_without_checkpoint, set_last_used_model, stop_model, trim_run_logs
+        RunOptions, check_machine, container_running, crash_guard::guard, last_used_name,
+        log_dir, model_stop_name, new_log_file, run_model, running_model_key,
+        running_model_name, server_answers, server_without_checkpoint, set_last_used_model,
+        set_last_used_name, spawn_search_when_up, stop_model, trim_run_logs
     }
 };
+use std::str::FromStr;
 
 /// Use a model: choose it and load it into the server.
 ///
 /// Without a model the last used one starts; when nothing was used yet, the
 /// command reports the models that are available to use: the installed ones,
 /// with the current choice marked. A name selects the model and loads it; an
-/// ambiguous name is rejected with the matches.
+/// ambiguous name is rejected with the matches. An added model starts from
+/// its own weights folder in the main container.
 ///
 /// # Errors
 ///
 /// Returns an error when the operation fails.
 pub async fn use_model(config: &Config, options: UseOptions) -> AppResult<()> {
-    let spec = options
-        .model
-        .clone()
-        .or_else(|| last_used_model().map(|key| key.to_string()));
+    let spec = options.model.clone().or_else(last_used_name);
     let Some(spec) = spec else {
         show_available(config)?;
         return Ok(());
     };
     let target = resolve_model(&spec)?;
-    guard(target)?;
+    guard(&target.name())?;
     start_target(config, target, &options).await
 }
 
@@ -53,21 +54,34 @@ pub async fn use_model(config: &Config, options: UseOptions) -> AppResult<()> {
 fn show_available(config: &Config) -> AppResult<()> {
     use crate::cli::output::hint;
     let colors = scheme();
-    let running = running_model_key()?;
-    let selected = last_used_model();
+    let running = running_model_name()?;
+    let selected = last_used_name();
     println!("{}", colors.colorize("bold", "Models — available to use"));
     for key in crate::registry::MODEL_KEYS {
         if model_state(*key, config) != crate::registry::ModelState::Complete {
             continue;
         }
-        let state = if running == Some(*key) {
+        let state = if running.as_deref() == Some(key.as_str()) {
             colors.colorize("green", "● in use")
-        } else if selected == Some(*key) {
+        } else if selected.as_deref() == Some(key.as_str()) {
             colors.colorize("yellow", "★ selected")
         } else {
             colors.colorize("dim", "○ installed")
         };
         println!("{key:<12} {state}  {}", key.label());
+    }
+    for entry in crate::registry::local::load().unwrap_or_default() {
+        if !entry.dir(config).exists() {
+            continue;
+        }
+        let state = if running.as_deref() == Some(entry.model.key.as_str()) {
+            colors.colorize("green", "● in use")
+        } else if selected.as_deref() == Some(entry.model.key.as_str()) {
+            colors.colorize("yellow", "★ selected")
+        } else {
+            colors.colorize("dim", "○ installed")
+        };
+        println!("{:<12} {state}  {}", entry.model.key, entry.model.label);
     }
     hint("Load one: `xenon model use <model>` — the name completes on TAB.");
     Ok(())
@@ -83,7 +97,19 @@ fn show_available(config: &Config) -> AppResult<()> {
 /// # Errors
 ///
 /// Returns an error when the operation fails.
-async fn start_target(config: &Config, target: ModelKey, options: &UseOptions) -> AppResult<()> {
+async fn start_target(config: &Config, target: Target, options: &UseOptions) -> AppResult<()> {
+    match target {
+        Target::Stock(key) => start_stock(config, key, options).await,
+        Target::Added(entry) => start_added(config, &entry, options).await
+    }
+}
+
+/// Start a stock registry model.
+///
+/// # Errors
+///
+/// Returns an error when the start fails.
+async fn start_stock(config: &Config, target: ModelKey, options: &UseOptions) -> AppResult<()> {
     if options.detach {
         let started = run_model(
             config,
@@ -113,13 +139,136 @@ async fn start_target(config: &Config, target: ModelKey, options: &UseOptions) -
     ));
     let log_file = new_log_file(&format!("start-{target}"))?;
     trim_run_logs(&log_dir())?;
-    let mut child = spawn_start(target, options.engine, &log_file)?;
-    let started = wait_for_answer(target, &registry, port, &api_key, &mut child, &log_file).await;
+    let name = target.to_string();
+    let mut child = spawn_start(&name, options.engine, &log_file)?;
+    let started = wait_for_answer(
+        &name,
+        &registry.label.to_string(),
+        port,
+        &api_key,
+        &mut child,
+        &log_file
+    )
+    .await;
     if started.is_ok() {
         set_last_used_model(target)?;
         let _ = sync_claude_config(config);
     }
     started
+}
+
+/// Start an added model from its own weights folder.
+///
+/// The model runs in the main container: its folder mounts where the engine
+/// reads models and the checkpoint its catalog entry names is the one the
+/// server loads. The last-used record follows a start that landed, as with
+/// the stock models.
+///
+/// # Errors
+///
+/// Returns an error when the model is not installed or the start fails.
+async fn start_added(config: &Config, entry: &LocalModel, options: &UseOptions) -> AppResult<()> {
+    config.validate_for_start()?;
+    check_machine(config)?;
+    let name = entry.model.key.clone();
+    if !entry.dir(config).exists() {
+        return Err(AppError::Generic {
+            message: format!(
+                "{} is not installed — install it: `xenon model install {name}`",
+                entry.model.label
+            )
+        });
+    }
+    if !entry.is_downloaded(config) {
+        return Err(AppError::Generic {
+            message: format!(
+                "{} has incomplete weights — resume the download: `xenon model install {name}`",
+                entry.model.label
+            )
+        });
+    }
+    if options.detach {
+        let started = run_added(config, entry);
+        if started.is_ok() {
+            set_last_used_name(&name)?;
+        }
+        return started;
+    }
+    let port = server_port(config)?;
+    let api_key = config.api_key_or_empty();
+    let running = running_model_name()?;
+    if container_running(crate::registry::MAIN_CONTAINER) {
+        if !options.force
+            && running.as_deref() == Some(name.as_str())
+            && server_answers(port, &api_key).await?
+        {
+            info(&format!("{} is already running (no changes).", entry.model.label));
+            info(&format!("Restart it: xenon model use {name} --force"));
+            return Ok(());
+        }
+        info(&format!(
+            "Stopping the running server — {} needs its port...",
+            entry.model.label
+        ));
+        stop_model(crate::registry::MAIN_CONTAINER)?;
+    } else if let Some(running) = running.as_deref()
+        && running != name
+    {
+        let running_container =
+            ModelKey::from_str(running).map_or(crate::registry::MAIN_CONTAINER, |key| {
+                key.container_name()
+            });
+        info(&format!(
+            "Stopping {running} — {} needs its port...",
+            entry.model.label
+        ));
+        stop_model(running_container)?;
+    }
+    info(&format!(
+        "Starting {}... waiting for it to answer (a cold start may take a few minutes).",
+        entry.model.label
+    ));
+    let log_file = new_log_file(&format!("start-{name}"))?;
+    trim_run_logs(&log_dir())?;
+    let mut child = spawn_start(&name, options.engine, &log_file)?;
+    let started = wait_for_answer(
+        &name,
+        &entry.model.label,
+        port,
+        &api_key,
+        &mut child,
+        &log_file
+    )
+    .await;
+    if started.is_ok() {
+        set_last_used_name(&name)?;
+        let _ = sync_claude_config(config);
+    }
+    started
+}
+
+/// Run an added model in this process until its container exits.
+///
+/// # Errors
+///
+/// Returns an error when the image cannot be fetched or the container fails.
+fn run_added(config: &Config, entry: &LocalModel) -> AppResult<()> {
+    let spec = crate::registry::ContainerSpec::for_local_model(entry, config)?;
+    pull_image_if_missing(
+        &spec.image,
+        &format!("The server is not here yet; fetching {} ...", spec.image)
+    )?;
+    let search = spawn_search_when_up(config, &spec.name);
+    let cmd = spec.to_command();
+    let status = std::process::Command::new(&cmd[0]).args(&cmd[1..]).status()?;
+    drop(search);
+    if !status.success() {
+        return Err(AppError::PodmanError {
+            command: "podman run".to_string(),
+            message: format!("Container exited with status: {status}")
+        });
+    }
+    Ok(())
 }
 
 /// Report the model that is not installed yet.

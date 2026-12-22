@@ -187,6 +187,44 @@ pub fn running_model_key() -> AppResult<Option<ModelKey>> {
     Ok(None)
 }
 
+/// The name of the running model: a stock key or an added model's key.
+///
+/// An added model runs in the main container under a checkpoint name the
+/// stock models can share, so the container's `/models` mount source comes
+/// first: the folder on disk names the model the way only the machine knows
+/// it. The stock answer stands in when no added folder is mounted.
+///
+/// # Errors
+///
+/// Returns an error when podman cannot answer which containers run.
+pub fn running_model_name() -> AppResult<Option<String>> {
+    let running = running_container_names()?;
+    if running.iter().any(|container| container == MAIN_CONTAINER) {
+        if let Some(name) = added_model_in_main() {
+            return Ok(Some(name));
+        }
+        return Ok(Some(resolve_shared_container_model().to_string()));
+    }
+    for key in MODEL_KEYS {
+        if running.iter().any(|container| container == key.container_name()) {
+            return Ok(Some(key.to_string()));
+        }
+    }
+    Ok(None)
+}
+
+/// The added model whose weights folder the main container mounts, when any.
+fn added_model_in_main() -> Option<String> {
+    let config = load_machine_settings()?;
+    let source = crate::podman::container_mount_source(MAIN_CONTAINER, "/models")?;
+    let source = source.trim_end_matches('/');
+    super::local::load()
+        .ok()?
+        .into_iter()
+        .find(|entry| entry.dir(&config).to_string_lossy().trim_end_matches('/') == source)
+        .map(|entry| entry.model.key)
+}
+
 /// Check if any model is running.
 ///
 /// A machine that cannot answer is reported as not running, and says so: the

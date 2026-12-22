@@ -25,10 +25,10 @@ pub use paths::{
 };
 pub use preflight::{check_npu_weights, check_start_preflight};
 pub use probe::{WaitEnded, ready_timeout, server_answers, setup_running, wait_until_answers};
-pub use run::{RunOptions, run_model};
+pub use run::{RunOptions, check_machine, run_model};
 pub use search::search_down;
 pub(crate) use search::spawn_search_when_up;
-pub use state::{last_used_model, set_last_used_model};
+pub use state::{last_used_model, last_used_name, set_last_used_model, set_last_used_name};
 pub use status::{StatusOutput, server_status};
 pub use stop::{stop_all_model_containers, stop_server};
 pub use use_cmd::{EngineOptions, UseOptions, use_model};
@@ -36,5 +36,5 @@ pub use use_cmd::{EngineOptions, UseOptions, use_model};
 use crate::podman::{model_stop_name, stop_search_service};
 pub use crate::{
     podman::{SEARCH_CONTAINER, container_exists, container_running, server_without_checkpoint},
-    registry::{running_model_key, server_running}
+    registry::{running_model_key, running_model_name, server_running}
 };

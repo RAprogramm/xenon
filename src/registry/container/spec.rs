@@ -450,6 +450,97 @@ impl ContainerSpec {
         })
     }
 
+    /// Build the specification of an added model.
+    ///
+    /// The added model's weights folder mounts where the engine reads models
+    /// and the checkpoint its catalog entry names is the one the server
+    /// loads. The mount stays writable: the engine converts a checkpoint in
+    /// place and keeps the compiled graphs beside it.
+    ///
+    /// # Arguments
+    ///
+    /// * `entry` — the added model the container runs.
+    /// * `config` — the loaded configuration.
+    ///
+    /// # Returns
+    ///
+    /// The specification of the container.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the folder of the weights is missing or the
+    /// configuration names no image.
+    pub fn for_local_model(
+        entry: &crate::registry::LocalModel,
+        config: &Config
+    ) -> AppResult<Self> {
+        let publish = PublishArgs::from_config(config)?;
+        let gpu = GpuArgs::engine_defaults();
+        let model_dir = entry.dir(config);
+        if !model_dir.exists() {
+            return Err(AppError::WeightsDirMissing {
+                path: model_dir.display().to_string()
+            });
+        }
+        let image = config.configured_image()?;
+        let mut env = Vec::new();
+        if let Some(ctx) = config.halogen_ctx {
+            env.push(("HALOGEN_CTX".to_string(), ctx.to_string()));
+        }
+        if let Some(checkpoint) = &entry.model.checkpoint {
+            env.push((
+                "HALOGEN_CHECKPOINT".to_string(),
+                format!("/models/{checkpoint}")
+            ));
+            if config.get_bool("HALOGEN_VISION_TOWER", "HALOGEN_VISION_TOWER", false)
+                && entry
+                    .model
+                    .files
+                    .iter()
+                    .any(|file| file.path.ends_with("vision.hgn"))
+            {
+                env.push(("HALOGEN_VISION_TOWER".to_string(), "1".to_string()));
+            }
+        }
+        Self::push_common_env(&mut env, config);
+        let npu_models = npu_models(config);
+        let npu_device = if npu_models.is_some() {
+            npu_device_for_container(config)
+        } else {
+            None
+        };
+        let (devices, npu_dir) = Self::npu_side(
+            &mut env,
+            npu_models.as_deref(),
+            npu_device.as_deref(),
+            config
+        );
+        Self::push_configured_env(&mut env, config);
+        let mut volumes = vec![VolumeSpec {
+            source:   model_dir,
+            target:   "/models".to_string(),
+            readonly: false
+        }];
+        if let Some(dir) = npu_dir {
+            Self::push_npu_mount(&mut volumes, &dir);
+        }
+        Self::push_host_path_mounts(config, &mut env, &mut volumes);
+        Ok(Self {
+            name: MAIN_CONTAINER.to_string(),
+            image,
+            gpu_args: gpu,
+            publish_args: publish,
+            env,
+            volumes,
+            devices,
+            extra_args: Vec::new(),
+            rm: true,
+            detach: false,
+            log_driver: None,
+            log_path: None
+        })
+    }
+
     /// Build the specification of the server without a big checkpoint.
     ///
     /// # Arguments

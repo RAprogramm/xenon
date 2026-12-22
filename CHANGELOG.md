@@ -6,6 +6,7 @@ All notable changes are generated from the commit history by `xenon dev changelo
 
 ### Added
 - the route tool — code mode over the fleet API
+- serve an added model with `model use`
 - install added models by name
 - add community models through the model catalog
 - stream the reply sentence by sentence to the speaker

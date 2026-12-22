@@ -18,7 +18,6 @@ use std::{
 
 use crate::{
     error::{AppError, AppResult},
-    registry::models::ModelKey,
     server::paths::log_dir,
     time::now_secs
 };
@@ -47,17 +46,17 @@ fn bypassed(value: Option<&str>) -> bool {
 /// Returns an error when the model recorded [`MAX_FAILURES`] failed starts
 /// inside [`WINDOW_SECS`]; the error names the count, the window, and the
 /// logs to read.
-pub fn guard(model: ModelKey) -> AppResult<()> {
+pub fn guard(model: &str) -> AppResult<()> {
     if bypassed(var("XENON_SKIP_CRASH_GUARD").ok().as_deref()) {
         return Ok(());
     }
     let path = guard_file();
     let now = now_secs();
-    let failures = recent_failures_at(&path, model.as_str(), now, WINDOW_SECS);
+    let failures = recent_failures_at(&path, model, now, WINDOW_SECS);
     if failures < MAX_FAILURES {
         return Ok(());
     }
-    let waited = remaining_secs_at(&path, model.as_str(), now, WINDOW_SECS);
+    let waited = remaining_secs_at(&path, model, now, WINDOW_SECS);
     Err(AppError::Generic {
         message: format!(
             "{model} failed {failures} starts in the last {} minutes; the guard holds for \
@@ -70,17 +69,17 @@ pub fn guard(model: ModelKey) -> AppResult<()> {
 }
 
 /// Record one failed start of the model.
-pub fn record_failure(model: ModelKey) {
+pub fn record_failure(model: &str) {
     let path = guard_file();
     let now = now_secs();
-    let _ = record_failure_at(&path, model.as_str(), now);
+    let _ = record_failure_at(&path, model, now);
 }
 
 /// Drop the model's failures after a start that answered.
-pub fn clear(model: ModelKey) {
+pub fn clear(model: &str) {
     let path = guard_file();
     let now = now_secs();
-    let _ = clear_at(&path, model.as_str(), now, WINDOW_SECS);
+    let _ = clear_at(&path, model, now, WINDOW_SECS);
 }
 
 /// Append one failure and prune the records older than the window.
