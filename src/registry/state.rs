@@ -215,6 +215,17 @@ pub fn running_model_name() -> AppResult<Option<String>> {
 
 /// The added model whose weights folder the main container mounts, when any.
 fn added_model_in_main() -> Option<String> {
+    running_added_model().map(|(key, _, _)| key)
+}
+
+/// The added model the main container runs: its key, its label, and the
+/// weights folder it mounts from.
+///
+/// The answer is the machine's own view of what the server serves: the
+/// mount source is the one fact only this machine knows, and it names the
+/// added model even when it shares a checkpoint filename with a stock one.
+#[must_use]
+pub fn running_added_model() -> Option<(String, String, std::path::PathBuf)> {
     let config = load_machine_settings()?;
     let source = crate::podman::container_mount_source(MAIN_CONTAINER, "/models")?;
     let source = source.trim_end_matches('/');
@@ -222,7 +233,13 @@ fn added_model_in_main() -> Option<String> {
         .ok()?
         .into_iter()
         .find(|entry| entry.dir(&config).to_string_lossy().trim_end_matches('/') == source)
-        .map(|entry| entry.model.key)
+        .map(|entry| {
+            (
+                entry.model.key.clone(),
+                entry.model.label.clone(),
+                entry.dir(&config)
+            )
+        })
 }
 
 /// Check if any model is running.

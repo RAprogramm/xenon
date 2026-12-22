@@ -115,8 +115,12 @@ impl StatusOutput {
                 ModelRowState::Ready => "ready · answers",
                 ModelRowState::Served => "served"
             };
+            let model_cell = match &row.source {
+                Some(source) => format!("{}\n{}", row.label, source),
+                None => row.label.clone()
+            };
             table.add_row(vec![
-                Cell::new(row.label).fg(Color::White),
+                Cell::new(model_cell).fg(Color::White),
                 Cell::new(state).fg(Color::Green),
                 size_cell(row.memory_bytes.map(crate::weights::gibibytes_f64)),
                 Cell::new(row.stop_command).fg(Color::DarkGrey),

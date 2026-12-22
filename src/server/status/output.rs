@@ -41,7 +41,9 @@ pub struct ModelRow {
     /// The memory the model takes, in bytes.
     pub memory_bytes: Option<u64>,
     /// The command that stops the model.
-    pub stop_command: String
+    pub stop_command: String,
+    /// The weights folder the model runs from, when it is an added model.
+    pub source:       Option<String>
 }
 
 /// Status output structure.
@@ -131,12 +133,19 @@ impl StatusOutput {
             } else {
                 "xenon model npu serve"
             };
+            let (id, label, source) = match crate::registry::running_added_model() {
+                Some((added_key, added_label, dir)) => {
+                    (added_key, added_label, Some(dir.display().to_string()))
+                }
+                None => (key.to_string(), key.label().to_string(), None)
+            };
             rows.push(ModelRow {
-                id:           key.to_string(),
-                label:        key.label().to_string(),
+                id,
+                label,
                 state:        ModelRowState::Ready,
                 memory_bytes: memory.engine.map(|kib| kib.saturating_mul(1024)),
-                stop_command: stop.to_string()
+                stop_command: stop.to_string(),
+                source
             });
         }
         for id in &self.npu_sidecars {
@@ -145,7 +154,8 @@ impl StatusOutput {
                 label:        id.clone(),
                 state:        ModelRowState::Served,
                 memory_bytes: model_size_bytes(id),
-                stop_command: format!("xenon model npu stop {id}")
+                stop_command: format!("xenon model npu stop {id}"),
+                source:       None
             });
         }
         rows

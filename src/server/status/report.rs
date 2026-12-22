@@ -256,7 +256,9 @@ struct ModelReport {
     /// The memory the model takes, in bytes.
     memory_bytes: Option<u64>,
     /// The command that stops the model.
-    stop_command: String
+    stop_command: String,
+    /// The weights folder the model runs from, when it is an added model.
+    source:       Option<String>
 }
 
 impl MachineReport {
@@ -365,7 +367,8 @@ fn model_reports(status: &StatusOutput) -> Vec<ModelReport> {
                 ModelRowState::Served => "served"
             },
             memory_bytes: row.memory_bytes,
-            stop_command: row.stop_command
+            stop_command: row.stop_command,
+            source:       row.source
         })
         .collect()
 }
