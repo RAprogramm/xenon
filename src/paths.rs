@@ -8,10 +8,7 @@ use std::{
     path::{Path, PathBuf}
 };
 
-use crate::{
-    cli::output::info, error::AppResult, registry::size::dir_size_recursive,
-    weights::gibibytes_f64
-};
+use crate::{error::AppResult, registry::size::dir_size_recursive};
 
 /// The folder Xenon's caches live in.
 #[must_use]
@@ -36,82 +33,104 @@ pub fn prompt_cache_dir(config: &crate::config::Config) -> PathBuf {
         .map_or_else(cache_dir, PathBuf::from)
 }
 
-/// Calculate the size of the prompt-cache directory in GiB.
-///
-/// # Returns
-///
-/// The size in GiB, or `0.0` if the directory does not exist.
-#[must_use]
-pub fn prompt_cache_size_gib(config: &crate::config::Config) -> f64 {
-    let dir = prompt_cache_dir(config);
-    if !dir.exists() {
-        return 0.0;
-    }
-    let bytes = dir_size_recursive(&dir);
-    gibibytes_f64(bytes)
-}
-
-/// Prune old prompt-cache subtrees that belong to configurations no longer in
-/// use.
-///
-/// The prompt cache keeps one subtree per configuration: the engine build,
-/// the weights file, the context size, and every setting that changes the
-/// saved bytes. This function removes subtrees older than the given days
-/// when the total cache size exceeds the budget.
+/// The bytes everything under `dir` holds.
 ///
 /// # Arguments
 ///
-/// * `config` — the loaded configuration for the cache directory and budget.
-/// * `older_than_days` — remove subtrees not accessed since this many days.
+/// * `dir` — the folder to measure.
+///
+/// # Returns
+///
+/// The apparent size of every file under `dir`, or `0` when the folder does
+/// not exist.
+#[must_use]
+pub fn folder_bytes(dir: &Path) -> u64 {
+    dir_size_recursive(dir)
+}
+
+/// What a prune deleted, and what the cache folder holds once it stops.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Pruned {
+    /// The bytes the prune deleted from the prompt cache.
+    pub freed_bytes:     u64,
+    /// The bytes the whole cache folder holds after the prune.
+    pub remaining_bytes: u64,
+    /// Whether the prune brought the cache folder under the budget.
+    pub under_budget:    bool,
+    /// The prompt-cache subtrees the prune deleted, oldest first.
+    pub removed:         Vec<PathBuf>
+}
+
+/// Delete the oldest prompt-cache subtrees until the whole cache folder sits
+/// under the budget, oldest first, stopping when nothing older remains.
+///
+/// The prompt cache keeps one subtree per configuration: the engine build,
+/// the weights file, the context size, and every setting that changes the
+/// saved bytes. The deletion set stops at the prompt-cache folder: the
+/// knowledge base and the upstream registry cache sit beside it under the
+/// same cache folder, and they are not the prompt cache's to remove. When
+/// the prompt-cache folder is the whole cache folder, the prune deletes
+/// nothing, so those files survive the setting that points the prompt cache
+/// at the cache folder itself.
+///
+/// # Arguments
+///
+/// * `cache` — the whole cache folder the budget weighs.
+/// * `prompt` — the prompt-cache folder whose subtrees the prune deletes.
+/// * `budget_bytes` — the budget the prune works toward.
 ///
 /// # Errors
 ///
-/// Returns an error when the directory cannot be read or a file cannot be
-/// removed.
-pub fn prune_prompt_cache(config: &crate::config::Config, older_than_days: u64) -> AppResult<()> {
-    let dir = prompt_cache_dir(config);
-    if !dir.exists() {
-        return Ok(());
+/// Returns an error when a subtree cannot be removed. A folder the prune
+/// cannot list is left alone, and the prune deletes nothing from it.
+pub fn prune_to_budget(cache: &Path, prompt: &Path, budget_bytes: u64) -> AppResult<Pruned> {
+    let total = folder_bytes(cache);
+    let pruned = Pruned {
+        freed_bytes:     0,
+        remaining_bytes: total,
+        under_budget:    total <= budget_bytes,
+        removed:         Vec::new()
+    };
+    if total <= budget_bytes || prompt == cache {
+        return Ok(pruned);
     }
-    let budget_bytes = config
-        .halogen_cache_disk_gib
-        .map_or(u64::MAX, |gib| gib * 1024 * 1024 * 1024);
-    let current_size = dir_size_recursive(&dir);
-    if current_size <= budget_bytes {
-        return Ok(());
-    }
-    let cutoff = std::time::SystemTime::now()
-        .checked_sub(std::time::Duration::from_secs(
-            older_than_days * 24 * 60 * 60
-        ))
-        .unwrap_or(std::time::UNIX_EPOCH);
-    let mut removed = 0u64;
-    if let Ok(entries) = read_dir(&dir) {
-        for entry in entries.flatten() {
-            let removed_entry = entry.metadata().and_then(|m| {
-                if !m.is_dir() {
-                    return Err(std::io::Error::other("not a dir"));
-                }
-                let accessed = m.accessed()?;
-                if accessed >= cutoff {
-                    return Err(std::io::Error::other("not old"));
-                }
-                let size = dir_size_recursive(&entry.path());
-                remove_dir_all(entry.path())?;
-                Ok(size)
-            });
-            if let Ok(size) = removed_entry {
-                removed += size;
-            }
+    let mut freed = 0u64;
+    let mut removed = Vec::new();
+    for path in oldest_first(prompt) {
+        if total.saturating_sub(freed) <= budget_bytes {
+            break;
         }
+        let size = dir_size_recursive(&path);
+        remove_dir_all(&path)?;
+        freed += size;
+        removed.push(path);
     }
-    if removed > 0 {
-        info(&format!(
-            "Pruned {:.2} GiB of old prompt-cache subtrees",
-            crate::weights::gibibytes_f64(removed)
-        ));
-    }
-    Ok(())
+    let remaining_bytes = folder_bytes(cache);
+    Ok(Pruned {
+        freed_bytes: freed,
+        remaining_bytes,
+        under_budget: remaining_bytes <= budget_bytes,
+        removed
+    })
+}
+
+/// The directories under `prompt`, oldest first by their last write.
+fn oldest_first(prompt: &Path) -> Vec<PathBuf> {
+    let mut subtrees: Vec<(std::time::SystemTime, PathBuf)> = read_dir(prompt)
+        .into_iter()
+        .flatten()
+        .flatten()
+        .filter_map(|entry| {
+            let metadata = entry.metadata().ok()?;
+            if !metadata.is_dir() {
+                return None;
+            }
+            let written = metadata.modified().unwrap_or(std::time::UNIX_EPOCH);
+            Some((written, entry.path()))
+        })
+        .collect();
+    subtrees.sort_by_key(|(written, _)| *written);
+    subtrees.into_iter().map(|(_, path)| path).collect()
 }
 
 /// Write `content` to `path` atomically: through a uniquely named temporary
@@ -216,6 +235,173 @@ mod tests {
         write_private_atomic(&path, "LAST_MODEL=qwen3.8\n").expect("private write");
         let mode = metadata(&path).expect("metadata").permissions().mode() & 0o777;
         assert_eq!(mode, 0o600);
+    }
+
+    /// The bytes in one mebibyte.
+    const MIB: u64 = 1024 * 1024;
+
+    /// The seconds in one day.
+    const DAY: u64 = 24 * 60 * 60;
+
+    /// A fixture tree inside one temporary folder: the cache folder holds
+    /// the prompt cache, the knowledge base, and the upstream registry cache
+    /// the prune must not touch.
+    struct Fixture {
+        root:      tempfile::TempDir,
+        cache:     PathBuf,
+        prompt:    PathBuf,
+        knowledge: PathBuf
+    }
+
+    impl Fixture {
+        /// Build the tree and fill it: the prompt cache holds three subtrees
+        /// of eight mebibytes each, aged one, ten, and thirty days, and the
+        /// knowledge base beside them holds eight mebibytes.
+        fn full() -> Self {
+            let root = tempfile::Builder::new()
+                .prefix("xenon-cache-")
+                .tempdir()
+                .expect("the fixture folder");
+            let cache = root.path().join("xenon");
+            let prompt = cache.join("prompt-cache");
+            let knowledge = cache.join("knowledge");
+            std::fs::create_dir_all(&prompt).expect("the prompt cache");
+            std::fs::create_dir_all(&knowledge).expect("the knowledge base");
+            for (name, days) in [("fresh", 1), ("week", 10), ("month", 30)] {
+                fill(&prompt.join(name), 8 * MIB, days);
+            }
+            fill(&knowledge.join("documents"), 8 * MIB, 100);
+            std::fs::write(cache.join("upstream-registry.json"), "{}")
+                .expect("the registry cache");
+            Self {
+                root,
+                cache,
+                prompt,
+                knowledge
+            }
+        }
+
+        /// The bytes the prompt cache holds.
+        fn prompt_bytes(&self) -> u64 {
+            folder_bytes(&self.prompt)
+        }
+
+        /// The bytes the whole cache folder holds.
+        fn cache_bytes(&self) -> u64 {
+            folder_bytes(&self.cache)
+        }
+    }
+
+    /// Create `path` holding `bytes`, last written `days` ago.
+    fn fill(path: &Path, bytes: u64, days: u64) {
+        std::fs::create_dir_all(path).expect("the subtree");
+        let leaf = path.join("block.bin");
+        let file = std::fs::File::create(&leaf).expect("the block");
+        file.set_len(bytes).expect("the size");
+        age(&leaf, days);
+        age(path, days);
+    }
+
+    /// Set the last write and last read of `path` to `days` ago.
+    fn age(path: &Path, days: u64) {
+        let stamp = std::time::SystemTime::now()
+            .checked_sub(std::time::Duration::from_secs(days * DAY))
+            .expect("the stamp");
+        let times = std::fs::FileTimes::new()
+            .set_accessed(stamp)
+            .set_modified(stamp);
+        std::fs::File::open(path)
+            .and_then(|file| file.set_times(times))
+            .expect("the age");
+    }
+
+    #[test]
+    fn the_size_reader_measures_everything_under_the_folder() {
+        let dir = tempfile::tempdir().expect("the fixture folder");
+        let deep = dir.path().join("a").join("b");
+        std::fs::create_dir_all(&deep).expect("the folders");
+        std::fs::write(dir.path().join("one.bin"), [0u8; 1024]).expect("the file");
+        std::fs::write(deep.join("two.bin"), [0u8; 2048]).expect("the file");
+        assert_eq!(folder_bytes(dir.path()), 3072);
+        assert_eq!(folder_bytes(&dir.path().join("missing")), 0);
+    }
+
+    #[test]
+    fn the_fixture_tree_sits_inside_the_temporary_folder() {
+        let fixture = Fixture::full();
+        assert!(fixture.cache.starts_with(fixture.root.path()));
+        assert!(fixture.prompt.starts_with(fixture.root.path()));
+        assert!(fixture.knowledge.starts_with(fixture.root.path()));
+    }
+
+    #[test]
+    fn the_prune_deletes_the_oldest_subtree_first() {
+        let fixture = Fixture::full();
+        let total = fixture.cache_bytes();
+        let budget = total - 16 * MIB;
+        let pruned = prune_to_budget(&fixture.cache, &fixture.prompt, budget).expect("the prune");
+        assert_eq!(
+            pruned
+                .removed
+                .iter()
+                .map(|path| path.file_name().expect("the name"))
+                .collect::<Vec<_>>(),
+            vec![std::ffi::OsStr::new("month"), std::ffi::OsStr::new("week")]
+        );
+        assert_eq!(pruned.freed_bytes, 16 * MIB);
+        assert!(
+            fixture.prompt.join("fresh").is_dir(),
+            "the newest subtree stays"
+        );
+        assert_eq!(pruned.remaining_bytes, fixture.cache_bytes());
+    }
+
+    #[test]
+    fn the_prune_stops_under_the_budget() {
+        let fixture = Fixture::full();
+        let budget = fixture.cache_bytes() - 8 * MIB;
+        let pruned = prune_to_budget(&fixture.cache, &fixture.prompt, budget).expect("the prune");
+        assert!(pruned.under_budget, "{} > {budget}", pruned.remaining_bytes);
+        assert_eq!(pruned.remaining_bytes, budget);
+        assert_eq!(pruned.removed.len(), 1, "one deletion is enough");
+        assert!(fixture.prompt.join("week").is_dir());
+        assert!(fixture.prompt.join("fresh").is_dir());
+    }
+
+    #[test]
+    fn the_prune_reports_the_figures_when_it_cannot_get_under() {
+        let fixture = Fixture::full();
+        let prompt = fixture.prompt_bytes();
+        let pruned = prune_to_budget(&fixture.cache, &fixture.prompt, 0).expect("the prune");
+        assert!(!pruned.under_budget);
+        assert_eq!(pruned.removed.len(), 3, "every prompt-cache subtree goes");
+        assert_eq!(pruned.freed_bytes, prompt);
+        assert_eq!(pruned.remaining_bytes, fixture.cache_bytes());
+        assert!(pruned.remaining_bytes > 0);
+    }
+
+    #[test]
+    fn the_prune_never_touches_a_sibling_of_the_prompt_cache() {
+        let fixture = Fixture::full();
+        let knowledge_bytes = folder_bytes(&fixture.knowledge);
+        let registry = fixture.cache.join("upstream-registry.json");
+        let pruned = prune_to_budget(&fixture.cache, &fixture.prompt, 0).expect("the prune");
+        assert!(fixture.knowledge.is_dir(), "the knowledge base survives");
+        assert!(!pruned.removed.contains(&fixture.knowledge));
+        assert_eq!(folder_bytes(&fixture.knowledge), knowledge_bytes);
+        assert!(registry.is_file(), "the upstream registry cache survives");
+    }
+
+    #[test]
+    fn the_prune_deletes_nothing_when_the_prompt_cache_is_the_whole_folder() {
+        let fixture = Fixture::full();
+        let pruned =
+            prune_to_budget(&fixture.cache, &fixture.cache, 0).expect("the prune deletes nothing");
+        assert!(pruned.removed.is_empty(), "{:?}", pruned.removed);
+        assert_eq!(pruned.freed_bytes, 0);
+        assert!(fixture.knowledge.is_dir());
+        assert!(fixture.prompt.join("month").is_dir());
+        assert!(!pruned.under_budget);
     }
 
     #[test]

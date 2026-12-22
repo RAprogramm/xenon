@@ -492,39 +492,108 @@ pub async fn upgrade(
     Ok(())
 }
 
-/// Check the prompt-cache directory against the budget and prune if needed.
+/// Check the whole cache folder against the budget and prune if needed.
 ///
-/// The configuration's `HALOGEN_CACHE_DISK_GIB` sets the budget. When the
-/// cache exceeds it, old subtrees (older than 30 days) are removed and a
-/// hint is shown suggesting `HALOGEN_CACHE_PRUNE_OLD=1` to auto-prune on
-/// future upgrades.
+/// The configuration's `HALOGEN_CACHE_DISK_GIB` sets the budget, and the
+/// budget weighs everything under the cache folder: the prompt cache, the
+/// knowledge base, and the upstream registry cache. When the folder crosses
+/// the budget and `HALOGEN_CACHE_PRUNE_OLD` is on, the oldest
+/// prompt-cache subtrees go first until the folder sits under the budget.
+/// With the setting off, the hint names it instead.
 fn check_cache_budget(config: &Config) -> AppResult<()> {
     use crate::cli::output::{hint, info, warn};
-    let dir = paths::prompt_cache_dir(config);
-    if !dir.exists() {
-        return Ok(());
-    }
-    let budget_gib = config.halogen_cache_disk_gib;
-    let Some(budget) = budget_gib else {
+    let Some(budget) = config.halogen_cache_disk_gib else {
         return Ok(());
     };
-    let current_gib = paths::prompt_cache_size_gib(config);
-    let budget_f64 = f64::from(u32::try_from(budget).unwrap_or(u32::MAX));
-    if current_gib <= budget_f64 {
+    let cache = paths::cache_dir();
+    let prompt = paths::prompt_cache_dir(config);
+    if !cache.exists() {
+        return Ok(());
+    }
+    let budget_bytes = budget.saturating_mul(1024 * 1024 * 1024);
+    let used = paths::folder_bytes(&cache);
+    if used <= budget_bytes {
         return Ok(());
     }
     warn(&format!(
-        "The prompt cache ({current_gib:.2} GiB) exceeds the budget ({budget} GiB)"
+        "The cache folder {} holds {}, over the {} GiB budget. The prompt cache holds {} of it.",
+        cache.display(),
+        gib_of(used),
+        budget,
+        gib_of(paths::folder_bytes(&prompt))
     ));
-    if config.halogen_cache_prune_old == Some(true) {
-        info("Auto-pruning old subtrees (HALOGEN_CACHE_PRUNE_OLD=1)...");
-        paths::prune_prompt_cache(config, 30)?;
-    } else {
-        hint(
-            "Set HALOGEN_CACHE_PRUNE_OLD=1 to auto-prune on upgrade, or run `xenon preset check` to see the budget"
-        );
+    if config.halogen_cache_prune_old != Some(true) {
+        hint(&format!(
+            "Set HALOGEN_CACHE_PRUNE_OLD=1 to delete the old prompt cache on upgrade, or delete {} yourself.",
+            prompt.display()
+        ));
+        return Ok(());
+    }
+    let pruned = paths::prune_to_budget(&cache, &prompt, budget_bytes)?;
+    if pruned.removed.is_empty() {
+        warn(&format!(
+            "The prompt cache holds {} and nothing older is left to delete. Raise HALOGEN_CACHE_DISK_GIB or delete {}.",
+            gib_of(pruned.remaining_bytes),
+            prompt.display()
+        ));
+        return Ok(());
+    }
+    info(&format!(
+        "Deleted {} of prompt cache, the oldest subtrees first. The cache folder holds {}.",
+        gib_of(pruned.freed_bytes),
+        gib_of(pruned.remaining_bytes)
+    ));
+    if !pruned.under_budget {
+        warn(&format!(
+            "The cache folder still holds {}, over the {} GiB budget. {} holds the rest.",
+            gib_of(pruned.remaining_bytes),
+            budget,
+            holders_of(&cache, &prompt)
+        ));
     }
     Ok(())
+}
+
+/// The size as the reader reads it: gibibytes when large, mebibytes or
+/// kibibytes when small.
+fn gib_of(bytes: u64) -> String {
+    const GIB: u64 = 1024 * 1024 * 1024;
+    const MIB: u64 = 1024 * 1024;
+    if bytes >= GIB {
+        format!("{} GiB", bytes / GIB)
+    } else if bytes >= MIB {
+        format!("{} MiB", bytes / MIB)
+    } else {
+        format!("{} KiB", bytes / 1024)
+    }
+}
+
+/// What the cache folder holds beside the prompt cache, largest first, as
+/// `name size` pairs the reader can act on.
+fn holders_of(cache: &std::path::Path, prompt: &std::path::Path) -> String {
+    let mut holders: Vec<(u64, String)> = std::fs::read_dir(cache)
+        .into_iter()
+        .flatten()
+        .flatten()
+        .filter(|entry| entry.path() != prompt)
+        .filter_map(|entry| {
+            let metadata = entry.metadata().ok()?;
+            let bytes = if metadata.is_dir() {
+                paths::folder_bytes(&entry.path())
+            } else {
+                metadata.len()
+            };
+            Some((bytes, entry.file_name().to_string_lossy().into_owned()))
+        })
+        .map(|(bytes, name)| (bytes, format!("{name} {}", gib_of(bytes))))
+        .collect();
+    holders.sort_by_key(|(bytes, _)| std::cmp::Reverse(*bytes));
+    holders
+        .into_iter()
+        .take(3)
+        .map(|(_, pair)| pair)
+        .collect::<Vec<_>>()
+        .join(", ")
 }
 
 fn print_plan(

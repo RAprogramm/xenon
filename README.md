@@ -87,7 +87,7 @@ xenon config set HALOGEN_CACHE_DIR ~/models/halogen/cache   # on
 xenon config set HALOGEN_CACHE_DIR ""                       # off — RAM only
 ```
 
-The directory mounts into the container (`/cache`); about 27 KiB per token of context (0.9 GB at 32k), bounded by `HALOGEN_CACHE_DISK_GIB` (64). It applies on the next start; the directory must sit on a real filesystem, not a tmpfs.
+The directory mounts into the container (`/cache`); about 27 KiB per token of context (0.9 GB at 32k). `HALOGEN_CACHE_DISK_GIB` (64) bounds the whole cache folder — the prompt cache, the knowledge base, and the upstream registry cache — and `xenon upgrade` checks it after a successful upgrade. When the folder is over the budget and `HALOGEN_CACHE_PRUNE_OLD=1` is set, the upgrade deletes the oldest prompt-cache subtrees first until the folder sits under the budget. The knowledge base and the registry cache are never deleted. The directory applies on the next start; it must sit on a real filesystem, not a tmpfs.
 
 ### Updating
 
