@@ -23,7 +23,9 @@ pub use npu_serve::{serve_npu, start_server_only};
 pub use paths::{
     log_dir, new_log_file, trim_kept_recordings, trim_run_logs, voice_kept_dir, widget_dir
 };
-pub use preflight::{check_npu_weights, check_start_preflight};
+pub use preflight::{
+    added_resident, check_npu_weights, check_serve_floor, check_start_preflight, stock_resident
+};
 pub use probe::{WaitEnded, ready_timeout, server_answers, setup_running, wait_until_answers};
 pub use run::{RunOptions, check_machine, run_model};
 pub use search::search_down;

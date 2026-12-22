@@ -16,7 +16,13 @@ use std::{
 };
 
 use crate::{
-    config::Config, integrations::claude::settings_point_at_server, weights::gibibytes_f64
+    config::Config,
+    integrations::claude::settings_point_at_server,
+    model_catalog::info,
+    registry::npu::{model_size_gib, npu_models},
+    server::{last_used_model, last_used_name},
+    system::machine::memory,
+    weights::gibibytes_f64
 };
 
 /// How a check turned out.
@@ -87,6 +93,7 @@ pub fn run(config: Option<&Config>) -> Vec<Check> {
         check_iommu(),
         check_npu(config),
         check_fabric_clock(config),
+        check_host_floor(config),
         check_alias(),
     ]
 }
@@ -373,6 +380,219 @@ fn check_fabric_clock(config: Option<&Config>) -> Check {
     }
 }
 
+/// The host-memory floor the server keeps free when the configuration names
+/// none: the upstream default of `HALOGEN_NPU_HOST_FLOOR_GIB`.
+const HOST_FLOOR_DEFAULT_GIB: u64 = 4;
+
+/// The host-memory floor the configuration names, in gibibytes.
+#[must_use]
+pub fn floor_gib(config: &Config) -> f64 {
+    let floor = config
+        .halogen_npu_host_floor_gib
+        .unwrap_or(HOST_FLOOR_DEFAULT_GIB);
+    f64::from(u32::try_from(floor).unwrap_or(u32::MAX))
+}
+
+/// One model the host-memory floor weighs.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Resident {
+    /// The name the refusal carries.
+    pub name: String,
+    /// The host memory the model takes once in use, in GiB.
+    pub gib:  f64
+}
+
+/// The figures of a serve that crosses the host-memory floor.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Overrun {
+    /// The models that cross the line, in load order.
+    pub crosses:    Vec<Resident>,
+    /// The host memory the models that would load take, in GiB.
+    pub needed_gib: f64,
+    /// The host memory free when the serve is weighed, in GiB.
+    pub free_gib:   f64,
+    /// The floor the server keeps free, in GiB.
+    pub floor_gib:  f64
+}
+
+impl Overrun {
+    /// The refusal, one line per figure.
+    #[must_use]
+    pub fn refusal(&self) -> String {
+        let crosses = self
+            .crosses
+            .iter()
+            .map(|item| format!("{} ({:.1} GiB)", item.name, item.gib))
+            .collect::<Vec<String>>()
+            .join(", ");
+        format!(
+            "The serve is refused: the models that would load cross the host-memory floor.\n\
+             Needed: ~{:.1} GiB of host memory.\n\
+             Free: {:.1} GiB of host memory.\n\
+             Floor: {:.0} GiB the server keeps free — past the floor a request answers 503 host_memory.\n\
+             The models that cross: {crosses}.\n\
+             Name fewer models: xenon config set HALOGEN_NPU_MODELS <names>.",
+            self.needed_gib, self.free_gib, self.floor_gib
+        )
+    }
+}
+
+/// Weigh the models a serve loads against the host memory the floor reserves.
+///
+/// The models load in order and each takes its share of host memory. The
+/// serve crosses the line when the free memory minus the loaded share drops
+/// under the floor: the server then answers 503 `host_memory` instead of the
+/// host running out of memory. The models from the first crossing on are the
+/// ones that cross.
+///
+/// # Arguments
+///
+/// * `items` — the models that would load, in load order.
+/// * `floor_gib` — the host memory the floor reserves, in GiB.
+/// * `free_gib` — the host memory free now, in GiB.
+///
+/// # Returns
+///
+/// `None` when the set fits: the free memory keeps the floor after every
+/// load. `Some` with the figures when the serve crosses.
+#[must_use]
+pub fn floor_overrun(items: &[Resident], floor_gib: f64, free_gib: f64) -> Option<Overrun> {
+    if items.is_empty() {
+        return None;
+    }
+    let needed_gib: f64 = items.iter().map(|item| item.gib).sum();
+    if free_gib - needed_gib >= floor_gib {
+        return None;
+    }
+    let mut taken = 0.0;
+    let crosses = items
+        .iter()
+        .filter_map(|item| {
+            taken += item.gib;
+            (free_gib - taken < floor_gib).then(|| Resident {
+                name: item.name.clone(),
+                gib:  item.gib
+            })
+        })
+        .collect();
+    Some(Overrun {
+        crosses,
+        needed_gib,
+        free_gib,
+        floor_gib
+    })
+}
+
+/// The models a serve loads: the big model and the NPU set the
+/// configuration names.
+///
+/// The floor weighs the set only when the configuration names NPU models:
+/// the NPU engine runs on them. A name the catalog does not know
+/// contributes the size its files take on disk.
+#[must_use]
+pub fn resident_set(config: &Config, main: Option<Resident>) -> Vec<Resident> {
+    let Some(named) = npu_models(config) else {
+        return Vec::new();
+    };
+    let mut items = main.into_iter().collect::<Vec<Resident>>();
+    for name in named
+        .split(',')
+        .map(str::trim)
+        .filter(|name| !name.is_empty())
+    {
+        let Some(gib) = info(name)
+            .map(|entry| entry.gib)
+            .or_else(|| model_size_gib(name))
+        else {
+            continue;
+        };
+        items.push(Resident {
+            name: (*name).to_string(),
+            gib
+        });
+    }
+    items
+}
+
+/// The big model the machine records as its own, weighed from the catalogs.
+///
+/// The record names a registry key or an added model: the stock one weighs
+/// what its catalog page says, the added one the weights it publishes.
+#[must_use]
+fn recorded_resident() -> Option<Resident> {
+    if let Some(key) = last_used_model() {
+        return info(key.as_str()).map(|entry| Resident {
+            name: entry.name.to_string(),
+            gib:  entry.gib
+        });
+    }
+    let name = last_used_name()?;
+    let entry = crate::registry::local::load()
+        .ok()?
+        .into_iter()
+        .find(|local| local.model.key == name)?;
+    Some(Resident {
+        name: entry.model.key.clone(),
+        gib:  gibibytes_f64(entry.model.total_bytes())
+    })
+}
+
+/// The host-memory floor: the models that would load must keep it free.
+///
+/// The big model is the one the machine records as its own — the model the
+/// next `xenon use` without a name loads — resolved through the catalogs.
+fn check_host_floor(config: Option<&Config>) -> Check {
+    let Some(config) = config else {
+        return Check::ok(
+            "Host floor",
+            "no settings loaded — the floor is not weighed"
+        );
+    };
+    if config.halogen_npu_host_floor_gib == Some(0) {
+        return Check::ok(
+            "Host floor",
+            "the floor is off: HALOGEN_NPU_HOST_FLOOR_GIB is 0"
+        );
+    }
+    if npu_models(config).is_none() {
+        return Check::ok(
+            "Host floor",
+            "no NPU models named — the floor does not apply"
+        );
+    }
+    let free = gibibytes_f64(memory().available);
+    if free <= 0.0 {
+        return Check::warn("Host floor", "the host memory does not read");
+    }
+    let floor = floor_gib(config);
+    let items = resident_set(config, recorded_resident());
+    match floor_overrun(&items, floor, free) {
+        None => Check::ok(
+            "Host floor",
+            format!(
+                "~{:.1} GiB of models against {:.1} GiB free — the floor keeps {floor:.0} GiB",
+                items.iter().map(|item| item.gib).sum::<f64>(),
+                free
+            )
+        ),
+        Some(overrun) => Check::fail(
+            "Host floor",
+            format!(
+                "the models that would load cross the floor — needed ~{:.1} GiB, {:.1} GiB free, floor {:.0} GiB: {} cross",
+                overrun.needed_gib,
+                overrun.free_gib,
+                overrun.floor_gib,
+                overrun
+                    .crosses
+                    .iter()
+                    .map(|item| item.name.as_str())
+                    .collect::<Vec<_>>()
+                    .join(", ")
+            )
+        )
+    }
+}
+
 /// The client settings: the alias the tools name, and where it points.
 fn check_alias() -> Check {
     if settings_point_at_server() {
@@ -391,6 +611,54 @@ fn check_alias() -> Check {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn resident(name: &str, gib: f64) -> Resident {
+        Resident {
+            name: name.to_string(),
+            gib
+        }
+    }
+
+    #[test]
+    fn the_over_budget_serve_is_refused_with_names_and_figures() {
+        let items = vec![
+            resident("main", 10.0),
+            resident("first", 10.0),
+            resident("second", 10.0),
+        ];
+        let overrun = floor_overrun(&items, 4.0, 20.0).expect("the set crosses");
+        assert_eq!(overrun.needed_gib, 30.0);
+        assert_eq!(overrun.free_gib, 20.0);
+        assert_eq!(overrun.floor_gib, 4.0);
+        let crosses: Vec<&str> = overrun
+            .crosses
+            .iter()
+            .map(|item| item.name.as_str())
+            .collect();
+        assert_eq!(crosses, ["first", "second"]);
+        let refusal = overrun.refusal();
+        assert!(refusal.contains("first (10.0 GiB)"));
+        assert!(refusal.contains("second (10.0 GiB)"));
+        assert!(refusal.contains("Needed: ~30.0 GiB"));
+        assert!(refusal.contains("Free: 20.0 GiB"));
+        assert!(refusal.contains("Floor: 4 GiB"));
+        assert!(refusal.contains("503 host_memory"));
+        assert!(refusal.contains("xenon config set HALOGEN_NPU_MODELS"));
+    }
+
+    #[test]
+    fn the_under_budget_serve_proceeds() {
+        let items = vec![resident("main", 10.0), resident("small", 10.0)];
+        assert!(floor_overrun(&items, 4.0, 100.0).is_none());
+        // The boundary: the free memory keeps exactly the floor after the load.
+        assert!(floor_overrun(&items, 4.0, 24.0).is_none());
+        assert!(floor_overrun(&items, 4.0, 23.5).is_some());
+    }
+
+    #[test]
+    fn an_empty_set_never_crosses() {
+        assert!(floor_overrun(&[], 4.0, 0.5).is_none());
+    }
 
     #[test]
     fn the_release_parses_with_a_suffix() {

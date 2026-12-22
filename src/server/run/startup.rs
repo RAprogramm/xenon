@@ -23,10 +23,10 @@ use crate::{
         npu::{npu_device_for_container, npu_models}
     },
     server::{
-        check_npu_weights, check_start_preflight, container_exists, container_running, log_dir,
-        new_log_file, ready_timeout, server_without_checkpoint, spawn_search_when_up,
-        status::server_status, stop_all_model_containers, stop_model, trim_run_logs,
-        wait_until_answers
+        check_npu_weights, check_serve_floor, check_start_preflight, container_exists,
+        container_running, log_dir, new_log_file, ready_timeout, server_without_checkpoint,
+        spawn_search_when_up, status::server_status, stock_resident, stop_all_model_containers,
+        stop_model, trim_run_logs, wait_until_answers
     },
     system::{check::enforce, machine::detect},
     weights::{
@@ -221,6 +221,9 @@ pub async fn run_model(config: &Config, options: RunOptions) -> AppResult<()> {
             )
         });
     }
+    if let Some(main) = stock_resident(options.model) {
+        check_serve_floor(config, main)?;
+    }
     let npu_models = npu_models(config);
     let (spec, log_file) = prepare_container(config, kv8_on, npu_models.as_deref())?;
     pull_image_if_missing(
@@ -296,6 +299,9 @@ fn run_registry_model(config: &Config, options: &RunOptions) -> AppResult<()> {
     stop_all_model_containers()?;
     if let Err(e) = container_rm(&container_name) {
         eprintln!("warning: failed to remove container {container_name}: {e}");
+    }
+    if let Some(main) = stock_resident(options.model) {
+        check_serve_floor(config, main)?;
     }
     let spec = ContainerSpec::for_registry_model(options.model, config)?;
     pull_image_if_missing(

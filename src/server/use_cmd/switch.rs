@@ -18,10 +18,10 @@ use crate::{
     podman::{pull_image_if_missing, run_container_command},
     registry::{LocalModel, model_dir, model_state, models::ModelKey},
     server::{
-        RunOptions, check_machine, container_running, crash_guard::guard, last_used_name, log_dir,
-        model_stop_name, new_log_file, run_model, running_model_key, running_model_name,
-        server_answers, server_without_checkpoint, set_last_used_model, set_last_used_name,
-        spawn_search_when_up, stop_model, trim_run_logs
+        RunOptions, added_resident, check_machine, check_serve_floor, container_running,
+        crash_guard::guard, last_used_name, log_dir, model_stop_name, new_log_file, run_model,
+        running_model_key, running_model_name, server_answers, server_without_checkpoint,
+        set_last_used_model, set_last_used_name, spawn_search_when_up, stop_model, trim_run_logs
     }
 };
 
@@ -189,6 +189,7 @@ async fn start_added(config: &Config, entry: &LocalModel, options: &UseOptions) 
             )
         });
     }
+    check_serve_floor(config, added_resident(entry))?;
     if options.detach {
         let started = run_added(config, entry);
         if started.is_ok() {

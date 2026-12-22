@@ -9,9 +9,15 @@ use crate::{
     config::Config,
     error::{AppError, AppResult},
     registry::{
+        LocalModel,
         models::ModelKey,
         npu::{host_memory_gib, npu_dir, npu_models}
-    }
+    },
+    system::{
+        doctor::{Resident, floor_gib, floor_overrun, resident_set},
+        machine::memory
+    },
+    weights::gibibytes_f64
 };
 
 /// Pre-flight check before starting a model.
@@ -35,6 +41,65 @@ pub fn check_start_preflight(model: ModelKey) -> AppResult<()> {
         });
     }
     Ok(())
+}
+
+/// Refuse a serve whose models cross the host-memory floor.
+///
+/// The NPU models live in host memory the server reads from, and the server
+/// answers 503 `host_memory` past the floor. The doctor reports the same
+/// figures; the serve consults the check before the container starts. The
+/// floor weighs nothing when the configuration names no NPU models, sets
+/// the floor to 0, or the host memory does not read.
+///
+/// # Arguments
+///
+/// * `config` — the configuration the serve runs with.
+/// * `main` — the big model the serve loads.
+///
+/// # Errors
+///
+/// Returns an error when the models that would load cross the floor: the
+/// refusal names each model that crosses and the figures.
+pub fn check_serve_floor(config: &Config, main: Resident) -> AppResult<()> {
+    if var("XENON_SKIP_PREFLIGHT").unwrap_or_default() == "1" {
+        return Ok(());
+    }
+    if config.halogen_npu_host_floor_gib == Some(0) {
+        return Ok(());
+    }
+    let items = resident_set(config, Some(main));
+    if items.is_empty() {
+        return Ok(());
+    }
+    let floor = floor_gib(config);
+    let free = gibibytes_f64(memory().available);
+    if free <= 0.0 {
+        return Ok(());
+    }
+    if let Some(overrun) = floor_overrun(&items, floor, free) {
+        return Err(AppError::Generic {
+            message: overrun.refusal()
+        });
+    }
+    Ok(())
+}
+
+/// The big model of a stock serve, from its catalog page.
+#[must_use]
+pub fn stock_resident(model: ModelKey) -> Option<Resident> {
+    crate::model_catalog::info(model.as_str()).map(|entry| Resident {
+        name: model.as_str().to_string(),
+        gib:  entry.gib
+    })
+}
+
+/// The big model of an added serve: the weights the repository publishes.
+#[must_use]
+pub fn added_resident(entry: &LocalModel) -> Resident {
+    Resident {
+        name: entry.model.key.clone(),
+        gib:  gibibytes_f64(entry.model.total_bytes())
+    }
 }
 
 /// The NPU models the start names sit on the disk before the engine looks.
