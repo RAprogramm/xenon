@@ -520,10 +520,10 @@ fn analyst_task(entries: &[UpstreamEntry]) -> String {
         .iter()
         .map(|entry| {
             format!(
-                "- {} — {:.1} GiB — {}",
-                entry.name,
-                entry.gib,
-                if entry.known { "known" } else { "NEW" }
+                "- {name} — {gib:.1} GiB — {status}",
+                name = entry.name,
+                gib = entry.gib,
+                status = if entry.known { "known" } else { "NEW" }
             )
         })
         .collect();
@@ -531,10 +531,10 @@ fn analyst_task(entries: &[UpstreamEntry]) -> String {
         .iter()
         .map(|entry| {
             format!(
-                "- {} ({}): {}",
-                entry.model,
-                entry.task_name(),
-                entry.description
+                "- {model} ({task}): {description}",
+                model = entry.model,
+                task = entry.task_name(),
+                description = entry.description
             )
         })
         .collect();

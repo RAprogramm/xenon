@@ -225,7 +225,7 @@ pub fn run(check: bool) -> AppResult<bool> {
         if current == wanted {
             continue;
         }
-        drifted.push(format!("{}: {} -> {}", source.file, current, wanted));
+        drifted.push(format!("{file}: {current} -> {wanted}", file = source.file));
         if !check {
             let content = read_to_string(&path)?;
             write(&path, set_description(&content, &wanted)?)?;

@@ -5,10 +5,12 @@
 
 use std::fs::{read_dir, read_to_string};
 
-use crate::system::machine::card_dirs;
+use crate::{
+    cli::output::{field, scheme},
+    system::machine::card_dirs
+};
 /// Report the firmware the NPU needs.
 pub fn print_firmware() {
-    use crate::cli::output::{field, scheme};
     let colors = scheme();
     let firmware_dir = "/lib/firmware/amdnpu";
     if !std::path::Path::new(firmware_dir).exists() {
@@ -115,7 +117,7 @@ pub fn fabric_clock_top() -> Option<FclkLevel> {
 pub fn print_fabric_clock(top: Option<FclkLevel>) {
     let perf = first_card_sysfs_file("power_dpm_force_performance_level")
         .map(|text| text.trim().to_string());
-    let colors = crate::cli::output::scheme();
+    let colors = scheme();
     let fabric_status = top.map_or_else(
         || colors.colorize("red", "no control under /sys/class/drm"),
         |top| {
@@ -135,7 +137,7 @@ pub fn print_fabric_clock(top: Option<FclkLevel>) {
             }
         },
     );
-    crate::cli::output::field("Fabric clock", &fabric_status);
+    field("Fabric clock", &fabric_status);
 }
 
 #[cfg(test)]

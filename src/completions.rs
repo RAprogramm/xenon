@@ -11,7 +11,8 @@
 use std::{
     env::var,
     ffi::OsStr,
-    fs::{create_dir_all, read_to_string}
+    fs::{create_dir_all, read_to_string},
+    io::stdout
 };
 
 use clap_complete::{
@@ -56,7 +57,7 @@ const COMPLETE_VAR: &str = "COMPLETE";
 /// Returns an error when the shell name is unknown or the script cannot be
 /// written.
 pub fn print(shell: &str) -> AppResult<()> {
-    let mut stdout = std::io::stdout();
+    let mut stdout = stdout();
     write_script(shell, &mut stdout)
 }
 

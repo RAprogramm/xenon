@@ -39,7 +39,12 @@ pub async fn probe_npu_models(config: &Config) -> AppResult<()> {
         .collect();
     println!("NPU — what the accelerator answers");
     println!();
-    println!("  {:<26} {:<26} {:>9}  answer", "MODEL", "ROUTE", "TIME");
+    println!(
+        "  {model:<26} {route:<26} {time:>9}  answer",
+        model = "MODEL",
+        route = "ROUTE",
+        time = "TIME"
+    );
     let client = reqwest::Client::builder()
         .timeout(std::time::Duration::from_secs(180))
         .build()?;
@@ -48,8 +53,8 @@ pub async fn probe_npu_models(config: &Config) -> AppResult<()> {
         let (route, payload, content_type, body) = build_probe_request(&mid, &task);
         if route.is_empty() {
             println!(
-                "  {:<26} {:<26} {:>9}  no probe for this kind yet",
-                mid, "-", "-"
+                "  {mid:<26} {dash:<26} {dash:>9}  no probe for this kind yet",
+                dash = "-"
             );
             continue;
         }

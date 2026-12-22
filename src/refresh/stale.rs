@@ -10,7 +10,10 @@
 //! carries gigabytes nothing reads. The sweep finds those folders by their
 //! place in the layout and hands them to the user with their sizes.
 
-use std::path::{Path, PathBuf};
+use std::{
+    fs::{read_dir, remove_dir_all},
+    path::{Path, PathBuf}
+};
 
 use crate::{
     cli::output::{ask_yes_no, info, ok, warn},
@@ -42,7 +45,7 @@ const CACHE_KIND: &str = "an old Hugging Face cache of the engine";
 ///   the live NPU weights and is never flagged.
 #[must_use]
 pub fn find_stale_folders_at(base: &Path) -> Vec<StaleFolder> {
-    let Ok(entries) = std::fs::read_dir(base) else {
+    let Ok(entries) = read_dir(base) else {
         return Vec::new();
     };
     let live_npu = base.join("npu");
@@ -99,10 +102,10 @@ pub fn prompt_prune_stale_folders(yes: bool) -> AppResult<()> {
         let bytes = dir_size_recursive(&folder.path);
         total += bytes;
         info(&format!(
-            "  {} — {} GiB ({})",
-            folder.path.display(),
-            gibibytes_f64(bytes),
-            folder.kind
+            "  {path} — {gib} GiB ({kind})",
+            path = folder.path.display(),
+            gib = gibibytes_f64(bytes),
+            kind = folder.kind
         ));
     }
     let delete = if yes {
@@ -116,7 +119,7 @@ pub fn prompt_prune_stale_folders(yes: bool) -> AppResult<()> {
     };
     if delete {
         for folder in &found {
-            match std::fs::remove_dir_all(&folder.path) {
+            match remove_dir_all(&folder.path) {
                 Ok(()) => ok(&format!("Removed {}", folder.path.display())),
                 Err(error) => warn(&format!(
                     "{} stayed on the disk: {error}",

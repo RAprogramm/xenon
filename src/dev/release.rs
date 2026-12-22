@@ -13,7 +13,10 @@ use serde_json::Value;
 
 use crate::{
     cli::output::{hint, ok},
-    dev::{changelog::run_tagged, git_output, repo_root},
+    dev::{
+        changelog::run_tagged, check::run as check_run, git_output, readme::run as readme_run,
+        repo_root
+    },
     error::{AppError, AppResult}
 };
 
@@ -264,7 +267,12 @@ pub fn next_version(current: &str, bump: &Bump) -> AppResult<String> {
         }
         Bump::Exact(_) => {}
     }
-    Ok(format!("{}.{}.{}", parts[0], parts[1], parts[2]))
+    Ok(format!(
+        "{major}.{minor}.{patch}",
+        major = parts[0],
+        minor = parts[1],
+        patch = parts[2]
+    ))
 }
 
 /// Put the version into the manifest object.
@@ -323,10 +331,10 @@ pub fn run(bump: &Bump, skip_checks: bool) -> AppResult<bool> {
     };
     write_version(&next)?;
     let manifests = write_cargo_versions(&next)?;
-    crate::dev::readme::run(false)?;
+    readme_run(false)?;
     run_tagged(Some(&format!("v{next}")))?;
     if !skip_checks {
-        let passed = crate::dev::check::run(crate::dev::check::CheckOptions {
+        let passed = check_run(crate::dev::check::CheckOptions {
             full: false
         })?;
         if !passed {

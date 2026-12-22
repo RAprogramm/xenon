@@ -9,7 +9,7 @@ use super::{
 };
 use crate::{
     cli::output::warn,
-    config::{Config, state::last_used_model},
+    config::{Config, load_machine_settings, state::last_used_model},
     error::AppResult,
     podman::container_env,
     registry::upstream::current,
@@ -123,7 +123,7 @@ pub fn resolve_shared_container_model() -> ModelKey {
 /// back to the records, which say what was last asked for rather than what
 /// answers.
 fn served_model_key() -> Option<ModelKey> {
-    let config = crate::config::load_machine_settings()?;
+    let config = load_machine_settings()?;
     let url = format!("http://127.0.0.1:{}/health", config.server_port());
     let agent: ureq::Agent = ureq::Agent::config_builder()
         .timeout_global(Some(std::time::Duration::from_millis(600)))

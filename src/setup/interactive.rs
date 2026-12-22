@@ -7,7 +7,7 @@ use std::path::PathBuf;
 
 use crate::{
     cli::output::{ask, ask_number, ask_yes_no, have, heading, info, ok, scheme, warn},
-    config::Config,
+    config::{Config, loader::generate_api_key as new_api_key},
     error::{AppError, AppResult},
     registry::model_dir
 };
@@ -269,7 +269,7 @@ fn is_valid_ipv4(ip: &str) -> bool {
 }
 
 fn generate_api_key() -> AppResult<String> {
-    crate::config::loader::generate_api_key()
+    new_api_key()
 }
 
 /// Ask if the user wants to download the model files now.
@@ -283,10 +283,10 @@ pub fn should_download_weights() -> AppResult<bool> {
         weights::{CHECKPOINT_FILE_HT43, CHECKPOINT_FILE_V2, quant_download_gib}
     };
     let sizes = format!(
-        "The {} model files take about {} GiB (v2) or {} GiB (ht43).",
-        ModelLabel::Qwen38FlashNext,
-        quant_download_gib(CHECKPOINT_FILE_V2),
-        quant_download_gib(CHECKPOINT_FILE_HT43)
+        "The {model} model files take about {v2} GiB (v2) or {ht43} GiB (ht43).",
+        model = ModelLabel::Qwen38FlashNext,
+        v2 = quant_download_gib(CHECKPOINT_FILE_V2),
+        ht43 = quant_download_gib(CHECKPOINT_FILE_HT43)
     );
     explain(&[
         &sizes,

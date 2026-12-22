@@ -93,7 +93,7 @@ const fn min_free_mem_gib_for_model(model: ModelKey) -> u64 {
 
 #[cfg(test)]
 mod tests {
-    use std::fs::create_dir_all;
+    use std::fs::{create_dir_all, write};
 
     use tempfile::TempDir;
 
@@ -112,7 +112,7 @@ mod tests {
     fn a_folder_with_no_files_counts_as_missing() {
         let dir = TempDir::new().unwrap();
         create_dir_all(dir.path().join("present")).unwrap();
-        std::fs::write(dir.path().join("present/weights.hgn"), b"weights").unwrap();
+        write(dir.path().join("present/weights.hgn"), b"weights").unwrap();
         create_dir_all(dir.path().join("empty")).unwrap();
         let ids = vec![
             "present".to_string(),

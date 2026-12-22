@@ -84,7 +84,7 @@ async fn status_human(config: &Config, args: StatusArgs) -> AppResult<()> {
             let _spin = crate::cli::spinner::Spinner::start("Reading the server status...");
             server_status(config).await?
         };
-        if interval.is_some() && std::io::stdout().is_terminal() {
+        if interval.is_some() && stdout().is_terminal() {
             print!("\x1b[2J\x1b[H");
             stdout().flush()?;
         }

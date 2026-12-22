@@ -105,12 +105,12 @@ pub(crate) fn print_model_check_results(
             colors.colorize("yellow", &result.state)
         };
         println!(
-            "{:width$}  {:<26}  {state}  {}/{} files · {:.1} GiB",
-            "",
-            result.id,
-            result.good,
-            result.total,
-            result.size_gib,
+            "{pad:<width$}  {id:<26}  {state}  {good}/{total} files · {gib:.1} GiB",
+            pad = "",
+            id = result.id,
+            good = result.good,
+            total = result.total,
+            gib = result.size_gib,
             width = indent
         );
     }
@@ -239,7 +239,12 @@ async fn list_npu_models(config: &Config) -> AppResult<()> {
         .max(4);
     println!("NPU models — what the server can serve");
     println!();
-    println!("  {:<name_width$}  {:<12}{:>9}", "MODEL", "TASK", "SIZE");
+    println!(
+        "  {model:<name_width$}  {task:<12}{size:>9}",
+        model = "MODEL",
+        task = "TASK",
+        size = "SIZE"
+    );
     for (id, task, size_gib, devices) in &rows {
         println!("  {id:<name_width$}  {task:<12}{size_gib:>7.1} GiB{devices}");
     }

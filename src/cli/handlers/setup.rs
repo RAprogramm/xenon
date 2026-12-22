@@ -6,7 +6,7 @@
 use std::io::{IsTerminal, stdin};
 
 use crate::{
-    cli::output::have,
+    cli::output::{have, hint, warn},
     config::{
         Config,
         images::{normalize_image, tag_of},
@@ -15,6 +15,7 @@ use crate::{
     },
     dev::install::{run, staleness},
     error::{AppError, AppResult},
+    knowledge::upstream::{note, refresh_if_stale},
     npu::{checked_in_parallel, configured_npu_ids, load_manifest},
     paths,
     refresh::{
@@ -203,9 +204,7 @@ pub async fn update(config: &Config) -> AppResult<()> {
     drop(spin);
     println!("{table}");
     ok("The registry cache is fresh.");
-    crate::cli::output::hint(
-        "Next: apply what is new — `xenon upgrade`, or a scope — `xenon upgrade --engine --yes`"
-    );
+    hint("Next: apply what is new — `xenon upgrade`, or a scope — `xenon upgrade --engine --yes`");
     Ok(())
 }
 
@@ -237,7 +236,6 @@ async fn model_rows(
     )>
 > {
     use comfy_table::Color;
-
     spin.stage("Checking the model files...");
     let mut set = tokio::task::JoinSet::new();
     let mut rows: Vec<(
@@ -359,8 +357,8 @@ async fn refresh_upstream_research(
     let now = SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map_or(0, |since| since.as_secs());
-    if let Err(error) = crate::knowledge::upstream::refresh_if_stale(config, now, step).await {
-        crate::cli::output::warn(&format!(
+    if let Err(error) = refresh_if_stale(config, now, step).await {
+        warn(&format!(
             "The upstream research did not update: {error} — the stored notes stay."
         ));
     }
@@ -395,8 +393,7 @@ fn npu_catalog_row(
         let notes: Vec<String> = unknown
             .iter()
             .filter_map(|entry| {
-                crate::knowledge::upstream::note(&entry.name)
-                    .map(|note| format!("{} ({})", entry.name, clipped(&note, 80)))
+                note(&entry.name).map(|note| format!("{} ({})", entry.name, clipped(&note, 80)))
             })
             .collect();
         let mut row = format!(
@@ -472,9 +469,7 @@ pub async fn upgrade(
             UpgradeScope::Cli => {
                 if let Err(error) = run() {
                     if everything {
-                        crate::cli::output::warn(&format!(
-                            "The CLI binary did not install: {error}"
-                        ));
+                        warn(&format!("The CLI binary did not install: {error}"));
                     } else {
                         return Err(error);
                     }
@@ -497,9 +492,7 @@ pub async fn upgrade(
     set_last_upgrade(&format!("{stamp}-{}", applied.join(".")))?;
     check_cache_budget(config)?;
     ok("The upgrade is done.");
-    crate::cli::output::hint(
-        "Next: start the server — `xenon start`, or load a model — `xenon model use <model>`"
-    );
+    hint("Next: start the server — `xenon start`, or load a model — `xenon model use <model>`");
     Ok(())
 }
 

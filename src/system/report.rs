@@ -11,7 +11,7 @@ use crate::{
     cli::output::{ColorScheme, heading},
     registry::gibibytes,
     system::{
-        check::{MachineCheck, Requirement, State},
+        check::{MachineCheck, Requirement, State, check},
         machine::{MachineInfo, detect}
     }
 };
@@ -60,10 +60,10 @@ fn machine_rows(info: &MachineInfo) -> Vec<MachineRow> {
         |gpu| MachineRow {
             label:   "Graphics",
             content: RowContent::Value(format!(
-                "{} · {} unified · {}",
-                gpu.name,
-                gibibytes_text(gpu.gtt_total),
-                gpu.driver
+                "{name} · {gtt} unified · {driver}",
+                name = gpu.name,
+                gtt = gibibytes_text(gpu.gtt_total),
+                driver = gpu.driver
             ))
         }
     );
@@ -140,7 +140,7 @@ fn machine_rows(info: &MachineInfo) -> Vec<MachineRow> {
 #[must_use]
 pub fn detect_and_check(models_dir: Option<&std::path::Path>) -> (MachineInfo, MachineCheck) {
     let info = detect(models_dir);
-    let check = crate::system::check::check(&info);
+    let check = check(&info);
     (info, check)
 }
 

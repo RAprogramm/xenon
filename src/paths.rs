@@ -198,7 +198,7 @@ fn apply_mode(_temporary: &Path, _mode: Option<u32>) -> AppResult<()> {
 
 #[cfg(test)]
 mod tests {
-    use std::fs::read_dir;
+    use std::fs::{metadata, read_dir};
 
     use super::*;
 
@@ -214,11 +214,7 @@ mod tests {
         let dir = tempfile::tempdir().expect("temp dir");
         let path = dir.path().join("state.env");
         write_private_atomic(&path, "LAST_MODEL=qwen3.8\n").expect("private write");
-        let mode = std::fs::metadata(&path)
-            .expect("metadata")
-            .permissions()
-            .mode()
-            & 0o777;
+        let mode = metadata(&path).expect("metadata").permissions().mode() & 0o777;
         assert_eq!(mode, 0o600);
     }
 

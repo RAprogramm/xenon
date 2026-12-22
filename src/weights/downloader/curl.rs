@@ -14,6 +14,11 @@ use crate::{
     weights::{HF_RESOLVE_URL, VISION_FILE, quant_files_for_checkpoint, resolve_url}
 };
 
+/// # Notes
+///
+/// - The catalog read is synchronous `ureq`; it runs off the async runtime, and
+///   a failed read ends the download instead of quietly skipping the size and
+///   checksum verification.
 pub async fn download_with_curl(
     dir: &Path,
     vision: bool,
@@ -21,9 +26,6 @@ pub async fn download_with_curl(
     progress: Option<ProgressCallback>
 ) -> AppResult<DownloadResult> {
     let api = crate::weights::hf_api::HfApi::new();
-    // The catalog read is synchronous `ureq`; it runs off the async runtime,
-    // and a failed read ends the download instead of quietly skipping the
-    // size and checksum verification.
     let remote_table = Some(
         tokio::task::spawn_blocking(move || api.fetch_tree())
             .await
@@ -63,10 +65,8 @@ pub async fn download_with_curl(
             && meta.len() != expected
         {
             return Ok(DownloadResult::Failed(format!(
-                "Size mismatch for {}: got {}, expected {}",
-                file,
-                meta.len(),
-                expected
+                "Size mismatch for {file}: got {got}, expected {expected}",
+                got = meta.len()
             )));
         }
         if let Some(cb) = &progress
@@ -125,10 +125,10 @@ pub async fn download_repo_with_curl(
         let meta = dest.metadata()?;
         if meta.len() != file.size {
             return Ok(DownloadResult::Failed(format!(
-                "Size mismatch for {}: got {}, expected {}",
-                file.path,
-                meta.len(),
-                file.size
+                "Size mismatch for {path}: got {got}, expected {size}",
+                path = file.path,
+                got = meta.len(),
+                size = file.size
             )));
         }
         if let Some(expected) = &file.sha256 {

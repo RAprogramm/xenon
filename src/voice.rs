@@ -13,6 +13,7 @@
 use std::{
     env::temp_dir,
     fs::{create_dir_all, read, remove_dir_all, remove_file, rename},
+    mem::take,
     sync::mpsc::sync_channel
 };
 
@@ -249,6 +250,11 @@ impl Session {
     /// The chat model is the first non-speech id the server lists; the
     /// speech models are picked from the same list, so a machine that
     /// serves the 1.7B sizes gets those.
+    ///
+    /// # Notes
+    ///
+    /// - Two sessions run side by side, so the scratch folder takes a unique
+    ///   name; the shared process id alone is not enough.
     async fn prepare(config: &Config) -> AppResult<Self> {
         let port = config.server_port();
         let api_key = config.api_key_or_empty();
@@ -273,8 +279,6 @@ impl Session {
             api_key,
             asr: pick_model(&listed, ASR_MODELS).ok_or_else(|| missing_model(ASR_MODELS[0]))?,
             tts: pick_model(&listed, TTS_MODELS).ok_or_else(|| missing_model(TTS_MODELS[0]))?,
-            // Two sessions run side by side, so the scratch folder takes a
-            // unique name; the shared process id alone is not enough.
             work_dir: temp_dir().join(format!(
                 "xenon-voice-{}-{}",
                 std::process::id(),
@@ -1179,7 +1183,7 @@ impl ReplyFold {
 
     /// What is left when the stream ends.
     fn finish(&mut self) -> String {
-        std::mem::take(&mut self.pending)
+        take(&mut self.pending)
     }
 }
 

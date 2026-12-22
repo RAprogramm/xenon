@@ -3,12 +3,18 @@
 
 //! The persisted last-used model state.
 
-use crate::{error::AppResult, registry::models::ModelKey};
+use crate::{
+    config::state::{
+        last_used_model as stored_last_used_model, set_last_used_model as store_last_used_model
+    },
+    error::AppResult,
+    registry::models::ModelKey
+};
 
 /// Get the last used model.
 #[must_use]
 pub fn last_used_model() -> Option<ModelKey> {
-    crate::config::state::last_used_model().and_then(|s| s.parse().ok())
+    stored_last_used_model().and_then(|s| s.parse().ok())
 }
 
 /// Set the last used model.
@@ -17,5 +23,5 @@ pub fn last_used_model() -> Option<ModelKey> {
 ///
 /// Returns an error when the operation fails.
 pub fn set_last_used_model(model: ModelKey) -> AppResult<()> {
-    crate::config::state::set_last_used_model(&model.to_string())
+    store_last_used_model(&model.to_string())
 }

@@ -11,10 +11,13 @@ use super::{
     text::update_checked_text
 };
 use crate::{
-    cli::output::{ColorScheme, MARKER_OK, MARKER_WARN, field, fmt_count, fmt_num},
+    cli::output::{
+        ColorScheme, MARKER_OK, MARKER_WARN, field, fmt_count, fmt_num, header_cells, hint,
+        styled_table
+    },
     dev::install::{installed_path, staleness},
     registry::models::ModelKey,
-    server::setup_running
+    server::{metrics::trend, setup_running}
 };
 
 /// Print the section about the CLI itself: the version and the install.
@@ -34,7 +37,7 @@ pub fn print_cli(colors: &ColorScheme) {
         || format!("{install} · up to date"),
         |reason| format!("{install} · {reason}")
     );
-    crate::cli::output::field("Install", &format!("{mark} {value}"));
+    field("Install", &format!("{mark} {value}"));
 }
 /// The size cell of a models row: the gibibytes, or a dash when unknown.
 fn size_cell(gib: Option<f64>) -> Cell {
@@ -105,10 +108,8 @@ impl StatusOutput {
         if rows.is_empty() {
             return;
         }
-        let mut table = crate::cli::output::styled_table();
-        table.set_header(crate::cli::output::header_cells(&[
-            "MODEL", "STATE", "MEMORY", "STOP"
-        ]));
+        let mut table = styled_table();
+        table.set_header(header_cells(&["MODEL", "STATE", "MEMORY", "STOP"]));
         for row in rows {
             let state = match row.state {
                 ModelRowState::Ready => "ready · answers",
@@ -198,7 +199,7 @@ impl StatusOutput {
     fn decode_line(&self, colors: &ColorScheme) -> Option<String> {
         let tok_s = self.metrics.decode_tok_s?;
         let mut text = format!("{tok_s:.1} tok/s average");
-        if let Some(trend) = crate::server::metrics::trend(self) {
+        if let Some(trend) = trend(self) {
             text.push_str(" · ");
             text.push_str(&trend);
         }
@@ -213,11 +214,11 @@ impl StatusOutput {
             self.metrics.generated_tokens_total?
         );
         Some(format!(
-            "{} {} prompt at {:.0} tok/s · {} generated",
-            colors.colorize("green", MARKER_OK),
-            fmt_count(prompt_total),
-            prompt_tok_s,
-            fmt_count(gen_total)
+            "{mark} {prompts} prompt at {rate:.0} tok/s · {generated} generated",
+            mark = colors.colorize("green", MARKER_OK),
+            prompts = fmt_count(prompt_total),
+            rate = prompt_tok_s,
+            generated = fmt_count(gen_total)
         ))
     }
 
@@ -231,10 +232,9 @@ impl StatusOutput {
         };
         let percent = self.kv_percent().unwrap_or(0);
         let text = format!(
-            "{} · {} of {} positions ({percent}%)",
-            kv_type,
-            fmt_num(used),
-            fmt_num(pool)
+            "{kv_type} · {used} of {pool} positions ({percent}%)",
+            used = fmt_num(used),
+            pool = fmt_num(pool)
         );
         Some(match percent {
             0..=69 => format!("{} {text}", colors.colorize("green", MARKER_OK)),
@@ -313,10 +313,10 @@ impl StatusOutput {
                 return;
             }
             match self.last_used {
-                Some(last) => crate::cli::output::hint(&format!(
+                Some(last) => hint(&format!(
                     "Next: start the server with the last used model ({last}) — `xenon start`"
                 )),
-                None => crate::cli::output::hint(
+                None => hint(
                     "Next: start the server — `xenon start`, then load a model — \
                      `xenon model use <model>`"
                 )
@@ -324,12 +324,12 @@ impl StatusOutput {
             return;
         }
         if self.container_status.contains("NPU-only") {
-            crate::cli::output::hint("Next: load the big model — `xenon model use <model>`");
+            hint("Next: load the big model — `xenon model use <model>`");
             return;
         }
         if self.model.is_none() {
-            crate::cli::output::hint("Next: load a model — `xenon model use <model>`");
-            crate::cli::output::hint("Or serve the NPU models alone — `xenon model npu serve`");
+            hint("Next: load a model — `xenon model use <model>`");
+            hint("Or serve the NPU models alone — `xenon model npu serve`");
         }
     }
 }

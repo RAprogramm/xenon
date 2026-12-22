@@ -12,7 +12,7 @@ use super::{
 use crate::{
     cli::report::{SCHEMA_VERSION, Warning, WarningCode},
     config::{Config, source_path},
-    dev::install::installed_path,
+    dev::install::{installed_path, staleness},
     error::AppResult,
     system::{
         check::{MachineCheck, Requirement, State},
@@ -87,7 +87,7 @@ pub fn collect_warnings(
 pub async fn build_status_report(config: &Config) -> AppResult<StatusReport> {
     let (machine, check) = detect_and_check(config.models_dir.as_deref());
     let status = server_status(config).await?;
-    let staleness = crate::dev::install::staleness();
+    let staleness = staleness();
     let warnings = collect_warnings(&status, &check, staleness.as_deref());
     Ok(StatusReport {
         schema_version: SCHEMA_VERSION,

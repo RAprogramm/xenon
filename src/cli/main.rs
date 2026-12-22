@@ -14,6 +14,7 @@ use crate::{
     completions::{install, print},
     config::{Config, loader::generate_api_key, set_private_permissions, source_path},
     error::{AppError, AppResult},
+    mcp::run as mcp_run,
     registry::{model_dir, models::ModelKey, upstream::ensure_fresh},
     setup::writer::write_config
 };
@@ -75,7 +76,7 @@ pub async fn run(cli: Cli) -> AppResult<()> {
         Commands::Voice {
             action
         } => handlers::voice::run(&config, action).await,
-        Commands::Mcp => crate::mcp::run(&config).await,
+        Commands::Mcp => mcp_run(&config).await,
         Commands::Learn {
             force
         } => handlers::knowledge::run(&config, force).await,

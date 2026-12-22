@@ -13,7 +13,8 @@ use crate::{
     model_catalog::{self, Device, Task},
     registry::{
         model_state,
-        models::{MODEL_KEYS, ModelKey}
+        models::{MODEL_KEYS, ModelKey},
+        npu::npu_dir
     }
 };
 
@@ -64,7 +65,7 @@ impl FleetModel {
 /// * `active` — the registry key the running server serves, when one runs.
 #[must_use]
 pub fn view(config: &Config, active: Option<ModelKey>) -> Vec<FleetModel> {
-    view_in(config, &crate::registry::npu::npu_dir(), active)
+    view_in(config, &npu_dir(), active)
 }
 
 /// The fleet against an explicit NPU directory.

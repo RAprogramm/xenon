@@ -115,21 +115,42 @@ impl ColorScheme {
     #[must_use]
     pub fn colorize(&self, color: &str, text: &str) -> String {
         match color {
-            "bold" => format!("{}{}{}", self.bold, text, self.off),
-            "dim" => format!("{}{}{}", self.dim, text, self.off),
+            "bold" => format!("{bold}{text}{off}", bold = self.bold, off = self.off),
+            "dim" => format!("{dim}{text}{off}", dim = self.dim, off = self.off),
             "dim italic" => {
-                format!("{}{}{}{}", self.dim, self.italic, text, self.off)
+                format!(
+                    "{dim}{italic}{text}{off}",
+                    dim = self.dim,
+                    italic = self.italic,
+                    off = self.off
+                )
             }
-            "green" => format!("{}{}{}", self.green, text, self.off),
-            "yellow" => format!("{}{}{}", self.yellow, text, self.off),
-            "red" => format!("{}{}{}", self.red, text, self.off),
-            "cyan" => format!("{}{}{}", self.cyan, text, self.off),
-            "blue" => format!("{}{}{}", self.blue, text, self.off),
-            "magenta" => format!("{}{}{}", self.magenta, text, self.off),
-            "teal" => format!("{}{}{}", self.teal, text, self.off),
-            "orange" => format!("{}{}{}", self.orange, text, self.off),
-            "light_blue" => format!("{}{}{}", self.light_blue, text, self.off),
-            "dark_grey" => format!("{}{}{}", self.dark_grey, text, self.off),
+            "green" => format!("{green}{text}{off}", green = self.green, off = self.off),
+            "yellow" => format!("{yellow}{text}{off}", yellow = self.yellow, off = self.off),
+            "red" => format!("{red}{text}{off}", red = self.red, off = self.off),
+            "cyan" => format!("{cyan}{text}{off}", cyan = self.cyan, off = self.off),
+            "blue" => format!("{blue}{text}{off}", blue = self.blue, off = self.off),
+            "magenta" => format!(
+                "{magenta}{text}{off}",
+                magenta = self.magenta,
+                off = self.off
+            ),
+            "teal" => format!("{teal}{text}{off}", teal = self.teal, off = self.off),
+            "orange" => format!("{orange}{text}{off}", orange = self.orange, off = self.off),
+            "light_blue" => {
+                format!(
+                    "{light_blue}{text}{off}",
+                    light_blue = self.light_blue,
+                    off = self.off
+                )
+            }
+            "dark_grey" => {
+                format!(
+                    "{dark_grey}{text}{off}",
+                    dark_grey = self.dark_grey,
+                    off = self.off
+                )
+            }
             _ => text.to_string()
         }
     }

@@ -235,7 +235,7 @@ mod tests {
         writeln!(file, "halogen_cache_dir=/old").unwrap();
         file.flush().unwrap();
         remove_config_key(file.path(), "HALOGEN_CACHE_DIR").unwrap();
-        let content = std::fs::read_to_string(file.path()).unwrap();
+        let content = read_to_string(file.path()).unwrap();
         assert!(
             !content.to_ascii_lowercase().contains("halogen_cache_dir"),
             "the lowercase line is gone: {content}"

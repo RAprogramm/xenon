@@ -10,7 +10,7 @@ use std::fs::read_to_string;
 
 use crate::{
     cli::output::ok,
-    dev::{git, git_output, repo_root},
+    dev::{git, git_cliff::program, git_output, repo_root},
     error::AppResult
 };
 
@@ -41,13 +41,13 @@ pub fn run() -> AppResult<bool> {
 ///
 /// Returns an error when the operation fails.
 pub fn run_tagged(tag: Option<&str>) -> AppResult<bool> {
-    let program = crate::dev::git_cliff::program()?;
+    let git_cliff = program()?;
     let mut arguments = vec!["--exclude-path", "CHANGELOG.md"];
     if let Some(tag) = tag {
         arguments.extend(["--unreleased", "--tag", tag]);
     }
     arguments.extend(["-o", "CHANGELOG.md"]);
-    let status = std::process::Command::new(&program)
+    let status = std::process::Command::new(&git_cliff)
         .args(&arguments)
         .current_dir(repo_root())
         .status()

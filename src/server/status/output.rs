@@ -10,6 +10,7 @@ use super::query::{
 use crate::{
     config::{Config, images::image_version_local},
     error::AppResult,
+    http::client,
     podman::server_version,
     registry::{model_dir, models::ModelKey, npu::model_size_bytes, upstream::engine_update},
     server::{
@@ -168,7 +169,7 @@ async fn running_status(
     port: u16,
     api_key: &str
 ) -> AppResult<StatusOutput> {
-    let client = crate::http::client()?;
+    let client = client()?;
     let (health, metrics, context_used, sidecars) = tokio::join!(
         query_health(&client, port, api_key),
         query_metrics(&client, port, api_key),

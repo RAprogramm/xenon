@@ -136,8 +136,10 @@ impl NpuManifest {
                 lines.push(parts.join(" "));
                 for file in &model.files {
                     lines.push(format!(
-                        "file {} {} {} {}",
-                        id, file.path, file.size, file.sha256
+                        "file {id} {path} {size} {sha}",
+                        path = file.path,
+                        size = file.size,
+                        sha = file.sha256
                     ));
                 }
             }

@@ -151,7 +151,7 @@ pub fn new_log_file(prefix: &str) -> AppResult<std::path::PathBuf> {
 #[cfg(test)]
 mod tests {
     use std::{
-        fs::{self, OpenOptions},
+        fs::{self, OpenOptions, remove_file},
         time::{Duration, SystemTime}
     };
 
@@ -162,7 +162,7 @@ mod tests {
         let path = new_log_file("test").unwrap();
         assert!(path.to_string_lossy().contains("test-"));
         assert!(path.to_string_lossy().ends_with(".log"));
-        std::fs::remove_file(&path).ok();
+        remove_file(&path).ok();
     }
 
     /// A recording file with the given age in seconds.

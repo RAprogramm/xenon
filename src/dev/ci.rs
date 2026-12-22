@@ -16,7 +16,11 @@
 
 use crate::{
     cli::output::{info, ok},
-    dev::{git, git_output, release::current_version},
+    dev::{
+        changelog::run as changelog_run,
+        git, git_output,
+        release::{current_version, run as release_run}
+    },
     error::{AppError, AppResult}
 };
 
@@ -130,7 +134,7 @@ fn bump_version() -> AppResult<bool> {
         info("The plugin payload did not change; the version stays.");
         return Ok(false);
     }
-    crate::dev::release::run(&crate::dev::release::Bump::Patch, true)?;
+    release_run(&crate::dev::release::Bump::Patch, true)?;
     let version = current_version()?;
     let message = format!("ci: bump the xenon plugin to {version} [skip ci]");
     if !commit(BUMP_FILES, &message)? {
@@ -152,7 +156,7 @@ fn bump_version() -> AppResult<bool> {
 ///
 /// Returns an error when the operation fails.
 fn rebuild_changelog() -> AppResult<bool> {
-    crate::dev::changelog::run()?;
+    changelog_run()?;
     if !commit(&["CHANGELOG.md"], "docs: regenerate changelog [skip ci]")? {
         info("CHANGELOG.md is up to date.");
         return Ok(false);

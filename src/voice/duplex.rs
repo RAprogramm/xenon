@@ -17,6 +17,7 @@
 
 use std::{
     collections::VecDeque,
+    mem::take,
     sync::{
         Arc, Mutex,
         atomic::{AtomicBool, AtomicU8, Ordering},
@@ -190,6 +191,11 @@ struct Context {
     end_silence_ms: u64
 }
 
+/// # Notes
+///
+/// - The canceller needs its render reference: only while the reply plays.
+/// - Idle: the render is empty, and the canceller would only damp the speaker's
+///   voice — the turn stays raw, as in `record_turn`.
 fn run(shared: &Arc<Mutex<Vec<i16>>>, rate: u32, context: Context) {
     let Context {
         links,
@@ -219,8 +225,6 @@ fn run(shared: &Arc<Mutex<Vec<i16>>>, rate: u32, context: Context) {
         }
         let mode = links.mode.load(Ordering::Relaxed);
         if mode == SPEAKING {
-            // The canceller needs its render reference: only while the
-            // reply plays.
             let Ok(cleaned) = audio::listen_frame(&mut processing, &links.render, &frame, rate)
             else {
                 frame.clear();
@@ -231,8 +235,6 @@ fn run(shared: &Arc<Mutex<Vec<i16>>>, rate: u32, context: Context) {
             continue;
         }
         frame.clear();
-        // Idle: the render is empty, and the canceller would only damp
-        // the speaker's voice — the turn stays raw, as in `record_turn`.
         let Ok(mono) = to_vad_rate(&frame, rate) else {
             continue;
         };
@@ -241,7 +243,7 @@ fn run(shared: &Arc<Mutex<Vec<i16>>>, rate: u32, context: Context) {
         if matches!(state, TurnState::Ended) {
             endpointer = Endpointer::with_timing(min_record_ms, end_silence_ms);
             let _ = sender.send(Event::Turn(audio::Recording {
-                samples:     std::mem::take(&mut pcm),
+                samples:     take(&mut pcm),
                 sample_rate: VAD_RATE
             }));
         }
@@ -301,7 +303,7 @@ impl OverTalk {
             || self.captured_ms >= audio::BARGE_MAX_MS
         {
             let _ = sender.send(Event::Turn(audio::Recording {
-                samples:     std::mem::take(&mut self.pcm),
+                samples:     take(&mut self.pcm),
                 sample_rate: VAD_RATE
             }));
             links.barge.store(false, Ordering::Relaxed);

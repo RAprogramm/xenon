@@ -11,12 +11,17 @@ use std::{
 
 use super::{connection::print_connection_info, signals::setup_signal_handlers};
 use crate::{
+    cli::output::info,
     config::Config,
     error::{AppError, AppResult},
     integrations::claude::sync_claude_config,
     podman::{container_rm, pull_image_if_missing},
     profile::overlay,
-    registry::{ContainerSpec, MAIN_CONTAINER, models::ModelKey, npu::npu_device_for_container},
+    registry::{
+        ContainerSpec, MAIN_CONTAINER,
+        models::ModelKey,
+        npu::{npu_device_for_container, npu_models}
+    },
     server::{
         check_npu_weights, check_start_preflight, container_exists, container_running, log_dir,
         new_log_file, ready_timeout, server_without_checkpoint, spawn_search_when_up,
@@ -216,7 +221,7 @@ pub async fn run_model(config: &Config, options: RunOptions) -> AppResult<()> {
             )
         });
     }
-    let npu_models = crate::registry::npu::npu_models(config);
+    let npu_models = npu_models(config);
     let (spec, log_file) = prepare_container(config, kv8_on, npu_models.as_deref())?;
     pull_image_if_missing(
         &spec.image,
@@ -230,7 +235,7 @@ pub async fn run_model(config: &Config, options: RunOptions) -> AppResult<()> {
         &weights_status,
         download_gib
     );
-    crate::cli::output::info(&format!("The log is in {}", log_file.display()));
+    info(&format!("The log is in {}", log_file.display()));
     let search_handle = spawn_search_when_up(config, &spec.name);
     let cmd = spec.to_command();
     let mut child = Command::new(&cmd[0])
@@ -322,7 +327,7 @@ fn run_registry_model(config: &Config, options: &RunOptions) -> AppResult<()> {
 async fn take_port_from_running_server(config: &Config) -> AppResult<()> {
     if container_running(MAIN_CONTAINER) {
         if server_without_checkpoint(MAIN_CONTAINER) {
-            crate::cli::output::info("The NPU-only server stops; the model needs its port.");
+            info("The NPU-only server stops; the model needs its port.");
             stop_model(MAIN_CONTAINER)?;
         } else {
             server_status(config).await?;

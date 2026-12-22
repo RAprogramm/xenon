@@ -12,7 +12,7 @@ use tokio::{
 
 use crate::{
     cli::{
-        handlers::pretty_log::{Entry, Level, format_line, is_served_request},
+        handlers::pretty_log::{Entry, Level, entries, format_line, is_served_request},
         output::{MARKER_OK, hint, scheme, warn}
     },
     error::{AppError, AppResult},
@@ -219,7 +219,7 @@ async fn print_plain_tail(path: &std::path::Path) -> AppResult<()> {
 fn print_pretty_all(content: &str) {
     let colors = scheme();
     let (requests, errors) = count_lines(content);
-    for entry in crate::cli::handlers::pretty_log::entries(content) {
+    for entry in entries(content) {
         println!("{}", styled_entry(colors, &entry));
     }
     println!();
@@ -270,14 +270,14 @@ mod tests {
     #[test]
     fn test_format_drops_successful_access_logs() {
         let line = "2026-12-16T12:53:51.997854218+07:00 stdout F INFO:     169.254.2.1:59640 - \"GET /v1/models HTTP/1.1\" 200 OK";
-        assert!(crate::cli::handlers::pretty_log::format_line(line).is_none());
+        assert!(format_line(line).is_none());
     }
 
     #[test]
     fn test_format_line_errors_are_red() {
         let colors = crate::cli::output::ColorScheme::plain();
         let line = "2026-12-16T12:53:51.000000000+07:00 stderr F ERROR: something failed";
-        let entry = crate::cli::handlers::pretty_log::format_line(line).expect("styled");
+        let entry = format_line(line).expect("styled");
         assert_eq!(entry.level, crate::cli::handlers::pretty_log::Level::Error);
         assert!(entry.text.contains("ERROR"));
         let _ = colors;
@@ -286,7 +286,7 @@ mod tests {
     #[test]
     fn test_format_line_warnings_are_yellow() {
         let line = "2026-12-16T12:53:51.000000000+07:00 stdout F WARNING: low memory";
-        let entry = crate::cli::handlers::pretty_log::format_line(line).expect("styled");
+        let entry = format_line(line).expect("styled");
         assert_eq!(
             entry.level,
             crate::cli::handlers::pretty_log::Level::Warning
@@ -297,7 +297,7 @@ mod tests {
     #[test]
     fn test_format_line_access_line_errors() {
         let line = "2026-12-16T12:54:55.584472777+07:00 stdout F INFO:     169.254.2.1:45830 - \"POST /v1/messages?beta=true HTTP/1.1\" 404 Not Found";
-        let entry = crate::cli::handlers::pretty_log::format_line(line).expect("styled");
+        let entry = format_line(line).expect("styled");
         assert_eq!(entry.level, crate::cli::handlers::pretty_log::Level::Error);
         assert!(entry.text.contains("404"));
     }
@@ -306,7 +306,7 @@ mod tests {
     fn test_format_line_success_startup() {
         let line =
             "2026-12-16T12:53:51.206926285+07:00 stderr F INFO:     Application startup complete.";
-        let entry = crate::cli::handlers::pretty_log::format_line(line).expect("styled");
+        let entry = format_line(line).expect("styled");
         assert_eq!(
             entry.level,
             crate::cli::handlers::pretty_log::Level::Success
@@ -317,7 +317,7 @@ mod tests {
     #[test]
     fn test_format_line_drops_noise() {
         let line = "2026-12-16T12:53:46.155294346+07:00 stderr F halogen: oom_score_adj 200 -> 500: if the host runs out of memory";
-        assert!(crate::cli::handlers::pretty_log::format_line(line).is_none());
+        assert!(format_line(line).is_none());
     }
 
     #[test]

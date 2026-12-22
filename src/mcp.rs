@@ -10,6 +10,8 @@
 //! calls land on the local Halogen Flash server, which runs the models.
 
 use std::{env::temp_dir, fs::write};
+
+use crate::cli::handlers::{config::apply_set, server::start};
 pub mod client;
 
 use std::sync::Arc;
@@ -26,7 +28,10 @@ use rmcp::{
 use serde::{Deserialize, Serialize};
 
 use crate::{
-    cli::handlers::pretty_log::{self, Level},
+    cli::{
+        handlers::pretty_log::{self, Level},
+        output::info
+    },
     config::{Config, fields, source_path},
     error::AppError,
     knowledge,
@@ -206,11 +211,11 @@ impl FleetServer {
                 "not installed"
             };
             lines.push(format!(
-                "{} | {} | {tool} | {status} | {} | {}",
-                entry.model,
-                entry.task_name(),
-                entry.size,
-                entry.description
+                "{model} | {task} | {tool} | {status} | {size} | {what}",
+                model = entry.model,
+                task = entry.task_name(),
+                size = entry.size,
+                what = entry.description
             ));
         }
         lines.push(String::new());
@@ -548,11 +553,9 @@ impl FleetServer {
         &self,
         Parameters(_): Parameters<Nothing>
     ) -> Result<CallToolResult, rmcp::ErrorData> {
-        crate::cli::handlers::server::start(&self.config)
-            .await
-            .map_err(|error| {
-                tool_error("the server did not start", &error, &serde_json::json!({}))
-            })?;
+        start(&self.config).await.map_err(|error| {
+            tool_error("the server did not start", &error, &serde_json::json!({}))
+        })?;
         Ok(CallToolResult::success(vec![ContentBlock::text(format!(
             "The server is up and answers on {}.",
             self.local.base_url()
@@ -646,9 +649,7 @@ async fn config_set(config: &Config, key: Option<&str>, value: Option<&str>) -> 
     };
     let key = key.to_ascii_uppercase();
     let mut config = config.clone();
-    if let Err(error) =
-        crate::cli::handlers::config::apply_set(&mut config, &key, value, &source_path()).await
-    {
+    if let Err(error) = apply_set(&mut config, &key, value, &source_path()).await {
         return format!("the setting was refused: {error}");
     }
     format!(
@@ -782,13 +783,16 @@ pub async fn run(config: &Config) -> crate::error::AppResult<()> {
         .map_err(|error| crate::error::AppError::Generic {
             message: format!("The fleet server failed: {error}")
         })?;
-    crate::cli::output::info(&format!("The fleet server stopped: {reason:?}"));
+    info(&format!("The fleet server stopped: {reason:?}"));
     Ok(())
 }
 
 #[cfg(test)]
 mod tests {
-    use std::fs::{remove_file, write};
+    use std::{
+        env::{remove_var, set_var},
+        fs::{read_to_string, remove_file, write}
+    };
 
     use base64::Engine;
 
@@ -1056,13 +1060,16 @@ mod tests {
         }
     }
 
+    /// # Notes
+    ///
+    /// - SAFETY: the test runs single-threaded and owns the process env here.
+    /// - SAFETY: the test runs single-threaded and owns the process env here.
     #[tokio::test]
     async fn the_config_tool_lists_reads_and_writes_the_settings_file() {
         let dir = tempfile::TempDir::new().expect("temp dir");
         let file = dir.path().join("config.env");
-        std::fs::write(&file, "PORT=9999\n").expect("seed file");
-        // SAFETY: the test runs single-threaded and owns the process env here.
-        unsafe { std::env::set_var("XENON_CONFIG", &file) };
+        write(&file, "PORT=9999\n").expect("seed file");
+        unsafe { set_var("XENON_CONFIG", &file) };
         let config = Config::load_ignoring_unknown_keys(&file).expect("the seed config loads");
         let server = FleetServer::new(&config);
         let listed = server
@@ -1097,13 +1104,12 @@ mod tests {
             }))
             .await
             .expect("set answers");
-        let after = std::fs::read_to_string(&file).expect("read back");
+        let after = read_to_string(&file).expect("read back");
         assert!(
             after.contains("PORT=8731"),
             "the set lands in the file: {after}"
         );
-        // SAFETY: the test runs single-threaded and owns the process env here.
-        unsafe { std::env::remove_var("XENON_CONFIG") };
+        unsafe { remove_var("XENON_CONFIG") };
     }
 
     #[test]

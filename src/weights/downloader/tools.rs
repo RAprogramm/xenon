@@ -5,7 +5,7 @@
 
 use std::{
     env::var,
-    io::IsTerminal,
+    io::{IsTerminal, stdout},
     path::Path,
     process::Stdio,
     sync::{
@@ -162,7 +162,7 @@ pub async fn download_with_podman_hf(
     let mut cmd = Command::new("podman");
     cmd.args(["run", "--rm", "--entrypoint", "/usr/local/bin/hf"]);
     cmd.args(["-e", "HF_HUB_OFFLINE=0", "-e", "HF_HUB_DOWNLOAD_TIMEOUT=30"]);
-    if std::io::stdout().is_terminal() {
+    if stdout().is_terminal() {
         cmd.arg("-t");
     }
     if let Ok(token) = var("HF_TOKEN") {

@@ -16,6 +16,7 @@ use crate::{
         table::print_models_table
     },
     npu::execute_npu,
+    registry::local::find,
     server::{last_used_model, running_model_key, stop_server}
 };
 
@@ -81,7 +82,7 @@ async fn install(config: &Config, name: &str, yes: bool) -> AppResult<()> {
     if let Ok(key) = name.parse::<crate::registry::ModelKey>() {
         return install_model(config, key, yes).await;
     }
-    match crate::registry::local::find(name) {
+    match find(name) {
         Some(entry) => install_local_model(config, &entry, yes).await,
         None => Err(crate::error::AppError::ModelNotFound {
             key: format!(

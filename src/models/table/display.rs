@@ -8,7 +8,9 @@ use crate::{
     models::commands::estimate_download_size,
     npu::manifest::load_manifest_sync,
     registry::{
-        ModelState, dir_size_human, model_dir, model_size_human, model_state,
+        ModelState, dir_size_human,
+        local::load,
+        model_dir, model_size_human, model_state,
         models::{ModelKey, ModelRegistry},
         npu::npu_dir
     },
@@ -258,7 +260,7 @@ fn npu_model_displays(config: &Config) -> Vec<ModelDisplay> {
 
 /// The models the user added, as the local catalog lists them.
 fn local_model_displays(config: &Config) -> Vec<ModelDisplay> {
-    let Ok(catalog) = crate::registry::local::load() else {
+    let Ok(catalog) = load() else {
         return Vec::new();
     };
     catalog

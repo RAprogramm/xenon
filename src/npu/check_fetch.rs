@@ -97,11 +97,11 @@ pub async fn fetch_npu_models(config: &Config, ids: &[String]) -> AppResult<()> 
     let mut failed: Vec<&crate::registry::npu::FetchTask> = Vec::new();
     for (index, task) in tasks.iter().enumerate() {
         println!(
-            "  {}/{} {}/{}",
-            index + 1,
-            tasks.len(),
-            task.model_id,
-            task.path
+            "  {done}/{total} {model}/{path}",
+            done = index + 1,
+            total = tasks.len(),
+            model = task.model_id,
+            path = task.path
         );
         if !fetch_one(task).await? {
             failed.push(task);

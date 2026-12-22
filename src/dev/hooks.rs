@@ -17,7 +17,7 @@ use std::{
 
 use crate::{
     cli::output::{info, ok, warn},
-    dev::{git_output, repo_root},
+    dev::{check::run as check_run, git_output, repo_root},
     error::{AppError, AppResult}
 };
 
@@ -186,7 +186,7 @@ pub fn status() -> AppResult<bool> {
 pub fn run(hook: &str) -> AppResult<bool> {
     match hook {
         "pre-commit" => {
-            let passed = crate::dev::check::run(crate::dev::check::CheckOptions {
+            let passed = check_run(crate::dev::check::CheckOptions {
                 full: false
             })?;
             if !passed {

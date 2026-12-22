@@ -12,8 +12,15 @@ use crate::{
     integrations::opencode::sync_opencode_config,
     models::table::format_context,
     refresh::image::pull_image,
-    registry::{model_dir, model_size_human, model_state, models::ModelKey, upstream::current},
+    registry::{
+        local::{load, save},
+        model_dir, model_size_human, model_state,
+        models::ModelKey,
+        parse_source, scan,
+        upstream::current
+    },
     server::{UseOptions, container_running, running_model_key, use_model},
+    system::machine::memory,
     weights::{
         download_repo, download_weights, gibibytes_f64, hf_download_excludes, progress::reporter,
         report_download, selected_checkpoint
@@ -111,9 +118,9 @@ pub async fn install_model(config: &Config, model: ModelKey, yes: bool) -> AppRe
 /// Returns an error when the source is unusable, the listing cannot be
 /// read, or the catalog cannot be saved.
 pub async fn add_models(source: &str, all: bool) -> AppResult<()> {
-    let source = crate::registry::parse_source(source)?;
+    let source = parse_source(source)?;
     info(&format!("Scanning {} on Hugging Face...", source.display()));
-    let found = crate::registry::scan(&source).await?;
+    let found = scan(&source).await?;
     if found.is_empty() {
         info(&format!(
             "No halogen weights under {} — a repository carries weights when it holds a .hgn checkpoint.",
@@ -124,7 +131,7 @@ pub async fn add_models(source: &str, all: bool) -> AppResult<()> {
     let (found, held_back) = if all {
         (found, 0usize)
     } else {
-        let budget = crate::system::machine::memory().total * 8 / 10;
+        let budget = memory().total * 8 / 10;
         let total = found.len();
         let fitting = found
             .iter()
@@ -149,7 +156,7 @@ pub async fn add_models(source: &str, all: bool) -> AppResult<()> {
         .iter()
         .map(ModelKey::source_repo)
         .collect();
-    let mut catalog = crate::registry::local::load()?;
+    let mut catalog = load()?;
     let mut added = 0usize;
     for model in found {
         let known = stock_repos.contains(&model.model.hf_repo)
@@ -169,7 +176,7 @@ pub async fn add_models(source: &str, all: bool) -> AppResult<()> {
         ));
         return Ok(());
     }
-    crate::registry::local::save(&catalog)?;
+    save(&catalog)?;
     ok(&format!(
         "Added {added} model(s) from {}.",
         source.display()
@@ -263,10 +270,9 @@ pub async fn remove_model(config: &Config, model: ModelKey, yes: bool) -> AppRes
     let size = model_size_human(&model, config);
     if !yes {
         warn(&format!(
-            "This will delete {} ({}) from: {}",
-            registry.label,
-            size,
-            dir.display()
+            "This will delete {label} ({size}) from: {from}",
+            label = registry.label,
+            from = dir.display()
         ));
         warn("The model cannot run until downloaded again.");
         if !ask_yes_no("Confirm deletion?", false)? {
@@ -281,10 +287,9 @@ pub async fn remove_model(config: &Config, model: ModelKey, yes: bool) -> AppRes
         Some(&model.to_string())
     );
     ok(&format!(
-        "Deleted {} ({}) from {}",
-        registry.label,
-        size,
-        dir.display()
+        "Deleted {label} ({size}) from {from}",
+        label = registry.label,
+        from = dir.display()
     ));
     Ok(())
 }

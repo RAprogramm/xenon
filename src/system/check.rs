@@ -8,7 +8,7 @@
 //! requirement is checked before the engine starts, and every failed
 //! requirement names the way to fix it.
 
-use crate::cli::output::warn;
+use crate::cli::output::{info as note, warn};
 mod device;
 mod model;
 mod params;
@@ -84,10 +84,10 @@ pub fn enforce(info: &MachineInfo) -> AppResult<()> {
     for requirement in &missing {
         warn(&format!("  {} — {}", requirement.name, requirement.found));
         if let Some(fix) = &requirement.fix {
-            crate::cli::output::info(&format!("    {fix}"));
+            note(&format!("    {fix}"));
         }
     }
-    crate::cli::output::info("Run `xenon system` for the full report.");
+    note("Run `xenon system` for the full report.");
     Err(AppError::Generic {
         message: format!(
             "{} requirement(s) are missing — run `xenon system`",

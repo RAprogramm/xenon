@@ -9,7 +9,7 @@
 
 use crate::{
     cli::output::scheme,
-    dev::{changelog::matches_history, run_command},
+    dev::{changelog::matches_history, readme::run as readme_run, run_command},
     error::AppResult
 };
 
@@ -84,7 +84,7 @@ pub fn run(options: CheckOptions) -> AppResult<bool> {
             );
             failed = true;
         }
-        if let Err(error) = crate::dev::readme::run(true) {
+        if let Err(error) = readme_run(true) {
             println!("  {} {error}", colors.colorize("red", "✖"));
             failed = true;
         } else {

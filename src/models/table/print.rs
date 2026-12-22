@@ -11,7 +11,7 @@ use super::{
     display::{ModelDisplay, ModelGroup, collect_model_displays, matches_filter, sort_models}
 };
 use crate::{
-    cli::output::{ColorScheme, hint, warn},
+    cli::output::{ColorScheme, header_cells, hint, styled_table, warn},
     config::Config,
     error::{AppError, AppResult},
     registry::upstream::{fetch_catalog, refresh}
@@ -149,8 +149,8 @@ fn print_grouped_by_status(models: &[ModelDisplay], colors: &ColorScheme) {
 }
 
 fn print_single_table(models: &[&ModelDisplay], title: Option<&str>, colors: &ColorScheme) {
-    let mut table = crate::cli::output::styled_table();
-    table.set_header(crate::cli::output::header_cells(&[
+    let mut table = styled_table();
+    table.set_header(header_cells(&[
         "MODEL", "STATUS", "SIZE", "LOCATION", "DETAILS"
     ]));
     for m in models {

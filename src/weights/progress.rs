@@ -51,20 +51,16 @@ pub fn reporter(label: &str) -> ProgressCallback {
                 usize::try_from(percent).map_or(BAR_WIDTH, |percent| percent * BAR_WIDTH / 100);
             let bar = format!("{}{}", "=".repeat(filled), " ".repeat(BAR_WIDTH - filled));
             format!(
-                "\r{} [{}] {:>3}% {:>5.1}/{:.1} GiB",
-                label,
-                colors.colorize("green", &bar),
-                percent,
-                crate::weights::gibibytes_f64(current),
-                crate::weights::gibibytes_f64(total)
+                "\r{label} [{colored}] {percent:>3}% {done:>5.1}/{total:.1} GiB",
+                colored = colors.colorize("green", &bar),
+                done = crate::weights::gibibytes_f64(current),
+                total = crate::weights::gibibytes_f64(total)
             )
         } else {
             format!(
-                "{}: {}% ({:.1}/{:.1} GiB)",
-                label,
-                percent,
-                crate::weights::gibibytes_f64(current),
-                crate::weights::gibibytes_f64(total)
+                "{label}: {percent}% ({done:.1}/{total:.1} GiB)",
+                done = crate::weights::gibibytes_f64(current),
+                total = crate::weights::gibibytes_f64(total)
             )
         };
         if percent >= 100 {

@@ -434,11 +434,8 @@ fn check_budget(key: ModelKey, profile: &Profile, host_total_gib: f64, report: &
         host_total_gib - weights - pool.unwrap_or(0.0) - working - npu - HOST_RESERVE_GIB;
     if host_left < 0.0 {
         report.findings.push(Finding::error(format!(
-            "the profile needs more than the machine holds: {:.1} GiB of weights + {:.1} pool + {:.1} working + {:.1} NPU + {HOST_RESERVE_GIB} reserve against {host_total_gib:.1} GiB",
-            weights,
-            pool.unwrap_or(0.0),
-            working,
-            npu
+            "the profile needs more than the machine holds: {weights:.1} GiB of weights + {pool:.1} pool + {working:.1} working + {npu:.1} NPU + {HOST_RESERVE_GIB} reserve against {host_total_gib:.1} GiB",
+            pool = pool.unwrap_or(0.0)
         )));
     } else if host_left < 10.0 {
         report.findings.push(Finding::warning(format!(

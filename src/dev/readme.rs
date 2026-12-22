@@ -142,10 +142,9 @@ pub fn build_table(commands: &[PluginCommand]) -> String {
             command.description.replace('\n', " ").replace('|', "\\|")
         };
         let row = format!(
-            "| {} | `{}` | {} |\n",
-            command.category.replace('|', "\\|"),
-            usage.replace('|', "\\|"),
-            description
+            "| {category} | `{usage}` | {description} |\n",
+            category = command.category.replace('|', "\\|"),
+            usage = usage.replace('|', "\\|")
         );
         table.push_str(&row);
     }

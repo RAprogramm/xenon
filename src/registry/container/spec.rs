@@ -15,7 +15,10 @@ use crate::{
     config::{Config, fields::engine_env},
     error::{AppError, AppResult},
     registry::{
-        MAIN_CONTAINER, models::ModelKey, npu::npu_device_for_container, upstream::current
+        MAIN_CONTAINER, model_dir,
+        models::ModelKey,
+        npu::{npu_device_for_container, npu_dir, npu_models},
+        upstream::current
     }
 };
 
@@ -238,7 +241,7 @@ impl ContainerSpec {
             (Some(models), Some(device)) => {
                 Self::push_npu_env(env, models, config);
                 devices.push(device.to_string());
-                Some(crate::registry::npu::npu_dir()).filter(|dir| dir.is_dir())
+                Some(npu_dir()).filter(|dir| dir.is_dir())
             }
             _ => None
         };
@@ -373,7 +376,7 @@ impl ContainerSpec {
         let registry = crate::registry::models::ModelRegistry::from_key(key);
         let publish = PublishArgs::from_config(config)?;
         let gpu = GpuArgs::engine_defaults();
-        let model_dir = crate::registry::model_dir(key, config);
+        let model_dir = model_dir(key, config);
         if !model_dir.exists() && !registry.create_dir {
             return Err(AppError::WeightsDirMissing {
                 path: model_dir.display().to_string()
@@ -409,7 +412,7 @@ impl ContainerSpec {
             }
         }
         Self::push_common_env(&mut env, config);
-        let npu_models = crate::registry::npu::npu_models(config);
+        let npu_models = npu_models(config);
         let npu_device = if npu_models.is_some() {
             npu_device_for_container(config)
         } else {
@@ -474,7 +477,7 @@ impl ContainerSpec {
         Self::push_common_env(&mut env, config);
         let mut devices = Vec::new();
         let mut volumes = Vec::new();
-        let models_dir = crate::registry::model_dir(ModelKey::Qwen, config);
+        let models_dir = model_dir(ModelKey::Qwen, config);
         let npu_dir = npu.map(|mount| {
             Self::push_npu_env(&mut env, &mount.ids, config);
             devices.push(mount.device.clone());

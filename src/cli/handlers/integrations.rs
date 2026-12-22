@@ -9,6 +9,7 @@ use crate::{
     error::AppResult,
     integrations::{
         claude::sync_claude_config,
+        hook::run as run_gate,
         install::{install_all, status},
         opencode::sync_opencode_config
     }
@@ -50,6 +51,6 @@ pub fn run(config: &Config, cmd: IntegrationsCmd) -> AppResult<()> {
 /// Returns an error when the hook cannot read its input or run the gate.
 pub fn hook(kind: &HookKind) -> AppResult<()> {
     match kind {
-        HookKind::Claude => crate::integrations::hook::run()
+        HookKind::Claude => run_gate()
     }
 }

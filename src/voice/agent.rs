@@ -173,10 +173,10 @@ fn fleet_text() -> String {
         .iter()
         .map(|entry| {
             format!(
-                "- {} ({}): {}",
-                entry.model,
-                entry.task_name(),
-                entry.description
+                "- {model} ({task}): {description}",
+                model = entry.model,
+                task = entry.task_name(),
+                description = entry.description
             )
         })
         .collect::<Vec<_>>()

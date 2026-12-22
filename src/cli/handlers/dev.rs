@@ -5,7 +5,16 @@
 
 use crate::{
     cli::args::DevCmd,
-    dev::hooks::{install, status, uninstall},
+    dev::{
+        changelog::run as changelog_run,
+        check::run as check_run,
+        ci::run as ci_run,
+        hooks::{install, status, uninstall},
+        install::run as install_run,
+        readme::run as readme_run,
+        release::run as release_run,
+        sync::run as sync_run
+    },
     error::{AppError, AppResult}
 };
 
@@ -23,7 +32,7 @@ pub fn run(cmd: DevCmd) -> AppResult<()> {
             let options = crate::dev::check::CheckOptions {
                 full
             };
-            if !crate::dev::check::run(options)? {
+            if !check_run(options)? {
                 return Err(AppError::Generic {
                     message: "the checks failed".to_string()
                 });
@@ -32,12 +41,12 @@ pub fn run(cmd: DevCmd) -> AppResult<()> {
         DevCmd::Readme {
             check
         } => {
-            crate::dev::readme::run(check)?;
+            readme_run(check)?;
         }
         DevCmd::Sync {
             check
         } => {
-            if !crate::dev::sync::run(check)? {
+            if !sync_run(check)? {
                 return Err(AppError::Generic {
                     message: "the plugin command descriptions are stale — run `xenon dev sync` and commit it"
                         .to_string()
@@ -45,17 +54,17 @@ pub fn run(cmd: DevCmd) -> AppResult<()> {
             }
         }
         DevCmd::Changelog => {
-            crate::dev::changelog::run()?;
+            changelog_run()?;
         }
         DevCmd::Install => {
-            crate::dev::install::run()?;
+            install_run()?;
         }
         DevCmd::Release {
             bump,
             skip_checks
         } => {
             let bump = crate::dev::release::Bump::parse(&bump)?;
-            crate::dev::release::run(&bump, skip_checks)?;
+            release_run(&bump, skip_checks)?;
         }
         DevCmd::Hooks {
             action
@@ -71,7 +80,7 @@ pub fn run(cmd: DevCmd) -> AppResult<()> {
             }
         },
         DevCmd::Ci => {
-            crate::dev::ci::run()?;
+            ci_run()?;
         }
         DevCmd::Prepush => crate::dev::prepush::Gate::enforce_stdin()?
     }

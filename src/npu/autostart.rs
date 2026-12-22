@@ -54,7 +54,7 @@ pub async fn autostart_status(_config: &Config) -> AppResult<()> {
             "Autostart",
             &format!("on, but it starts {target}, which is not there anymore")
         );
-        crate::cli::output::info("Rewrite it: `xenon model npu autostart on`");
+        info("Rewrite it: `xenon model npu autostart on`");
         return Ok(());
     }
     if !user_systemd_reachable().await {
@@ -68,7 +68,7 @@ pub async fn autostart_status(_config: &Config) -> AppResult<()> {
         field("Autostart", "on — the server starts at login");
     } else {
         field("Autostart", "the unit is there but not enabled");
-        crate::cli::output::info("Enable it: `xenon model npu autostart on`");
+        info("Enable it: `xenon model npu autostart on`");
     }
     Ok(())
 }

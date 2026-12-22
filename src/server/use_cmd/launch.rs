@@ -110,11 +110,11 @@ pub async fn wait_for_answer(
         }
         WaitEnded::TimedOut => Err(AppError::Generic {
             message: format!(
-                "{} did not answer within {}s. It is still coming up. Last lines:\n{}\nFull log: {}",
-                registry.label,
-                timeout.as_secs(),
-                read_log_tail(log_file, 12),
-                log_file.display()
+                "{label} did not answer within {secs}s. It is still coming up. Last lines:\n{tail}\nFull log: {log}",
+                label = registry.label,
+                secs = timeout.as_secs(),
+                tail = read_log_tail(log_file, 12),
+                log = log_file.display()
             )
         })
     }

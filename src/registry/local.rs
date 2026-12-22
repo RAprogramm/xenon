@@ -9,14 +9,19 @@
 //! the other xenon settings, and the weights land in a folder of their own
 //! under the models root.
 
-use std::path::PathBuf;
+use std::{
+    fs::{create_dir_all, read_to_string, write},
+    path::PathBuf,
+    thread::sleep
+};
 
 use serde::{Deserialize, Serialize};
 
 use crate::{
+    cli::output::warn,
     config::{Config, base_config_dir},
     error::{AppError, AppResult},
-    registry::upstream::{UpstreamFile, UpstreamModel}
+    registry::upstream::{UpstreamFile, UpstreamModel, account_repos}
 };
 
 /// The file the added models live in.
@@ -86,7 +91,7 @@ pub fn load() -> AppResult<Vec<LocalModel>> {
     if !path.exists() {
         return Ok(Vec::new());
     }
-    let text = std::fs::read_to_string(&path)?;
+    let text = read_to_string(&path)?;
     toml::from_str::<LocalFile>(&text)
         .map(|file| file.models)
         .map_err(|error| AppError::Generic {
@@ -102,7 +107,7 @@ pub fn load() -> AppResult<Vec<LocalModel>> {
 pub fn save(models: &[LocalModel]) -> AppResult<()> {
     let path = local_catalog_path();
     if let Some(parent) = path.parent() {
-        std::fs::create_dir_all(parent)?;
+        create_dir_all(parent)?;
     }
     let text = toml::to_string_pretty(&LocalFile {
         models: models.to_vec()
@@ -110,7 +115,7 @@ pub fn save(models: &[LocalModel]) -> AppResult<()> {
     .map_err(|error| AppError::Generic {
         message: format!("the added-model catalog cannot be written: {error}")
     })?;
-    std::fs::write(&path, text)?;
+    write(&path, text)?;
     Ok(())
 }
 
@@ -209,7 +214,7 @@ pub async fn scan(source: &Source) -> AppResult<Vec<LocalModel>> {
             .map_err(|error| AppError::NetworkError {
                 message: format!("the Hugging Face listing cannot be built: {error}")
             })?;
-        crate::registry::upstream::account_repos(&client, &source.owner).await?
+        account_repos(&client, &source.owner).await?
     };
     if candidates.is_empty() {
         return Err(AppError::ModelNotFound {
@@ -238,7 +243,7 @@ pub async fn scan(source: &Source) -> AppResult<Vec<LocalModel>> {
         });
     }
     if failed > 0 {
-        crate::cli::output::warn(&format!(
+        warn(&format!(
             "{failed} repositories could not be read — a rate limit or a network hiccup. Run the command again to pick them up."
         ));
     }
@@ -260,7 +265,7 @@ fn fetch_tree_with_retry(repo: &str) -> AppResult<Vec<crate::weights::RemoteFile
     };
     let body = read()
         .or_else(|_| {
-            std::thread::sleep(std::time::Duration::from_secs(1));
+            sleep(std::time::Duration::from_secs(1));
             read()
         })
         .map_err(|error| AppError::NetworkError {

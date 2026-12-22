@@ -7,9 +7,11 @@
 use crate::{
     cli::output::{ago_text, field, heading, hint, ok, scheme, warn},
     config::{Config, images::tag_of, load_machine_settings, state::last_upgrade},
+    dev::install::staleness,
     error::AppResult,
     http::get,
-    registry::upstream
+    registry::upstream,
+    time::now_secs
 };
 
 /// Show the versions and the last update dates.
@@ -28,7 +30,7 @@ pub async fn run() -> AppResult<()> {
     heading(colors, "Versions");
     println!();
     let config = load_machine_settings();
-    let staleness = crate::dev::install::staleness();
+    let staleness = staleness();
     match staleness {
         Some(reason) => warn(&format!("CLI: {reason}")),
         None => ok(&format!(
@@ -39,7 +41,7 @@ pub async fn run() -> AppResult<()> {
     let cached = upstream::current();
     let upstream_latest = cached.latest_stable_version();
     let check_age = upstream::load_cache().map(|cache| {
-        let minutes = crate::time::now_secs().saturating_sub(cache.fetched_at) / 60;
+        let minutes = now_secs().saturating_sub(cache.fetched_at) / 60;
         ago_text(minutes)
     });
     let pinned = config.as_ref().and_then(|config| {
