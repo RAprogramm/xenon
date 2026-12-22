@@ -22,8 +22,7 @@ use rmcp::{
     model::{CallToolResult, ContentBlock, ServerCapabilities},
     schemars::JsonSchema,
     service::ServiceExt,
-    tool, tool_handler, tool_router,
-    transport::stdio
+    tool, tool_handler, tool_router
 };
 use serde::{Deserialize, Serialize};
 
@@ -769,12 +768,17 @@ const fn rank(level: Level) -> u8 {
 /// Serve the fleet over the standard streams, the way an MCP client spawns
 /// this command.
 ///
+/// The answers go out on the descriptor the client reads. The process's own
+/// report lines and the children it spawns write to the error stream, so the
+/// protocol framing stays clean.
+///
 /// # Errors
 ///
-/// Returns an error when the stdio transport fails.
+/// Returns an error when the standard output cannot be taken for the protocol,
+/// or when the stdio transport fails.
 pub async fn run(config: &Config) -> crate::error::AppResult<()> {
     let reason = FleetServer::new(config)
-        .serve(stdio())
+        .serve((tokio::io::stdin(), crate::protocol::ProtocolStream::take()?))
         .await
         .map_err(|error| crate::error::AppError::Generic {
             message: format!("The fleet server failed to start: {error}")
