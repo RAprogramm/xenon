@@ -99,10 +99,10 @@ derive macros (`clap`, `serde`, `masterror::Error`, `rmcp` tool macros).
   (`registry/state.rs`) reports weights-on-disk vs catalog.
 - `crates/xenon-models` — `Model`/`MODELS` (catalog.rs: model,
   task, endpoint, size), `Task` enum (Chat, Decide, Embed, Rerank,
-  ...), `StatusDocument` (status.rs: parsed from the widget's
-  `status.env`), `Telemetry`/`GpuTelemetry` (telemetry.rs: amdgpu
-  sysfs reads). Shared by the main crate and MCP server.
-- `FleetServer` (`src/mcp.rs`) — holds `Arc<Config>` and an
+  Moderate, Guard, ...), `StatusDocument` (status.rs: parsed from the
+  widget's `status.env`), `Telemetry`/`GpuTelemetry` (telemetry.rs:
+  amdgpu sysfs reads). Shared by the main crate and MCP server.
+- `McpServer` (`src/mcp.rs`) — holds `Arc<Config>` and an
   OpenAI-shaped `LocalServer` HTTP client; `#[tool_router]` macro
   implements rmcp's `ServerHandler`.
 
