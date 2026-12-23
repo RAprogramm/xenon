@@ -129,8 +129,8 @@ fn target_ids(config: &Config, ids: &[String]) -> AppResult<Vec<String>> {
         ids.to_vec()
     };
     if resolved.is_empty() {
-        return Err(AppError::Generic {
-            message: "Nothing named: put HALOGEN_NPU_MODELS in config.env or pass the ids."
+        return Err(AppError::InvalidArgument {
+            details: "Nothing named: put HALOGEN_NPU_MODELS in config.env or pass the ids."
                 .to_string()
         });
     }
@@ -294,8 +294,9 @@ async fn fetch_one(task: &FetchTask) -> AppResult<FetchOutcome> {
     loop {
         let chunk = tokio::time::timeout(std::time::Duration::from_secs(120), response.chunk())
             .await
-            .map_err(|_| AppError::Generic {
-                message: format!("the download of {} stalled", task.path)
+            .map_err(|_| AppError::DownloadFailed {
+                file:   task.path.clone(),
+                reason: "the download stalled".to_string()
             })??;
         let Some(chunk) = chunk else {
             break;

@@ -65,6 +65,14 @@ pub enum AppError {
         need:     u64
     },
 
+    /// No download tool on the machine
+    #[error("No download tool found. Install {tools}.")]
+    ToolNotFound { tools: String },
+
+    /// The serve crosses the host-memory floor the server keeps free
+    #[error("{message}")]
+    HostFloorCrossed { message: String },
+
     /// Download failed
     #[error("download failed for {file}: {reason}")]
     DownloadFailed { file: String, reason: String },
@@ -137,6 +145,12 @@ impl AppError {
             Self::InsufficientResources {
                 ..
             } => "insufficient_resources",
+            Self::ToolNotFound {
+                ..
+            } => "tool_not_found",
+            Self::HostFloorCrossed {
+                ..
+            } => "host_floor_crossed",
             Self::DownloadFailed {
                 ..
             } => "download_failed",
@@ -217,6 +231,9 @@ impl From<AppError> for masterror::AppError {
             | AppError::NpuDeviceMissing {
                 ..
             }
+            | AppError::ToolNotFound {
+                ..
+            }
             | AppError::ServerNotRunning => AppErrorKind::NotFound,
             AppError::ConfigInvalid {
                 ..
@@ -243,6 +260,9 @@ impl From<AppError> for masterror::AppError {
                 ..
             } => AppErrorKind::Forbidden,
             AppError::InsufficientResources {
+                ..
+            }
+            | AppError::HostFloorCrossed {
                 ..
             } => AppErrorKind::BadRequest,
             AppError::Generic {

@@ -48,8 +48,8 @@ pub async fn download_weights_step(config: &Config) -> AppResult<()> {
             });
         }
         crate::weights::downloader::DownloadResult::NoTool => {
-            return Err(AppError::Generic {
-                message: "No download tool found. Install hf, uvx, podman, or curl.".to_string()
+            return Err(AppError::ToolNotFound {
+                tools: "hf, uvx, podman, or curl".to_string()
             });
         }
     }

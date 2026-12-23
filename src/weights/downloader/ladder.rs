@@ -17,7 +17,7 @@ use crate::{
     weights::{
         HF_REPO_ID, VISION_FILE, hf_download_excludes, quant_files_for_checkpoint,
         sizes::{expected_size, missing_bytes},
-        space::{Room, free_space, refusal, room_check}
+        space::{self, Room, free_space, room_check}
     }
 };
 
@@ -54,8 +54,8 @@ pub fn report_download(label: &str, result: DownloadResult) -> AppResult<()> {
             file: label.to_string(),
             reason
         }),
-        DownloadResult::NoTool => Err(AppError::Generic {
-            message: "No download tool found. Install hf, uvx, podman, or curl.".to_string()
+        DownloadResult::NoTool => Err(AppError::ToolNotFound {
+            tools: "hf, uvx, podman, or curl".to_string()
         })
     }
 }
@@ -97,8 +97,10 @@ fn check_room(dir: &Path, plan: &CurlPlan<'_>) -> AppResult<()> {
         Room::Short {
             needed,
             free
-        } => Err(AppError::Generic {
-            message: refusal(needed, free, &place)
+        } => Err(AppError::InsufficientResources {
+            resource: format!("disk space on {}", place.display()),
+            have:     space::gib_u64(free),
+            need:     space::gib_u64(needed)
         })
     }
 }
@@ -216,8 +218,8 @@ async fn download_with_ladder(
         };
     }
     if matches!(failure, DownloadResult::NoTool) {
-        return Err(AppError::Generic {
-            message: "No download tool found. Install hf, uvx, podman, or curl.".to_string()
+        return Err(AppError::ToolNotFound {
+            tools: "hf, uvx, podman, or curl".to_string()
         });
     }
     Ok(failure)
@@ -326,6 +328,6 @@ mod tests {
     #[test]
     fn missing_tool_is_an_error() {
         let result = report_download("model files", DownloadResult::NoTool);
-        assert!(matches!(result, Err(AppError::Generic { .. })));
+        assert!(matches!(result, Err(AppError::ToolNotFound { .. })));
     }
 }

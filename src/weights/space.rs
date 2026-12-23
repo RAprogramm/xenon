@@ -47,18 +47,6 @@ pub const fn room_check(needed: u64, free: u64) -> Room {
     }
 }
 
-/// The one line the refusal names: the bytes the download needs and the
-/// bytes the filesystem holds free.
-#[must_use]
-pub fn refusal(needed: u64, free: u64, place: &Path) -> String {
-    format!(
-        "Not enough disk space: the download needs ~{need} GiB, {place} has ~{free} GiB free.",
-        need = gib(needed),
-        place = place.display(),
-        free = gib(free)
-    )
-}
-
 /// The bytes free on the filesystem that holds `path`, and the folder the
 /// read walked to.
 ///
@@ -98,21 +86,17 @@ pub fn free_space(path: &Path) -> AppResult<(u64, PathBuf)> {
     Ok((stats.f_bavail * stats.f_frsize, place))
 }
 
-/// The size as a message reads it: whole gibibytes when the size is large
-/// enough, one decimal when it is small.
-fn gib(bytes: u64) -> String {
-    let gib = gibibytes_f64(bytes);
-    if gib >= 1.0 {
-        format!("{gib:.0}")
-    } else {
-        format!("{gib:.1}")
-    }
+/// The size as a whole number of gibibytes, the unit the refusal names.
+///
+/// Sizes here are disk figures in the hundreds of gibibytes; a value that
+/// cannot fit the count clamps to the maximum rather than wrapping.
+#[must_use]
+pub fn gib_u64(bytes: u64) -> u64 {
+    num_traits::ToPrimitive::to_u64(&gibibytes_f64(bytes).round()).unwrap_or(u64::MAX)
 }
 
 #[cfg(test)]
 mod tests {
-    use std::path::Path;
-
     use super::*;
 
     /// The bytes in one gibibyte.
@@ -131,9 +115,8 @@ mod tests {
             }
             Room::Fits => panic!("a full disk must refuse")
         }
-        let line = refusal(110 * GIB, 30 * GIB, Path::new("/home/ra/models/halogen"));
-        assert!(line.contains("110"), "{line}");
-        assert!(line.contains("30"), "{line}");
+        assert_eq!(gib_u64(110 * GIB), 110);
+        assert_eq!(gib_u64(30 * GIB), 30);
     }
 
     #[test]

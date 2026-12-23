@@ -79,7 +79,7 @@ pub fn check_serve_floor(config: &Config, main: Resident) -> AppResult<()> {
         return Ok(());
     }
     if let Some(overrun) = floor_overrun(&items, floor, free) {
-        return Err(AppError::Generic {
+        return Err(AppError::HostFloorCrossed {
             message: overrun.refusal()
         });
     }
@@ -129,10 +129,10 @@ pub fn check_npu_weights(config: &Config) -> AppResult<()> {
         return Ok(());
     }
     let missing_list = missing.join(", ");
-    Err(AppError::Generic {
-        message: format!(
-            "HALOGEN_NPU_MODELS names NPU models the disk does not hold in {}: {missing_list}. \
-             Fetch them: xenon npu fetch {missing_list} — or take them out of HALOGEN_NPU_MODELS.",
+    Err(AppError::WeightsDirMissing {
+        path: format!(
+            "{} (missing: {missing_list} — fetch with xenon model npu fetch {missing_list} or \
+             take them out of HALOGEN_NPU_MODELS)",
             dir.display()
         )
     })
