@@ -12,11 +12,10 @@
 
 use std::{env::temp_dir, fs::write};
 
-use crate::{
-    cli::handlers::{config::apply_set, server::start},
-    podman::podman_output_async
-};
+use crate::cli::handlers::server::start;
 pub mod client;
+mod config_tool;
+mod logs_tool;
 
 use std::sync::Arc;
 
@@ -31,14 +30,10 @@ use rmcp::{
 use serde::{Deserialize, Serialize};
 
 use crate::{
-    cli::{
-        handlers::pretty_log::{self, Level},
-        output::info
-    },
-    config::{Config, fields, source_path},
+    cli::output::info,
+    config::Config,
     error::AppError,
     knowledge,
-    registry::MAIN_CONTAINER,
     server::{status::build_status_report, stop_server}
 };
 
@@ -519,13 +514,13 @@ impl FleetServer {
     ) -> Result<CallToolResult, rmcp::ErrorData> {
         let tail = request
             .tail
-            .unwrap_or(DEFAULT_LOG_TAIL)
-            .clamp(1, MAX_LOG_TAIL);
-        let raw = match read_container_log(tail).await {
+            .unwrap_or(logs_tool::DEFAULT_LOG_TAIL)
+            .clamp(1, logs_tool::MAX_LOG_TAIL);
+        let raw = match logs_tool::read(tail).await {
             Ok(raw) => raw,
             Err(message) => return Ok(CallToolResult::success(vec![ContentBlock::text(message)]))
         };
-        let body = match select_log_lines(&raw, request.level.as_deref()) {
+        let body = match logs_tool::select(&raw, request.level.as_deref()) {
             Ok(body) if !body.trim().is_empty() => body,
             Ok(_) => "No log lines match at this time.".to_string(),
             Err(message) => return Err(rmcp::ErrorData::internal_error(message, None))
@@ -592,10 +587,10 @@ impl FleetServer {
     ) -> Result<CallToolResult, rmcp::ErrorData> {
         let action = request.action.trim().to_ascii_lowercase();
         let body = match action.as_str() {
-            "list" => config_list(&self.config),
-            "get" => config_get(&self.config, request.key.as_deref()),
+            "list" => config_tool::list(&self.config),
+            "get" => config_tool::get(&self.config, request.key.as_deref()),
             "set" => {
-                config_set(
+                config_tool::set(
                     &self.config,
                     request.key.as_deref(),
                     request.value.as_deref()
@@ -606,68 +601,6 @@ impl FleetServer {
         };
         Ok(CallToolResult::success(vec![ContentBlock::text(body)]))
     }
-}
-
-/// Every setting with its value, the secrets masked.
-fn config_list(config: &Config) -> String {
-    fields::all_keys()
-        .iter()
-        .map(|key| {
-            let value = fields::try_get_all(config, key).unwrap_or_else(|| "—".to_string());
-            format!(
-                "{key} = {}",
-                crate::cli::handlers::config::masked(key, &value)
-            )
-        })
-        .collect::<Vec<_>>()
-        .join("\n")
-}
-
-/// The value of one setting, the secret masked.
-fn config_get(config: &Config, key: Option<&str>) -> String {
-    let Some(key) = key.map(str::trim).filter(|key| !key.is_empty()) else {
-        return "get needs a key — name the setting; list shows every key.".to_string();
-    };
-    let key = key.to_ascii_uppercase();
-    fields::try_get_all(config, &key).map_or_else(
-        || format!("`{key}` names no setting — list shows every key."),
-        |value| {
-            format!(
-                "{key} = {}",
-                crate::cli::handlers::config::masked(&key, &value)
-            )
-        }
-    )
-}
-
-/// Write one setting into the settings file, preserving the rest.
-///
-/// # Errors
-///
-/// Never: a refused key or a failed write answers as text, so the tool
-/// never fails the call for the model.
-async fn config_set(config: &Config, key: Option<&str>, value: Option<&str>) -> String {
-    let (Some(key), Some(value)) = (key.map(str::trim).filter(|key| !key.is_empty()), value)
-    else {
-        return "set needs a key and a value — list shows every key.".to_string();
-    };
-    let key = key.to_ascii_uppercase();
-    let previous = fields::try_get_all(config, &key);
-    let mut config = config.clone();
-    if let Err(error) = apply_set(&mut config, &key, value, &source_path()).await {
-        return format!("the setting was refused: {error}");
-    }
-    let mut answer = format!(
-        "{} = {} — the file is written; the setting applies on the next start, or restart the \
-         model to apply it now.",
-        key,
-        crate::cli::handlers::config::masked(&key, value)
-    );
-    if let Some(warning) = fields::answer_change_warning(&key, previous.as_deref(), value) {
-        answer.push(' ');
-        answer.push_str(&warning);
-    }
-    answer
 }
 
 /// The lint below fires inside the code the `tool_handler` macro writes,
@@ -711,66 +644,6 @@ fn tool_error(what: &str, error: &AppError, request: &serde_json::Value) -> rmcp
         echoed
     };
     rmcp::ErrorData::internal_error(format!("{what}: {error}. The request was {echoed}"), None)
-}
-
-/// The number of log lines the log tool reads by default.
-const DEFAULT_LOG_TAIL: u32 = 50;
-/// The largest number of log lines the log tool reads.
-const MAX_LOG_TAIL: u32 = 500;
-
-/// The newest lines of the server container log, or why they cannot be read.
-async fn read_container_log(tail: u32) -> Result<String, String> {
-    let output = podman_output_async(&["logs", "--tail", &tail.to_string(), MAIN_CONTAINER])
-        .await
-        .map_err(|error| format!("the server log is not readable: {error}"))?;
-    if !output.status.success() {
-        let reason = String::from_utf8_lossy(&output.stderr).trim().to_string();
-        return Err(format!(
-            "the server log is not readable — {reason} Run `xenon start` to bring the server up."
-        ));
-    }
-    Ok(String::from_utf8_lossy(&output.stdout).into_owned())
-}
-
-/// The lines the level filter keeps; every line when no level is named.
-///
-/// # Errors
-///
-/// Returns a message when the level is not one of `info`, `warn`, `error`.
-fn select_log_lines(raw: &str, level: Option<&str>) -> Result<String, String> {
-    let Some(level) = level else {
-        return Ok(raw.trim_end().to_string());
-    };
-    let wanted = level.to_ascii_lowercase();
-    let threshold = match wanted.as_str() {
-        "info" => Level::Info,
-        "warn" | "warning" => Level::Warning,
-        "error" => Level::Error,
-        other => {
-            return Err(format!(
-                "unknown level {other:?} — name one: info, warn, error"
-            ));
-        }
-    };
-    let kept: Vec<&str> = raw
-        .lines()
-        .filter(|line| {
-            pretty_log::format_line(line.trim_end())
-                .is_some_and(|entry| rank(entry.level) >= rank(threshold))
-        })
-        .collect();
-    Ok(kept.join("\n"))
-}
-
-/// The place of a level in the filter order, quietest first.
-const fn rank(level: Level) -> u8 {
-    match level {
-        Level::Muted => 0,
-        Level::Info => 1,
-        Level::Success => 2,
-        Level::Warning => 3,
-        Level::Error => 4
-    }
 }
 
 /// Serve the fleet over the standard streams, the way an MCP client spawns
@@ -1123,26 +996,5 @@ mod tests {
             "the set lands in the file: {after}"
         );
         unsafe { remove_var("XENON_CONFIG") };
-    }
-
-    #[test]
-    fn the_log_filter_keeps_a_level_and_drops_the_noise() {
-        let raw = concat!(
-            "2026-12-16T12:53:51.997854218+07:00 stdout F INFO:     169.254.2.1:59640 - \"GET /v1/models HTTP/1.1\" 200 OK\n",
-            "2026-12-16T12:53:51.000000000+07:00 stdout F ERROR: something failed\n",
-            "2026-12-16T12:53:51.000000000+07:00 stdout F WARNING: low memory\n",
-            "2026-12-16T12:53:46.155294346+07:00 stderr F halogen: oom_score_adj 200 -> 500: if the host runs out of memory"
-        );
-        let errors = select_log_lines(raw, Some("error")).expect("the error level");
-        assert!(errors.contains("ERROR: something failed"));
-        assert!(!errors.contains("low memory"));
-        let warned = select_log_lines(raw, Some("warn")).expect("the warn level");
-        assert!(warned.contains("low memory"));
-        assert!(warned.contains("ERROR"));
-        assert!(!warned.contains("oom_score_adj"));
-        assert!(!warned.contains("200 OK"));
-        let every = select_log_lines(raw, None).expect("no filter");
-        assert!(every.contains("oom_score_adj"));
-        assert!(select_log_lines(raw, Some("loud")).is_err());
     }
 }
