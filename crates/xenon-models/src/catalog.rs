@@ -27,6 +27,8 @@ pub enum Task {
     Rerank,
     /// Content labeled Safe, Unsafe, or Controversial.
     Moderate,
+    /// A streaming guard beside a reply.
+    Guard,
     /// Images rendered from a text prompt.
     Image,
     /// A recording turned into text.
@@ -70,6 +72,7 @@ impl Model {
             Task::Embed => "embedding",
             Task::Rerank => "score",
             Task::Moderate => "moderation",
+            Task::Guard => "guard",
             Task::Image => "image",
             Task::Transcribe => "transcribe",
             Task::Speak => "speak",
@@ -138,7 +141,7 @@ pub const MODELS: &[Model] = &[
     },
     Model {
         model:       "qwen3guard-stream-0.6b",
-        task:        Task::Moderate,
+        task:        Task::Guard,
         endpoint:    "/v1/chat/completions",
         size:        "0.8 GiB",
         installed:   true,
@@ -146,7 +149,7 @@ pub const MODELS: &[Model] = &[
     },
     Model {
         model:       "halogen-spotter-0.6b",
-        task:        Task::Moderate,
+        task:        Task::Guard,
         endpoint:    "/v1/moderations",
         size:        "0.8 GiB",
         installed:   true,

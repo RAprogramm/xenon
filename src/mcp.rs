@@ -199,6 +199,7 @@ impl McpServer {
                 Task::Embed => "embed",
                 Task::Rerank => "rerank",
                 Task::Moderate => "moderate",
+                Task::Guard => "the route tool",
                 Task::Image => "generate_image",
                 Task::Transcribe => "transcribe",
                 Task::Speak => "speak",

@@ -4,16 +4,18 @@
 
 //! The model catalog as data, keyed by the task a model serves.
 //!
-//! A model answers a task — text, images, speech to text, text to speech,
-//! decisions, embeddings, reranking, moderation, document parsing — and runs
-//! on a device, the GPU checkpoint or the NPU. The task is the primary
-//! classification; the device is a property. The facts come from the
-//! upstream documentation: the model pages for the big checkpoints and
-//! `docs/NPU.md` for the small ones.
+//! A model answers a task — the chat, images, speech in and out, decisions,
+//! embeddings, reranking, moderation, a guard — and runs on a device, the
+//! GPU checkpoint or the NPU. The task is the primary classification; the
+//! device is a property. The task vocabulary is the shared one of
+//! [`xenon_models::catalog::Task`], so the catalog, the MCP tools, and the
+//! widgets name a task the same way. The facts come from the upstream
+//! documentation: the model pages for the big checkpoints and `docs/NPU.md`
+//! for the small ones.
 //!
 //! The rules a preset must obey are task rules: one big model runs at a
 //! time (structural — the engine loads one checkpoint), at most one
-//! speech-to-text model and at most one text-to-speech model are served
+//! transcription model and at most one speaking model are served
 //! (documented), and the rest coexist inside the memory budget.
 
 /// The device a model runs on.
@@ -25,30 +27,7 @@ pub enum Device {
     Npu
 }
 
-/// The task a model serves.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Task {
-    /// Chat, completion and agent work.
-    Text,
-    /// Image understanding or generation.
-    Image,
-    /// A recording transcribed (`/v1/audio/transcriptions`).
-    SpeechToText,
-    /// Text spoken (`/v1/audio/speech`).
-    TextToSpeech,
-    /// A decision over text, pictures or video (`/v1/systemone`).
-    Decision,
-    /// Vectors for search (`/v1/embeddings`).
-    Embedding,
-    /// Documents scored against a query (`/v1/rerank`).
-    Rerank,
-    /// A prompt or reply judged (`/v1/moderations`).
-    Moderation,
-    /// A streaming guard beside a reply.
-    Guard,
-    /// A document page parsed (`/v1/chat/completions`).
-    Ocr
-}
+use xenon_models::catalog::Task;
 
 /// One model the upstream catalog documents.
 #[derive(Debug, Clone, Copy)]
@@ -86,7 +65,7 @@ impl ModelEntry {
 pub const BIG_MODELS: &[ModelEntry] = &[
     ModelEntry {
         name:       "qwen3.8",
-        tasks:      &[Task::Text, Task::Image],
+        tasks:      &[Task::Chat, Task::Image],
         device:     Device::Gpu,
         gib:        62.1,
         requires:   &[],
@@ -94,7 +73,7 @@ pub const BIG_MODELS: &[ModelEntry] = &[
     },
     ModelEntry {
         name:       "qwen27b",
-        tasks:      &[Task::Text, Task::Image],
+        tasks:      &[Task::Chat, Task::Image],
         device:     Device::Gpu,
         gib:        12.8,
         requires:   &[],
@@ -102,7 +81,7 @@ pub const BIG_MODELS: &[ModelEntry] = &[
     },
     ModelEntry {
         name:       "qwen4-35b",
-        tasks:      &[Task::Text, Task::Image],
+        tasks:      &[Task::Chat, Task::Image],
         device:     Device::Gpu,
         gib:        17.2,
         requires:   &[],
@@ -110,7 +89,7 @@ pub const BIG_MODELS: &[ModelEntry] = &[
     },
     ModelEntry {
         name:       "inkling",
-        tasks:      &[Task::Text, Task::Image],
+        tasks:      &[Task::Chat, Task::Image],
         device:     Device::Gpu,
         gib:        19.0,
         requires:   &[],
@@ -118,7 +97,7 @@ pub const BIG_MODELS: &[ModelEntry] = &[
     },
     ModelEntry {
         name:       "flint",
-        tasks:      &[Task::Text],
+        tasks:      &[Task::Chat],
         device:     Device::Gpu,
         gib:        25.0,
         requires:   &[],
@@ -130,7 +109,7 @@ pub const BIG_MODELS: &[ModelEntry] = &[
 pub const SMALL_MODELS: &[ModelEntry] = &[
     ModelEntry {
         name:       "decider-0.8b",
-        tasks:      &[Task::Decision],
+        tasks:      &[Task::Decide],
         device:     Device::Npu,
         gib:        2.6,
         requires:   &[],
@@ -138,7 +117,7 @@ pub const SMALL_MODELS: &[ModelEntry] = &[
     },
     ModelEntry {
         name:       "decider-4b",
-        tasks:      &[Task::Decision],
+        tasks:      &[Task::Decide],
         device:     Device::Npu,
         gib:        5.5,
         requires:   &[],
@@ -146,7 +125,7 @@ pub const SMALL_MODELS: &[ModelEntry] = &[
     },
     ModelEntry {
         name:       "d3-lite",
-        tasks:      &[Task::Decision, Task::Image],
+        tasks:      &[Task::Decide, Task::Image],
         device:     Device::Npu,
         gib:        2.4,
         requires:   &[],
@@ -154,7 +133,7 @@ pub const SMALL_MODELS: &[ModelEntry] = &[
     },
     ModelEntry {
         name:       "d3-nano",
-        tasks:      &[Task::Decision, Task::Image],
+        tasks:      &[Task::Decide, Task::Image],
         device:     Device::Npu,
         gib:        2.9,
         requires:   &[],
@@ -162,7 +141,7 @@ pub const SMALL_MODELS: &[ModelEntry] = &[
     },
     ModelEntry {
         name:       "qwen3-embedding-0.6b",
-        tasks:      &[Task::Embedding],
+        tasks:      &[Task::Embed],
         device:     Device::Npu,
         gib:        0.8,
         requires:   &[],
@@ -170,7 +149,7 @@ pub const SMALL_MODELS: &[ModelEntry] = &[
     },
     ModelEntry {
         name:       "qwen3-embedding-4b",
-        tasks:      &[Task::Embedding],
+        tasks:      &[Task::Embed],
         device:     Device::Npu,
         gib:        4.6,
         requires:   &[],
@@ -178,7 +157,7 @@ pub const SMALL_MODELS: &[ModelEntry] = &[
     },
     ModelEntry {
         name:       "embeddinggemma-2",
-        tasks:      &[Task::Embedding, Task::Image, Task::SpeechToText],
+        tasks:      &[Task::Embed, Task::Image, Task::Transcribe],
         device:     Device::Npu,
         gib:        1.1,
         requires:   &[],
@@ -186,7 +165,7 @@ pub const SMALL_MODELS: &[ModelEntry] = &[
     },
     ModelEntry {
         name:       "wemm-embedding-4b",
-        tasks:      &[Task::Embedding, Task::Image],
+        tasks:      &[Task::Embed, Task::Image],
         device:     Device::Npu,
         gib:        5.7,
         requires:   &["decider-4b"],
@@ -210,7 +189,7 @@ pub const SMALL_MODELS: &[ModelEntry] = &[
     },
     ModelEntry {
         name:       "qwen3guard-gen-0.6b",
-        tasks:      &[Task::Moderation],
+        tasks:      &[Task::Moderate],
         device:     Device::Npu,
         gib:        0.8,
         requires:   &["qwen3-embedding-0.6b"],
@@ -234,7 +213,7 @@ pub const SMALL_MODELS: &[ModelEntry] = &[
     },
     ModelEntry {
         name:       "qwen3.5-2b",
-        tasks:      &[Task::Text],
+        tasks:      &[Task::Generate],
         device:     Device::Npu,
         gib:        3.4,
         requires:   &[],
@@ -250,7 +229,7 @@ pub const SMALL_MODELS: &[ModelEntry] = &[
     },
     ModelEntry {
         name:       "qwen3-asr-0.6b",
-        tasks:      &[Task::SpeechToText],
+        tasks:      &[Task::Transcribe],
         device:     Device::Npu,
         gib:        1.5,
         requires:   &[],
@@ -258,7 +237,7 @@ pub const SMALL_MODELS: &[ModelEntry] = &[
     },
     ModelEntry {
         name:       "qwen3-asr-1.7b",
-        tasks:      &[Task::SpeechToText],
+        tasks:      &[Task::Transcribe],
         device:     Device::Npu,
         gib:        3.8,
         requires:   &[],
@@ -266,7 +245,7 @@ pub const SMALL_MODELS: &[ModelEntry] = &[
     },
     ModelEntry {
         name:       "qwen3-tts-0.6b-customvoice",
-        tasks:      &[Task::TextToSpeech],
+        tasks:      &[Task::Speak],
         device:     Device::Npu,
         gib:        3.3,
         requires:   &[],
@@ -274,7 +253,7 @@ pub const SMALL_MODELS: &[ModelEntry] = &[
     },
     ModelEntry {
         name:       "qwen3-tts-1.7b-customvoice",
-        tasks:      &[Task::TextToSpeech],
+        tasks:      &[Task::Speak],
         device:     Device::Npu,
         gib:        7.2,
         requires:   &[],
@@ -282,7 +261,7 @@ pub const SMALL_MODELS: &[ModelEntry] = &[
     },
     ModelEntry {
         name:       "lfm3-1.7b",
-        tasks:      &[Task::Text],
+        tasks:      &[Task::Generate],
         device:     Device::Npu,
         gib:        0.4,
         requires:   &[],
@@ -349,13 +328,13 @@ pub fn rule_violations(models: &[String]) -> Vec<Rule> {
     }
     let transcribers = models
         .iter()
-        .filter(|name| info(name).is_some_and(|entry| entry.serves(Task::SpeechToText)));
+        .filter(|name| info(name).is_some_and(|entry| entry.serves(Task::Transcribe)));
     if transcribers.count() > 1 {
         violations.push(Rule::TwoSpeechToText);
     }
     let talkers = models
         .iter()
-        .filter(|name| info(name).is_some_and(|entry| entry.serves(Task::TextToSpeech)));
+        .filter(|name| info(name).is_some_and(|entry| entry.serves(Task::Speak)));
     if talkers.count() > 1 {
         violations.push(Rule::TwoTextToSpeech);
     }
@@ -426,9 +405,9 @@ mod tests {
     #[test]
     fn the_big_model_serves_text_and_images() {
         let qwen4 = info("qwen4-35b").unwrap_or_else(|| panic!("qwen4-35b is in the catalog"));
-        assert!(qwen4.serves(Task::Text) && qwen4.serves(Task::Image));
+        assert!(qwen4.serves(Task::Chat) && qwen4.serves(Task::Image));
         let flash = info("qwen3.8").unwrap_or_else(|| panic!("qwen3.8 is in the catalog"));
-        assert!(flash.serves(Task::Text) && flash.serves(Task::Image));
+        assert!(flash.serves(Task::Chat) && flash.serves(Task::Image));
     }
 
     #[test]
