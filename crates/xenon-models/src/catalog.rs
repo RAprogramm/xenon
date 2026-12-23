@@ -10,10 +10,14 @@
 //! is the single source for the MCP tools, the widgets and the desktop
 //! application, so every surface describes the models the same way.
 
+use serde::{Deserialize, Serialize};
+
 /// The task a group of models serves.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
 pub enum Task {
     /// The main chat and agent work on the graphics processor.
+    #[default]
     Chat,
     /// One-pass decisions with probabilities over named options.
     Decide,

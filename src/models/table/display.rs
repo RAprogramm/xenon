@@ -291,7 +291,7 @@ fn local_model_displays(config: &Config) -> Vec<ModelDisplay> {
                 remote_url:  format!("https://huggingface.co/{}", entry.model.hf_repo),
                 image:       None,
                 context:     entry.model.context,
-                description: format!("added from {}", entry.source),
+                description: format!("added from {}", entry.publisher()),
                 npu_info:    None
             }
         })

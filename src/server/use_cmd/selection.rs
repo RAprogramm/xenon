@@ -140,7 +140,8 @@ mod tests {
     #[test]
     fn an_added_key_resolves_to_an_added_target() {
         let entry = LocalModel {
-            model:  crate::registry::upstream::UpstreamModel {
+            task:  xenon_models::catalog::Task::Chat,
+            model: crate::registry::upstream::UpstreamModel {
                 key:         "swift-qwen4-35b-a3b-ht4-hgn".to_string(),
                 label:       "Swift-Qwen4-35B-A3B-ht4-HGN".to_string(),
                 hf_repo:     "someone/Swift-Qwen4-35B-A3B-ht4-HGN".to_string(),
@@ -149,8 +150,7 @@ mod tests {
                 context:     None,
                 serve_model: None,
                 files:       Vec::new()
-            },
-            source: "someone".to_string()
+            }
         };
         let target = Target::Added(Box::new(entry));
         assert_eq!(target.name(), "swift-qwen4-35b-a3b-ht4-hgn");

@@ -17,6 +17,7 @@ use std::{
 };
 
 use serde::{Deserialize, Serialize};
+use xenon_models::catalog::Task;
 
 use crate::{
     cli::output::warn,
@@ -32,9 +33,10 @@ const LOCAL_FILE_NAME: &str = "models.toml";
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct LocalModel {
     /// The catalog entry: repository, checkpoint, files.
-    pub model:  UpstreamModel,
-    /// Where it came from: the author or the repository it was added from.
-    pub source: String
+    pub model: UpstreamModel,
+    /// The task the model serves, read from the repository it came from.
+    #[serde(default)]
+    pub task:  Task
 }
 
 impl LocalModel {
@@ -42,6 +44,13 @@ impl LocalModel {
     #[must_use]
     pub fn dir(&self, config: &Config) -> PathBuf {
         local_dir(&self.model.key, config)
+    }
+
+    /// The account that published the weights this record points at: the
+    /// owner of the repository it was added from.
+    #[must_use]
+    pub fn publisher(&self) -> &str {
+        self.model.hf_repo.split('/').next().unwrap_or_default()
     }
 
     /// Whether the weights folder holds every file at its published size.
@@ -238,9 +247,10 @@ pub async fn scan(source: &Source) -> AppResult<Vec<LocalModel>> {
         let Some(model) = model_from_repo(repo, files) else {
             continue;
         };
+        let task = task_of(repo);
         found.push(LocalModel {
             model,
-            source: source.display()
+            task
         });
     }
     if failed > 0 {
@@ -365,6 +375,32 @@ fn is_sidecar(path: &str) -> bool {
         .any(|part| path.contains(part))
 }
 
+/// The task a repository serves, read from its name.
+///
+/// A checkpoint that speaks for a task names it — an ASR model, a TTS one,
+/// an embedder — and the rest serve the chat. The record carries the answer
+/// so the list and the MCP tools show what the model does without guessing.
+fn task_of(repo: &str) -> Task {
+    let name = repo.rsplit('/').next().unwrap_or(repo).to_ascii_lowercase();
+    if name.contains("asr") {
+        Task::Transcribe
+    } else if name.contains("tts") {
+        Task::Speak
+    } else if name.contains("embed") {
+        Task::Embed
+    } else if name.contains("rerank") {
+        Task::Rerank
+    } else if name.contains("decider") || name.contains("d3-") {
+        Task::Decide
+    } else if name.contains("guard") {
+        Task::Moderate
+    } else if name.contains("flux") || name.contains("image") {
+        Task::Image
+    } else {
+        Task::Chat
+    }
+}
+
 /// The file format of the added models.
 #[derive(Debug, Serialize, Deserialize)]
 struct LocalFile {
@@ -455,6 +491,53 @@ mod tests {
             "{}",
             dir.display()
         );
+    }
+
+    #[test]
+    fn the_task_of_a_repository_reads_its_name() {
+        assert_eq!(task_of("someone/qwen3-asr-0.6b"), Task::Transcribe);
+        assert_eq!(task_of("someone/qwen3-tts-0.6b"), Task::Speak);
+        assert_eq!(task_of("someone/qwen3-embedding-4b"), Task::Embed);
+        assert_eq!(task_of("someone/decider-0.8b"), Task::Decide);
+        assert_eq!(task_of("someone/guard-0.6b"), Task::Moderate);
+        assert_eq!(task_of("someone/flux2-klein-4b"), Task::Image);
+        assert_eq!(task_of("someone/Swift-Qwen4-35B"), Task::Chat);
+    }
+
+    #[test]
+    fn the_publisher_is_the_owner_of_the_repository() {
+        let entry = LocalModel {
+            task:  Task::Chat,
+            model: crate::registry::upstream::UpstreamModel {
+                key:         "swift".to_string(),
+                label:       "Swift".to_string(),
+                hf_repo:     "johnlockejrr/Swift".to_string(),
+                image_tag:   None,
+                checkpoint:  None,
+                context:     None,
+                serve_model: None,
+                files:       Vec::new()
+            }
+        };
+        assert_eq!(entry.publisher(), "johnlockejrr");
+    }
+
+    #[test]
+    fn a_record_without_a_task_still_reads() {
+        let text = r#"
+[[models]]
+source = "johnlockejrr"
+
+[models.model]
+key = "swift"
+label = "Swift"
+hf_repo = "johnlockejrr/Swift"
+files = []
+"#;
+        let file: LocalFile = toml::from_str(text).expect("the old shape reads");
+        assert_eq!(file.models.len(), 1);
+        assert_eq!(file.models[0].task, Task::Chat);
+        assert_eq!(file.models[0].publisher(), "johnlockejrr");
     }
 
     #[test]

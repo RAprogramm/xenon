@@ -780,14 +780,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "fleet-models"
-version = "0.6.0"
-dependencies = [
- "num-traits",
- "tempfile",
-]
-
-[[package]]
 name = "fnv"
 version = "1.0.7"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -4046,7 +4038,6 @@ dependencies = [
  "comfy-table",
  "dirs",
  "flate2",
- "fleet-models",
  "getrandom 0.4.4",
  "hex",
  "indicatif",
@@ -4071,7 +4062,17 @@ dependencies = [
  "url",
  "uuid",
  "which",
+ "xenon-models",
  "xenon-voice",
+]
+
+[[package]]
+name = "xenon-models"
+version = "0.6.0"
+dependencies = [
+ "num-traits",
+ "serde",
+ "tempfile",
 ]
 
 [[package]]
