@@ -56,7 +56,7 @@ pub async fn run(cli: Cli) -> AppResult<()> {
             yes,
             plan
         } => {
-            handlers::setup::upgrade(
+            handlers::upgrade::run_up(
                 &mut config,
                 crate::refresh::UpgradeOptions {
                     scopes: upgrade_scopes(&[engine, models, npu, cli]),

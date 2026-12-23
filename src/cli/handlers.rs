@@ -21,6 +21,7 @@ pub mod server;
 pub mod setup;
 pub mod status_view;
 pub mod system;
+pub mod upgrade;
 pub mod version;
 pub mod voice;
 pub mod widget;
