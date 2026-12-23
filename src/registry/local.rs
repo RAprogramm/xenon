@@ -236,6 +236,7 @@ pub async fn scan(source: &Source) -> AppResult<Vec<LocalModel>> {
     }
     let mut found = Vec::new();
     let mut failed = 0usize;
+    let mut batch_names: Vec<String> = Vec::new();
     for (index, repo) in candidates.iter().enumerate() {
         if index > 0 {
             tokio::time::sleep(std::time::Duration::from_millis(150)).await;
@@ -244,10 +245,19 @@ pub async fn scan(source: &Source) -> AppResult<Vec<LocalModel>> {
             failed += 1;
             continue;
         };
-        let Some(model) = model_from_repo(repo, files) else {
+        let Some(model) = model_from_repo(repo, files, &|name: &str| {
+            crate::registry::MODEL_KEYS
+                .iter()
+                .any(|key| key.as_str() == name)
+                || found
+                    .iter()
+                    .any(|entry: &LocalModel| entry.model.key == name)
+                || batch_names.iter().any(|held| held == name)
+        }) else {
             continue;
         };
         let task = task_of(repo);
+        batch_names.push(model.key.clone());
         found.push(LocalModel {
             model,
             task
@@ -316,9 +326,17 @@ fn tree_files_tolerant(json: &serde_json::Value) -> Vec<crate::weights::RemoteFi
 }
 
 /// Build the catalog entry of one repository, when it carries weights.
+///
+/// # Arguments
+///
+/// * `repo` — the repository to read.
+/// * `files` — the files the repository carries.
+/// * `taken` — tells the names the stock catalog and the records already hold,
+///   the ones a new name must not collide with.
 fn model_from_repo(
     repo: &str,
-    files: Vec<crate::weights::RemoteFileInfo>
+    files: Vec<crate::weights::RemoteFileInfo>,
+    taken: &impl Fn(&str) -> bool
 ) -> Option<UpstreamModel> {
     let files: Vec<UpstreamFile> = files
         .into_iter()
@@ -339,7 +357,7 @@ fn model_from_repo(
     checkpoints.sort_by_key(|file| std::cmp::Reverse(file.size));
     let short = repo.rsplit('/').next().unwrap_or(repo);
     Some(UpstreamModel {
-        key: derive_key(repo, short),
+        key: derive_key(repo, taken),
         label: short.to_string(),
         hf_repo: repo.to_string(),
         image_tag: None,
@@ -352,16 +370,13 @@ fn model_from_repo(
 
 /// The name the commands carry an added model by.
 ///
-/// The name is the repository's short name in lower case; when a stock
-/// model or another added one already holds it, the account prefixes it.
-fn derive_key(repo: &str, short: &str) -> String {
+/// The name is the repository's short name in lower case; when the stock
+/// catalog or a record already holds it, the account that published the
+/// repository prefixes it. Two repositories of one account never share a
+/// short name, so the prefixed name is unique.
+fn derive_key(repo: &str, taken: &impl Fn(&str) -> bool) -> String {
+    let short = repo.rsplit('/').next().unwrap_or(repo);
     let plain: String = short.chars().map(|c| c.to_ascii_lowercase()).collect();
-    let taken = |name: &str| {
-        crate::registry::MODEL_KEYS
-            .iter()
-            .any(|key| key.as_str() == name)
-            || find(name).is_some()
-    };
     if !taken(&plain) {
         return plain;
     }
@@ -457,7 +472,8 @@ mod tests {
     #[test]
     fn a_repository_without_weights_yields_nothing() {
         let files = vec![remote("README.md", 10), remote("weights.safetensors", 1000)];
-        assert!(model_from_repo("someone/model", files).is_none());
+        let taken = |_name: &str| false;
+        assert!(model_from_repo("someone/model", files, &taken).is_none());
     }
 
     #[test]
@@ -467,11 +483,19 @@ mod tests {
             remote("qwen4-ngram.hgn", 20_000),
             remote("tokenizer/tokenizer.json", 1_000),
         ];
-        let model = model_from_repo("someone/Swift-Qwen4-ht4", files).expect("weights");
+        let taken = |_name: &str| false;
+        let model = model_from_repo("someone/Swift-Qwen4-ht4", files, &taken).expect("weights");
         assert_eq!(model.checkpoint.as_deref(), Some("qwen4-ht4.hgn"));
         assert_eq!(model.key, "swift-qwen4-ht4");
         assert_eq!(model.hf_repo, "someone/Swift-Qwen4-ht4");
         assert_eq!(model.files.len(), 3);
+    }
+
+    #[test]
+    fn a_colliding_name_takes_the_publisher_as_its_prefix() {
+        let taken = |name: &str| name == "swift";
+        assert_eq!(derive_key("someone/Swift", &taken), "someone-swift");
+        assert_eq!(derive_key("someone/Plain", &taken), "plain");
     }
 
     #[test]

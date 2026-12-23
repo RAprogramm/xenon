@@ -72,14 +72,13 @@ impl ModelKey {
 
     /// The Hugging Face repository the model weights live in.
     ///
-    /// The upstream catalog names the repository of every model; the built-in
-    /// name answers when the catalog holds no entry for it.
+    /// The upstream catalog names the repository of every model; a model the
+    /// catalog carries no entry for has no repository to answer with.
     #[must_use]
-    pub fn source_repo(&self) -> String {
-        current().model(self.upstream_key()).map_or_else(
-            || format!("peonist-ai/halogen-{}", self.as_str()),
-            |entry| entry.hf_repo.clone()
-        )
+    pub fn source_repo(&self) -> Option<String> {
+        current()
+            .model(self.upstream_key())
+            .map(|entry| entry.hf_repo.clone())
     }
 
     #[must_use]

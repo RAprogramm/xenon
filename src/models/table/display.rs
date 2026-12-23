@@ -140,7 +140,9 @@ fn display_for_key(
         last_used: last_used == key,
         size,
         local_path: state.on_disk().then(|| dir.to_string_lossy().to_string()),
-        remote_url: format!("https://huggingface.co/{}", key.source_repo()),
+        remote_url: key
+            .source_repo()
+            .map_or_default(|repo| format!("https://huggingface.co/{repo}")),
         image: registry.image,
         context: registry.context,
         description,

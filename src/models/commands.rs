@@ -154,7 +154,7 @@ pub async fn add_models(source: &str, all: bool) -> AppResult<()> {
     }
     let stock_repos: Vec<String> = crate::registry::MODEL_KEYS
         .iter()
-        .map(ModelKey::source_repo)
+        .filter_map(ModelKey::source_repo)
         .collect();
     let mut catalog = load()?;
     let mut added = 0usize;

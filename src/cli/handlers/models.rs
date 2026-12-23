@@ -301,7 +301,12 @@ async fn detail_model(config: &Config, model: ModelKey) -> AppResult<()> {
             "Some files are missing or short — `xenon model install {model}` finishes them."
         ));
     }
-    field("Source", &format!("huggingface.co/{}", model.source_repo()));
+    field(
+        "Source",
+        &model
+            .source_repo()
+            .map_or_else(|| "—".to_string(), |repo| format!("huggingface.co/{repo}"))
+    );
     if model == ModelKey::Qwen {
         println!();
         bold_field(colors, "NPU models", "the ones HALOGEN_NPU_MODELS names");
