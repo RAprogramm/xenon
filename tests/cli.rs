@@ -8,8 +8,8 @@
 //! Every test works in its own sandbox directory.
 
 use std::{
-    env::{temp_dir, var},
-    fs::{create_dir_all, read_to_string, remove_dir_all, write},
+    env::var,
+    fs::{create_dir_all, read_to_string, write},
     io::Write,
     os::unix::fs::symlink,
     path::{Path, PathBuf},
@@ -21,8 +21,10 @@ const XENON: &str = env!("CARGO_BIN_EXE_xenon");
 
 /// A sandbox that holds the stand-ins, the configuration, and the state files.
 struct Sandbox {
+    /// The kernel-named temporary directory; the root derives from it.
+    _guard: tempfile::TempDir,
     /// The sandbox root.
-    root: PathBuf
+    root:   PathBuf
 }
 
 impl Sandbox {
@@ -34,9 +36,15 @@ impl Sandbox {
     }
 
     /// Create a sandbox that holds no configuration file.
-    fn without_config(name: &str) -> Self {
-        let root = temp_dir().join(format!("xenon-test-{name}-{}", std::process::id()));
-        let _ = remove_dir_all(&root);
+    ///
+    /// The directory is named by the kernel, so parallel test processes never
+    /// share or collide on one sandbox.
+    fn without_config(_name: &str) -> Self {
+        let guard = tempfile::Builder::new()
+            .prefix("xenon-test-")
+            .tempdir()
+            .expect("the sandbox directory");
+        let root = guard.path().to_path_buf();
         create_dir_all(root.join("bin")).expect("sandbox bin");
         for program in ["podman", "curl", "pw-record", "pw-play"] {
             let link = root.join("bin").join(program);
@@ -44,6 +52,7 @@ impl Sandbox {
         }
         create_dir_all(root.join("models")).expect("models dir");
         let sandbox = Self {
+            _guard: guard,
             root
         };
         sandbox.seed_registry_cache();
@@ -146,12 +155,6 @@ impl Sandbox {
             .lines()
             .map(str::to_string)
             .collect()
-    }
-}
-
-impl Drop for Sandbox {
-    fn drop(&mut self) {
-        let _ = remove_dir_all(&self.root);
     }
 }
 
