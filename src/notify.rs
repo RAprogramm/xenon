@@ -25,7 +25,7 @@ use crate::{
 };
 
 /// The app name the notices carry.
-const APP_NAME: &str = "halogen";
+const APP_NAME: &str = "Xenon";
 
 /// How long one identical error notice stays silent for.
 const ERROR_NOTICE_WINDOW_SECS: u64 = 10 * 60;

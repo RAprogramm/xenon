@@ -218,7 +218,7 @@ pub async fn run_model(config: &Config, options: RunOptions) -> AppResult<()> {
     if container_exists_async(MAIN_CONTAINER).await? {
         return Err(AppError::Generic {
             message: format!(
-                "A container named '{MAIN_CONTAINER}' already exists. Run stop first."
+                "A Halogen Flash server named '{MAIN_CONTAINER}' already exists. Run `xenon stop` first."
             )
         });
     }
@@ -376,7 +376,7 @@ async fn take_port_from_running_server(config: &Config) -> AppResult<()> {
     let alone = tokio::task::spawn_blocking(|| server_without_checkpoint(MAIN_CONTAINER))
         .await
         .map_err(|error| AppError::Generic {
-            message: format!("the container state check failed: {error}")
+            message: format!("the server state check failed: {error}")
         })?;
     if alone {
         info("The NPU-only server stops; the model needs its port.");

@@ -563,7 +563,7 @@ impl FleetServer {
 
     /// Stop the running server.
     #[tool(
-        description = "Stop the Halogen Flash server on this machine: the running model stops and the server container is removed. The settings and the installed models stay. Call status first to check whether it runs."
+        description = "Stop the Halogen Flash server on this machine: the running model stops and the server stops. The settings and the installed models stay. Call status first to check whether it runs."
     )]
     pub async fn stop(
         &self,

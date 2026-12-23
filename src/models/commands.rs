@@ -123,7 +123,7 @@ pub async fn add_models(source: &str, all: bool) -> AppResult<()> {
     let found = scan(&source).await?;
     if found.is_empty() {
         info(&format!(
-            "No halogen weights under {} — a repository carries weights when it holds a .hgn checkpoint.",
+            "No models found under {} — a repository carries models when it holds a .hgn file.",
             source.display()
         ));
         return Ok(());

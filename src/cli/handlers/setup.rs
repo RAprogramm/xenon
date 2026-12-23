@@ -628,27 +628,29 @@ fn print_engine_plan(config: &Config, options: &crate::refresh::UpgradeOptions) 
     let changed = engine_changed(&current_image, &new_image);
     if !changed && options.image_override.is_none() {
         let tag = tag_of(&new_image);
-        info(&format!("Engine: {tag} is up to date (no pull, no stop)"));
+        info(&format!(
+            "Halogen Flash: {tag} is up to date (no pull, no stop)"
+        ));
         return;
     }
-    info(&format!("Engine: pull image {new_image}"));
+    info(&format!("Halogen Flash: pull {new_image}"));
     if server_running() {
-        info("Engine: stop running models (downtime begins)");
+        info("Halogen Flash: stop running models (downtime begins)");
     } else {
-        info("Engine: no running models to stop");
+        info("Halogen Flash: no running models to stop");
     }
-    info("Engine: rewrite HALOGEN_IMAGE in config");
-    info("Engine: prune old images");
+    info("Halogen Flash: rewrite HALOGEN_IMAGE in config");
+    info("Halogen Flash: prune old versions");
 }
 
 fn print_models_plan(config: &Config) {
     use crate::cli::output::info;
     let image = config.halogen_image.clone().unwrap_or_default();
-    info("Models: quant switch prompt (if changed, rewrite HALOGEN_QUANT in config)");
+    info("Models: model version switch prompt (rewrite HALOGEN_QUANT in config when it changes)");
     info(&format!(
-        "Models: recheck weights against Hugging Face for image {image}"
+        "Models: recheck the model files against Hugging Face for {image}"
     ));
-    info("Models: download missing or changed weight files");
+    info("Models: download missing or changed model files");
 }
 
 fn print_npu_plan(config: &Config) {

@@ -23,7 +23,7 @@ pub use tools::{DevCmd, HooksAction, IntegrationsCmd, OpencodeAction, SearchComm
     styles = CLI_STYLES,
     version,
     about = "Xenon — manage Qwen3.8-Flash-Next server and models on AMD Strix Halo",
-    long_about = "Complete management for Halogen Flash Server and its models.\n\nValidated on AMD Ryzen AI Max+ 395 (128 GB) with Radeon 8060S GPU + Ryzen AI NPU.\n\nDefault command (no args) shows server status."
+    long_about = "Complete management for Halogen Flash and its models.\n\nValidated on AMD Ryzen AI Max+ 395 (128 GB) with Radeon 8060S GPU + Ryzen AI NPU.\n\nDefault command (no args) shows server status."
 )]
 pub struct Cli {
     /// The command to run. Without it, the status is shown.
@@ -61,9 +61,9 @@ pub enum Commands {
     /// `xenon model use <model>`.
     Stop,
 
-    /// Manage the models: list, install, remove, switch, and the NPU sidecars.
+    /// Manage the models: list, install, remove, switch, and the NPU models.
     ///
-    /// The NPU sidecars carry the small jobs: image generation, embeddings,
+    /// The NPU models carry the small jobs: image generation, embeddings,
     /// and speech. They live under `xenon model npu`.
     #[command(subcommand, name = "model", alias = "models")]
     Model(ModelsCmd),
@@ -72,17 +72,17 @@ pub enum Commands {
     #[command(subcommand)]
     Search(SearchCommand),
 
-    /// Show what this machine is and whether it can run the engine.
+    /// Show what this machine is and whether it can run Halogen Flash.
     System,
 
     /// Check this machine and set up Xenon when it is missing.
     ///
     /// The machine report comes first; when the settings or the model files
-    /// are missing, the bootstrap runs: the configuration, the engine image,
-    /// the weights, the integrations.
+    /// are missing, the bootstrap runs: the configuration, the Halogen Flash
+    /// version, the model files, the integrations.
     #[command(alias = "setup")]
     Init {
-        /// Use the smaller ht43 checkpoint instead of v2.
+        /// Use the smaller ht43 model instead of v2.
         #[arg(long)]
         lowvram: bool,
 
@@ -105,7 +105,7 @@ pub enum Commands {
     #[command(subcommand, name = "preset")]
     Preset(PresetCmd),
 
-    /// Check the CLI itself, the engine, the models, and the NPU sidecars
+    /// Check the CLI itself, Halogen Flash, the models, and the NPU models
     /// for updates.
     ///
     /// The command refreshes the upstream registry cache and reports what is
@@ -118,7 +118,7 @@ pub enum Commands {
     /// included.
     #[command(alias = "refresh")]
     Upgrade {
-        /// Update the engine image only.
+        /// Update Halogen Flash only.
         #[arg(long)]
         engine: bool,
 

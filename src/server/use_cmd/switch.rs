@@ -187,7 +187,7 @@ async fn start_added(config: &Config, entry: &LocalModel, options: &UseOptions) 
     if !entry.is_downloaded(config) {
         return Err(AppError::Generic {
             message: format!(
-                "{} has incomplete weights — resume the download: `xenon model install {name}`",
+                "{} has incomplete model files — resume the download: `xenon model install {name}`",
                 entry.model.label
             )
         });
@@ -345,7 +345,7 @@ async fn prepare_switch(
         })
         .await
         .map_err(|error| AppError::Generic {
-            message: format!("the container state check failed: {error}")
+            message: format!("the server state check failed: {error}")
         })?;
         let checkpointless = inspect.0;
         let running = if checkpointless { None } else { inspect.1 };

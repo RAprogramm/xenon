@@ -217,7 +217,7 @@ fn check_firmware() -> Check {
             Ok(version) => Check::warn(
                 "GPU firmware",
                 format!(
-                    "MEC {version:#x} predates 0x24: short prompts and images refuse; the engine works around it"
+                    "MEC {version:#x} predates 0x24: short prompts and images refuse; Halogen Flash works around it"
                 )
             ),
             Err(_) => Check::warn("GPU firmware", format!("the value {text:?} does not parse"))
@@ -275,7 +275,7 @@ fn check_gtt() -> Check {
                 Check::fail(
                     "GTT",
                     format!(
-                        "{used_gib:.1} GiB of GTT is in use — if no model container runs, reboot before starting: the driver kept a dead engine's memory"
+                        "{used_gib:.1} GiB of GTT is in use — if no model runs, reboot before starting: the driver kept the memory of a server that died"
                     )
                 )
             } else {
@@ -304,13 +304,13 @@ fn check_memlock() -> Check {
     if limit.rlim_cur == libc::RLIM_INFINITY {
         Check::ok(
             "memlock",
-            "unlimited — the NPU and the weights lock can pin"
+            "unlimited — the NPU models and the model files lock can pin memory"
         )
     } else {
         Check::warn(
             "memlock",
             format!(
-                "the soft limit is {} bytes; an NPU engine or a weights lock needs unlimited",
+                "the soft limit is {} bytes; the NPU models and the model files lock need unlimited",
                 limit.rlim_cur
             )
         )

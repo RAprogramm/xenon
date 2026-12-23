@@ -22,11 +22,11 @@ pub struct StatusArgs {
     pub json: bool
 }
 
-/// The engine options of a start.
+/// The options of a start.
 #[derive(Args, Debug, Clone, Copy, Default)]
 pub struct EngineArgs {
-    /// Detach the engine output from the terminal; the log file is written
-    /// either way.
+    /// Detach the Halogen Flash output from the terminal; the log file is
+    /// written either way.
     #[arg(long)]
     pub log: bool,
 

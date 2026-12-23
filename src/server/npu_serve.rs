@@ -56,7 +56,7 @@ async fn ensure_port_free(config: &Config) -> AppResult<bool> {
         if container != MAIN_CONTAINER && container_running_async(container).await? {
             return Err(AppError::Generic {
                 message: format!(
-                    "The {} model ({container}) already holds port {port}. Run `xenon stop` first.",
+                    "The {} model already holds port {port}. Run `xenon stop` first.",
                     key.label()
                 )
             });

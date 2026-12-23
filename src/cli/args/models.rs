@@ -40,8 +40,8 @@ pub enum ModelsCmd {
 
     /// Add models from a Hugging Face author or a repository link.
     ///
-    /// The source is scanned for repositories that carry halogen weights
-    /// (a `.hgn` checkpoint); every one it finds joins the model list as an
+    /// The source is scanned for repositories that carry models
+    /// (a `.hgn` file); every one it finds joins the model list as an
     /// added model. The author comes out of a repository link on its own.
     Add {
         /// The author (`owner`), the repository (`owner/repo`), or the full
@@ -53,7 +53,7 @@ pub enum ModelsCmd {
         all: bool
     },
 
-    /// Install a model: download the weights and pull the image.
+    /// Install a model: download the model files and pull the version.
     Install {
         /// The model name from the list: a registry key or an added model.
         model: String,
@@ -63,7 +63,7 @@ pub enum ModelsCmd {
         yes: bool
     },
 
-    /// Remove a model: delete the weights and clean up.
+    /// Remove a model: delete the model files and clean up.
     #[command(alias = "delete", alias = "rm")]
     Remove {
         /// The model key or the number from the list.
@@ -93,7 +93,7 @@ pub enum ModelsCmd {
         #[arg(long, hide = true)]
         detach: bool,
 
-        /// The engine options of this start.
+        /// The options of this start.
         #[command(flatten)]
         engine: EngineArgs
     },
@@ -104,13 +104,13 @@ pub enum ModelsCmd {
     #[command(alias = "reload")]
     Restart,
 
-    /// The NPU sidecar models: status, list, check, update, probe, serve,
+    /// The NPU models: status, list, check, update, probe, serve,
     /// stop, autostart.
     #[command(subcommand)]
     Npu(NpuCommand),
 
     /// Report the models: what runs, what was used last, the files, the NPU
-    /// sidecars.
+    /// models.
     Status,
 
     /// Name the model files this machine does not use: a second size of the
@@ -121,7 +121,7 @@ pub enum ModelsCmd {
     Unused,
 
     /// Show what is known about a model: files, context, vision, and NPU
-    /// sidecars.
+    /// models.
     #[command(alias = "info", alias = "show")]
     Detail {
         /// The model key or the number from the list.

@@ -33,10 +33,10 @@ pub struct StaleFolder {
 }
 
 /// What a folder of NPU weights inside a model folder is.
-const NPU_KIND: &str = "the NPU weights of the previous layout";
+const NPU_KIND: &str = "the NPU model files of the previous layout";
 
 /// What a Hugging Face cache inside a model folder is.
-const CACHE_KIND: &str = "an old Hugging Face cache of the engine";
+const CACHE_KIND: &str = "an old Hugging Face cache from the previous layout";
 
 /// Find the folders the current layout reads nothing from.
 ///

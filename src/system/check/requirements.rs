@@ -54,7 +54,7 @@ pub fn memory_requirement(info: &MachineInfo) -> Requirement {
             found,
             state: State::Missing,
             fix: Some(format!(
-                "the engine needs at least {MINIMUM_MEMORY_GIB} GiB of memory; the big model wants {LARGE_MODEL_MEMORY_GIB} GiB"
+                "Halogen Flash needs at least {MINIMUM_MEMORY_GIB} GiB of memory; the big model wants {LARGE_MODEL_MEMORY_GIB} GiB"
             ))
         };
     }
@@ -85,7 +85,7 @@ pub fn graphics_requirement(info: &MachineInfo) -> Requirement {
             name:  "Graphics",
             found: "no card found".to_string(),
             state: State::Missing,
-            fix:   Some("the engine needs an AMD card with the amdgpu driver".to_string())
+            fix:   Some("Halogen Flash needs an AMD card with the amdgpu driver".to_string())
         };
     };
     let unified = gibibytes(gpu.gtt_total);
@@ -100,11 +100,11 @@ pub fn graphics_requirement(info: &MachineInfo) -> Requirement {
     let fix = match state {
         State::Met => None,
         State::Missing => Some(format!(
-            "the card runs on the {} driver; the engine needs amdgpu",
+            "the card runs on the {} driver; Halogen Flash needs amdgpu",
             gpu.driver
         )),
         State::Warning => Some(format!(
-            "the engine maps the model into the unified memory; add {PARAM_GTT_SIZE} to the kernel command line for {LARGE_MODEL_MEMORY_GIB} GiB"
+            "Halogen Flash maps the model into the unified memory; add {PARAM_GTT_SIZE} to the kernel command line for {LARGE_MODEL_MEMORY_GIB} GiB"
         ))
     };
     Requirement {
@@ -161,7 +161,7 @@ pub fn kernel_requirement(info: &MachineInfo) -> Requirement {
             found,
             state: State::Missing,
             fix: Some(format!(
-                "the engine needs kernel {}.{}+ for the read-only checkpoint registration",
+                "Halogen Flash needs kernel {}.{}+ to run the model files read-only",
                 MINIMUM_KERNEL.0, MINIMUM_KERNEL.1
             ))
         },
@@ -226,7 +226,7 @@ pub fn runtime_requirement(info: &MachineInfo) -> Requirement {
             name:  "Runtime",
             found: "podman not found".to_string(),
             state: State::Missing,
-            fix:   Some("the engine runs in a podman container; install podman".to_string())
+            fix:   Some("Halogen Flash needs podman to run; install podman".to_string())
         },
         |runtime| Requirement {
             name:  "Runtime",

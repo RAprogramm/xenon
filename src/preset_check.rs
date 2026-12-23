@@ -425,7 +425,7 @@ fn check_caps(preset: &Preset, report: &mut Report) {
             )));
         } else if budget > 2_048 {
             report.findings.push(Finding::warning(
-                "an indexer budget above 2,048 attends more tokens than the checkpoint was trained on: long-prompt answers are not byte-identical"
+                "an indexer budget above 2,048 attends more tokens than the model was trained on: long-prompt answers are not byte-identical"
             ));
         }
     }
@@ -477,7 +477,7 @@ fn check_budget(
         host_total_gib - weights - pool.unwrap_or(0.0) - working - npu - HOST_RESERVE_GIB;
     if host_left < 0.0 {
         report.findings.push(Finding::error(format!(
-            "the preset needs more than the machine holds: {weights:.1} GiB of weights + {pool:.1} pool + {working:.1} working + {npu:.1} NPU + {HOST_RESERVE_GIB} reserve against {host_total_gib:.1} GiB",
+            "the preset needs more than the machine holds: {weights:.1} GiB of model files + {pool:.1} pool + {working:.1} working + {npu:.1} NPU + {HOST_RESERVE_GIB} reserve against {host_total_gib:.1} GiB",
             pool = pool.unwrap_or(0.0)
         )));
     } else if host_left < 10.0 {
@@ -490,7 +490,7 @@ fn check_budget(
         let needed = f64::from(slots) * positions_f64(per_session);
         if needed > positions_f64(positions) {
             report.findings.push(Finding::warning(format!(
-                "{slots} slots of a full ctx plus the answer budget need {needed:.0} positions; the pool holds {positions}"
+                "{slots} chats at once, a full context, and the answer budget need {needed:.0} positions; the pool holds {positions}"
             )));
         }
     }
