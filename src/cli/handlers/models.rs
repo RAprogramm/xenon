@@ -14,8 +14,8 @@ use crate::{
     error::AppResult,
     models::{
         commands::{
-            add_models, estimate_download_size, install_local_model, install_model, remove_model,
-            switch_model
+            add_models, estimate_download_size, install_local_model, install_model,
+            remove_local_model, remove_model, switch_model
         },
         status::collect as collect_status,
         table::format_context,
@@ -52,7 +52,7 @@ pub async fn run(config: &Config, cmd: ModelsCmd, colors: &ColorScheme) -> AppRe
         ModelsCmd::Remove {
             model,
             yes
-        } => remove_model(config, model, yes).await,
+        } => remove(config, &model, yes).await,
         ModelsCmd::Use {
             model,
             force,
@@ -92,6 +92,26 @@ async fn install(config: &Config, name: &str, yes: bool) -> AppResult<()> {
     }
     match find(name) {
         Some(entry) => install_local_model(config, &entry, yes).await,
+        None => Err(crate::error::AppError::ModelNotFound {
+            key: format!(
+                "model not found: {name} — xenon model list shows the models, \
+xenon model add brings new ones"
+            )
+        })
+    }
+}
+
+/// Remove a model by its name: a registry key or an added model.
+///
+/// # Errors
+///
+/// Returns an error when the model does not exist or the removal fails.
+async fn remove(config: &Config, name: &str, yes: bool) -> AppResult<()> {
+    if let Ok(key) = name.parse::<crate::registry::ModelKey>() {
+        return remove_model(config, key, yes).await;
+    }
+    match find(name) {
+        Some(entry) => remove_local_model(config, &entry, yes).await,
         None => Err(crate::error::AppError::ModelNotFound {
             key: format!(
                 "model not found: {name} — xenon model list shows the models, \

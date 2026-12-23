@@ -263,21 +263,29 @@ pub fn available_model_completer() -> ArgValueCompleter {
 fn model_candidates(current: &OsStr, installed: bool) -> Vec<CompletionCandidate> {
     let prefix = current.to_string_lossy();
     let config = loaded_config();
-    crate::registry::MODEL_KEYS
-        .iter()
-        .filter(|key| {
-            let state = model_state(**key, &config);
-            if installed {
-                state.on_disk()
-            } else {
-                state != crate::registry::ModelState::Complete
-            }
-        })
+    let stock = crate::registry::MODEL_KEYS.iter().filter(|key| {
+        let state = model_state(**key, &config);
+        if installed {
+            state.on_disk()
+        } else {
+            state != crate::registry::ModelState::Complete
+        }
+    });
+    let added = crate::registry::local::load()
+        .unwrap_or_default()
+        .into_iter()
+        .filter(|entry| entry.is_downloaded(&config) == installed);
+    stock
         .map(|key| {
             let state = if installed { "installed" } else { "available" };
             CompletionCandidate::new(key.as_str())
                 .help(Some(format!("{} · {state}", key.label()).into()))
         })
+        .chain(added.map(|entry| {
+            let state = if installed { "installed" } else { "available" };
+            CompletionCandidate::new(entry.model.key.as_str())
+                .help(Some(format!("{} · {state}", entry.model.label).into()))
+        }))
         .filter(|candidate| {
             candidate
                 .get_value()

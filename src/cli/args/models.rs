@@ -66,9 +66,9 @@ pub enum ModelsCmd {
     /// Remove a model: delete the model files and clean up.
     #[command(alias = "delete", alias = "rm")]
     Remove {
-        /// The model key or the number from the list.
+        /// The model key or the name of an added model.
         #[arg(add = crate::completions::installed_model_completer())]
-        model: ModelKey,
+        model: String,
 
         /// Confirm the removal.
         #[arg(long)]

@@ -56,17 +56,11 @@ pub struct Model {
     pub description: &'static str
 }
 
-impl Model {
-    /// The endpoint address on the local server.
+impl Task {
+    /// The task as the catalogs name it.
     #[must_use]
-    pub fn address(&self, port: u16) -> String {
-        format!("http://127.0.0.1:{port}{}", self.endpoint)
-    }
-
-    /// The task the entry serves, as the catalogs name it.
-    #[must_use]
-    pub const fn task_name(&self) -> &'static str {
-        match self.task {
+    pub const fn as_str(&self) -> &'static str {
+        match self {
             Task::Chat => "chat",
             Task::Decide => "decision",
             Task::Embed => "embedding",
@@ -78,6 +72,20 @@ impl Model {
             Task::Speak => "speak",
             Task::Generate => "generate"
         }
+    }
+}
+
+impl Model {
+    /// The endpoint address on the local server.
+    #[must_use]
+    pub fn address(&self, port: u16) -> String {
+        format!("http://127.0.0.1:{port}{}", self.endpoint)
+    }
+
+    /// The task the entry serves, as the catalogs name it.
+    #[must_use]
+    pub const fn task_name(&self) -> &'static str {
+        self.task.as_str()
     }
 }
 

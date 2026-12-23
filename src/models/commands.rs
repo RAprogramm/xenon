@@ -242,6 +242,57 @@ pub async fn install_local_model(
     Ok(())
 }
 
+/// Remove an added model: drop the record and delete the weights folder.
+///
+/// # Errors
+///
+/// Returns an error when the model runs, the weights folder cannot be
+/// removed, or the catalog cannot be saved.
+pub async fn remove_local_model(
+    config: &Config,
+    entry: &crate::registry::LocalModel,
+    yes: bool
+) -> AppResult<()> {
+    if crate::registry::running_added_model().is_some_and(|(key, _, _)| key == entry.model.key) {
+        return Err(AppError::Generic {
+            message: format!(
+                "{} runs. Stop it first with `xenon stop`.",
+                entry.model.label
+            )
+        });
+    }
+    let dir = entry.dir(config);
+    let size = if dir.exists() {
+        crate::registry::dir_size_human(&dir)
+    } else {
+        "—".to_string()
+    };
+    if !yes {
+        warn(&format!(
+            "This will delete {label} ({size}) from: {from}, and drop the record.",
+            label = entry.model.label,
+            from = dir.display()
+        ));
+        warn("The model cannot run until added again.");
+        if !ask_yes_no("Confirm deletion?", false)? {
+            info("Cancelled.");
+            return Ok(());
+        }
+    }
+    if dir.exists() {
+        remove_dir_all(&dir)?;
+    }
+    let mut catalog = load()?;
+    catalog.retain(|kept| kept.model.key != entry.model.key);
+    save(&catalog)?;
+    ok(&format!(
+        "Deleted {label} ({size}) from {from}",
+        label = entry.model.label,
+        from = dir.display()
+    ));
+    Ok(())
+}
+
 /// Remove a model (delete weights, cleanup).
 ///
 /// # Errors

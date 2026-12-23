@@ -218,6 +218,30 @@ impl McpServer {
                 what = entry.description
             ));
         }
+        for entry in crate::registry::local::load().unwrap_or_default() {
+            let dir = entry.dir(&self.config);
+            let size = if entry.is_downloaded(&self.config) {
+                crate::registry::dir_size_human(&dir)
+            } else {
+                format!(
+                    "~{} GiB",
+                    crate::registry::gibibytes(entry.model.total_bytes())
+                )
+            };
+            let status = if entry.is_downloaded(&self.config) {
+                "installed"
+            } else {
+                "not installed"
+            };
+            lines.push(format!(
+                "{model} | {task} | the route tool | {status} | {size} | Added from {publisher} — {label}.",
+                model = entry.model.key,
+                task = entry.task.as_str(),
+                size = size,
+                publisher = entry.publisher(),
+                label = entry.model.label
+            ));
+        }
         lines.push(String::new());
         lines.push(format!(
             "Every row is a thin wrapper over the OpenAI-shaped API at {}. The route \
