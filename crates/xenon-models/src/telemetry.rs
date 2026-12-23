@@ -181,7 +181,7 @@ mod tests {
     /// the test.
     fn fixture() -> tempfile::TempDir {
         let dir = tempfile::Builder::new()
-            .prefix("fleet-telemetry-")
+            .prefix("xenon-telemetry-")
             .tempdir()
             .expect("the fixture is created");
         let root = dir.path();
@@ -216,7 +216,7 @@ mod tests {
     #[test]
     fn an_empty_card_answers_nothing_without_an_error() {
         let dir = tempfile::Builder::new()
-            .prefix("fleet-telemetry-empty-")
+            .prefix("xenon-telemetry-empty-")
             .tempdir()
             .expect("the empty fixture");
         let telemetry = read(dir.path());

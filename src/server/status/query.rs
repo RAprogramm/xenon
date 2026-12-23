@@ -75,7 +75,7 @@ pub async fn query_health(client: &Client, port: u16, api_key: &str) -> AppResul
     })
 }
 
-/// The NPU fleet the engine serves, with the part resident right now.
+/// The models the engine serves on the NPU, with the part resident right now.
 ///
 /// The engine's own report is the single source: `npu.models` names every
 /// model the NPU engine serves, `npu.loaded` names the ones resident now.
@@ -93,7 +93,7 @@ pub async fn query_health(client: &Client, port: u16, api_key: &str) -> AppResul
 /// # Errors
 ///
 /// Returns an error when the server answers with a failure.
-pub async fn query_npu_fleet(
+pub async fn query_npu_served(
     client: &Client,
     port: u16,
     api_key: &str

@@ -163,7 +163,7 @@ pub async fn serve(config: &Config, npu_ids: Option<String>) -> AppResult<()> {
 /// # Arguments
 ///
 /// * `config` — the loaded configuration the port and the key come from.
-/// * `npu` — the NPU mount, when the server serves the NPU fleet.
+/// * `npu` — the NPU mount, when the server serves the NPU models.
 /// * `log_file` — the log file the start named.
 /// * `search` — the task that starts the search service once the port lives.
 ///
@@ -243,7 +243,7 @@ pub async fn serve_npu(config: &Config) -> AppResult<()> {
 /// Start the server without a big model.
 ///
 /// The NPU models the configuration names still serve — they are a
-/// standalone fleet, and a container that names them without the device is
+/// standalone models, and a container that names them without the device is
 /// refused by the engine.
 ///
 /// # Errors

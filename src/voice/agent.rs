@@ -5,10 +5,11 @@
 //! The hands of the voice assistant.
 //!
 //! A spoken request the decider routes as a task runs through a bounded
-//! tool loop: the chat model may call the fleet facts, the knowledge base,
-//! the local web search, the image model, and the voice switch — the same
-//! layer the MCP server serves, called in process. The loop ends with the
-//! words the assistant speaks aloud; four rounds is the ceiling.
+//! tool loop: the chat model may call the models of the machine, the
+//! knowledge base, the local web search, the image model, and the voice
+//! switch — the same layer the MCP server serves, called in process. The
+//! loop ends with the words the assistant speaks aloud; four rounds is the
+//! ceiling.
 
 use std::{
     env::var,
@@ -17,8 +18,8 @@ use std::{
     time::{SystemTime, UNIX_EPOCH}
 };
 
-use fleet_models::catalog::FLEET;
 use serde_json::{Value, json};
+use xenon_models::catalog::MODELS;
 
 use crate::{
     cli::output::info,
@@ -160,21 +161,21 @@ pub(super) async fn respond(
     })
 }
 
-/// The system prompt: the self description, the fleet, and the voice.
+/// The system prompt: the self description, the models, and the voice.
 fn system_prompt(voice: &str) -> String {
     format!(
-        "{}\n\nThe fleet of this machine:\n{}\n\nThe speaking voice is \
+        "{}\n\nThe models of this machine:\n{}\n\nThe speaking voice is \
          {voice} now; the user may ask to change it.\n\nEvery answer is \
          read aloud: a few spoken sentences, no lists, no markdown, no \
          code, no citations — the way one person speaks to another.",
         include_str!("../../docs/self.md"),
-        fleet_text()
+        models_text()
     )
 }
 
-/// The fleet catalog, one model per line, the way the MCP tool shows it.
-fn fleet_text() -> String {
-    FLEET
+/// The model catalog, one model per line, the way the MCP tool shows it.
+fn models_text() -> String {
+    MODELS
         .iter()
         .map(|entry| {
             format!(
@@ -222,7 +223,7 @@ async fn complete(
 fn tool_specs() -> Value {
     json!([
         {"type": "function", "function": {
-            "name": "fleet",
+            "name": "models",
             "description": "The models this machine serves and the task \
                             each is for. Call before guessing what is \
                             available.",
@@ -328,7 +329,7 @@ async fn execute(
 ) -> String {
     info(&format!("Tool {name}: {}", brief(arguments)));
     match name {
-        "fleet" => fleet_text(),
+        "models" => models_text(),
         "docs" => docs_text(
             arguments.get("query").and_then(Value::as_str),
             arguments.get("page").and_then(Value::as_str)

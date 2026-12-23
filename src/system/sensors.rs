@@ -45,7 +45,7 @@ pub fn read(device_dir: &Path) -> Sensors {
 /// The sensors of the first graphics card of the machine.
 #[must_use]
 pub fn machine() -> Sensors {
-    fleet_models::telemetry::first_device().map_or_else(Sensors::default, |dir| read(&dir))
+    xenon_models::telemetry::first_device().map_or_else(Sensors::default, |dir| read(&dir))
 }
 
 /// The power cap of the card in watts, from the first hwmon folder that

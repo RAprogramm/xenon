@@ -199,7 +199,7 @@ pub async fn wait_until_serves(
 
 /// Poll the NPU-only server until it completes a request on a served model.
 ///
-/// The NPU fleet uses its own model names, so the stable client alias does not
+/// The NPU models use their own names, so the stable client alias does not
 /// exist while the big model stays on disk. The probe reads `/v1/models` and
 /// asks the first configured model marked for generation for one token.
 ///

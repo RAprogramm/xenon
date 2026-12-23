@@ -6,7 +6,7 @@
 
 use super::query::{
     MetricsResponse, container_memory, container_status, query_health, query_metrics,
-    query_npu_fleet, query_slot_state, search_status
+    query_npu_served, query_slot_state, search_status
 };
 use crate::{
     config::{Config, images::image_version_local, search::search_port_for},
@@ -71,8 +71,8 @@ pub struct StatusOutput {
     pub kv_cache_type:          Option<String>,
     pub kv_pool_positions:      Option<u64>,
     pub npu_sidecars:           Vec<String>,
-    /// Every id the engine serves on the NPU, as `/health` names the fleet.
-    pub npu_fleet:              Vec<String>,
+    /// Every id the engine serves on the NPU, as `/health` names them.
+    pub npu_served:             Vec<String>,
     pub weights_freshness:      Option<String>,
     pub update_hint:            Option<String>,
     pub search_status:          SearchStatus
@@ -124,7 +124,7 @@ impl StatusOutput {
             kv_cache_type: None,
             kv_pool_positions: None,
             npu_sidecars: Vec::new(),
-            npu_fleet: Vec::new(),
+            npu_served: Vec::new(),
             weights_freshness: None,
             update_hint: None,
             search_status: SearchStatus::default()
@@ -182,7 +182,7 @@ impl StatusOutput {
                 source:       None
             });
         }
-        for id in &self.npu_fleet {
+        for id in &self.npu_served {
             if self.npu_sidecars.contains(id) {
                 continue;
             }
@@ -204,13 +204,13 @@ fn npu_only_status(
     key: ModelKey,
     status: &str,
     port: u16,
-    fleet: Vec<String>,
+    served: Vec<String>,
     sidecars: Vec<String>
 ) -> StatusOutput {
     let mut output = StatusOutput::idle(port);
     output.model = Some(key);
     output.container_status = format!("NPU-only ({status})");
-    output.npu_fleet = fleet;
+    output.npu_served = served;
     output.npu_sidecars = sidecars;
     output
 }
@@ -224,16 +224,16 @@ async fn running_status(
     api_key: &str
 ) -> AppResult<StatusOutput> {
     let client = client()?;
-    let (health, metrics, slots, fleet) = tokio::join!(
+    let (health, metrics, slots, served_answer) = tokio::join!(
         query_health(&client, port, api_key),
         query_metrics(&client, port, api_key),
         query_slot_state(&client, port, api_key),
-        query_npu_fleet(&client, port, api_key)
+        query_npu_served(&client, port, api_key)
     );
     let health = health.unwrap_or_default();
     let metrics = metrics.unwrap_or_default();
     let slots = slots.unwrap_or_default();
-    let (served, sidecars) = fleet.unwrap_or_default();
+    let (served, sidecars) = served_answer.unwrap_or_default();
     let version = server_version(key.container_name());
     let mut output = StatusOutput::idle(port);
     output.model = Some(key);
@@ -250,7 +250,7 @@ async fn running_status(
     output.kv_cache_type = health.kv_cache_type;
     output.kv_pool_positions = health.kv_pool_positions;
     output.npu_sidecars = sidecars;
-    output.npu_fleet = served;
+    output.npu_served = served;
     output.weights_freshness = freshness_for(config, key, &model_dir(key, config))?;
     Ok(output)
 }
@@ -310,13 +310,13 @@ pub async fn server_status(config: &Config) -> AppResult<StatusOutput> {
     }
     if server_without_checkpoint(container) {
         let client = client()?;
-        let (fleet, sidecars) = query_npu_fleet(&client, port, &api_key)
+        let (served, sidecars) = query_npu_served(&client, port, &api_key)
             .await
             .unwrap_or_default();
-        let mut output = if fleet.is_empty() && sidecars.is_empty() {
+        let mut output = if served.is_empty() && sidecars.is_empty() {
             bare_server_status(port, &status)
         } else {
-            npu_only_status(key, &status, port, fleet, sidecars)
+            npu_only_status(key, &status, port, served, sidecars)
         };
         output.version = installed_version;
         output.update_hint = image_update_hint(config);
@@ -347,8 +347,8 @@ mod tests {
     /// The main model the engine answers with.
     const MAIN: &str = "halogen-qwen4-35b-a3b";
 
-    /// The NPU fleet the engine serves, as `/health` names it.
-    const FLEET: [&str; 9] = [
+    /// The models the engine serves on the NPU, as `/health` names them.
+    const SERVED: [&str; 9] = [
         "decider-0.8b",
         "halogen-spotter-0.6b",
         "qwen3-asr-0.6b",
@@ -363,28 +363,28 @@ mod tests {
     /// The ids the engine holds in memory, as `/health` names them.
     const RESIDENT: [&str; 2] = ["halogen-spotter-0.6b", "qwen3-tts-0.6b-customvoice"];
 
-    /// The mock server answer: `/health` names the main model, the NPU fleet
-    /// it serves, and the resident part of it.
+    /// The mock server answer: `/health` names the main model, the models
+    /// it serves on the NPU, and the resident part of them.
     fn served_answer(route: &str, _body: &[u8]) -> Vec<u8> {
         let body = serde_json::json!({
             "model": MAIN,
-            "npu": { "status": "ok", "models": FLEET, "loaded": RESIDENT }
+            "npu": { "status": "ok", "models": SERVED, "loaded": RESIDENT }
         });
         let _ = route;
         serde_json::to_vec(&body).expect("the mock answer serializes")
     }
 
-    /// A running status built from the mock server answer: the fleet and the
-    /// resident split as the live queries read them.
+    /// A running status built from the mock server answer: the served ids
+    /// and the resident split as the live queries read them.
     async fn status_from_mock(port: u16) -> StatusOutput {
         let client = client().expect("the http client");
-        let (fleet, residents) = query_npu_fleet(&client, port, "")
+        let (served, residents) = query_npu_served(&client, port, "")
             .await
-            .expect("the fleet answer");
+            .expect("the served answer");
         let mut output = StatusOutput::idle(port);
         output.container_status = "Up 3 hours".to_string();
         output.model = Some(ModelKey::Qwen4_35B);
-        output.npu_fleet = fleet;
+        output.npu_served = served;
         output.npu_sidecars = residents;
         output
     }
@@ -400,7 +400,7 @@ mod tests {
         let server = MockServer::start(served_answer);
         let status = status_from_mock(server.port).await;
         let rows = status.rows_for(None);
-        assert_eq!(rows.len(), FLEET.len() + 1);
+        assert_eq!(rows.len(), SERVED.len() + 1);
         assert_eq!(
             rows.iter()
                 .filter(|row| row.state == ModelRowState::Ready)
@@ -421,7 +421,7 @@ mod tests {
             .iter()
             .filter(|row| row.state == ModelRowState::OnRequest)
             .collect::<Vec<_>>();
-        assert_eq!(on_request.len(), FLEET.len() - RESIDENT.len());
+        assert_eq!(on_request.len(), SERVED.len() - RESIDENT.len());
         assert!(
             !on_request
                 .iter()
@@ -434,14 +434,14 @@ mod tests {
     }
 
     #[test]
-    fn an_npu_only_status_keeps_the_whole_fleet() {
+    fn an_npu_only_status_keeps_the_whole_served_list() {
         let mut status = StatusOutput::idle(8731);
         status.model = Some(ModelKey::Qwen4_35B);
         status.container_status = "NPU-only (Up 2 hours)".to_string();
-        status.npu_fleet = FLEET.iter().map(|id| (*id).to_string()).collect();
+        status.npu_served = SERVED.iter().map(|id| (*id).to_string()).collect();
         status.npu_sidecars = RESIDENT.iter().map(|id| (*id).to_string()).collect();
         let rows = status.rows_for(None);
-        assert_eq!(rows.len(), FLEET.len());
+        assert_eq!(rows.len(), SERVED.len());
         assert!(
             !rows
                 .iter()
@@ -456,7 +456,7 @@ mod tests {
             .iter()
             .filter(|row| row.state == ModelRowState::OnRequest)
             .count();
-        assert_eq!(on_request, FLEET.len() - RESIDENT.len());
+        assert_eq!(on_request, SERVED.len() - RESIDENT.len());
     }
 
     #[test]
@@ -464,7 +464,7 @@ mod tests {
         let mut status = StatusOutput::idle(8731);
         status.container_status = "Up 3 hours".to_string();
         status.model = Some(ModelKey::Qwen4_35B);
-        status.npu_fleet = FLEET.iter().map(|id| (*id).to_string()).collect();
+        status.npu_served = SERVED.iter().map(|id| (*id).to_string()).collect();
         status.npu_sidecars = RESIDENT.iter().map(|id| (*id).to_string()).collect();
         let rows = status.rows_for(None);
         assert_eq!(

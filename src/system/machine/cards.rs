@@ -72,7 +72,7 @@ fn read_trimmed(path: &Path) -> Option<String> {
 /// with it.
 #[must_use]
 pub fn card_dirs() -> Vec<PathBuf> {
-    fleet_models::telemetry::card_dirs()
+    xenon_models::telemetry::card_dirs()
 }
 
 /// The graphics card, when the machine has one.
@@ -117,7 +117,7 @@ pub fn gpu() -> Option<GpuInfo> {
 /// The accelerator, when the machine has one.
 pub fn npu() -> Option<NpuInfo> {
     let devices =
-        fleet_models::telemetry::device_dirs("/dev/accel", |name| name.starts_with("accel"));
+        xenon_models::telemetry::device_dirs("/dev/accel", |name| name.starts_with("accel"));
     let device = devices.into_iter().next()?;
     let driver = read_link(format!(
         "/sys/class/accel/{}/device/driver",

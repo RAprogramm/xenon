@@ -185,9 +185,9 @@ pub enum Commands {
         action: Option<VoiceCommand>
     },
 
-    /// Serve the model fleet over the Model Context Protocol, so an agent
-    /// on this machine calls every specialized model by task: images,
-    /// speech in and out, embeddings, rerank, decisions, moderation.
+    /// Serve the models of this machine over the Model Context Protocol, so
+    /// an agent on this machine calls every specialized model by task:
+    /// images, speech in and out, embeddings, rerank, decisions, moderation.
     #[command(name = "mcp")]
     Mcp,
 

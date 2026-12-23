@@ -2,7 +2,8 @@
 //
 // SPDX-License-Identifier: MIT
 
-//! The shared data layer of the model fleet.
+//! The shared data layer of the models: the catalog, the status document,
+//! the rate-window math, and the hardware telemetry.
 //!
 //! Every surface of Xenon — the command line, the MCP server, the Mandara
 //! widgets and the desktop application — describes the models, reads the

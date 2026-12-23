@@ -8,7 +8,7 @@
 //! Hugging Face and the NPU documentation page — and compares the result
 //! with what the base already knows. New entries go to the strong enabled
 //! chat model, which classifies them: the category, the purpose, and what
-//! they change against the current fleet. The facts and the analysis land
+//! they change against the models that run now. The facts and the analysis land
 //! in `upstream.md` with the timestamps of every update, and the machine
 //! state in `upstream.json`. The official site is read into the same base
 //! as `site.md` — patch notes, system requirements, measured numbers. The
@@ -60,7 +60,7 @@ pub struct UpstreamEntry {
     pub category:    String,
     /// One sentence on what the model is for.
     pub purpose:     String,
-    /// One sentence on what the model changes against the current fleet.
+    /// One sentence on what the model changes against the models that run now.
     pub difference:  String,
     /// The model card the repository publishes, kept verbatim; empty when
     /// the repository carries none.
@@ -509,12 +509,12 @@ fn speech_model(id: &str) -> bool {
 /// The system side of the analyst request.
 fn analyst_system() -> String {
     "You are the model analyst of a local inference machine. You classify models \
-     by their name, family, and size, and compare them with the fleet that already \
+     by their name, family, and size, and compare them with the models that already \
      runs. You answer with a JSON array only — no prose, no code fences."
         .to_string()
 }
 
-/// The task side of the analyst request: the upstream list and the fleet.
+/// The task side of the analyst request: the upstream list and the models.
 fn analyst_task(entries: &[UpstreamEntry]) -> String {
     let upstream: Vec<String> = entries
         .iter()
@@ -527,7 +527,7 @@ fn analyst_task(entries: &[UpstreamEntry]) -> String {
             )
         })
         .collect();
-    let fleet: Vec<String> = fleet_models::catalog::FLEET
+    let models: Vec<String> = xenon_models::catalog::MODELS
         .iter()
         .map(|entry| {
             format!(
@@ -540,17 +540,18 @@ fn analyst_task(entries: &[UpstreamEntry]) -> String {
         .collect();
     format!(
         "The upstream account serves these models on the NPU:\n{}\n\n\
-         The current fleet serves these tasks:\n{}\n\n\
+         The models of this machine serve these tasks:\n{}\n\n\
          For every upstream model return category and purpose. For the models \
-         marked NEW also return difference: what it changes against the current \
-         fleet, naming the model it would replace or complement, or write \
+         marked NEW also return difference: what it changes against the models \
+         that already run, naming the model it would replace or complement, or \
+         write \
          unknown when the facts do not tell. Categories: chat, decide, embed, \
          rerank, moderate, image, transcribe, speak, vision, ocr, audio, \
          generate, other.\n\
          Answer with a JSON array only:\n\
          [{{\"name\":\"...\",\"category\":\"...\",\"purpose\":\"...\",\"difference\":\"...\"}}]",
         upstream.join("\n"),
-        fleet.join("\n")
+        models.join("\n")
     )
 }
 
@@ -613,7 +614,7 @@ fn render(base: &UpstreamBase) -> String {
     let _ = writeln!(
         text,
         "# Upstream — peonist-ai on Hugging Face\n\nFetched: {} ({})\n\nThe categories and purposes the analyst model wrote; the difference \
-         notes compare against the fleet that ran when the entry appeared.\n",
+         notes compare against the models that ran when the entry appeared.\n",
         stamp(base.fetched_at),
         base.fetched_at
     );

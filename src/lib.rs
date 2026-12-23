@@ -14,7 +14,6 @@ pub mod config;
 pub mod control;
 pub mod dev;
 pub mod error;
-pub mod fleet;
 pub mod hash;
 pub mod http;
 pub mod integrations;

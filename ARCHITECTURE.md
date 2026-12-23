@@ -4,12 +4,12 @@ High-level architecture of Xenon, a Rust management CLI for the
 Halogen Flash Server (local LLM inference on AMD Strix Halo).
 One binary runs the server in a Podman container, switches models,
 manages NPU sidecars, serves presets, checks updates, provides a
-voice loop, and exposes the model fleet over MCP.
+voice loop, and exposes the models over MCP.
 
 ## Directory layout
 
 Cargo workspace: root package `xenon` (lib + bin), plus
-`crates/fleet-models`, `crates/xenon-voice`, and `mandara`.
+`crates/xenon-models`, `crates/xenon-voice`, and `mandara`.
 
 - `src/main.rs`, `src/lib.rs` — binary entry and 30 public modules.
 - `src/cli/` — argument parsing (`args.rs`, `args/{models,server,tools}.rs`),
@@ -54,15 +54,15 @@ Cargo workspace: root package `xenon` (lib + bin), plus
   sync, readme generation.
 - `src/testing/` — stand-in binaries so tests run against a binary
   named `podman`/`curl`.
-- `src/mcp.rs` — MCP stdio server over the model fleet: dedicated task
+- `src/mcp.rs` — MCP stdio server over the models: dedicated task
   tools plus the `route` tool (any `/v1/...` path, any JSON body — the code
   mode), built on `src/mcp/client.rs`.
-- Top-level modules: `error.rs` (`AppError`/`AppResult`), `fleet.rs`,
+- Top-level modules: `error.rs` (`AppError`/`AppResult`),
   `preset.rs`/`preset_check.rs` (serve presets, TOML), `control.rs`
   (serialized machine control), `completions.rs`, `paths.rs`,
   `http.rs`, `notify.rs`, `podman.rs`, `voice.rs`, `term.rs`
   (terminal detection), `size.rs`, `time.rs`, `hash.rs`, `protocol.rs`.
-- `crates/fleet-models/` — shared data-layer crate: fleet catalog,
+- `crates/xenon-models/` — shared data-layer crate: model catalog,
   status document, rate-window math, GPU telemetry.
 - `crates/xenon-voice/` — the voice I/O library (see above); a
   standalone crate so the audio stack builds and tests on its own.
@@ -91,13 +91,13 @@ derive macros (`clap`, `serde`, `masterror::Error`, `rmcp` tool macros).
   `ModelNotFound`, `PodmanError`, `DownloadFailed`,
   `InsufficientResources`, ...). `code()` feeds `--json` output;
   `AppResult<T>` is the crate-wide result alias.
-- `ModelKey` (`src/registry/models.rs`) — enum of the model fleet
+- `ModelKey` (`src/registry/models.rs`) — enum of the models
   (Qwen, Inkling, Flint, Qwen27B, Qwen4_35B); a `clap::ValueEnum`
   with label/image/context/serve-name lookups. `MODEL_KEYS` is the
   catalog list; `ModelRegistry::from_key` merges built-in defaults
   with the upstream catalog. `ModelState`/`model_state`
   (`registry/state.rs`) reports weights-on-disk vs catalog.
-- `crates/fleet-models` — `FleetEntry`/`FLEET` (catalog.rs: model,
+- `crates/xenon-models` — `Model`/`MODELS` (catalog.rs: model,
   task, endpoint, size), `Task` enum (Chat, Decide, Embed, Rerank,
   ...), `StatusDocument` (status.rs: parsed from the widget's
   `status.env`), `Telemetry`/`GpuTelemetry` (telemetry.rs: amdgpu
@@ -158,7 +158,7 @@ wait for endpoint) or attached flow (`ModelRegistry::from_key`,
   OpenAI-shaped API behind a stable model alias, so client configs
   never change on a model switch.
 - Widget: `xenon widget --timer` writes `status.env`/`log.txt`; the
-  Mandara WASM plugin parses them via `fleet_models::StatusDocument`.
+  Mandara WASM plugin parses them via `xenon_models::StatusDocument`.
 - MCP: agents call `fleet` first for discovery, then task tools that
   post JSON to the local engine routes; control tools call into the
   crate's own modules. `--json` CLI output uses `schema_version`,

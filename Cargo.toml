@@ -11,7 +11,7 @@ license = "MIT"
 repository = "https://github.com/RAprogramm/xenon"
 
 [workspace]
-members = ["crates/fleet-models", "crates/xenon-voice", "mandara"]
+members = ["crates/xenon-models", "crates/xenon-voice", "mandara"]
 
 [lib]
 name = "xenon"
@@ -52,7 +52,7 @@ reqwest = { version = "0.13", features = ["json", "rustls"] }
 
 masterror = "0.32"
 
-fleet-models = { path = "crates/fleet-models" }
+xenon-models = { path = "crates/xenon-models" }
 xenon-voice = { path = "crates/xenon-voice", optional = true }
 
 jiff = "1"

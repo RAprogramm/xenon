@@ -10,7 +10,7 @@ use std::{
     time::{SystemTime, UNIX_EPOCH}
 };
 
-use fleet_models::rates::{self, average};
+use xenon_models::rates::{self, average};
 
 use super::log::log_for_widget;
 use crate::{
@@ -99,9 +99,9 @@ async fn full_write(config: &Config, dir: &std::path::Path) -> AppResult<()> {
     let status = server::server_status(config).await?;
     let (log_name, log_text) = log_for_widget()?;
     let (decode_now, prompt_now, compact_ms) = current_rates(&status)?;
-    let telemetry = fleet_models::telemetry::first_device()
-        .map_or_else(fleet_models::telemetry::Telemetry::default, |device| {
-            fleet_models::telemetry::read(&device)
+    let telemetry = xenon_models::telemetry::first_device()
+        .map_or_else(xenon_models::telemetry::Telemetry::default, |device| {
+            xenon_models::telemetry::read(&device)
         });
     let mut document = status_env(&status, &log_name, &decode_now, &prompt_now, &compact_ms);
     append_telemetry(&mut document, &telemetry);
@@ -212,7 +212,7 @@ fn gib_from_bytes(bytes: u64) -> f64 {
 }
 
 /// The hardware telemetry of the machine, as extra `KEY=value` lines.
-fn append_telemetry(document: &mut String, telemetry: &fleet_models::telemetry::Telemetry) {
+fn append_telemetry(document: &mut String, telemetry: &xenon_models::telemetry::Telemetry) {
     let Some(gpu) = &telemetry.gpu else {
         return;
     };

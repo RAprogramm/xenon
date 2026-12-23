@@ -2,7 +2,7 @@
 //
 // SPDX-License-Identifier: MIT
 
-//! The model fleet over the Model Context Protocol.
+//! The models of the machine over the Model Context Protocol.
 //!
 //! `xenon mcp` serves every specialized model of the machine as a tool an
 //! agent can call by task: images, speech in and out, embeddings, rerank,
@@ -19,7 +19,6 @@ mod logs_tool;
 
 use std::sync::Arc;
 
-use fleet_models::catalog::{FLEET, Task};
 use rmcp::{
     handler::server::{router::tool::ToolRouter, wrapper::Parameters},
     model::{CallToolResult, ContentBlock, ServerCapabilities},
@@ -28,6 +27,7 @@ use rmcp::{
     tool, tool_handler, tool_router
 };
 use serde::{Deserialize, Serialize};
+use xenon_models::catalog::{MODELS, Task};
 
 use crate::{
     cli::output::info,
@@ -37,9 +37,9 @@ use crate::{
     server::{status::build_status_report, stop_server}
 };
 
-/// The server of the model fleet.
+/// The MCP server the agent talks to.
 #[derive(Debug, Clone)]
-pub struct FleetServer {
+pub struct McpServer {
     local:       Arc<client::LocalServer>,
     config:      Arc<Config>,
     tool_router: ToolRouter<Self>
@@ -171,7 +171,7 @@ pub struct ConfigRequest {
 }
 
 #[tool_router(router = tool_router)]
-impl FleetServer {
+impl McpServer {
     /// Build the server the configuration points at.
     #[must_use]
     pub fn new(config: &Config) -> Self {
@@ -182,17 +182,17 @@ impl FleetServer {
         }
     }
 
-    /// The model fleet of this machine, by task.
+    /// The models of this machine, by task.
     ///
     /// Call this first when a task may fit a specialized model: the answer
     /// names every model, what it does, which tool serves it, and whether
     /// it is installed.
     #[tool(
-        description = "The model fleet of this machine, by task: every model, what it does, which tool serves the task, and whether it is installed. Call this first when a task may fit a specialized model instead of the big chat model."
+        description = "The models of this machine, by task: every model, what it does, which tool serves the task, and whether it is installed. Call this first when a task may fit a specialized model instead of the big chat model."
     )]
     pub async fn fleet(&self, Parameters(_): Parameters<Nothing>) -> String {
         let mut lines = vec!["MODEL | TASK | TOOL | STATUS | SIZE | WHAT IT DOES".to_string()];
-        for entry in FLEET {
+        for entry in MODELS {
             let tool = match entry.task {
                 Task::Chat => "the chat model itself",
                 Task::Decide => "decide",
@@ -228,7 +228,7 @@ impl FleetServer {
     }
 
     /// Call any route of the API with any JSON body — the code mode of
-    /// the fleet.
+    /// the server.
     #[tool(
         description = "Call any route of the OpenAI-shaped API directly: name the path (/v1/chat/completions, /v1/models, /v1/embeddings, /v1/moderations, ...) and the JSON body — with a body the call POSTs, without one it GETs. The answer carries the status and the body as they arrived. Use to reach the models the dedicated tools do not wrap (the streaming guard, the spotter, a newly installed model), to batch several requests, and to pipeline them in your own code. fleet lists the models and their routes; /v1/models lists the served ids."
     )]
@@ -608,7 +608,7 @@ impl FleetServer {
 /// is the macro's choice, not ours.
 #[allow(clippy::unused_async_trait_impl)]
 #[tool_handler(router = self.tool_router)]
-impl rmcp::ServerHandler for FleetServer {
+impl rmcp::ServerHandler for McpServer {
     fn get_info(&self) -> rmcp::model::InitializeResult {
         let mut info = rmcp::model::InitializeResult::new(
             ServerCapabilities::builder().enable_tools().build()
@@ -646,8 +646,8 @@ fn tool_error(what: &str, error: &AppError, request: &serde_json::Value) -> rmcp
     rmcp::ErrorData::internal_error(format!("{what}: {error}. The request was {echoed}"), None)
 }
 
-/// Serve the fleet over the standard streams, the way an MCP client spawns
-/// this command.
+/// Run the MCP server over the standard streams, the way an MCP client
+/// spawns this command.
 ///
 /// The answers go out on the descriptor the client reads. The process's own
 /// report lines and the children it spawns write to the error stream, so the
@@ -658,18 +658,18 @@ fn tool_error(what: &str, error: &AppError, request: &serde_json::Value) -> rmcp
 /// Returns an error when the standard output cannot be taken for the protocol,
 /// or when the stdio transport fails.
 pub async fn run(config: &Config) -> crate::error::AppResult<()> {
-    let reason = FleetServer::new(config)
+    let reason = McpServer::new(config)
         .serve((tokio::io::stdin(), crate::protocol::ProtocolStream::take()?))
         .await
         .map_err(|error| crate::error::AppError::Generic {
-            message: format!("The fleet server failed to start: {error}")
+            message: format!("The MCP server failed to start: {error}")
         })?
         .waiting()
         .await
         .map_err(|error| crate::error::AppError::Generic {
-            message: format!("The fleet server failed: {error}")
+            message: format!("The MCP server failed: {error}")
         })?;
-    info(&format!("The fleet server stopped: {reason:?}"));
+    info(&format!("The MCP server stopped: {reason:?}"));
     Ok(())
 }
 
@@ -719,8 +719,8 @@ mod tests {
         MockServer::start(tools_responder)
     }
 
-    fn server_at(port: u16) -> FleetServer {
-        FleetServer::new(&Config {
+    fn server_at(port: u16) -> McpServer {
+        McpServer::new(&Config {
             port: Some(port),
             ..Config::default()
         })
@@ -803,14 +803,14 @@ mod tests {
     #[tokio::test]
     async fn the_fleet_tool_names_the_http_address() {
         let server = mock_server();
-        let fleet = server_at(server.port).fleet(Parameters(Nothing {})).await;
+        let answer = server_at(server.port).fleet(Parameters(Nothing {})).await;
         assert!(
-            fleet.contains(&format!("http://127.0.0.1:{}", server.port)),
-            "the address is named: {fleet}"
+            answer.contains(&format!("http://127.0.0.1:{}", server.port)),
+            "the address is named: {answer}"
         );
         assert!(
-            fleet.to_ascii_lowercase().contains("code"),
-            "the code hint is there: {fleet}"
+            answer.to_ascii_lowercase().contains("code"),
+            "the code hint is there: {answer}"
         );
     }
 
@@ -846,15 +846,15 @@ mod tests {
     #[tokio::test]
     async fn the_embed_rerank_and_moderation_tools_answer() {
         let server = mock_server();
-        let fleet = server_at(server.port);
-        let embedded = fleet
+        let tools = server_at(server.port);
+        let embedded = tools
             .embed(Parameters(EmbedRequest {
                 input: vec!["one".to_string(), "two".to_string()]
             }))
             .await
             .expect("embedded");
         assert!(format!("{embedded:?}").contains("embedding"));
-        let ranked = fleet
+        let ranked = tools
             .rerank(Parameters(RerankRequest {
                 query:     "how".to_string(),
                 documents: vec!["a".to_string()],
@@ -863,7 +863,7 @@ mod tests {
             .await
             .expect("ranked");
         assert!(format!("{ranked:?}").contains("relevance_score"));
-        let moderated = fleet
+        let moderated = tools
             .moderate(Parameters(ModerateRequest {
                 input: "hello".to_string()
             }))
@@ -875,8 +875,8 @@ mod tests {
     #[tokio::test]
     async fn the_route_tool_calls_a_path_and_returns_the_status_and_body() {
         let server = mock_server();
-        let fleet = server_at(server.port);
-        let listed = fleet
+        let tools = server_at(server.port);
+        let listed = tools
             .route(Parameters(RouteRequest {
                 path: "/v1/models".to_string(),
                 body: None
@@ -886,7 +886,7 @@ mod tests {
         let text = format!("{listed:?}");
         assert!(text.contains("HTTP 200"), "the status is named: {text}");
         assert!(text.contains("mock-model"), "the body rides along: {text}");
-        let replied = fleet
+        let replied = tools
             .route(Parameters(RouteRequest {
                 path: "/v1/chat/completions".to_string(),
                 body: Some(serde_json::json!({
@@ -936,7 +936,7 @@ mod tests {
 
     #[tokio::test]
     async fn the_control_tools_are_named_by_the_door() {
-        let tools = FleetServer::tool_router().list_all();
+        let tools = McpServer::tool_router().list_all();
         let names: Vec<&str> = tools.iter().map(|tool| tool.name.as_ref()).collect();
         for expected in ["status", "start", "stop", "config", "route"] {
             assert!(
@@ -957,7 +957,7 @@ mod tests {
         write(&file, "PORT=9999\n").expect("seed file");
         unsafe { set_var("XENON_CONFIG", &file) };
         let config = Config::load_ignoring_unknown_keys(&file).expect("the seed config loads");
-        let server = FleetServer::new(&config);
+        let server = McpServer::new(&config);
         let listed = server
             .config(Parameters(ConfigRequest {
                 action: "list".to_string(),
