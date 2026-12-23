@@ -23,26 +23,40 @@ impl Drop for SignalGuard {
     }
 }
 
+/// The signals the handlers forward, by name.
+fn signal_number(flag: &str) -> Option<i32> {
+    match flag {
+        "TERM" => Some(libc::SIGTERM),
+        "INT" => Some(libc::SIGINT),
+        "KILL" => Some(libc::SIGKILL),
+        _ => None
+    }
+}
+
 /// Send one signal to the container process and report a refusal.
 ///
 /// # Arguments
 ///
 /// * `pid` — the process the signal goes to.
-/// * `flag` — the signal name `kill` takes, such as `TERM`.
+/// * `flag` — the signal name, such as `TERM`.
 pub fn forward_signal(pid: u32, flag: &str) {
-    let signal = format!("-{flag}");
-    match std::process::Command::new("kill")
-        .args([&signal, &pid.to_string()])
-        .status()
-    {
-        Ok(status) if status.success() => {}
-        Ok(status) => warn(&format!(
-            "The server did not take {flag} (exit {}); it may have stopped already.",
-            status.code().unwrap_or(1)
-        )),
-        Err(error) => {
-            warn(&format!("kill did not send {flag} to the server: {error}"));
-        }
+    let Some(number) = signal_number(flag) else {
+        warn(&format!("{flag} is not a signal xenon forwards."));
+        return;
+    };
+    let result = unsafe { libc::kill(i32::try_from(pid).unwrap_or(-1), number) };
+    if result == 0 {
+        return;
+    }
+    let error = std::io::Error::last_os_error();
+    if error.kind() == std::io::ErrorKind::NotFound {
+        warn(&format!(
+            "The server did not take {flag}; it may have stopped already."
+        ));
+    } else {
+        warn(&format!(
+            "The signal {flag} did not reach the server: {error}"
+        ));
     }
 }
 

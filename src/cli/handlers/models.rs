@@ -24,7 +24,7 @@ use crate::{
     registry::{
         ModelKey, ModelRegistry, local::find, model_dir, model_state, size::model_size_human
     },
-    server::{last_used_model, running_model_key, stop_server}
+    server::{last_used_model, running_model_key_async, stop_server}
 };
 
 /// Run the model command the caller chose.
@@ -77,7 +77,7 @@ pub async fn run(config: &Config, cmd: ModelsCmd, colors: &ColorScheme) -> AppRe
         ModelsCmd::Unused => show_unused(config),
         ModelsCmd::Detail {
             model
-        } => detail_model(config, model)
+        } => detail_model(config, model).await
     }
 }
 
@@ -107,7 +107,7 @@ xenon model add brings new ones"
 ///
 /// Returns an error when no model exists to restart or the restart fails.
 pub async fn restart(config: &Config) -> AppResult<()> {
-    let running = running_model_key()?;
+    let running = running_model_key_async().await?;
     let target =
         running
             .or_else(last_used_model)
@@ -245,12 +245,12 @@ async fn show_status(config: &Config) -> AppResult<()> {
 /// # Errors
 ///
 /// Returns an error when the running model cannot be determined.
-fn detail_model(config: &Config, model: ModelKey) -> AppResult<()> {
+async fn detail_model(config: &Config, model: ModelKey) -> AppResult<()> {
     let colors = scheme();
     let registry = ModelRegistry::from_key(model);
     let dir = model_dir(model, config);
     let state = model_state(model, config);
-    let running = running_model_key()? == Some(model);
+    let running = running_model_key_async().await? == Some(model);
     println!(
         "Model — {}",
         colors.colorize("bold", &registry.label.to_string())

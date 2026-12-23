@@ -22,7 +22,7 @@ use crate::{
     server::{
         RunOptions, added_resident, check_machine, check_serve_floor, container_running,
         crash_guard::guard, last_used_name, log_dir, model_stop_name, new_log_file, run_model,
-        running_model_key, running_model_name, search_down, server_answers,
+        running_model_key, running_model_name_async, search_down, server_answers,
         server_without_checkpoint, set_last_used_model, set_last_used_name, spawn_search_when_up,
         stop_model, trim_run_logs
     }
@@ -42,7 +42,7 @@ use crate::{
 pub async fn use_model(config: &Config, options: UseOptions) -> AppResult<()> {
     let spec = options.model.clone().or_else(last_used_name);
     let Some(spec) = spec else {
-        show_available(config)?;
+        show_available(config).await?;
         return Ok(());
     };
     let target = resolve_model(&spec)?;
@@ -55,10 +55,10 @@ pub async fn use_model(config: &Config, options: UseOptions) -> AppResult<()> {
 /// # Errors
 ///
 /// Returns an error when the state cannot be read.
-fn show_available(config: &Config) -> AppResult<()> {
+async fn show_available(config: &Config) -> AppResult<()> {
     use crate::cli::output::hint;
     let colors = scheme();
-    let running = running_model_name()?;
+    let running = running_model_name_async().await?;
     let selected = last_used_name();
     crate::term_out!("{}", colors.colorize("bold", "Models — available to use"));
     for key in crate::registry::MODEL_KEYS {
@@ -202,7 +202,7 @@ async fn start_added(config: &Config, entry: &LocalModel, options: &UseOptions) 
     }
     let port = server_port(config)?;
     let api_key = config.api_key_or_empty();
-    let running = running_model_name()?;
+    let running = running_model_name_async().await?;
     if container_running(crate::registry::MAIN_CONTAINER) {
         if !options.force
             && running.as_deref() == Some(name.as_str())

@@ -11,7 +11,7 @@ use super::{
 use crate::{
     cli::output::warn,
     config::{Config, load_machine_settings, state::last_used_model},
-    error::AppResult,
+    error::{AppError, AppResult},
     podman::{container_env, container_mount_source, podman_stdout},
     registry::upstream::current,
     weights::{selected_checkpoint, weights_check}
@@ -177,6 +177,36 @@ pub fn running_model_key() -> AppResult<Option<ModelKey>> {
         }
     }
     Ok(None)
+}
+
+/// The running model on a blocking thread: podman and the health probe
+/// both block, and code inside the async runtime must not wait on them.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails or the blocking thread does
+/// not come back.
+pub async fn running_model_key_async() -> AppResult<Option<ModelKey>> {
+    tokio::task::spawn_blocking(running_model_key)
+        .await
+        .map_err(|error| AppError::Generic {
+            message: format!("the running model check failed: {error}")
+        })?
+}
+
+/// The running model's name on a blocking thread, for the same reason as
+/// [`running_model_key_async`].
+///
+/// # Errors
+///
+/// Returns an error when the operation fails or the blocking thread does
+/// not come back.
+pub async fn running_model_name_async() -> AppResult<Option<String>> {
+    tokio::task::spawn_blocking(running_model_name)
+        .await
+        .map_err(|error| AppError::Generic {
+            message: format!("the running model check failed: {error}")
+        })?
 }
 
 /// The name of the running model: a stock key or an added model's key.

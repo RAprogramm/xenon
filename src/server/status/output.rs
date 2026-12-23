@@ -17,7 +17,9 @@ use crate::{
         model_dir, models::ModelKey, npu::model_size_bytes, running_added_model,
         upstream::engine_update
     },
-    server::{last_used_model, metrics::record, running_model_key, server_without_checkpoint},
+    server::{
+        last_used_model, metrics::record, running_model_key_async, server_without_checkpoint
+    },
     weights::freshness_for
 };
 
@@ -294,7 +296,7 @@ pub async fn server_status(config: &Config) -> AppResult<StatusOutput> {
         .as_deref()
         .and_then(|image| image_version_local(image).ok());
     let search = search_status(search_port_for(port)).await;
-    let Some(key) = running_model_key()? else {
+    let Some(key) = running_model_key_async().await? else {
         let mut output = stopped_report(config, port, installed_version);
         output.search_status = search;
         return Ok(output);

@@ -46,5 +46,8 @@ pub use crate::{
         SEARCH_CONTAINER, container_exists, container_exists_async, container_running,
         container_running_async, server_without_checkpoint
     },
-    registry::{running_model_key, running_model_name, server_running}
+    registry::{
+        running_model_key, running_model_key_async, running_model_name, running_model_name_async,
+        server_running
+    }
 };

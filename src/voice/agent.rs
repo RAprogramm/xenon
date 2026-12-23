@@ -26,7 +26,7 @@ use crate::{
     error::AppResult,
     http::client_with_timeout,
     knowledge,
-    registry::running_model_name,
+    registry::running_model_name_async,
     voice::{chat_timeout, decide_timeout, image_timeout, web_timeout}
 };
 
@@ -362,7 +362,7 @@ async fn machine_text(arguments: &Value) -> String {
         .and_then(Value::as_str)
         .unwrap_or_default();
     match action {
-        "status" => status_text(running_model_name().ok().flatten()),
+        "status" => status_text(running_model_name_async().await.ok().flatten()),
         "start" => verdict(
             action,
             None,

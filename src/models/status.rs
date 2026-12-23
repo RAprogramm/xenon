@@ -8,7 +8,7 @@ use crate::{
     config::Config,
     error::AppResult,
     registry::{model_dir, npu::npu_models},
-    server::{last_used_model, resident_sidecars, running_model_key},
+    server::{last_used_model, resident_sidecars, running_model_key_async},
     weights::freshness_for
 };
 
@@ -33,7 +33,7 @@ pub struct ModelStatus {
 ///
 /// Returns an error when the model state cannot be read.
 pub async fn collect(config: &Config) -> AppResult<ModelStatus> {
-    let running = running_model_key()?;
+    let running = running_model_key_async().await?;
     let last_used = last_used_model();
     let measured_model = running.unwrap_or(crate::registry::models::ModelKey::Qwen);
     let models_dir = model_dir(measured_model, config);

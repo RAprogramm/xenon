@@ -12,7 +12,7 @@ use std::{
 
 use crate::{
     error::{AppError, AppResult},
-    server::running_model_key,
+    server::running_model_key_async,
     system::systemd::{remove_units, systemctl, unit_dir, user_systemd_reachable}
 };
 
@@ -116,7 +116,7 @@ WantedBy=default.target
     write(&path, content)?;
     systemctl(&["daemon-reload"]).await?;
     systemctl(&["enable", SERVICE_NAME]).await?;
-    if running_model_key()?.is_some() {
+    if running_model_key_async().await?.is_some() {
         return Ok(AutostartEnableOutcome::FullModelRunning);
     }
     systemctl(&["start", SERVICE_NAME]).await?;

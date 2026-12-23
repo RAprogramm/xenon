@@ -18,7 +18,7 @@ use crate::{
     error::AppResult,
     registry::model_state,
     server::{
-        last_used_model, running_model_key, server_status, start_server_only,
+        last_used_model, running_model_key_async, server_status, start_server_only,
         status::{build_status_report, collect_warnings},
         stop_server
     },
@@ -110,7 +110,7 @@ async fn status_human(config: &Config, args: StatusArgs) -> AppResult<()> {
 ///
 /// Returns an error when the server cannot be started.
 pub async fn start(config: &Config) -> AppResult<()> {
-    if let Some(key) = start_autoload_model(config)? {
+    if let Some(key) = start_autoload_model(config).await? {
         info(&format!(
             "Autoload: the server starts with {} — the last used model.",
             key.label()
@@ -140,8 +140,8 @@ pub async fn start(config: &Config) -> AppResult<()> {
 /// # Errors
 ///
 /// Returns an error when the running model cannot be read.
-fn start_autoload_model(config: &Config) -> AppResult<Option<crate::registry::ModelKey>> {
-    let running = running_model_key()?;
+async fn start_autoload_model(config: &Config) -> AppResult<Option<crate::registry::ModelKey>> {
+    let running = running_model_key_async().await?;
     let last_used = last_used_model();
     let Some(key) = autoload_selected(config.halogen_autoload_model, running, last_used) else {
         return Ok(None);
