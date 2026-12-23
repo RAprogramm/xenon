@@ -78,10 +78,7 @@ async fn follow_live(pretty: bool, colors: &crate::cli::output::ColorScheme) -> 
         .stdout(std::process::Stdio::piped())
         .stderr(std::process::Stdio::piped())
         .spawn()
-        .map_err(|source| AppError::IoError {
-            code:    source.raw_os_error().unwrap_or(-1),
-            message: source.to_string()
-        })?;
+        .map_err(AppError::from)?;
     let Some(stdout) = child.stdout.take() else {
         return Ok(());
     };

@@ -173,8 +173,14 @@ impl AppError {
 
 impl From<std::io::Error> for AppError {
     fn from(source: std::io::Error) -> Self {
+        let code = source.raw_os_error().unwrap_or(0);
+        if code == 0 && source.kind() == std::io::ErrorKind::PermissionDenied {
+            return Self::PermissionDenied {
+                details: source.to_string()
+            };
+        }
         Self::IoError {
-            code:    source.raw_os_error().unwrap_or(-1),
+            code,
             message: source.to_string()
         }
     }
