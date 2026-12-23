@@ -57,7 +57,7 @@ const ALWAYS: &[(&str, &[&str])] = &[
 /// hardware-bound voice and download paths pull the total down, and the tests
 /// that close the gap are still to come.
 const SLOW: &[(&str, &[&str])] = &[
-    ("audit", &["audit"]),
+    ("dependency policy", &["deny", "check"]),
     (
         "coverage",
         &["llvm-cov", "--all-features", "--summary-only"]

@@ -27,6 +27,12 @@ jobs:
       - name: Build the binary
         run: cargo build --release
 
+      # The dependency policy gate needs its tool on the runner; the rest
+      # of the checks ship inside the binary built above.
+      - uses: taiki-e/install-action@4fead11d320dd82fe0017341561c0da863a5896b # v2.91.7
+        with:
+          tool: cargo-deny
+
       # One command holds the list of checks: the commit hook runs the same
       # one, so CI adds nothing to it and can only fail for a reason the hook
       # shows.
