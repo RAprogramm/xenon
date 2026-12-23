@@ -77,7 +77,7 @@ mod tests {
 
     #[test]
     fn the_tails_stay_within_the_limits() {
-        assert!(DEFAULT_LOG_TAIL <= MAX_LOG_TAIL);
+        const { assert!(DEFAULT_LOG_TAIL <= MAX_LOG_TAIL) };
     }
 
     #[test]

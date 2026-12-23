@@ -34,6 +34,14 @@ use crate::{
     warn
 };
 
+/// The most completed turns wait for the conversation loop at once.
+///
+/// The channel stays bounded: a consumer that stalls — a long
+/// transcription, a hung request — must not let the listener collect
+/// whole recordings in memory. The listener drops the turn when the
+/// queue is full and the room keeps going.
+const MAXB: usize = 8;
+
 /// The conversation is quiet: turns are welcome.
 pub const IDLE: u8 = 0;
 
@@ -152,7 +160,7 @@ pub fn start(
 ) -> AppResult<Listener> {
     let (rate, stream, shared) = audio::open_microphone(device.cpal())?;
     let links = Links::idle();
-    let (sender, receiver) = mpsc::channel::<Event>();
+    let (sender, receiver) = mpsc::sync_channel(MAXB);
     let thread_links = links.clone();
     let context = Context {
         links: thread_links,
@@ -188,7 +196,7 @@ pub fn start(
 /// What the frame loop needs for its whole life.
 struct Context {
     links:          Links,
-    sender:         mpsc::Sender<Event>,
+    sender:         mpsc::SyncSender<Event>,
     min_record_ms:  u64,
     end_silence_ms: u64
 }
@@ -354,7 +362,7 @@ struct OverTalk {
 
 impl OverTalk {
     /// Fold one cleaned frame while the reply streams.
-    fn frame(&mut self, links: &Links, cleaned: &[i16], sender: &mpsc::Sender<Event>) {
+    fn frame(&mut self, links: &Links, cleaned: &[i16], sender: &mpsc::SyncSender<Event>) {
         let level = audio::frame_level(cleaned);
         if !links.barge.load(Ordering::Relaxed) {
             self.recent.push_back(cleaned.to_vec());
