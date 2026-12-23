@@ -417,10 +417,10 @@ quality gate (`cargo qual check`), tests with nextest, builds the release
 binary, and checks that the generated files match the history — the feedback a
 commit needs in seconds, and the commit hook runs the same command, so a commit
 that passes locally passes in CI. `xenon dev check --full` adds the slow gates
-CI holds on every push: the dependency audit, line coverage against the 95%
-floor, the benchmarks, the licensing gate (`reuse lint`), `actionlint`,
-`yamllint`, and the gates that compare the generated files with the committed
-history.
+CI holds on every push: the dependency policy (`cargo deny` — advisories,
+licenses, bans, sources), the line-coverage report, the benchmarks, the
+licensing gate (`reuse lint`), `actionlint`, `yamllint`, and the gates that
+compare the generated files with the committed history.
 
 **The generated files are rebuilt by `xenon dev ci`.** It runs after a push to
 the main branch:

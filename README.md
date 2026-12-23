@@ -125,7 +125,7 @@ The upstream [claudejaune/Qwen3.8-Halogen-Flash-Strix-Halo](https://github.com/c
 | **Desktop widget** | `xenon widget` writes the server status and the log as plain files a desktop widget reads: the log holds the whole startup block and the recent events; the bar shows the speed of the window that just ran; the widget shows the current speed and the lifetime average for both decode and prefill; `xenon widget --timer` keeps them fresh every 10 seconds |
 | **Machine report** | `xenon system` reads the hardware and the kernel at the moment of the call and checks them against what Halogen Flash needs; the same report opens `xenon status` and `xenon init`, and the start checks it before the server comes up |
 | **Quant migrations** | guided v2 / ht43 / legacy w4b handling in `xenon init` and `xenon upgrade --models` |
-| **Repo hygiene** | one `xenon dev check` (formatting, clippy, quality gate, nextest, docs, release build; `--full` adds audit, 95% coverage floor, benchmarks, licensing, CI lint), `pre-commit` + `pre-push` hooks linked to the binary, CI, changelog generated from history |
+| **Repo hygiene** | one `xenon dev check` (formatting, clippy, quality gate, nextest, docs, release build; `--full` adds the dependency policy (`cargo deny`), coverage report, benchmarks, licensing, CI lint), `pre-commit` + `pre-push` hooks linked to the binary, CI, changelog generated from history |
 
 ---
 
