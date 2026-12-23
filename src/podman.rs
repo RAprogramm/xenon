@@ -1,9 +1,13 @@
 // SPDX-FileCopyrightText: 2026 RAprogramm <andrey.rozanov.vl@gmail.com>
+//
 // SPDX-License-Identifier: MIT
 
 //! Shared podman command helpers.
 
-use std::process::Command;
+use std::{
+    io::Write,
+    process::{Command, Stdio}
+};
 
 use crate::{
     cli::output::info,
@@ -39,18 +43,58 @@ pub fn podman_stdout(args: &[&str]) -> AppResult<String> {
     })
 }
 
+/// Run a podman command without blocking the async runtime.
+///
+/// # Arguments
+///
+/// * `args` — the arguments after the program name.
+///
+/// # Errors
+///
+/// Returns an error when podman cannot be spawned.
+pub async fn podman_output_async(args: &[&str]) -> AppResult<std::process::Output> {
+    tokio::process::Command::new("podman")
+        .args(args)
+        .output()
+        .await
+        .map_err(|e| AppError::PodmanError {
+            command: format!("podman {}", args.join(" ")),
+            message: e.to_string()
+        })
+}
+
+/// The stdout of a podman command, asked without blocking the runtime.
+///
+/// # Arguments
+///
+/// * `args` — the arguments after the program name.
+///
+/// # Errors
+///
+/// Returns an error when podman cannot be spawned or answers with a failure.
+pub async fn podman_stdout_async(args: &[&str]) -> AppResult<String> {
+    let output = podman_output_async(args).await?;
+    if !output.status.success() {
+        return Err(AppError::PodmanError {
+            command: format!("podman {}", args.join(" ")),
+            message: String::from_utf8_lossy(&output.stderr).trim().to_string()
+        });
+    }
+    Ok(String::from_utf8_lossy(&output.stdout).to_string())
+}
+
 /// Check if a container is running.
 #[must_use]
 pub fn container_running(name: &str) -> bool {
     podman_stdout(&["ps", "--format", "{{.Names}}"])
-        .is_ok_and(|names| names.split_whitespace().any(|n| n == name))
+        .is_ok_and(|names| names_hold(names.as_bytes(), name))
 }
 
 /// Check if a container exists (any state).
 #[must_use]
 pub fn container_exists(name: &str) -> bool {
     podman_stdout(&["ps", "-a", "--format", "{{.Names}}"])
-        .is_ok_and(|names| names.split_whitespace().any(|n| n == name))
+        .is_ok_and(|names| names_hold(names.as_bytes(), name))
 }
 
 /// The containers on this machine, each with its name and whether it runs.
@@ -276,11 +320,53 @@ pub fn image_exists(image: &str) -> AppResult<bool> {
 ///
 /// Returns an error when podman cannot be asked.
 pub async fn image_exists_async(image: &str) -> AppResult<bool> {
-    let output = tokio::process::Command::new("podman")
-        .args(["image", "exists", image])
-        .output()
-        .await?;
-    Ok(output.status.success())
+    Ok(podman_output_async(&["image", "exists", image])
+        .await?
+        .status
+        .success())
+}
+
+/// Whether the podman answer lists the name.
+fn names_hold(stdout: &[u8], name: &str) -> bool {
+    String::from_utf8_lossy(stdout)
+        .split_whitespace()
+        .any(|line| line == name)
+}
+
+/// Whether the named container runs, asked without blocking the runtime.
+///
+/// # Arguments
+///
+/// * `name` — the name of the container.
+///
+/// # Returns
+///
+/// `true` when the container runs.
+///
+/// # Errors
+///
+/// Returns an error when podman cannot be asked.
+pub async fn container_running_async(name: &str) -> AppResult<bool> {
+    let output = podman_output_async(&["ps", "--format", "{{.Names}}"]).await?;
+    Ok(names_hold(&output.stdout, name))
+}
+
+/// Whether the named container exists in any state, without blocking.
+///
+/// # Arguments
+///
+/// * `name` — the name of the container.
+///
+/// # Returns
+///
+/// `true` when the container exists.
+///
+/// # Errors
+///
+/// Returns an error when podman cannot be asked.
+pub async fn container_exists_async(name: &str) -> AppResult<bool> {
+    let output = podman_output_async(&["ps", "-a", "--format", "{{.Names}}"]).await?;
+    Ok(names_hold(&output.stdout, name))
 }
 
 /// Pull the image when it is not on the machine yet.
@@ -316,6 +402,92 @@ pub fn run_container_command(cmd: &[String]) -> AppResult<()> {
         return Err(AppError::PodmanError {
             command: "podman run".to_string(),
             message: format!("Container exited with status: {status}")
+        });
+    }
+    Ok(())
+}
+
+/// The first meaningful lines podman printed on failure.
+///
+/// # Arguments
+///
+/// * `stderr` — the captured standard error of the podman process.
+///
+/// # Returns
+///
+/// Up to three trimmed lines, each capped at 200 characters, or an empty
+/// string.
+///
+/// # Examples
+///
+/// ```
+/// use xenon::podman::stderr_detail;
+///
+/// assert_eq!(stderr_detail("\nError: no device\n"), "Error: no device\n");
+/// ```
+#[must_use]
+pub fn stderr_detail(stderr: &str) -> String {
+    let mut detail = String::new();
+    for line in stderr
+        .lines()
+        .map(str::trim)
+        .filter(|line| !line.is_empty())
+        .take(3)
+    {
+        detail.push_str(&line.chars().take(200).collect::<String>());
+        detail.push('\n');
+    }
+    detail
+}
+
+/// Whether the named secret exists in the podman store.
+#[must_use]
+pub fn secret_exists(name: &str) -> bool {
+    Command::new("podman")
+        .args(["secret", "inspect", name])
+        .output()
+        .is_ok_and(|output| output.status.success())
+}
+
+/// Replace the named secret with the value through its standard input.
+///
+/// The value never appears in the command line or the podman metadata, so a
+/// reader of `ps` or `podman inspect` cannot pick it up.
+///
+/// # Arguments
+///
+/// * `name` — the name of the secret in the podman store.
+/// * `value` — the bytes the secret holds.
+///
+/// # Errors
+///
+/// Returns an error when podman refuses the removal or the creation.
+pub fn secret_replace(name: &str, value: &str) -> AppResult<()> {
+    if secret_exists(name) {
+        let removal = Command::new("podman")
+            .args(["secret", "rm", name])
+            .output()?;
+        if !removal.status.success() {
+            return Err(AppError::PodmanError {
+                command: format!("podman secret rm {name}"),
+                message: String::from_utf8_lossy(&removal.stderr).to_string()
+            });
+        }
+    }
+    let mut child = Command::new("podman")
+        .args(["secret", "create", name, "-"])
+        .stdin(Stdio::piped())
+        .stdout(Stdio::null())
+        .stderr(Stdio::piped())
+        .spawn()?;
+    if let Some(mut stdin) = child.stdin.take() {
+        stdin.write_all(value.as_bytes())?;
+    }
+    let output = child.wait_with_output()?;
+    if !output.status.success() {
+        return Err(AppError::PodmanError {
+            command: format!("podman secret create {name}"),
+            message: String::from_utf8_lossy(&output.stderr).to_string()
         });
     }
     Ok(())
@@ -403,16 +575,35 @@ pub fn model_stop_name(container_name: &str, label: &str) -> String {
 mod tests {
     use super::*;
 
-    /// # Notes
-    ///
-    /// - Just verify podman is available
     #[test]
-    fn test_podman_stdout_help() {
-        let _ = podman_stdout(&["--help"]);
+    fn names_hold_matches_whole_names_only() {
+        let names = b"halogen-flash\nhalogen-search\n";
+        assert!(names_hold(names, "halogen-search"));
+        assert!(!names_hold(names, "halogen"));
     }
 
-    #[tokio::test]
-    async fn test_image_exists_async() {
-        let _ = image_exists_async("nonexistent:image").await;
+    #[test]
+    fn stderr_detail_takes_the_first_meaningful_lines() {
+        assert_eq!(
+            stderr_detail("\n  Error: no device  \nmore\n"),
+            "Error: no device\nmore\n"
+        );
+    }
+
+    #[test]
+    fn stderr_detail_is_empty_for_blank_output() {
+        assert_eq!(stderr_detail("\n   \n"), "");
+    }
+
+    #[test]
+    fn stderr_detail_stops_after_three_lines() {
+        let detail = stderr_detail("one\ntwo\nthree\nfour\nfive");
+        assert_eq!(detail, "one\ntwo\nthree\n");
+    }
+
+    #[test]
+    fn stderr_detail_caps_long_lines() {
+        let detail = stderr_detail(&"x".repeat(900));
+        assert_eq!(detail.chars().count(), 201);
     }
 }

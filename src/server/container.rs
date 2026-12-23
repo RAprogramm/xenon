@@ -1,4 +1,5 @@
 // SPDX-FileCopyrightText: 2026 RAprogramm <andrey.rozanov.vl@gmail.com>
+//
 // SPDX-License-Identifier: MIT
 
 //! Container-level server operations — stop, sidecar models.
@@ -7,8 +8,7 @@ use crate::{
     config::Config,
     error::AppResult,
     http::{client_with_timeout, get_json},
-    podman::{container_stop, stop_search_service},
-    registry::npu::npu_models
+    podman::{container_stop, stop_search_service}
 };
 
 /// Grace period for model stop (seconds).
@@ -54,36 +54,16 @@ pub async fn resident_sidecars(config: &Config) -> AppResult<Vec<String>> {
     let Ok(health) = get_json::<serde_json::Value>(&client, &health_url, &api_key).await else {
         return Ok(Vec::new());
     };
-    if let Some(loaded) = health
-        .get("npu")
-        .and_then(|npu| npu.get("loaded"))
-        .and_then(serde_json::Value::as_array)
-    {
-        return Ok(loaded
-            .iter()
-            .filter_map(serde_json::Value::as_str)
-            .map(String::from)
-            .collect());
-    }
-    let Some(main_model) = health.get("model").and_then(serde_json::Value::as_str) else {
+    let empty = serde_json::Value::Null;
+    let npu = health.get("npu").unwrap_or(&empty);
+    let Some(loaded) = npu.get("loaded").and_then(serde_json::Value::as_array) else {
         return Ok(Vec::new());
     };
-    let url = format!("http://127.0.0.1:{port}/v1/models");
-    let Ok(json) = get_json::<serde_json::Value>(&client, &url, &api_key).await else {
-        return Ok(Vec::new());
-    };
-    let mut sidecars = Vec::new();
-    if let Some(data) = json.get("data").and_then(serde_json::Value::as_array) {
-        for model in data {
-            if let Some(id) = model.get("id").and_then(serde_json::Value::as_str) {
-                let configured = npu_models(config).is_some_and(|named| named.contains(id));
-                if main_model != id || configured {
-                    sidecars.push(id.to_string());
-                }
-            }
-        }
-    }
-    Ok(sidecars)
+    Ok(loaded
+        .iter()
+        .filter_map(serde_json::Value::as_str)
+        .map(String::from)
+        .collect())
 }
 
 #[cfg(test)]

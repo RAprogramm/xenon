@@ -1,4 +1,5 @@
 // SPDX-FileCopyrightText: 2026 RAprogramm <andrey.rozanov.vl@gmail.com>
+//
 // SPDX-License-Identifier: MIT
 
 //! The work CI does after a push to the main branch.

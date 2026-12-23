@@ -1,4 +1,5 @@
 // SPDX-FileCopyrightText: 2026 RAprogramm <andrey.rozanov.vl@gmail.com>
+//
 // SPDX-License-Identifier: MIT
 
 //! The folders Xenon keeps its own files in, and the atomic write they share.
@@ -217,7 +218,7 @@ fn apply_mode(_temporary: &Path, _mode: Option<u32>) -> AppResult<()> {
 
 #[cfg(test)]
 mod tests {
-    use std::fs::{metadata, read_dir};
+    use std::fs::{create_dir_all, metadata, read_dir, write};
 
     use super::*;
 
@@ -265,14 +266,13 @@ mod tests {
             let cache = root.path().join("xenon");
             let prompt = cache.join("prompt-cache");
             let knowledge = cache.join("knowledge");
-            std::fs::create_dir_all(&prompt).expect("the prompt cache");
-            std::fs::create_dir_all(&knowledge).expect("the knowledge base");
+            create_dir_all(&prompt).expect("the prompt cache");
+            create_dir_all(&knowledge).expect("the knowledge base");
             for (name, days) in [("fresh", 1), ("week", 10), ("month", 30)] {
                 fill(&prompt.join(name), 8 * MIB, days);
             }
             fill(&knowledge.join("documents"), 8 * MIB, 100);
-            std::fs::write(cache.join("upstream-registry.json"), "{}")
-                .expect("the registry cache");
+            write(cache.join("upstream-registry.json"), "{}").expect("the registry cache");
             Self {
                 root,
                 cache,
@@ -294,7 +294,7 @@ mod tests {
 
     /// Create `path` holding `bytes`, last written `days` ago.
     fn fill(path: &Path, bytes: u64, days: u64) {
-        std::fs::create_dir_all(path).expect("the subtree");
+        create_dir_all(path).expect("the subtree");
         let leaf = path.join("block.bin");
         let file = std::fs::File::create(&leaf).expect("the block");
         file.set_len(bytes).expect("the size");
@@ -319,9 +319,9 @@ mod tests {
     fn the_size_reader_measures_everything_under_the_folder() {
         let dir = tempfile::tempdir().expect("the fixture folder");
         let deep = dir.path().join("a").join("b");
-        std::fs::create_dir_all(&deep).expect("the folders");
-        std::fs::write(dir.path().join("one.bin"), [0u8; 1024]).expect("the file");
-        std::fs::write(deep.join("two.bin"), [0u8; 2048]).expect("the file");
+        create_dir_all(&deep).expect("the folders");
+        write(dir.path().join("one.bin"), [0u8; 1024]).expect("the file");
+        write(deep.join("two.bin"), [0u8; 2048]).expect("the file");
         assert_eq!(folder_bytes(dir.path()), 3072);
         assert_eq!(folder_bytes(&dir.path().join("missing")), 0);
     }

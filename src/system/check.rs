@@ -1,4 +1,5 @@
 // SPDX-FileCopyrightText: 2026 RAprogramm <andrey.rozanov.vl@gmail.com>
+//
 // SPDX-License-Identifier: MIT
 
 //! What the engine needs from the machine, and whether the machine gives it.

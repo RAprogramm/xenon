@@ -1,4 +1,5 @@
 // SPDX-FileCopyrightText: 2026 RAprogramm <andrey.rozanov.vl@gmail.com>
+//
 // SPDX-License-Identifier: MIT
 
 //! The command that shows what the server logged, live.
@@ -155,6 +156,10 @@ pub(crate) fn newest_log_path(directory: &std::path::Path) -> AppResult<Option<P
 
 /// The number of lines the plain view prints: the tail of the log.
 const TAIL_LINES: usize = 40;
+
+/// The most the pretty view reads of the whole log: a multi-gigabyte log
+/// is streamed, never loaded into memory whole.
+const PRETTY_READ_BYTES: u64 = 32 * 1024 * 1024;
 /// The first window of bytes the plain tail reads from the end of the file.
 /// It grows while the log holds fewer than [`TAIL_LINES`] lines in the
 /// window, so a file of very long lines still prints its whole tail.
@@ -173,8 +178,19 @@ async fn print_current(path: &std::path::Path, pretty: bool) -> AppResult<()> {
     println!("Log — {}", path.display());
     println!();
     if pretty {
-        let content = tokio::fs::read_to_string(path).await?;
-        print_pretty_all(&content);
+        let mut file = File::open(path).await?;
+        let len = file.metadata().await?.len();
+        let window = PRETTY_READ_BYTES.min(len);
+        file.seek(SeekFrom::Start(len - window)).await?;
+        let mut buf = Vec::new();
+        file.read_to_end(&mut buf).await?;
+        let mut text = String::from_utf8_lossy(&buf).into_owned();
+        if window < len
+            && let Some(end) = text.find('\n')
+        {
+            text.drain(..=end);
+        }
+        print_pretty_all(&text);
     } else {
         print_plain_tail(path).await?;
     }

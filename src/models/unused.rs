@@ -1,4 +1,5 @@
 // SPDX-FileCopyrightText: 2026 RAprogramm <andrey.rozanov.vl@gmail.com>
+//
 // SPDX-License-Identifier: MIT
 
 //! The disk report: what this machine holds and does not use.
@@ -15,7 +16,6 @@ use std::{
 };
 
 use crate::{
-    cli::output::{heading, hint, scheme},
     config::{Config, fields, state},
     error::{AppError, AppResult},
     registry::{
@@ -32,9 +32,6 @@ use crate::{
 /// The folder name the small models keep the source they were converted from
 /// in, beside the model the converter wrote.
 const CONVERTER_SOURCE: &str = "hf";
-
-/// The bytes in one gibibyte.
-const GIB: u64 = 1 << 30;
 
 /// One artifact this machine holds and does not use.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -83,7 +80,7 @@ impl Reason {
 /// Every model folder sits beside the one the settings name, so one setting
 /// moves all of them.
 #[must_use]
-pub(crate) fn models_root(config: &Config) -> PathBuf {
+pub fn models_root(config: &Config) -> PathBuf {
     model_dir(ModelKey::Qwen, config)
         .parent()
         .filter(|parent| !parent.as_os_str().is_empty())
@@ -171,16 +168,6 @@ fn bytes_of(path: &Path) -> u64 {
     } else {
         metadata(path).map_or(0, |meta| meta.len())
     }
-}
-
-/// The gibibytes a report prints for a number of bytes, rounded to whole.
-const fn gibibytes_printed(bytes: u64) -> u64 {
-    (bytes + GIB / 2) / GIB
-}
-
-/// The size a report prints for a number of bytes, in whole gibibytes.
-fn size_text(bytes: u64) -> String {
-    format!("{} GiB", gibibytes_printed(bytes))
 }
 
 /// Why an artifact the machine does not use sits where it does.
@@ -307,51 +294,6 @@ fn unused_npu_models(config: &Config, root: &Path, folder: &Path) -> Vec<UnusedA
     found
 }
 
-/// Print the report of what this machine holds and does not use.
-///
-/// The report names every artifact, the size it takes, and the reason the
-/// machine does not use it. It removes nothing: the space comes back when the
-/// reader removes the artifact themselves.
-///
-/// # Errors
-///
-/// Returns an error when the models folder the settings name does not exist.
-pub fn show(config: &Config) -> AppResult<()> {
-    let colors = scheme();
-    let artifacts = collect(config, &state::state_file_path())?;
-    heading(colors, "Unused — what this machine does not use");
-    println!(
-        "  {}",
-        colors.colorize("dim", &models_root(config).display().to_string())
-    );
-    if artifacts.is_empty() {
-        println!("  nothing — every file under this folder serves the model");
-        hint("Next: what the machine serves — `xenon model status`");
-        return Ok(());
-    }
-    for artifact in &artifacts {
-        println!(
-            "  {}  {}  {}",
-            colors.colorize("cyan", &format!("{:<44}", artifact.path.display())),
-            colors.colorize("green", &format!("{:>6}", size_text(artifact.bytes))),
-            artifact.reason.words()
-        );
-    }
-    let total: u64 = artifacts
-        .iter()
-        .map(|artifact| gibibytes_printed(artifact.bytes))
-        .sum();
-    println!(
-        "  {}",
-        colors.colorize(
-            "bold",
-            &format!("Removes nothing. Removing them frees {total} GiB.")
-        )
-    );
-    hint("Next: what the machine serves — `xenon model status`");
-    Ok(())
-}
-
 #[cfg(test)]
 mod tests {
     use std::fs::{create_dir_all, write};
@@ -360,9 +302,19 @@ mod tests {
 
     use super::*;
 
+    const GIB: u64 = 1 << 30;
+
     /// The gibibytes a test file declares; the disk holds no bytes of it.
     fn gibibyte(bytes: u64) -> u64 {
         bytes * GIB
+    }
+
+    const fn gibibytes_printed(bytes: u64) -> u64 {
+        (bytes + GIB / 2) / GIB
+    }
+
+    fn size_text(bytes: u64) -> String {
+        format!("{} GiB", gibibytes_printed(bytes))
     }
 
     /// A file of a declared size, sparse: the disk writes no bytes of it.

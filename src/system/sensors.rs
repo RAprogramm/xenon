@@ -1,4 +1,5 @@
 // SPDX-FileCopyrightText: 2026 RAprogramm <andrey.rozanov.vl@gmail.com>
+//
 // SPDX-License-Identifier: MIT
 
 //! The host GPU sensors: the figures that say whether the machine gave the
@@ -10,7 +11,7 @@
 //! error.
 
 use std::{
-    fs::read_to_string,
+    fs::{read_dir, read_to_string},
     path::{Path, PathBuf}
 };
 
@@ -51,7 +52,7 @@ pub fn machine() -> Sensors {
 /// publishes `power1_cap`. The hwmon sysfs counts power in microwatts.
 fn power_cap_w(device_dir: &Path) -> Option<f64> {
     let hwmon = device_dir.join("hwmon");
-    let Ok(entries) = std::fs::read_dir(&hwmon) else {
+    let Ok(entries) = read_dir(&hwmon) else {
         return None;
     };
     let mut dirs: Vec<PathBuf> = entries.flatten().map(|entry| entry.path()).collect();

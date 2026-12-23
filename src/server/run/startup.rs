@@ -1,10 +1,11 @@
 // SPDX-FileCopyrightText: 2026 RAprogramm <andrey.rozanov.vl@gmail.com>
+//
 // SPDX-License-Identifier: MIT
 
 //! Preflight the machine and weights, then start the container.
 
 use std::{
-    io::{IsTerminal, stdin},
+    io::{IsTerminal, Read, Seek, SeekFrom, stdin},
     path::{Path, PathBuf},
     process::{Command, Stdio}
 };
@@ -15,7 +16,7 @@ use crate::{
     config::Config,
     error::{AppError, AppResult},
     integrations::claude::sync_claude_config,
-    podman::{container_rm, pull_image_if_missing, run_container_command},
+    podman::{container_rm, pull_image_if_missing, run_container_command, stderr_detail},
     preset::overlay,
     registry::{
         ContainerSpec, MAIN_CONTAINER,
@@ -23,10 +24,10 @@ use crate::{
         npu::{npu_device_for_container, npu_models}
     },
     server::{
-        check_npu_weights, check_serve_floor, check_start_preflight, container_exists,
-        container_running, log_dir, new_log_file, ready_timeout, server_without_checkpoint,
-        spawn_search_when_up, status::server_status, stock_resident, stop_all_model_containers,
-        stop_model, trim_run_logs, wait_until_answers
+        check_npu_weights, check_serve_floor, check_start_preflight, container_exists_async,
+        container_running_async, log_dir, new_log_file, ready_timeout, record_launcher_stderr,
+        search_down, server_without_checkpoint, spawn_search_when_up, status::server_status,
+        stock_resident, stop_all_model_containers, stop_model, trim_run_logs, wait_until_answers
     },
     system::{check::enforce, machine::detect},
     weights::{
@@ -84,11 +85,11 @@ async fn offer_weights_download(
         models_dir.display()
     ));
     weights_status.print_status();
-    eprintln!();
-    eprintln!("  A download resumes from what is already on disk.");
-    eprintln!("  The server fetches a missing model file on start, but it never repairs");
-    eprintln!("  a file that is on disk and the wrong size.");
-    eprintln!();
+    crate::term_err!();
+    crate::term_err!("  A download resumes from what is already on disk.");
+    crate::term_err!("  The server fetches a missing model file on start, but it never repairs");
+    crate::term_err!("  a file that is on disk and the wrong size.");
+    crate::term_err!();
     let actual = weights_remaining_gib(models_dir, vision, checkpoint, None);
     let download_gib = if actual > 0 { actual } else { download_gib };
     if !stdin().is_terminal() {
@@ -114,7 +115,7 @@ async fn offer_weights_download(
         warn("The start continues without the download.");
         warn("The server fetches a missing model file on start; a corrupt one will fail.");
     }
-    eprintln!();
+    crate::term_err!();
     Ok(download_gib)
 }
 
@@ -214,7 +215,7 @@ pub async fn run_model(config: &Config, options: RunOptions) -> AppResult<()> {
     )
     .await?;
     take_port_from_running_server(config).await?;
-    if container_exists(MAIN_CONTAINER) {
+    if container_exists_async(MAIN_CONTAINER).await? {
         return Err(AppError::Generic {
             message: format!(
                 "A container named '{MAIN_CONTAINER}' already exists. Run stop first."
@@ -240,31 +241,74 @@ pub async fn run_model(config: &Config, options: RunOptions) -> AppResult<()> {
     );
     info(&format!("The log is in {}", log_file.display()));
     let search_handle = spawn_search_when_up(config, &spec.name);
+    if let Err(error) = run_prepared_container(config, &spec, options.log).await {
+        search_handle.abort();
+        search_down();
+        return Err(error);
+    }
+    drop(search_handle);
+    Ok(())
+}
+
+/// Start the prepared specification and wait for it to finish.
+///
+/// # Arguments
+///
+/// * `config` — the loaded configuration the surrounding tools use.
+/// * `spec` — the prepared specification to run.
+/// * `log` — whether podman output goes to the log instead of the terminal.
+///
+/// # Errors
+///
+/// Returns an error when a mountpoint cannot be prepared or podman fails.
+async fn run_prepared_container(
+    config: &Config,
+    spec: &ContainerSpec,
+    log: bool
+) -> AppResult<()> {
+    spec.prepare_mounts()?;
+    spec.prepare_secrets(config)?;
     let cmd = spec.to_command();
+    let mut stderr_file = if log {
+        Some(tempfile::tempfile()?)
+    } else {
+        None
+    };
+    let stderr = match &stderr_file {
+        Some(file) => Stdio::from(file.try_clone()?),
+        None => Stdio::inherit()
+    };
     let mut child = Command::new(&cmd[0])
         .args(&cmd[1..])
         .stdin(Stdio::null())
-        .stdout(if options.log {
-            Stdio::null()
-        } else {
-            Stdio::inherit()
-        })
-        .stderr(if options.log {
-            Stdio::null()
-        } else {
-            Stdio::inherit()
-        })
+        .stdout(if log { Stdio::null() } else { Stdio::inherit() })
+        .stderr(stderr)
         .spawn()?;
-    let child_pid = child.id();
-    let signals = setup_signal_handlers(child_pid);
+    let signals = setup_signal_handlers(child.id());
     sync_tools_when_answered(config, &mut child).await;
     let status = child.wait()?;
     drop(signals);
-    drop(search_handle);
     if !status.success() {
+        let stderr = match &mut stderr_file {
+            Some(file) => {
+                file.seek(SeekFrom::Start(0))?;
+                let mut text = String::new();
+                file.read_to_string(&mut text)?;
+                text
+            }
+            None => String::new()
+        };
+        if let Some(path) = &spec.log_path {
+            record_launcher_stderr(path, &stderr);
+        }
         return Err(AppError::PodmanError {
             command: "podman run".to_string(),
-            message: format!("Container exited with status: {status}")
+            message: format!(
+                "Container exited with status: {status}\n{}",
+                stderr_detail(&stderr)
+            )
+            .trim_end()
+            .to_string()
         });
     }
     Ok(())
@@ -298,7 +342,7 @@ fn run_registry_model(config: &Config, options: &RunOptions) -> AppResult<()> {
     let container_name = registry.container;
     stop_all_model_containers()?;
     if let Err(e) = container_rm(&container_name) {
-        eprintln!("warning: failed to remove container {container_name}: {e}");
+        crate::term_err!("warning: failed to remove container {container_name}: {e}");
     }
     if let Some(main) = stock_resident(options.model) {
         check_serve_floor(config, main)?;
@@ -309,6 +353,8 @@ fn run_registry_model(config: &Config, options: &RunOptions) -> AppResult<()> {
         &format!("The server is not here yet; fetching {} ...", spec.image)
     )?;
     let search = spawn_search_when_up(config, &container_name);
+    spec.prepare_mounts()?;
+    spec.prepare_secrets(config)?;
     run_container_command(&spec.to_command())?;
     drop(search);
     Ok(())
@@ -324,13 +370,19 @@ fn run_registry_model(config: &Config, options: &RunOptions) -> AppResult<()> {
 ///
 /// Returns an error when the running server cannot be stopped or queried.
 async fn take_port_from_running_server(config: &Config) -> AppResult<()> {
-    if container_running(MAIN_CONTAINER) {
-        if server_without_checkpoint(MAIN_CONTAINER) {
-            info("The NPU-only server stops; the model needs its port.");
-            stop_model(MAIN_CONTAINER)?;
-        } else {
-            server_status(config).await?;
-        }
+    if !container_running_async(MAIN_CONTAINER).await? {
+        return Ok(());
+    }
+    let alone = tokio::task::spawn_blocking(|| server_without_checkpoint(MAIN_CONTAINER))
+        .await
+        .map_err(|error| AppError::Generic {
+            message: format!("the container state check failed: {error}")
+        })?;
+    if alone {
+        info("The NPU-only server stops; the model needs its port.");
+        stop_model(MAIN_CONTAINER)?;
+    } else {
+        server_status(config).await?;
     }
     Ok(())
 }

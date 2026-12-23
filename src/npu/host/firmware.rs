@@ -1,40 +1,41 @@
 // SPDX-FileCopyrightText: 2026 RAprogramm <andrey.rozanov.vl@gmail.com>
+//
 // SPDX-License-Identifier: MIT
 
 //! Firmware and fabric clock state of the NPU cards.
 
 use std::fs::{read_dir, read_to_string};
 
-use crate::{
-    cli::output::{field, scheme},
-    system::machine::card_dirs
-};
-/// Report the firmware the NPU needs.
-pub fn print_firmware() {
-    let colors = scheme();
+use crate::system::machine::card_dirs;
+
+/// The state of the firmware the NPU needs.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum FirmwareState {
+    /// The firmware folder is absent.
+    Missing,
+    /// The firmware folder holds no files.
+    Empty,
+    /// The number of firmware files on disk.
+    Present(usize)
+}
+
+/// Read the firmware state the NPU needs.
+#[must_use]
+pub fn firmware_state() -> FirmwareState {
     let firmware_dir = "/lib/firmware/amdnpu";
     if !std::path::Path::new(firmware_dir).exists() {
-        field(
-            "Firmware",
-            &colors.colorize("red", "missing — install linux-firmware")
-        );
-        return;
+        return FirmwareState::Missing;
     }
-    let count = count_files(firmware_dir);
-    field(
-        "Firmware",
-        &if count == 0 {
-            colors.colorize(
-                "red",
-                &format!("empty — {firmware_dir} holds no firmware, install linux-firmware")
-            )
-        } else {
-            colors.colorize(
-                "green",
-                &format!("present — {count} files under {firmware_dir}")
-            )
-        }
-    );
+    match count_files(firmware_dir) {
+        0 => FirmwareState::Empty,
+        count => FirmwareState::Present(count)
+    }
+}
+
+/// The performance level the cards report, when any card does.
+#[must_use]
+pub fn fabric_clock_performance() -> Option<String> {
+    first_card_sysfs_file("power_dpm_force_performance_level").map(|text| text.trim().to_string())
 }
 
 /// Count the files under a folder, at every depth.
@@ -80,7 +81,7 @@ fn first_card_sysfs_file(name: &str) -> Option<String> {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct FclkLevel {
     /// The clock the level runs at, in megahertz.
-    mhz:      u32,
+    pub mhz:  u32,
     /// Whether the control marks this level as the one in use.
     pub held: bool
 }
@@ -108,36 +109,6 @@ fn parse_fclk_line(line: &str) -> Option<FclkLevel> {
 pub fn fabric_clock_top() -> Option<FclkLevel> {
     first_card_sysfs_file("pp_dpm_fclk")
         .and_then(|text| text.lines().last().and_then(parse_fclk_line))
-}
-
-/// Report the fabric clock the NPU needs.
-///
-/// `pp_dpm_fclk` lists the levels one per line and marks the level in use with
-/// `*`; the NPU needs the last, highest level marked.
-pub fn print_fabric_clock(top: Option<FclkLevel>) {
-    let perf = first_card_sysfs_file("power_dpm_force_performance_level")
-        .map(|text| text.trim().to_string());
-    let colors = scheme();
-    let fabric_status = top.map_or_else(
-        || colors.colorize("red", "no control under /sys/class/drm"),
-        |top| {
-            if top.held {
-                colors.colorize("green", &format!("held at {} MHz", top.mhz))
-            } else {
-                let perf_text = perf
-                    .filter(|perf| !perf.is_empty())
-                    .unwrap_or_else(|| "unknown".to_string());
-                colors.colorize(
-                    "yellow",
-                    &format!(
-                        "{perf_text}, top level {} MHz not marked — the GPU and the NPU together need it held, or the server refuses to load the NPU model",
-                        top.mhz
-                    ),
-                )
-            }
-        },
-    );
-    field("Fabric clock", &fabric_status);
 }
 
 #[cfg(test)]

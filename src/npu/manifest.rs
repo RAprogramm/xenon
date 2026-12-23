@@ -1,4 +1,5 @@
 // SPDX-FileCopyrightText: 2026 RAprogramm <andrey.rozanov.vl@gmail.com>
+//
 // SPDX-License-Identifier: MIT
 
 //! NPU manifest loading and caching.
@@ -14,6 +15,7 @@ use crate::{
     config::Config,
     error::{AppError, AppResult},
     paths::cache_dir,
+    podman::podman_output,
     registry::npu::NpuManifest
 };
 
@@ -34,9 +36,7 @@ const DIGEST_FILE: &str = "npu-manifest.image";
 /// Returns an error when podman cannot run or the image is not on the
 /// machine.
 fn image_digest(image: &str) -> AppResult<String> {
-    let output = std::process::Command::new("podman")
-        .args(["image", "inspect", image, "--format", "{{.Id}}"])
-        .output()?;
+    let output = podman_output(&["image", "inspect", image, "--format", "{{.Id}}"])?;
     if !output.status.success() {
         return Err(AppError::ImageNotFound {
             reference: image.to_string()
@@ -55,19 +55,17 @@ fn image_digest(image: &str) -> AppResult<String> {
 ///
 /// Returns an error when podman cannot run or the image holds no manifest.
 fn manifest_text(image: &str) -> AppResult<String> {
-    let output = std::process::Command::new("podman")
-        .args([
-            "run",
-            "--rm",
-            "--pull=never",
-            "--network",
-            "none",
-            "--entrypoint",
-            "/bin/cat",
-            image,
-            "/opt/halogen/npu/models.txt"
-        ])
-        .output()?;
+    let output = podman_output(&[
+        "run",
+        "--rm",
+        "--pull=never",
+        "--network",
+        "none",
+        "--entrypoint",
+        "/bin/cat",
+        image,
+        "/opt/halogen/npu/models.txt"
+    ])?;
     if !output.status.success() {
         return Err(AppError::Generic {
             message: format!("the image {image} carries no NPU manifest")

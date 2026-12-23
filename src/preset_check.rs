@@ -1,4 +1,5 @@
 // SPDX-FileCopyrightText: 2026 RAprogramm <andrey.rozanov.vl@gmail.com>
+//
 // SPDX-License-Identifier: MIT
 
 //! The checks a preset has to pass before the next start uses it.
@@ -15,7 +16,7 @@ use std::fs::read_to_string;
 use crate::{
     model_catalog::{Rule, info, memory_gib, rule_violations},
     preset::Preset,
-    registry::models::ModelKey
+    registry::{gibibytes, local::load, models::ModelKey}
 };
 
 /// The host memory the server leaves for the OS and the file cache.
@@ -175,7 +176,7 @@ fn weights_gib(key: ModelKey) -> Option<f64> {
 
 /// The weights of an added model, in gibibytes of whole gigabytes on disk.
 fn gibibytes_of(bytes: u64) -> f64 {
-    f64::from(u32::try_from(crate::registry::gibibytes(bytes)).unwrap_or(u32::MAX))
+    f64::from(u32::try_from(gibibytes(bytes)).unwrap_or(u32::MAX))
 }
 
 /// Check one preset against a machine with `host_total_gib` of memory.
@@ -201,7 +202,7 @@ pub fn check(preset: &Preset, host_total_gib: f64) -> Report {
             );
         }
     } else {
-        let Some(entry) = crate::registry::local::load().ok().and_then(|models| {
+        let Some(entry) = load().ok().and_then(|models| {
             models
                 .into_iter()
                 .find(|entry| entry.model.key == preset.model.key)

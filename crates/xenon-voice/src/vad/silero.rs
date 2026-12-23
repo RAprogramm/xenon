@@ -1,4 +1,5 @@
 // SPDX-FileCopyrightText: 2026 RAprogramm <andrey.rozanov.vl@gmail.com>
+//
 // SPDX-License-Identifier: MIT
 
 //! The speech model behind the gate: Silero, run on the ONNX runtime.
@@ -12,10 +13,10 @@ use std::sync::OnceLock;
 
 use ort::{environment::Environment, ep, inputs, session::Session, value::Tensor};
 
-use crate::error::{AppError, AppResult};
+use crate::{AppError, AppResult};
 
 /// The bundled weights: the 16 kHz model, opset 16.
-const MODEL: &[u8] = include_bytes!("../../../assets/silero_vad.onnx");
+const MODEL: &[u8] = include_bytes!("../../assets/silero_vad.onnx");
 
 /// The sample rate the bundled weights read.
 pub const SAMPLE_RATE: u32 = 16_000;

@@ -1,4 +1,5 @@
 // SPDX-FileCopyrightText: 2026 RAprogramm <andrey.rozanov.vl@gmail.com>
+//
 // SPDX-License-Identifier: MIT
 
 //! The commands that connect the surrounding tools to this server.
@@ -51,6 +52,11 @@ pub fn run(config: &Config, cmd: IntegrationsCmd) -> AppResult<()> {
 /// Returns an error when the hook cannot read its input or run the gate.
 pub fn hook(kind: &HookKind) -> AppResult<()> {
     match kind {
-        HookKind::Claude => run_gate()
+        HookKind::Claude => {
+            if let Some(payload) = run_gate()? {
+                println!("{payload}");
+            }
+            Ok(())
+        }
     }
 }

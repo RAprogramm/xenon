@@ -1,4 +1,5 @@
 // SPDX-FileCopyrightText: 2026 RAprogramm <andrey.rozanov.vl@gmail.com>
+//
 // SPDX-License-Identifier: MIT
 
 //! The commands that work with the running server.
@@ -8,7 +9,7 @@ use std::io::{IsTerminal, Write, stdout};
 use crate::{
     cli::{
         args::{ModelsCmd, StatusArgs, server::EngineArgs},
-        handlers::models::run,
+        handlers::{machine::print_machine_flat, models::run, status_view::print_cli},
         output::{hint, info, scheme, warn},
         report::{print_error_json, print_json, print_warnings}
     },
@@ -18,10 +19,10 @@ use crate::{
     registry::model_state,
     server::{
         last_used_model, running_model_key, server_status, start_server_only,
-        status::{build_status_report, collect_warnings, print_cli},
+        status::{build_status_report, collect_warnings},
         stop_server
     },
-    system::report::{detect_and_check, print_machine_flat}
+    system::report::detect_and_check
 };
 
 /// Show the server status.

@@ -1,11 +1,15 @@
 // SPDX-FileCopyrightText: 2026 RAprogramm <andrey.rozanov.vl@gmail.com>
+//
 // SPDX-License-Identifier: MIT
 
 //! The command that reads and changes the settings.
 
 use crate::{
     cli::{
-        handlers::models::restart,
+        handlers::{
+            models::restart,
+            npu::{autostart_disable_cmd, autostart_enable_cmd}
+        },
         output::{field, field_w, hint, info, mask_secret, ok, scheme, warn}
     },
     config::{
@@ -18,7 +22,6 @@ use crate::{
         claude::{settings_point_at_server, sync_claude_config, update_api_key},
         shell_env::write_api_key
     },
-    npu::{autostart_disable, autostart_enable},
     setup::writer::write_config
 };
 
@@ -158,9 +161,9 @@ pub(crate) async fn apply_set(
 /// * `config` — the configuration that holds the setting.
 async fn reconcile_boot(config: &Config) {
     let result = if config.halogen_start_at_boot.unwrap_or(false) {
-        autostart_enable(config).await
+        autostart_enable_cmd().await
     } else {
-        autostart_disable().await
+        autostart_disable_cmd().await
     };
     if let Err(error) = result {
         warn(&format!(

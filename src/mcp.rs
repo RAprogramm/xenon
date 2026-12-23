@@ -1,4 +1,5 @@
 // SPDX-FileCopyrightText: 2026 RAprogramm <andrey.rozanov.vl@gmail.com>
+//
 // SPDX-License-Identifier: MIT
 
 //! The model fleet over the Model Context Protocol.
@@ -11,7 +12,10 @@
 
 use std::{env::temp_dir, fs::write};
 
-use crate::cli::handlers::{config::apply_set, server::start};
+use crate::{
+    cli::handlers::{config::apply_set, server::start},
+    podman::podman_output_async
+};
 pub mod client;
 
 use std::sync::Arc;
@@ -716,9 +720,7 @@ const MAX_LOG_TAIL: u32 = 500;
 
 /// The newest lines of the server container log, or why they cannot be read.
 async fn read_container_log(tail: u32) -> Result<String, String> {
-    let output = tokio::process::Command::new("podman")
-        .args(["logs", "--tail", &tail.to_string(), MAIN_CONTAINER])
-        .output()
+    let output = podman_output_async(&["logs", "--tail", &tail.to_string(), MAIN_CONTAINER])
         .await
         .map_err(|error| format!("the server log is not readable: {error}"))?;
     if !output.status.success() {

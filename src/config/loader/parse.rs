@@ -1,4 +1,5 @@
 // SPDX-FileCopyrightText: 2026 RAprogramm <andrey.rozanov.vl@gmail.com>
+//
 // SPDX-License-Identifier: MIT
 
 //! Strict KEY=value parsing of config.env lines.
@@ -135,6 +136,7 @@ where
         ..Config::default()
     };
     let mut seen: HashMap<String, usize> = HashMap::new();
+    let mut overridden: HashSet<String> = HashSet::new();
     for (index, raw) in content.lines().enumerate() {
         let line_num = index + 1;
         let line = raw.trim_end_matches('\r').trim();
@@ -185,19 +187,54 @@ where
         if let Some(first_line) = seen.insert(upper.clone(), line_num) {
             duplicate_problem(&upper, first_line, line_num, policy, &path_text)?;
         }
-        let effective = lookup(&upper)
-            .filter(|env_value| !env_value.is_empty())
-            .unwrap_or_else(|| value.to_string());
-        if let Err(error) = try_set_all(&mut config, &upper, &effective, &path_text) {
-            match policy {
-                LinePolicy::Fail => return Err(error),
-                LinePolicy::Skip => warn(&format!(
-                    "Line {line_num} of config.env holds a value this key does not take — it was left out: {error}"
-                ))
-            }
+        let env_value = lookup(&upper).filter(|env_value| !env_value.is_empty());
+        if env_value.is_some() {
+            overridden.insert(upper.clone());
+        }
+        let effective = env_value.unwrap_or_else(|| value.to_string());
+        apply_value(
+            &mut config,
+            &upper,
+            &effective,
+            &path_text,
+            Some(line_num),
+            policy
+        )?;
+    }
+    for key in all_keys() {
+        if overridden.contains(key) {
+            continue;
+        }
+        if let Some(value) = lookup(key).filter(|env_value| !env_value.is_empty()) {
+            apply_value(&mut config, key, &value, &path_text, None, policy)?;
         }
     }
     Ok(config)
+}
+
+/// Set one value on the configuration, honoring the line policy.
+fn apply_value(
+    config: &mut Config,
+    key: &str,
+    value: &str,
+    path_text: &str,
+    line_num: Option<usize>,
+    policy: LinePolicy
+) -> AppResult<()> {
+    if let Err(error) = try_set_all(config, key, value, path_text) {
+        match policy {
+            LinePolicy::Fail => return Err(error),
+            LinePolicy::Skip => warn(&line_num.map_or_else(
+                || format!(
+                    "Environment variable {key} holds a value this key does not take — it was left out: {error}"
+                ),
+                |line_num| format!(
+                    "Line {line_num} of config.env holds a value this key does not take — it was left out: {error}"
+                )
+            ))
+        }
+    }
+    Ok(())
 }
 
 #[cfg(test)]
@@ -231,6 +268,21 @@ mod tests {
         let file = shadowed_file();
         let config = parse_config_env(file.path(), |_| None, LinePolicy::Skip).unwrap();
         assert_eq!(config.port, Some(9000));
+    }
+
+    #[test]
+    fn an_env_override_wins_even_when_the_key_is_absent_from_the_file() {
+        let mut file = NamedTempFile::new().unwrap();
+        writeln!(file, "BIND_HOST=127.0.0.1").unwrap();
+        file.flush().unwrap();
+        let config = parse_config_env(
+            file.path(),
+            |key| (key == "PORT").then(|| "9999".to_string()),
+            LinePolicy::Fail
+        )
+        .unwrap();
+        assert_eq!(config.bind_host.as_deref(), Some("127.0.0.1"));
+        assert_eq!(config.port, Some(9999));
     }
 
     #[test]

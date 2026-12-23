@@ -168,7 +168,7 @@ HALOGEN_VISION_TOWER=1
 | `VISION_SHA256` | *(written by setup, vision only)* | Same idea for the vision sidecar. |
 | `HALOGEN_IMAGE` | set by setup | The image (and tag) xenon model use starts. A pinned tag; `xenon upgrade` resolves a moving tag to its number and updates it. |
 | `HALOGEN_CHECKPOINT` | `/models/qwen38-flash-next-v2.hgn` | The checkpoint the engine loads, as a path inside the container's `/models` volume. xenon init writes the v2 path, or the ht43 path with `--lowvram`. The binary reads the base name to decide which files to check and which to leave out of a download, so a v2 volume never pulls w4b. Unset, the engine picks its own default. |
-| `HALOGEN_API_KEY` | *(setup offers one; unset = no key)* | Require an API key on the API port. Clients send it as `Authorization: Bearer <key>` (OpenAI-shaped clients) or `x-api-key: <key>` (Anthropic-shaped ones). `/health` stays open; every other route answers 401 without the key. Several keys may be comma-separated. **Set but empty refuses to start**, so `xenon model use` drops an empty value rather than forwarding it. `xenon init` generates `hl-gn-` plus 24 hex characters only when no key exists. `xenon config rotate-key` generates a new key, writes it to the settings file, the Claude Code settings, and the detected shell's startup file, then restarts the server so the new key takes effect. `HALOGEN_API_KEY_FILE` is the alternative that reads the key from a mounted file so it stays out of the container's environment; set that one *or* `HALOGEN_API_KEY`, not both. |
+| `HALOGEN_API_KEY` | *(setup offers one; unset = no key)* | Require an API key on the API port. Clients send it as `Authorization: Bearer <key>` (OpenAI-shaped clients) or `x-api-key: <key>` (Anthropic-shaped ones). `/health` stays open; every other route answers 401 without the key. Several keys may be comma-separated. **Set but empty refuses to start**, so `xenon model use` drops an empty value rather than forwarding it. `xenon init` generates `hl-gn-` plus 24 hex characters only when no key exists. `xenon config rotate-key` generates a new key, writes it to the settings file, the Claude Code settings, and the detected shell's startup file, then restarts the server so the new key takes effect. `HALOGEN_API_KEY_FILE` is the alternative that reads the key from a mounted file so it stays out of the container's environment; set that one *or* `HALOGEN_API_KEY`, not both. Either way the key never sits in the container's environment: a start writes it into the podman secret `xenon-halogen-api-key` and mounts it read-only at `/run/secrets/halogen-api-key` (mode `0400`), and the container reads `HALOGEN_API_KEY_FILE` — so `ps` and `podman inspect` carry no key. |
 | `HALOGEN_KV_SLOTS` | `4` | Conversations generating at once. Each stream runs at its own speed; past 8 total throughput stops growing. |
 | `HALOGEN_KV8` | *(unset = off)* | The 8-bit KV cache: the attention cache's keys and values are kept in 8 bits instead of 16, which nearly halves its memory for a decode cost of about 1–2%. `xenon init --lowvram` writes `1`; `xenon model use --lowvram` forces it on for one start whatever the config says. Needs Halogen Flash 0.18.9 or newer. |
 | `HALOGEN_KV_POOL_POSITIONS` | *(unset = the image's default)* | Advanced: the KV pool's size in positions — one pool shared by all slots. Unset uses the image's own sizing. |
@@ -227,7 +227,9 @@ podman run --rm --name halogen-flash \
   `/models/npu`, where the engine reads them, so the folder stays one copy on
   disk and a start carries no bytes. The mount stays writable even where
   `/models` is read-only: the engine converts a Hugging Face checkpoint in
-  place and keeps the compiled graphs beside it.
+  place and keeps the compiled graphs beside it. Xenon creates the empty
+  `/models/npu` mountpoint in the models folder before launch so the runtime
+  does not have to create it inside a read-only bind.
 - The web search service follows the model container: `xenon model use` starts it
   once the model container is running, and every stop takes it down before the
   model. It joins the model container's network, so it cannot run without the
@@ -410,11 +412,15 @@ checks for `pre-commit`, the rebase gate for `pre-push`. `xenon dev hooks status
 reports what is linked, and `xenon dev hooks uninstall` removes the links. Setup
 installs them when it runs inside a checkout.
 
-**The checks live in one command.** `xenon dev check` formats, lints, tests,
-builds the release binary, and checks that the generated files match the
-history. The commit hook runs the same command, so a commit that passes
-locally passes in CI. `xenon dev check --full` adds the gates that compare the
-generated files with the committed history.
+**The checks live in one command.** `xenon dev check` formats, lints, runs the
+quality gate (`cargo qual check`), tests with nextest, builds the release
+binary, and checks that the generated files match the history — the feedback a
+commit needs in seconds, and the commit hook runs the same command, so a commit
+that passes locally passes in CI. `xenon dev check --full` adds the slow gates
+CI holds on every push: the dependency audit, line coverage against the 95%
+floor, the benchmarks, the licensing gate (`reuse lint`), `actionlint`,
+`yamllint`, and the gates that compare the generated files with the committed
+history.
 
 **The generated files are rebuilt by `xenon dev ci`.** It runs after a push to
 the main branch:
@@ -435,3 +441,7 @@ on the search path. When there is none, it fetches the pinned release
 (2.14.2), checks it against the checksum the release publishes, and keeps it in
 the cache folder.
 
+
+## The boundary
+
+Library code under `src/` outside `src/cli/`, `src/main.rs`, and `src/testing/` does not print to the terminal. Command handlers in `src/cli/` own user-facing output. The test `tests/boundary.rs` enforces this rule.

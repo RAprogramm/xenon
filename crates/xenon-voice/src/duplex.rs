@@ -1,4 +1,5 @@
 // SPDX-FileCopyrightText: 2026 RAprogramm <andrey.rozanov.vl@gmail.com>
+//
 // SPDX-License-Identifier: MIT
 
 //! The always-open listener: one thread keeps the microphone, the echo
@@ -28,12 +29,9 @@ use std::{
 };
 
 use crate::{
-    cli::output::warn,
-    error::{AppError, AppResult},
-    voice::{
-        audio,
-        vad::{Endpointer, FRAME_MS, SpeechGate, TurnState, VAD_RATE}
-    }
+    AppError, AppResult, audio,
+    vad::{Endpointer, FRAME_MS, SpeechGate, TurnState, VAD_RATE},
+    warn
 };
 
 /// The conversation is quiet: turns are welcome.
@@ -148,11 +146,11 @@ impl Listener {
 ///
 /// Returns an error when the device refuses the stream.
 pub fn start(
-    device: &cpal::Device,
+    device: &super::InputDevice,
     min_record_ms: u64,
     end_silence_ms: u64
 ) -> AppResult<Listener> {
-    let (rate, stream, shared) = audio::open_microphone(device)?;
+    let (rate, stream, shared) = audio::open_microphone(device.cpal())?;
     let links = Links::idle();
     let (sender, receiver) = mpsc::channel::<Event>();
     let thread_links = links.clone();
@@ -405,11 +403,13 @@ const RECENT_FRAMES: usize = 67;
 #[cfg(test)]
 mod tests {
     use std::{
+        env::temp_dir,
         sync::{Arc, Mutex, mpsc::channel},
         time::Duration
     };
 
     use super::{Event, FrameStore, IDLE, Links, Listener, RenderWatch, SPEAKING};
+    use crate::audio::{echo_processing, listen_frame};
 
     /// A speech-like test signal: a voiced fundamental with its harmonic
     /// and a small deterministic jitter, so the chain sees something like
@@ -433,31 +433,24 @@ mod tests {
         let frame_samples = 16_000 * 30 / 1000;
         let mixed = voice_like(frame_samples * 4);
         let echo_reference: std::sync::Mutex<Vec<i16>> = std::sync::Mutex::new(Vec::new());
-        let mut processing = crate::voice::audio::echo_processing();
+        let mut processing = echo_processing();
         let mut cleaned: Vec<i16> = Vec::new();
         for chunk in mixed.chunks(frame_samples) {
             {
                 let mut side = echo_reference.lock().expect("the reference unlocks");
                 side.extend_from_slice(chunk);
             }
-            let out =
-                crate::voice::audio::listen_frame(&mut processing, &echo_reference, chunk, rate)
-                    .expect("the chain runs");
+            let out = listen_frame(&mut processing, &echo_reference, chunk, rate)
+                .expect("the chain runs");
             assert_eq!(out.len(), chunk.len());
             cleaned.extend_from_slice(&out);
         }
-        write(
-            std::env::temp_dir().join("echo_raw16.wav").as_path(),
-            &mixed
-        );
-        write(
-            std::env::temp_dir().join("echo_clean16.wav").as_path(),
-            &cleaned
-        );
+        write(temp_dir().join("echo_raw16.wav").as_path(), &mixed);
+        write(temp_dir().join("echo_clean16.wav").as_path(), &cleaned);
         println!(
             "raw level {}, clean level {}",
-            crate::voice::audio::frame_level(&mixed),
-            crate::voice::audio::frame_level(&cleaned)
+            crate::audio::frame_level(&mixed),
+            crate::audio::frame_level(&cleaned)
         );
     }
 
@@ -563,7 +556,7 @@ mod tests {
             events: receiver
         };
         sender
-            .send(Event::Turn(crate::voice::audio::Recording {
+            .send(Event::Turn(crate::audio::Recording {
                 samples:     vec![1, 2, 3],
                 sample_rate: 16_000
             }))

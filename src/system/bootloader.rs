@@ -1,4 +1,5 @@
 // SPDX-FileCopyrightText: 2026 RAprogramm <andrey.rozanov.vl@gmail.com>
+//
 // SPDX-License-Identifier: MIT
 
 //! The boot loader: the command that rebuilds its configuration, and the
@@ -86,7 +87,7 @@ pub fn backup_and_write(path: &Path, content: &str) -> AppResult<()> {
     let backup = format!(
         "{}.bak.{}",
         path.display(),
-        chrono::Local::now().format("%Y%m%d-%H%M%S")
+        jiff::ZonedDateTime::now().strftime("%Y%m%d-%H%M%S")
     );
     copy(path, &backup)?;
     write(path, content)?;

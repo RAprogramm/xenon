@@ -1,15 +1,11 @@
 // SPDX-FileCopyrightText: 2026 RAprogramm <andrey.rozanov.vl@gmail.com>
+//
 // SPDX-License-Identifier: MIT
 
 //! Printing the status: the table, the models rows and the next step.
 
 use comfy_table::{Cell, Color};
 
-use super::{
-    output::{ModelRowState, SearchStatus, StatusOutput},
-    report::config_exists,
-    text::update_checked_text
-};
 use crate::{
     cli::output::{
         ColorScheme, MARKER_OK, MARKER_WARN, field, fmt_count, fmt_num, header_cells, hint,
@@ -17,7 +13,15 @@ use crate::{
     },
     dev::install::{installed_path, staleness},
     registry::models::ModelKey,
-    server::{metrics::trend, setup_running}
+    server::{
+        metrics::trend,
+        setup_running,
+        status::{
+            output::{ModelRowState, SearchStatus, StatusOutput},
+            report::config_exists,
+            text::update_checked_text
+        }
+    }
 };
 
 /// Print the section about the CLI itself: the version and the install.
@@ -58,15 +62,6 @@ impl StatusOutput {
         self.print_table(colors, detailed);
         self.print_models(colors);
         self.print_next_step();
-    }
-
-    /// Whether the server container runs at all.
-    ///
-    /// An empty status means the container was gone by the time its status was
-    /// read, which is a server that does not run.
-    #[must_use]
-    pub fn is_running(&self) -> bool {
-        !self.container_status.is_empty() && !self.container_status.starts_with("not running")
     }
 
     /// Print the server report as a flat list of fields.
@@ -184,7 +179,7 @@ impl StatusOutput {
     }
 
     /// The chats the engine serves right now, with the state symbol.
-    fn chats_line(&self, colors: &ColorScheme) -> Option<String> {
+    pub(super) fn chats_line(&self, colors: &ColorScheme) -> Option<String> {
         let slots = self.slots?;
         let in_flight = self.in_flight.unwrap_or(0);
         let queued = self.queued.unwrap_or(0);
@@ -293,6 +288,10 @@ impl StatusOutput {
                 "{} on — the local service answers",
                 colors.colorize("green", MARKER_OK)
             ),
+            SearchStatus::Unreachable => format!(
+                "{} running but not answering",
+                colors.colorize("yellow", MARKER_WARN)
+            ),
             SearchStatus::Stopped => format!(
                 "{} off — stopped. Start it: xenon search start",
                 colors.colorize("yellow", MARKER_WARN)
@@ -341,17 +340,6 @@ impl StatusOutput {
     }
 }
 
-/// Collect the warnings the status carries: the outdated binary, the engine
-/// update, the nearly full KV cache, and the requirements the machine
-/// misses.
-///
-/// The human report prints them at the top with the fixes; the JSON report
-/// carries them as the `warnings` array with the same codes.
-///
-/// # Arguments
-///
-/// * `status` — the server status the warnings come from.
-/// * `check` — the machine check the unmet requirements come from.
 #[cfg(test)]
 mod tests {
     use super::*;

@@ -1,4 +1,5 @@
 // SPDX-FileCopyrightText: 2026 RAprogramm <andrey.rozanov.vl@gmail.com>
+//
 // SPDX-License-Identifier: MIT
 
 //! Model commands: install, remove, use, detail.
@@ -6,11 +7,10 @@
 use std::fs::{create_dir_all, remove_dir_all};
 
 use crate::{
-    cli::output::{ask_yes_no, hint, info, ok, scheme, warn},
+    cli::output::{ask_yes_no, hint, info, ok, warn},
     config::Config,
     error::{AppError, AppResult},
     integrations::opencode::sync_opencode_config,
-    models::table::format_context,
     refresh::image::pull_image,
     registry::{
         local::{load, save},
@@ -19,7 +19,7 @@ use crate::{
         parse_source, scan,
         upstream::current
     },
-    server::{UseOptions, container_running, running_model_key, use_model},
+    server::{UseOptions, container_running, use_model},
     system::machine::memory,
     weights::{
         download_repo, download_weights, gibibytes_f64, hf_download_excludes, progress::reporter,
@@ -317,87 +317,6 @@ pub async fn switch_model(
         }
     )
     .await
-}
-
-/// Show detailed model info.
-///
-/// # Errors
-///
-/// Returns an error when the running model cannot be determined.
-pub async fn detail_model(config: &Config, model: ModelKey) -> AppResult<()> {
-    use crate::cli::output::{bold_field, field};
-    let colors = scheme();
-    let registry = crate::registry::ModelRegistry::from_key(model);
-    let dir = model_dir(model, config);
-    let state = model_state(model, config);
-    let running = running_model_key()? == Some(model);
-    println!(
-        "Model — {}",
-        colors.colorize("bold", &registry.label.to_string())
-    );
-    field("Key", model.as_str());
-    field(
-        "Status",
-        &if running {
-            colors.colorize("green", "running")
-        } else {
-            match state {
-                crate::registry::ModelState::Complete => colors.colorize("yellow", "installed"),
-                crate::registry::ModelState::Partial => colors.colorize("yellow", "partial"),
-                crate::registry::ModelState::Missing => colors.colorize("dim", "not installed")
-            }
-        }
-    );
-    field("Directory", &dir.display().to_string());
-    if let Some(version) = &registry.image {
-        field("Version", version);
-    } else {
-        field(
-            "Version",
-            &colors.colorize("dim", "the one HALOGEN_IMAGE names")
-        );
-    }
-    if let Some(ctx) = registry.context {
-        field("Context", &format_context(ctx));
-    }
-    if state.on_disk() {
-        let size = model_size_human(&model, config);
-        field(
-            "Size",
-            &colors.colorize(
-                if state == crate::registry::ModelState::Complete {
-                    "green"
-                } else {
-                    "yellow"
-                },
-                &size
-            )
-        );
-    } else {
-        field("Download size", &estimate_download_size(model, config));
-    }
-    if state == crate::registry::ModelState::Partial {
-        hint(&format!(
-            "Some files are missing or short — `xenon model install {model}` finishes them."
-        ));
-    }
-    field("Source", &format!("huggingface.co/{}", model.source_repo()));
-    if model == ModelKey::Qwen {
-        println!();
-        bold_field(colors, "NPU models", "the ones HALOGEN_NPU_MODELS names");
-        if let Some(npu_models) = &config.halogen_npu_models {
-            for name in npu_models.split(',') {
-                let name = name.trim();
-                if !name.is_empty() {
-                    println!("    {name}");
-                }
-            }
-        } else {
-            println!("    {}", colors.colorize("dim", "none named"));
-        }
-    }
-    println!();
-    Ok(())
 }
 
 /// The download size a model needs.

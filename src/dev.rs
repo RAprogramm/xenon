@@ -1,4 +1,5 @@
 // SPDX-FileCopyrightText: 2026 RAprogramm <andrey.rozanov.vl@gmail.com>
+//
 // SPDX-License-Identifier: MIT
 
 //! Development tools — repository checks, generated files, and releases.
@@ -109,7 +110,6 @@ pub fn git_output(arguments: &[&str]) -> AppResult<(bool, String)> {
 ///
 /// Returns an error when the operation fails.
 pub fn run_command(program: &str, arguments: &[&str]) -> AppResult<bool> {
-    println!("$ {program} {}", arguments.join(" "));
     let status = std::process::Command::new(program)
         .args(arguments)
         .current_dir(repo_root())

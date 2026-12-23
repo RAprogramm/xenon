@@ -1,9 +1,8 @@
 // SPDX-FileCopyrightText: 2026 RAprogramm <andrey.rozanov.vl@gmail.com>
+//
 // SPDX-License-Identifier: MIT
 
 //! The search container: start and stop.
-
-use tokio::process::Command;
 
 use super::{
     paths::{search_container_name, search_dir, searxng_image},
@@ -13,8 +12,8 @@ use crate::{
     cli::output::{info, ok},
     error::{AppError, AppResult},
     podman::{
-        SEARCH_CONTAINER, container_running, container_states, image_exists_async,
-        running_engine_container
+        SEARCH_CONTAINER, container_running_async, container_states, image_exists_async,
+        podman_output_async, running_engine_container
     }
 };
 
@@ -24,20 +23,14 @@ use crate::{
 ///
 /// Returns an error when the operation fails.
 pub async fn stop_search_container() -> AppResult<()> {
-    let output = Command::new("podman")
-        .args(["stop", "-t", "5", SEARCH_CONTAINER])
-        .output()
-        .await?;
+    let output = podman_output_async(&["stop", "-t", "5", SEARCH_CONTAINER]).await?;
     if !output.status.success() && !podman_lacked_container(&output) {
         return Err(AppError::PodmanError {
             command: "podman stop".to_string(),
             message: String::from_utf8_lossy(&output.stderr).to_string()
         });
     }
-    let output = Command::new("podman")
-        .args(["rm", "-f", SEARCH_CONTAINER])
-        .output()
-        .await?;
+    let output = podman_output_async(&["rm", "-f", SEARCH_CONTAINER]).await?;
     if !output.status.success() && !podman_lacked_container(&output) {
         return Err(AppError::PodmanError {
             command: "podman rm".to_string(),
@@ -66,7 +59,7 @@ pub async fn start_service(config: &crate::config::Config) -> AppResult<()> {
         info("Halogen Flash is not running. Run `xenon model use`, then `xenon search start`.");
         return Ok(());
     };
-    if container_running(search_container_name()) {
+    if container_running_async(search_container_name()).await? {
         ok("The search service is running.");
         return Ok(());
     }
@@ -75,26 +68,24 @@ pub async fn start_service(config: &crate::config::Config) -> AppResult<()> {
         info("Downloading the search service (~100 MB)...");
     }
     let port = search_port_for(config.server_port());
-    let output = Command::new("podman")
-        .args([
-            "run",
-            "-d",
-            "--name",
-            search_container_name(),
-            "--network",
-            &format!("container:{container}"),
-            "-e",
-            &format!("SEARXNG_PORT={port}"),
-            "-e",
-            "SEARXNG_BIND_ADDRESS=127.0.0.1",
-            "-e",
-            "FORCE_OWNERSHIP=false",
-            "-v",
-            &format!("{}:{}", search_dir().display(), "/etc/searxng:z"),
-            searxng_image()
-        ])
-        .output()
-        .await?;
+    let output = podman_output_async(&[
+        "run",
+        "-d",
+        "--name",
+        search_container_name(),
+        "--network",
+        &format!("container:{container}"),
+        "-e",
+        &format!("SEARXNG_PORT={port}"),
+        "-e",
+        "SEARXNG_BIND_ADDRESS=127.0.0.1",
+        "-e",
+        "FORCE_OWNERSHIP=false",
+        "-v",
+        &format!("{}:{}", search_dir().display(), "/etc/searxng:z"),
+        searxng_image()
+    ])
+    .await?;
     if !output.status.success() {
         return Err(AppError::PodmanError {
             command: "podman run".to_string(),

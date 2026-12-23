@@ -1,4 +1,5 @@
 // SPDX-FileCopyrightText: 2026 RAprogramm <andrey.rozanov.vl@gmail.com>
+//
 // SPDX-License-Identifier: MIT
 
 //! The stream the protocol owns while the server runs.
@@ -83,6 +84,13 @@ impl AsyncWrite for ProtocolStream {
 /// # Errors
 ///
 /// Returns an error when the duplication fails.
+///
+/// # Notes
+///
+/// - SAFETY: `dup` on the fixed standard-output descriptor allocates a new
+///   descriptor the process owns; a negative result means the call failed.
+/// - SAFETY: `raw` is a fresh descriptor this call allocated and the caller has
+///   not used yet, so taking ownership of it is exclusive.
 fn duplicate_standard_output() -> AppResult<OwnedFd> {
     let raw = unsafe { libc::dup(libc::STDOUT_FILENO) };
     if raw < 0 {
@@ -108,6 +116,12 @@ fn duplicate_standard_output() -> AppResult<OwnedFd> {
 ///
 /// Returns an error when the error stream is closed and standard output cannot
 /// move onto it.
+///
+/// # Notes
+///
+/// - SAFETY: `dup2` makes descriptor 1 refer to the error stream's open file
+///   description; the protocol holds its own copy of the original, so the move
+///   closes nothing the process still needs.
 fn point_standard_output_at_error() -> AppResult<()> {
     let redirected = unsafe { libc::dup2(libc::STDERR_FILENO, libc::STDOUT_FILENO) };
     if redirected != libc::STDOUT_FILENO {
@@ -123,8 +137,9 @@ fn point_standard_output_at_error() -> AppResult<()> {
 #[cfg(test)]
 mod tests {
     use std::{
+        env::{current_exe, var_os},
         io::{Read, Seek, SeekFrom},
-        process::{Command, Stdio}
+        process::{Command, Stdio, exit}
     };
 
     use tokio::io::AsyncWriteExt;
@@ -156,7 +171,6 @@ mod tests {
             .await
             .expect("the stream takes the line");
         stream.flush().await.expect("the stream flushes");
-
         let mut written = String::new();
         let mut reader = file.try_clone().expect("the descriptor copies");
         reader
@@ -175,8 +189,8 @@ mod tests {
     /// child left on each descriptor.
     #[tokio::test(flavor = "multi_thread")]
     async fn the_reports_stay_off_the_protocol_stream() {
-        if std::env::var_os(CHILD).is_none() {
-            let output = Command::new(std::env::current_exe().expect("the test binary runs"))
+        if var_os(CHILD).is_none() {
+            let output = Command::new(current_exe().expect("the test binary runs"))
                 .args(["--exact", NAME, "--nocapture", "--test-threads=1"])
                 .env(CHILD, "1")
                 .stdout(Stdio::piped())
@@ -199,13 +213,12 @@ mod tests {
             );
             return;
         }
-
         let mut stream = ProtocolStream::take().expect("the server takes standard output");
         stream
             .write_all(format!("{PROTOCOL_LINE}\n").as_bytes())
             .await
             .expect("the stream takes the line");
         println!("{REPORT_LINE}");
-        std::process::exit(0);
+        exit(0);
     }
 }

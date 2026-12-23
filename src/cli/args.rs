@@ -1,4 +1,5 @@
 // SPDX-FileCopyrightText: 2026 RAprogramm <andrey.rozanov.vl@gmail.com>
+//
 // SPDX-License-Identifier: MIT
 
 //! CLI argument definitions — ergonomic, unified structure.
@@ -472,5 +473,95 @@ impl Cli {
                 ..
             }))
         )
+    }
+}
+
+#[cfg(test)]
+mod hint_command_tests {
+    use std::{
+        fs::{read_dir, read_to_string},
+        path::{Path, PathBuf}
+    };
+
+    use clap::CommandFactory;
+
+    use super::Cli;
+
+    /// Every `.rs` file under `src`.
+    fn sources(dir: &Path, files: &mut Vec<PathBuf>) {
+        let Ok(entries) = read_dir(dir) else {
+            return;
+        };
+        for entry in entries.flatten() {
+            let path = entry.path();
+            if path.is_dir() {
+                sources(&path, files);
+            } else if path.extension().is_some_and(|ext| ext == "rs") {
+                files.push(path);
+            }
+        }
+    }
+
+    /// The subcommand path a backticked hint names, stops at flags or values.
+    fn command_words(literal: &str) -> Vec<&str> {
+        literal
+            .split_whitespace()
+            .skip(1)
+            .take_while(|word| {
+                word.chars().next().is_some_and(|first| {
+                    first.is_ascii_lowercase()
+                        && word
+                            .chars()
+                            .all(|c| c.is_ascii_lowercase() || c == '-' || c.is_ascii_digit())
+                })
+            })
+            .collect()
+    }
+
+    #[test]
+    fn every_hinted_command_exists_in_the_cli() {
+        let root = Cli::command();
+        let mut files = Vec::new();
+        sources(
+            &Path::new(env!("CARGO_MANIFEST_DIR")).join("src"),
+            &mut files
+        );
+        let mut lies = Vec::new();
+        for file in files {
+            let Ok(content) = read_to_string(&file) else {
+                continue;
+            };
+            let mut rest = content.as_str();
+            while let Some(start) = rest.find("`xenon ") {
+                rest = &rest[start + 1..];
+                let Some(end) = rest.find('`') else {
+                    break;
+                };
+                let literal = &rest[..end];
+                let mut command = &root;
+                for word in command_words(literal) {
+                    if command.get_subcommands().next().is_none() {
+                        break;
+                    }
+                    let matches = |sub: &clap::Command| {
+                        sub.get_name() == word || sub.get_all_aliases().any(|alias| alias == word)
+                    };
+                    if let Some(sub) = command.get_subcommands().find(|sub| matches(sub)) {
+                        command = sub;
+                    } else {
+                        lies.push(format!(
+                            "{}: `{literal}` has no `{word}` subcommand",
+                            file.display()
+                        ));
+                        break;
+                    }
+                }
+            }
+        }
+        assert!(
+            lies.is_empty(),
+            "hints name commands that do not exist:\n{}",
+            lies.join("\n")
+        );
     }
 }

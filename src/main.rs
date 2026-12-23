@@ -1,4 +1,5 @@
 // SPDX-FileCopyrightText: 2026 RAprogramm <andrey.rozanov.vl@gmail.com>
+//
 // SPDX-License-Identifier: MIT
 
 //! CLI entry point for the `xenon` binary.
@@ -63,6 +64,11 @@ fn fail(error: &dyn std::fmt::Display) -> ExitCode {
 /// early (`xenon model list | head`) used to abort the whole command. The
 /// platform default kills the process silently instead, which is how every
 /// other command-line tool behaves.
+///
+/// # Notes
+///
+/// - SAFETY: this runs before any thread exists, and `SIG_DFL` restores the
+///   platform's own handler instead of installing a Rust function.
 fn restore_sigpipe_default() {
     unsafe {
         libc::signal(libc::SIGPIPE, libc::SIG_DFL);

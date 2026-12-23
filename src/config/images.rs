@@ -1,12 +1,14 @@
 // SPDX-FileCopyrightText: 2026 RAprogramm <andrey.rozanov.vl@gmail.com>
+//
 // SPDX-License-Identifier: MIT
 
 //! Container image reference handling and version resolution.
 
-use std::{cmp::Ordering, process::Command};
+use std::cmp::Ordering;
 
 use crate::{
     error::{AppError, AppResult},
+    podman::podman_output,
     size::parse_human_size
 };
 
@@ -43,15 +45,13 @@ pub fn normalize_image(value: &str) -> String {
 /// Returns an error when Podman cannot inspect the image or when the image
 /// carries no version label.
 pub fn image_version_local(image: &str) -> AppResult<String> {
-    let output = Command::new("podman")
-        .args([
-            "image",
-            "inspect",
-            image,
-            "--format",
-            "{{ index .Config.Labels \"org.opencontainers.image.version\" }}"
-        ])
-        .output()?;
+    let output = podman_output(&[
+        "image",
+        "inspect",
+        image,
+        "--format",
+        "{{ index .Config.Labels \"org.opencontainers.image.version\" }}"
+    ])?;
     if !output.status.success() {
         return Err(AppError::ImageNotFound {
             reference: image.to_string()
@@ -142,6 +142,11 @@ pub fn image_tag_ge(image: &str, min_version: &str) -> bool {
 ///
 /// [`Ordering::Less`] when `a` is older, [`Ordering::Equal`] when both
 /// versions match, and [`Ordering::Greater`] when `a` is newer.
+///
+/// # Notes
+///
+/// Versions come from image tags and are not guaranteed to follow `SemVer`,
+/// so this keeps a small numeric-segment comparison instead of `semver`.
 #[must_use]
 pub fn version_compare(a: &str, b: &str) -> Ordering {
     let mut a_parts = a.split('.').filter_map(|part| part.parse::<u32>().ok());
@@ -162,9 +167,7 @@ pub fn version_compare(a: &str, b: &str) -> Ordering {
 /// Get installed versions of Halogen Flash.
 #[must_use]
 pub fn installed_versions() -> Vec<String> {
-    let output = Command::new("podman")
-        .args(["images", "--format", "{{.Repository}}:{{.Tag}}"])
-        .output();
+    let output = podman_output(&["images", "--format", "{{.Repository}}:{{.Tag}}"]);
     match output {
         Ok(out) if out.status.success() => {
             let stdout = String::from_utf8_lossy(&out.stdout);
@@ -197,9 +200,7 @@ pub fn installed_versions() -> Vec<String> {
 ///
 /// Returns an error when Podman cannot report the image size.
 pub fn image_unique_bytes(version: &str) -> AppResult<u64> {
-    let output = Command::new("podman")
-        .args(["system", "df", "-v"])
-        .output()?;
+    let output = podman_output(&["system", "df", "-v"])?;
     if !output.status.success() {
         return inspect_size(version);
     }
@@ -231,15 +232,13 @@ pub fn image_unique_bytes(version: &str) -> AppResult<u64> {
 ///
 /// Returns an error when the inspected output is not an integer.
 fn inspect_size(version: &str) -> AppResult<u64> {
-    let output = Command::new("podman")
-        .args([
-            "image",
-            "inspect",
-            &format!("{HALOGEN_IMAGE_REPO}:{version}"),
-            "--format",
-            "{{.Size}}"
-        ])
-        .output()?;
+    let output = podman_output(&[
+        "image",
+        "inspect",
+        &format!("{HALOGEN_IMAGE_REPO}:{version}"),
+        "--format",
+        "{{.Size}}"
+    ])?;
     let size_str = String::from_utf8_lossy(&output.stdout).trim().to_string();
     size_str.parse().map_err(|_| AppError::ParseError {
         message: format!("podman image inspect size not an integer: {size_str}")
@@ -284,6 +283,14 @@ mod tests {
         assert_eq!(version_compare("0.20.6", "0.20.7"), Ordering::Less);
         assert_eq!(version_compare("1.0.0", "0.99.99"), Ordering::Greater);
         assert_eq!(version_compare("1.0", "1.0.0"), Ordering::Equal);
+    }
+
+    #[test]
+    fn version_compare_handles_junk_without_panicking() {
+        assert_eq!(version_compare("", ""), Ordering::Equal);
+        assert_eq!(version_compare("abc", ""), Ordering::Equal);
+        assert_eq!(version_compare("1..2", "1.2"), Ordering::Equal);
+        assert_eq!(version_compare("01.002", "1.2"), Ordering::Equal);
     }
 
     #[test]

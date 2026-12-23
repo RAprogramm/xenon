@@ -1,12 +1,21 @@
 // SPDX-FileCopyrightText: 2026 RAprogramm <andrey.rozanov.vl@gmail.com>
+//
 // SPDX-License-Identifier: MIT
 
 //! The commands that prepare and refresh the machine.
 
-use std::io::{IsTerminal, stdin};
+use std::{
+    fs::read_dir,
+    io::{IsTerminal, stdin}
+};
+
+use comfy_table::{Cell, Color, ContentArrangement, Table, presets};
 
 use crate::{
-    cli::output::{have, hint, warn},
+    cli::{
+        handlers::machine::{print_machine, print_requirements},
+        output::{have, hint, ok, scheme, warn}
+    },
     config::{Config, images::tag_of, source_path, state::set_last_upgrade},
     dev::install::{run, staleness},
     error::{AppError, AppResult},
@@ -24,7 +33,7 @@ use crate::{
     },
     server::{server_running, setup_running},
     setup::run_setup,
-    system::report::{detect_and_check, print_machine, print_requirements},
+    system::report::detect_and_check,
     weights::freshness_for
 };
 
@@ -134,9 +143,6 @@ async fn bootstrap(config: &Config, lowvram: bool, yes: bool) -> AppResult<()> {
 ///
 /// Returns an error when the registry cannot be reached.
 pub async fn update(config: &Config) -> AppResult<()> {
-    use comfy_table::{Cell, Color, ContentArrangement, Table, presets};
-
-    use crate::cli::output::{ok, scheme};
     let colors = scheme();
     println!(
         "{}",
@@ -300,9 +306,6 @@ async fn npu_model_rows(
     spin: &crate::cli::spinner::Spinner,
     ids: &[String]
 ) {
-    use comfy_table::{Cell, Color};
-
-    use crate::cli::output::warn;
     if ids.is_empty() {
         return;
     }
@@ -484,7 +487,7 @@ pub async fn upgrade(
             crate::refresh::UpgradeScope::Cli => "cli"
         })
         .collect();
-    let stamp = chrono::Utc::now().format("%Y-%m-%d-%H%M");
+    let stamp = jiff::Timestamp::now().strftime("%Y-%m-%d-%H%M");
     set_last_upgrade(&format!("{stamp}-{}", applied.join(".")))?;
     check_cache_budget(config)?;
     ok("The upgrade is done.");
@@ -516,11 +519,11 @@ fn check_cache_budget(config: &Config) -> AppResult<()> {
         return Ok(());
     }
     warn(&format!(
-        "The cache folder {} holds {}, over the {} GiB budget. The prompt cache holds {} of it.",
-        cache.display(),
-        gib_of(used),
-        budget,
-        gib_of(paths::folder_bytes(&prompt))
+        "The cache folder {cache} holds {used}, over the {budget} GiB budget. The prompt cache holds {prompt_used} of it.",
+        cache = cache.display(),
+        used = gib_of(used),
+        budget = budget,
+        prompt_used = gib_of(paths::folder_bytes(&prompt))
     ));
     if config.halogen_cache_prune_old != Some(true) {
         hint(&format!(
@@ -545,10 +548,10 @@ fn check_cache_budget(config: &Config) -> AppResult<()> {
     ));
     if !pruned.under_budget {
         warn(&format!(
-            "The cache folder still holds {}, over the {} GiB budget. {} holds the rest.",
-            gib_of(pruned.remaining_bytes),
-            budget,
-            holders_of(&cache, &prompt)
+            "The cache folder still holds {left}, over the {budget} GiB budget. {holders} holds the rest.",
+            left = gib_of(pruned.remaining_bytes),
+            budget = budget,
+            holders = holders_of(&cache, &prompt)
         ));
     }
     Ok(())
@@ -571,7 +574,7 @@ fn gib_of(bytes: u64) -> String {
 /// What the cache folder holds beside the prompt cache, largest first, as
 /// `name size` pairs the reader can act on.
 fn holders_of(cache: &std::path::Path, prompt: &std::path::Path) -> String {
-    let mut holders: Vec<(u64, String)> = std::fs::read_dir(cache)
+    let mut holders: Vec<(u64, String)> = read_dir(cache)
         .into_iter()
         .flatten()
         .flatten()

@@ -1,4 +1,5 @@
 // SPDX-FileCopyrightText: 2026 RAprogramm <andrey.rozanov.vl@gmail.com>
+//
 // SPDX-License-Identifier: MIT
 
 //! The audio devices of the host, captured and played in the process.
@@ -10,7 +11,7 @@
 
 use std::{
     iter::repeat_n,
-    sync::{Arc, Mutex},
+    sync::{Arc, Mutex, atomic::Ordering},
     thread::sleep,
     time::Duration
 };
@@ -25,8 +26,9 @@ use num_traits::ToPrimitive;
 use rubato::Resampler;
 
 use crate::{
-    cli::output::warn,
-    error::{AppError, AppResult}
+    AppError, AppResult,
+    vad::{FRAME_MS, VAD_RATE},
+    warn
 };
 
 /// The rate the speech model's streaming PCM answers at.
@@ -48,6 +50,11 @@ pub(crate) const BARGE_FLOOR: u64 = 2 * 300;
 /// The resampler's chunk hint; `process_all_into_buffer` buffers any
 /// length around it.
 const RESAMPLE_CHUNK: usize = 1_024;
+
+/// The most audio the queue holds ahead of the speaker, in milliseconds:
+/// the model renders faster than the speaker plays, and without a cap
+/// the whole reply would pile up in memory before it is heard.
+pub const QUEUE_MS: u64 = 10_000;
 
 /// The milliseconds of sustained voice the barge-in monitor needs, so a
 /// click or a syllable of echo does not cut the assistant off.
@@ -80,13 +87,13 @@ type MicFeed = (u32, cpal::Stream, Arc<Mutex<Vec<i16>>>);
 /// Returns an error when the host has no input device or the device
 /// refuses the stream.
 pub fn record_turn(
-    device: &cpal::Device,
+    device: &super::InputDevice,
     wait: Option<Duration>,
     end_silence_ms: u64,
     min_record_ms: u64
 ) -> AppResult<Option<Recording>> {
-    use crate::voice::vad::{Endpointer, FRAME_MS, SpeechGate, TurnState, to_vad_rate};
-    let (rate, stream, shared) = open_microphone(device)?;
+    use crate::vad::{Endpointer, FRAME_MS, SpeechGate, TurnState, to_vad_rate};
+    let (rate, stream, shared) = open_microphone(device.cpal())?;
     let mut endpointer = Endpointer::with_timing(min_record_ms, end_silence_ms);
     let mut gate = SpeechGate::new()?;
     let frame_samples = frame_sample_count(rate);
@@ -135,23 +142,21 @@ fn capture_interrupt(
     let mut silence_ms = 0u64;
     let mut total_ms = 0u64;
     loop {
-        sleep(std::time::Duration::from_millis(
-            crate::voice::vad::FRAME_MS
-        ));
+        sleep(std::time::Duration::from_millis(crate::vad::FRAME_MS));
         let taken: Vec<i16> = {
             let mut samples = lock(shared)?;
             let take = samples.len();
             samples.drain(..take).collect()
         };
-        let captured = resample(&taken, rate, crate::voice::vad::VAD_RATE)?;
+        let captured = resample(&taken, rate, crate::vad::VAD_RATE)?;
         let cleaned = clean_capture(processing, &captured)?;
         let level = frame_level(&cleaned);
         pcm.extend_from_slice(&cleaned);
-        total_ms += crate::voice::vad::FRAME_MS;
-        if level >= crate::voice::vad::VOICE_FLOOR {
+        total_ms += crate::vad::FRAME_MS;
+        if level >= crate::vad::VOICE_FLOOR {
             silence_ms = 0;
         } else {
-            silence_ms += crate::voice::vad::FRAME_MS;
+            silence_ms += crate::vad::FRAME_MS;
         }
         if silence_ms >= BARGE_END_SILENCE_MS || total_ms >= BARGE_MAX_MS {
             return Ok(());
@@ -182,12 +187,12 @@ pub(crate) fn listen_frame(
     frame: &[i16],
     rate: u32
 ) -> AppResult<Vec<i16>> {
-    use crate::voice::vad::VAD_RATE;
+    use crate::vad::VAD_RATE;
     let captured = resample(frame, rate, VAD_RATE)?;
     let mut far = {
         let queue = lock(render)?;
-        let wanted = usize::try_from(u64::from(VAD_RATE) * crate::voice::vad::FRAME_MS / 1000)
-            .unwrap_or(480);
+        let wanted =
+            usize::try_from(u64::from(VAD_RATE) * crate::vad::FRAME_MS / 1000).unwrap_or(480);
         recent_render(&queue, wanted)
     };
     {
@@ -196,7 +201,7 @@ pub(crate) fn listen_frame(
         queue.drain(..keep);
     }
     far.resize(
-        (u64::from(VAD_RATE) * crate::voice::vad::FRAME_MS / 1000) as usize,
+        (u64::from(VAD_RATE) * crate::vad::FRAME_MS / 1000) as usize,
         0
     );
     let mut render_out = vec![0i16; far.len()];
@@ -274,17 +279,14 @@ pub(crate) fn frame_level(samples: &[i16]) -> u64 {
 /// Returns an error when the host has no input device or the device
 /// refuses the stream.
 pub fn listen_during_playback(
-    device: &cpal::Device,
+    device: &super::InputDevice,
     render: &std::sync::Mutex<Vec<i16>>,
     ended: &std::sync::atomic::AtomicBool,
     barge: &std::sync::atomic::AtomicBool,
     delay_ms: i32
 ) -> AppResult<Option<Recording>> {
-    use std::sync::atomic::Ordering;
-
-    use crate::voice::vad::{FRAME_MS, VAD_RATE};
     let mut processing = echo_processing();
-    let (rate, stream, shared) = open_microphone(device)?;
+    let (rate, stream, shared) = open_microphone(device.cpal())?;
     let frame_samples = frame_sample_count(rate);
     let mut frame: Vec<i16> = Vec::with_capacity(frame_samples);
     let mut hot_ms = 0u64;
@@ -369,6 +371,7 @@ pub fn play_stream(chunks: impl Iterator<Item = AppResult<Vec<u8>>>) -> AppResul
     stream
         .play()
         .map_err(|error| device_error("speaker", &error))?;
+    let mut held_ms = 0u64;
     for chunk in chunks {
         let pcm = chunk?;
         let samples: Vec<i16> = pcm
@@ -378,6 +381,14 @@ pub fn play_stream(chunks: impl Iterator<Item = AppResult<Vec<u8>>>) -> AppResul
             .map(|pair| i16::from_le_bytes(*pair))
             .collect();
         let expanded = expand(&resample(&samples, SPEECH_RATE, rate)?, channels);
+        while held_ms >= QUEUE_MS {
+            sleep(std::time::Duration::from_millis(FRAME_MS));
+            let queued = lock(&queue)?.len();
+            held_ms = u64::try_from(queued).unwrap_or(0) * 1_000
+                / u64::from(rate * u32::try_from(channels).unwrap_or(1));
+        }
+        held_ms += u64::try_from(expanded.len()).unwrap_or(0) * 1_000
+            / u64::from(rate * u32::try_from(channels).unwrap_or(1));
         lock(&queue)?.extend(expanded);
     }
     let render_ms = u64::try_from(lock(&queue)?.len()).unwrap_or(0) * 1000
@@ -537,15 +548,18 @@ pub(crate) fn open_microphone(device: &cpal::Device) -> AppResult<MicFeed> {
 /// # Errors
 ///
 /// Returns an error when the host has no input device.
-pub fn input_device_for(preference: &str) -> AppResult<(cpal::Device, String)> {
+pub fn input_device_for(preference: &str) -> AppResult<super::InputDevice> {
     if !preference.is_empty()
-        && let Some(found) = device_matching(cpal::default_host().input_devices(), preference)
+        && let Some(found) = input_matching(cpal::default_host().input_devices(), preference)
     {
         return Ok(found);
     }
     let device = input_device()?;
-    let name = device_name(&device);
-    Ok((device, name))
+    let name = cpal_device_name(&device);
+    Ok(super::InputDevice {
+        device,
+        name
+    })
 }
 
 /// The chosen output device: the named one or the host's default.
@@ -558,27 +572,43 @@ pub fn input_device_for(preference: &str) -> AppResult<(cpal::Device, String)> {
 /// # Errors
 ///
 /// Returns an error when the host has no output device.
-pub fn output_device_for(preference: &str) -> AppResult<(cpal::Device, String)> {
+pub fn output_name_for(preference: &str) -> AppResult<String> {
     if !preference.is_empty()
-        && let Some(found) = device_matching(cpal::default_host().output_devices(), preference)
+        && let Some(found) = output_matching(cpal::default_host().output_devices(), preference)
     {
         return Ok(found);
     }
     let device = output_device()?;
-    let name = device_name(&device);
-    Ok((device, name))
+    Ok(cpal_device_name(&device))
 }
 
 /// The first device whose name carries the fragment, when one does.
-fn device_matching(
+fn input_matching(
     devices: Result<impl Iterator<Item = cpal::Device>, cpal::Error>,
     preference: &str
-) -> Option<(cpal::Device, String)> {
+) -> Option<super::InputDevice> {
     let lower = preference.to_lowercase();
     for device in devices.into_iter().flatten() {
-        let name = device_name(&device);
+        let name = cpal_device_name(&device);
         if name.to_lowercase().contains(&lower) {
-            return Some((device, name));
+            return Some(super::InputDevice {
+                device,
+                name
+            });
+        }
+    }
+    None
+}
+
+fn output_matching(
+    devices: Result<impl Iterator<Item = cpal::Device>, cpal::Error>,
+    preference: &str
+) -> Option<String> {
+    let lower = preference.to_lowercase();
+    for device in devices.into_iter().flatten() {
+        let name = cpal_device_name(&device);
+        if name.to_lowercase().contains(&lower) {
+            return Some(name);
         }
     }
     None
@@ -586,7 +616,11 @@ fn device_matching(
 
 /// The name a device carries, `unknown` when the host refuses it.
 #[must_use]
-pub fn device_name(device: &cpal::Device) -> String {
+pub fn device_name(device: &super::InputDevice) -> String {
+    device.name().to_string()
+}
+
+fn cpal_device_name(device: &cpal::Device) -> String {
     device.description().map_or_else(
         |_| "unknown".to_string(),
         |description| description.name().to_string()
@@ -599,11 +633,11 @@ pub fn list_devices() -> (Vec<String>, Vec<String>) {
     let host = cpal::default_host();
     let inputs = host.input_devices().map_or_else(
         |_| Vec::new(),
-        |devices| devices.map(|device| device_name(&device)).collect()
+        |devices| devices.map(|device| cpal_device_name(&device)).collect()
     );
     let outputs = host.output_devices().map_or_else(
         |_| Vec::new(),
-        |devices| devices.map(|device| device_name(&device)).collect()
+        |devices| devices.map(|device| cpal_device_name(&device)).collect()
     );
     (inputs, outputs)
 }
@@ -641,4 +675,57 @@ pub(crate) fn device_error(what: &str, error: &impl std::fmt::Display) -> AppErr
     AppError::Generic {
         message: format!("The {what} did not answer: {error}")
     }
+}
+
+/// Write the recording as a WAV file, mono 16-bit.
+///
+/// # Arguments
+///
+/// * `path` — the file to write.
+/// * `recorded` — the recording to write.
+///
+/// # Errors
+///
+/// Returns an error when the file cannot be written.
+pub fn write_wav(path: &std::path::Path, recorded: &Recording) -> AppResult<()> {
+    let refused = |error: hound::Error| AppError::Generic {
+        message: format!("The recording cannot be written: {error}")
+    };
+    let spec = hound::WavSpec {
+        channels:        1,
+        sample_rate:     recorded.sample_rate,
+        bits_per_sample: 16,
+        sample_format:   hound::SampleFormat::Int
+    };
+    let mut writer = hound::WavWriter::create(path, spec).map_err(refused)?;
+    for sample in &recorded.samples {
+        writer.write_sample(*sample).map_err(refused)?;
+    }
+    writer.finalize().map_err(refused)?;
+    Ok(())
+}
+
+/// Read a mono 16-bit WAV file as a recording.
+///
+/// # Arguments
+///
+/// * `path` — the file to read.
+///
+/// # Errors
+///
+/// Returns an error when the file cannot be read.
+pub fn read_wav(path: &std::path::Path) -> AppResult<Recording> {
+    let refused = |error: hound::Error| AppError::Generic {
+        message: format!("The recording cannot be read: {error}")
+    };
+    let mut reader = hound::WavReader::open(path).map_err(refused)?;
+    let sample_rate = reader.spec().sample_rate;
+    let samples = reader
+        .samples::<i16>()
+        .collect::<Result<Vec<i16>, _>>()
+        .map_err(refused)?;
+    Ok(Recording {
+        samples,
+        sample_rate
+    })
 }

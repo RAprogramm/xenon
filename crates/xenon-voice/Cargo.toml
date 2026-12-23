@@ -1,0 +1,31 @@
+# SPDX-FileCopyrightText: 2026 RAprogramm <andrey.rozanov.vl@gmail.com>
+# SPDX-License-Identifier: MIT
+
+[package]
+name = "xenon-voice"
+description = "The voice I/O of Xenon: capture, echo cancellation, VAD, and playback"
+version = "0.6.0"
+edition = "2024"
+rust-version = "1.100"
+license = "MIT"
+
+[lib]
+name = "xenon_voice"
+path = "src/lib.rs"
+
+[dependencies]
+audioadapter = "5.0.0"
+audioadapter-buffers = "5.2.0"
+cpal = "0.18.2"
+hound = "3.5.1"
+masterror = "0.32"
+num-traits = "0.2.19"
+ort = "=2.0.0-rc.15"
+rubato = "5.1.1"
+sonora = "0.3.0"
+
+[lints.clippy]
+pedantic = "warn"
+nursery = "warn"
+unwrap_used = "warn"
+expect_used = "warn"

@@ -1,4 +1,5 @@
 // SPDX-FileCopyrightText: 2026 RAprogramm <andrey.rozanov.vl@gmail.com>
+//
 // SPDX-License-Identifier: MIT
 
 //! The pre-push gate.
@@ -14,10 +15,7 @@
 
 use std::io::{Read, stdin};
 
-use crate::{
-    dev::git_output,
-    error::{AppError, AppResult}
-};
+use crate::{dev::git_output, error::AppResult};
 
 /// What the gate decided.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -26,6 +24,15 @@ pub enum Decision {
     Allow,
     /// The push stops with a message.
     Stop
+}
+
+/// The gate result with messages for the caller to print.
+#[derive(Debug, Clone)]
+pub struct GateReport {
+    /// The decision the gate made.
+    pub decision: Decision,
+    /// The messages explaining the decision.
+    pub messages: Vec<String>
 }
 
 /// The branch the push comes from.
@@ -109,27 +116,39 @@ impl Gate {
     /// # Errors
     ///
     /// Returns an error when the operation fails.
-    pub fn run(refs: &[String]) -> AppResult<Decision> {
+    /// # Errors
+    ///
+    /// Returns an error when the operation fails.
+    pub fn run(refs: &[String]) -> AppResult<GateReport> {
+        let mut messages = Vec::new();
+        let decision = Self::run_inner(refs, &mut messages);
+        Ok(GateReport {
+            decision,
+            messages
+        })
+    }
+
+    fn run_inner(refs: &[String], messages: &mut Vec<String>) -> Decision {
         let Some(branch) = current_branch() else {
-            return Ok(Decision::Allow);
+            return Decision::Allow;
         };
         if !pushes_own_branch(&branch, refs) {
-            return Ok(Decision::Allow);
+            return Decision::Allow;
         }
         let Some(remote) = tracked_remote(&branch) else {
-            return Ok(Decision::Allow);
+            return Decision::Allow;
         };
         let _ = git_output(&["fetch", "-q", &remote, &branch]);
         let upstream = format!("refs/remotes/{remote}/{branch}");
         let Ok((success, _)) = git_output(&["rev-parse", "-q", "--verify", &upstream]) else {
-            return Ok(Decision::Allow);
+            return Decision::Allow;
         };
         if !success {
-            return Ok(Decision::Allow);
+            return Decision::Allow;
         }
         let missing = missing_commits(&upstream);
         if missing.is_empty() {
-            return Ok(Decision::Allow);
+            return Decision::Allow;
         }
         for commit in &missing {
             let files = changed_files(commit);
@@ -149,38 +168,37 @@ impl Gate {
                     .collect::<Vec<&str>>()
                     .join("\n  ")
             };
-            eprintln!("The remote has work this branch was not built on:");
-            eprintln!("  {reason}");
-            eprintln!("Pull deliberately, then push: git pull --rebase && git push");
-            return Ok(Decision::Stop);
+            messages.push("The remote has work this branch was not built on:".to_string());
+            messages.push(format!("  {reason}"));
+            messages
+                .push("Pull deliberately, then push: git pull --rebase && git push".to_string());
+            return Decision::Stop;
         }
         if has_uncommitted_changes() {
-            eprintln!("You have uncommitted changes, and the remote only carries the");
-            eprintln!("generated changelog commit. Commit or stash, then push again.");
-            return Ok(Decision::Stop);
+            messages
+                .push("You have uncommitted changes, and the remote only carries the".to_string());
+            messages
+                .push("generated changelog commit. Commit or stash, then push again.".to_string());
+            return Decision::Stop;
         }
         let rebased = git_output(&["rebase", "-q", &upstream]).is_ok_and(|(success, _)| success);
         if rebased {
-            eprintln!(
+            messages.push(format!(
                 "Rebased onto the generated changelog commit(s) ({}). Push again: git push",
                 missing.len()
-            );
+            ));
         } else {
-            eprintln!("The rebase did not finish. Sort it out, then push.");
+            messages.push("The rebase did not finish. Sort it out, then push.".to_string());
         }
-        Ok(Decision::Stop)
+        Decision::Stop
     }
 
     /// Run the gate with the refs git sends on standard input.
     ///
-    /// # Returns
-    ///
-    /// The decision the gate made.
-    ///
     /// # Errors
     ///
     /// Returns an error when the operation fails.
-    pub fn run_from_stdin() -> AppResult<Decision> {
+    pub fn run_from_stdin() -> AppResult<GateReport> {
         let mut raw = String::new();
         stdin().read_to_string(&mut raw)?;
         let refs: Vec<String> = raw
@@ -192,19 +210,12 @@ impl Gate {
         Self::run(&refs)
     }
 
-    /// Run the gate on the refs from standard input and fail when it stops
-    /// the push.
+    /// Run the gate on the refs from standard input and report the decision.
     ///
     /// # Errors
     ///
-    /// Returns an error when the refs cannot be read or the gate decides
-    /// the push must stop.
-    pub fn enforce_stdin() -> AppResult<()> {
-        if Self::run_from_stdin()? == Decision::Stop {
-            return Err(AppError::Generic {
-                message: "the pre-push gate stopped this push".to_string()
-            });
-        }
-        Ok(())
+    /// Returns an error when the refs cannot be read.
+    pub fn enforce_stdin() -> AppResult<GateReport> {
+        Self::run_from_stdin()
     }
 }

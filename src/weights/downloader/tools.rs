@@ -1,4 +1,5 @@
 // SPDX-FileCopyrightText: 2026 RAprogramm <andrey.rozanov.vl@gmail.com>
+//
 // SPDX-License-Identifier: MIT
 
 //! The download tools: the hf ladder children and the progress parsers.
@@ -35,6 +36,22 @@ const STALL_LIMIT_SECS: u64 = 120;
 /// How often the stall watchdog looks at the silence clock.
 const STALL_POLL: Duration = Duration::from_secs(10);
 
+/// The tail of the error stream kept for the failure message.
+///
+/// A chatty tool prints progress for gigabytes; only the last lines
+/// explain a failure, so everything before them is dropped on the floor.
+const STDERR_TAIL_BYTES: usize = 8 * 1024;
+
+/// The last `STDERR_TAIL_BYTES` of a text stream: a rolling tail buffer.
+fn push_tail(buffer: &mut String, text: &str) {
+    buffer.push_str(text);
+    let bytes = buffer.len();
+    if bytes > STDERR_TAIL_BYTES {
+        let cut = buffer.floor_char_boundary(bytes - STDERR_TAIL_BYTES);
+        buffer.drain(..cut);
+    }
+}
+
 /// Run one download tool, reporting its progress and watching for a stall.
 ///
 /// The tool dies when it exits on its own or when it stays silent for
@@ -64,7 +81,7 @@ async fn run_hf_child(
                     stderr_beat.store(anchor.elapsed().as_secs(), Ordering::Relaxed);
                     let text = String::from_utf8_lossy(&buffer[..count]);
                     report_progress(&text, stderr_progress.as_ref());
-                    collected.push_str(&text);
+                    push_tail(&mut collected, &text);
                 }
             }
         }
@@ -236,5 +253,32 @@ mod tests {
             None
         );
         assert_eq!(parse_hf_progress("a plain log line"), None);
+    }
+
+    #[test]
+    fn test_push_tail_keeps_only_the_recent_end() {
+        let mut buffer = String::new();
+        for _ in 0..1_000 {
+            super::push_tail(&mut buffer, "0123456789");
+        }
+        assert_eq!(buffer.len(), super::STDERR_TAIL_BYTES);
+        assert_eq!(buffer.chars().last(), Some('9'));
+    }
+
+    #[test]
+    fn test_push_tail_keeps_a_short_stream_whole() {
+        let mut buffer = String::new();
+        super::push_tail(&mut buffer, "short error");
+        assert_eq!(buffer, "short error");
+    }
+
+    #[test]
+    fn test_push_tail_never_splits_a_multibyte_character() {
+        let mut buffer = String::new();
+        for _ in 0..1_000 {
+            super::push_tail(&mut buffer, "юникодюникод");
+        }
+        assert!(buffer.is_char_boundary(buffer.len()));
+        assert!(buffer.len() <= super::STDERR_TAIL_BYTES);
     }
 }

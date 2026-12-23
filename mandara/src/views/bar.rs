@@ -1,3 +1,8 @@
+// SPDX-FileCopyrightText: Copyright 2026 RAprogramm
+// <andrey.rozanov.vl@gmail.com>
+//
+// SPDX-License-Identifier: MIT
+
 //! The bar item: the decode speed of the window that just ran while the
 //! server serves, its state otherwise.
 

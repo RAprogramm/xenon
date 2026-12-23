@@ -1,4 +1,5 @@
 // SPDX-FileCopyrightText: 2026 RAprogramm <andrey.rozanov.vl@gmail.com>
+//
 // SPDX-License-Identifier: MIT
 
 //! Upstream discovery for images and models.
@@ -12,7 +13,6 @@
 //! ```no_run
 //! # async fn demo() -> Result<(), xenon::error::AppError> {
 //! let registry = xenon::registry::upstream::refresh().await?;
-//! println!("{} models known", registry.models.len());
 //! # Ok(())
 //! # }
 //! ```

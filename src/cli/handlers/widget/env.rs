@@ -1,4 +1,5 @@
 // SPDX-FileCopyrightText: 2026 RAprogramm <andrey.rozanov.vl@gmail.com>
+//
 // SPDX-License-Identifier: MIT
 
 //! The status document of the widget: the flat `KEY=value` file and the
@@ -277,6 +278,7 @@ fn status_env(
     let running = status.is_running();
     let search = match status.search_status {
         SearchStatus::Running => "running",
+        SearchStatus::Unreachable => "unreachable",
         SearchStatus::Stopped => "stopped",
         SearchStatus::NotSetup => "not-setup"
     };

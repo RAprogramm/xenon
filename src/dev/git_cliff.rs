@@ -1,4 +1,5 @@
 // SPDX-FileCopyrightText: 2026 RAprogramm <andrey.rozanov.vl@gmail.com>
+//
 // SPDX-License-Identifier: MIT
 
 //! The git-cliff binary, fetched when the machine does not have it.
@@ -164,7 +165,6 @@ fn fetch() -> AppResult<PathBuf> {
     let directory = release_dir();
     create_dir_all(&directory)?;
     let downloaded = directory.join(&archive);
-    println!("Fetching git-cliff {VERSION}...");
     download(&archive, &downloaded)?;
     let binary = unpack(&downloaded, &directory)?;
     let target = directory.join("git-cliff");
@@ -175,7 +175,6 @@ fn fetch() -> AppResult<PathBuf> {
         use std::os::unix::fs::PermissionsExt;
         set_permissions(&target, std::fs::Permissions::from_mode(0o755))?;
     }
-    println!("git-cliff {VERSION} is ready: {}", target.display());
     Ok(target)
 }
 

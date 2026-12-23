@@ -1,4 +1,5 @@
 // SPDX-FileCopyrightText: 2026 RAprogramm <andrey.rozanov.vl@gmail.com>
+//
 // SPDX-License-Identifier: MIT
 
 //! The release flow — bump the plugin version, regenerate the generated files,
@@ -334,10 +335,10 @@ pub fn run(bump: &Bump, skip_checks: bool) -> AppResult<bool> {
     readme_run(false)?;
     run_tagged(Some(&format!("v{next}")))?;
     if !skip_checks {
-        let passed = check_run(crate::dev::check::CheckOptions {
+        let report = check_run(crate::dev::check::CheckOptions {
             full: false
         })?;
-        if !passed {
+        if !report.passed() {
             return Err(AppError::Generic {
                 message: "the checks failed — the version was written, fix the failures first"
                     .to_string()

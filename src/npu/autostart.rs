@@ -1,7 +1,8 @@
 // SPDX-FileCopyrightText: 2026 RAprogramm <andrey.rozanov.vl@gmail.com>
+//
 // SPDX-License-Identifier: MIT
 
-//! NPU autostart management
+//! NPU autostart management.
 
 use std::{
     env::current_exe,
@@ -10,8 +11,6 @@ use std::{
 };
 
 use crate::{
-    cli::output::{info, ok},
-    config::Config,
     error::{AppError, AppResult},
     server::running_model_key,
     system::systemd::{remove_units, systemctl, unit_dir, user_systemd_reachable}
@@ -19,66 +18,73 @@ use crate::{
 
 const SERVICE_NAME: &str = "halogen-flash.service";
 
+/// What the login autostart unit is in.
+#[derive(Debug)]
+pub enum AutostartState {
+    /// No unit file exists.
+    Off,
+    /// The unit points at a binary that no longer exists.
+    StaleTarget(String),
+    /// The unit exists but this machine has no user systemd.
+    NoSystemd,
+    /// The unit is enabled.
+    Enabled,
+    /// The unit exists but is not enabled.
+    UnitNotEnabled
+}
+
+/// What enabling autostart did.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AutostartEnableOutcome {
+    /// A full model runs, so the unit takes effect at the next boot.
+    FullModelRunning,
+    /// The unit was enabled and started now.
+    Started
+}
+
 /// The path of the autostart unit.
 fn unit_path() -> PathBuf {
     unit_dir().join(SERVICE_NAME)
 }
 
-/// Show autostart status
+/// Show autostart status.
 ///
 /// # Errors
 ///
 /// Returns an error when the operation fails.
-pub async fn autostart_status(_config: &Config) -> AppResult<()> {
-    use crate::cli::output::{field, heading, scheme};
+pub async fn autostart_status() -> AppResult<AutostartState> {
     let path = unit_path();
-    heading(scheme(), "Autostart — the server at login");
     if !path.exists() {
-        field(
-            "Autostart",
-            "off — start it yourself after a boot: `xenon start`"
-        );
-        return Ok(());
+        return Ok(AutostartState::Off);
     }
     let content = read_to_string(&path)?;
     let target = content
         .lines()
-        .find(|l| l.starts_with("ExecStart="))
-        .and_then(|l| l.strip_prefix("ExecStart="))
-        .and_then(|l| l.split_whitespace().next())
+        .find(|line| line.starts_with("ExecStart="))
+        .and_then(|line| line.strip_prefix("ExecStart="))
+        .and_then(|line| line.split_whitespace().next())
         .map(String::from);
     if let Some(target) = target
         && !std::path::Path::new(&target).exists()
     {
-        field(
-            "Autostart",
-            &format!("on, but it starts {target}, which is not there anymore")
-        );
-        info("Rewrite it: `xenon model npu autostart on`");
-        return Ok(());
+        return Ok(AutostartState::StaleTarget(target));
     }
     if !user_systemd_reachable().await {
-        field(
-            "Autostart",
-            "the unit is there, but this machine has no user systemd"
-        );
-        return Ok(());
+        return Ok(AutostartState::NoSystemd);
     }
     if systemctl(&["is-enabled", SERVICE_NAME]).await.is_ok() {
-        field("Autostart", "on — the server starts at login");
+        Ok(AutostartState::Enabled)
     } else {
-        field("Autostart", "the unit is there but not enabled");
-        info("Enable it: `xenon model npu autostart on`");
+        Ok(AutostartState::UnitNotEnabled)
     }
-    Ok(())
 }
 
-/// Enable autostart
+/// Enable autostart.
 ///
 /// # Errors
 ///
 /// Returns an error when the operation fails.
-pub async fn autostart_enable(_config: &Config) -> AppResult<()> {
+pub async fn autostart_enable() -> AppResult<AutostartEnableOutcome> {
     if !user_systemd_reachable().await {
         return Err(AppError::Generic {
             message: "This machine has no user systemd, so autostart cannot be set up."
@@ -111,22 +117,17 @@ WantedBy=default.target
     systemctl(&["daemon-reload"]).await?;
     systemctl(&["enable", SERVICE_NAME]).await?;
     if running_model_key()?.is_some() {
-        info("The server starts at login now. Undo: `xenon model npu autostart off`");
-        info("A full model runs now, so nothing changes until the next boot.");
-    } else {
-        systemctl(&["start", SERVICE_NAME]).await?;
-        ok("The server is up now and at every login. Undo: `xenon model npu autostart off`");
+        return Ok(AutostartEnableOutcome::FullModelRunning);
     }
-    Ok(())
+    systemctl(&["start", SERVICE_NAME]).await?;
+    Ok(AutostartEnableOutcome::Started)
 }
 
-/// Disable autostart
+/// Disable autostart.
 ///
 /// # Errors
 ///
 /// Returns an error when the operation fails.
 pub async fn autostart_disable() -> AppResult<()> {
-    remove_units(&[SERVICE_NAME], &[SERVICE_NAME]).await?;
-    ok("Autostart is off.");
-    Ok(())
+    remove_units(&[SERVICE_NAME], &[SERVICE_NAME]).await
 }

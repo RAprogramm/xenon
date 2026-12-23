@@ -1,11 +1,11 @@
 // SPDX-FileCopyrightText: 2026 RAprogramm <andrey.rozanov.vl@gmail.com>
+//
 // SPDX-License-Identifier: MIT
-//! Professional models table using comfy-table — dynamic from manifests.
 
-mod cells;
-mod display;
-mod print;
+pub mod cells;
+pub mod display;
 
 pub use cells::format_context;
-pub use display::{ModelDisplay, ModelGroup, NpuModelInfo};
-pub use print::print_models_table;
+pub use display::{
+    ModelDisplay, ModelGroup, NpuModelInfo, collect_model_displays, matches_filter, sort_models
+};

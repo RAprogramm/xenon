@@ -1,4 +1,5 @@
 // SPDX-FileCopyrightText: 2026 RAprogramm <andrey.rozanov.vl@gmail.com>
+//
 // SPDX-License-Identifier: MIT
 
 //! Configuration management for Halogen Flash.
@@ -137,7 +138,7 @@ pub(crate) fn backup_config_file(path: &Path) -> AppResult<PathBuf> {
     set_private_permissions(&backup_dir)?;
     let backup_path = backup_dir.join(format!(
         "config.env-{}-{}.bak",
-        chrono::Local::now().format("%Y-%m-%d-%H-%M-%S"),
+        jiff::ZonedDateTime::now().strftime("%Y-%m-%d-%H-%M-%S"),
         uuid::Uuid::new_v4().simple()
     ));
     copy(path, &backup_path)?;

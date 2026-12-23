@@ -1,4 +1,5 @@
 // SPDX-FileCopyrightText: 2026 RAprogramm <andrey.rozanov.vl@gmail.com>
+//
 // SPDX-License-Identifier: MIT
 
 //! The use flow: pick the target, stop what runs, start the model.
@@ -15,13 +16,15 @@ use crate::{
     config::Config,
     error::{AppError, AppResult},
     integrations::claude::sync_claude_config,
-    podman::{pull_image_if_missing, run_container_command},
-    registry::{LocalModel, model_dir, model_state, models::ModelKey},
+    podman::{container_running_async, pull_image_if_missing, run_container_command},
+    preset::overlay_named,
+    registry::{LocalModel, local::load, model_dir, model_state, models::ModelKey},
     server::{
         RunOptions, added_resident, check_machine, check_serve_floor, container_running,
         crash_guard::guard, last_used_name, log_dir, model_stop_name, new_log_file, run_model,
-        running_model_key, running_model_name, server_answers, server_without_checkpoint,
-        set_last_used_model, set_last_used_name, spawn_search_when_up, stop_model, trim_run_logs
+        running_model_key, running_model_name, search_down, server_answers,
+        server_without_checkpoint, set_last_used_model, set_last_used_name, spawn_search_when_up,
+        stop_model, trim_run_logs
     }
 };
 
@@ -57,7 +60,7 @@ fn show_available(config: &Config) -> AppResult<()> {
     let colors = scheme();
     let running = running_model_name()?;
     let selected = last_used_name();
-    println!("{}", colors.colorize("bold", "Models — available to use"));
+    crate::term_out!("{}", colors.colorize("bold", "Models — available to use"));
     for key in crate::registry::MODEL_KEYS {
         if model_state(*key, config) != crate::registry::ModelState::Complete {
             continue;
@@ -69,9 +72,9 @@ fn show_available(config: &Config) -> AppResult<()> {
         } else {
             colors.colorize("dim", "○ installed")
         };
-        println!("{key:<12} {state}  {}", key.label());
+        crate::term_out!("{key:<12} {state}  {}", key.label());
     }
-    for entry in crate::registry::local::load().unwrap_or_default() {
+    for entry in load().unwrap_or_default() {
         if !entry.dir(config).exists() {
             continue;
         }
@@ -82,7 +85,7 @@ fn show_available(config: &Config) -> AppResult<()> {
         } else {
             colors.colorize("dim", "○ installed")
         };
-        println!("{:<12} {state}  {}", entry.model.key, entry.model.label);
+        crate::term_out!("{:<12} {state}  {}", entry.model.key, entry.model.label);
     }
     hint("Load one: `xenon model use <model>` — the name completes on TAB.");
     Ok(())
@@ -170,7 +173,7 @@ async fn start_stock(config: &Config, target: ModelKey, options: &UseOptions) ->
 /// Returns an error when the model is not installed or the start fails.
 async fn start_added(config: &Config, entry: &LocalModel, options: &UseOptions) -> AppResult<()> {
     let name = entry.model.key.clone();
-    let config = &crate::preset::overlay_named(config, &name)?;
+    let config = &overlay_named(config, &name)?;
     config.validate_for_start()?;
     check_machine(config)?;
     if !entry.dir(config).exists() {
@@ -263,7 +266,11 @@ fn run_added(config: &Config, entry: &LocalModel) -> AppResult<()> {
         &format!("The server is not here yet; fetching {} ...", spec.image)
     )?;
     let search = spawn_search_when_up(config, &spec.name);
-    run_container_command(&spec.to_command())?;
+    if let Err(error) = run_container_command(&spec.to_command()) {
+        search.abort();
+        search_down();
+        return Err(error);
+    }
     drop(search);
     Ok(())
 }
@@ -326,13 +333,22 @@ async fn prepare_switch(
     force: bool
 ) -> AppResult<bool> {
     let container = registry.container.clone();
-    if container_running(&container) {
-        let checkpointless = server_without_checkpoint(&container);
-        let running = if checkpointless {
-            None
-        } else {
-            running_model_key()?
-        };
+    if container_running_async(&container).await? {
+        let inspect = tokio::task::spawn_blocking({
+            let container = container.clone();
+            move || {
+                (
+                    server_without_checkpoint(&container),
+                    running_model_key().ok().flatten()
+                )
+            }
+        })
+        .await
+        .map_err(|error| AppError::Generic {
+            message: format!("the container state check failed: {error}")
+        })?;
+        let checkpointless = inspect.0;
+        let running = if checkpointless { None } else { inspect.1 };
         if !checkpointless
             && !force
             && running == Some(target)

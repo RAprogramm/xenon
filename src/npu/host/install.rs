@@ -1,4 +1,5 @@
 // SPDX-FileCopyrightText: 2026 RAprogramm <andrey.rozanov.vl@gmail.com>
+//
 // SPDX-License-Identifier: MIT
 
 //! The install side: IOMMU boot fixes and the fabric clock unit.
@@ -26,31 +27,40 @@ const IOMMU_ARGUMENT: &str = crate::system::check::PARAM_IOMMU;
 /// The config whose options land on every generated boot entry.
 const SDBOOT_MANAGE_CONF: &str = "/etc/sdboot-manage.conf";
 
+/// One line the host install reports.
+#[derive(Debug)]
+pub enum InstallNote {
+    /// A completed step.
+    Done(String),
+    /// A step that needs the user's hand.
+    Warning(String)
+}
+
+/// What the host install did, for the CLI to print.
+#[derive(Debug)]
+pub struct HostInstallReport {
+    /// Whether the boot loader was changed.
+    pub iommu_changed: bool,
+    /// The steps the install took.
+    pub notes:         Vec<InstallNote>,
+    /// The status lines the fabric clock unit printed.
+    pub clock_status:  Vec<String>
+}
+
 /// Install host fixes for NPU (requires root).
 ///
 /// # Errors
 ///
 /// Returns an error when the operation fails.
-pub async fn host_install() -> AppResult<()> {
-    use crate::cli::output::{field, info};
+pub async fn host_install() -> AppResult<HostInstallReport> {
     ensure_root()?;
-    println!("NPU — the gates of the machine");
-    println!();
-    info("  The kernel command line");
-    if !install_iommu_fix()? {
-        println!(
-            "  No systemd-boot, grubby or grub config was found — set {IOMMU_ARGUMENT} by hand before rebooting"
-        );
-    }
-    info("  The fabric clock unit");
-    install_fabric_clock_unit()?;
-    println!();
-    println!("The gates are set. Restart the machine, then run `xenon model npu host-check`.");
-    field(
-        "Next",
-        "`xenon model npu probe` measures what the NPU answers"
-    );
-    Ok(())
+    let (iommu_changed, notes) = install_iommu_fix()?;
+    let clock_status = install_fabric_clock_unit()?;
+    Ok(HostInstallReport {
+        iommu_changed,
+        notes,
+        clock_status
+    })
 }
 
 /// Report that the command needs the root rights.
@@ -75,18 +85,21 @@ fn ensure_root() -> AppResult<()> {
 ///
 /// # Returns
 ///
-/// `Ok(true)` when the boot loader was changed.
+/// `Ok(true, notes)` when the boot loader was changed.
 ///
 /// # Errors
 ///
 /// Returns an error when the operation fails.
-fn install_iommu_fix() -> AppResult<bool> {
-    if patch_grubby()? {
-        return Ok(true);
+fn install_iommu_fix() -> AppResult<(bool, Vec<InstallNote>)> {
+    let mut notes = Vec::new();
+    if patch_grubby(&mut notes)? {
+        return Ok((true, notes));
     }
     let cleaned = patch_sdboot_manage()?;
     if cleaned {
-        println!("  {PARAM_IOMMU_OFF} removed from LINUX_OPTIONS in {SDBOOT_MANAGE_CONF}");
+        notes.push(InstallNote::Done(format!(
+            "  {PARAM_IOMMU_OFF} removed from LINUX_OPTIONS in {SDBOOT_MANAGE_CONF}"
+        )));
     }
     let repaired = repair_kernel_cmdline(&[IOMMU_ARGUMENT.to_string()])?;
     let changed = matches!(
@@ -97,27 +110,31 @@ fn install_iommu_fix() -> AppResult<bool> {
         CmdlineRepair::Grub {
             rebuilt
         } => {
-            println!("  {IOMMU_ARGUMENT} added to /etc/default/grub");
+            notes.push(InstallNote::Done(format!(
+                "  {IOMMU_ARGUMENT} added to /etc/default/grub"
+            )));
             if rebuilt {
-                println!("  grub.cfg rebuilt");
+                notes.push(InstallNote::Done("  grub.cfg rebuilt".to_string()));
             } else {
-                eprintln!(
+                notes.push(InstallNote::Warning(format!(
                     "  \x1b[33mgrub rebuild failed — run '{}' by hand\x1b[0m",
                     grub_rebuild_cmd()
-                );
+                )));
             }
         }
         CmdlineRepair::CmdlineFile {
             entries
         } => {
-            println!("  {PARAM_IOMMU_OFF} replaced with {IOMMU_ARGUMENT} in /etc/kernel/cmdline");
+            notes.push(InstallNote::Done(format!(
+                "  {PARAM_IOMMU_OFF} replaced with {IOMMU_ARGUMENT} in /etc/kernel/cmdline"
+            )));
             for name in entries {
-                println!("  patched {name}");
+                notes.push(InstallNote::Done(format!("  patched {name}")));
             }
         }
         CmdlineRepair::NoGrubKey | CmdlineRepair::NotFound => {}
     }
-    Ok(cleaned || changed)
+    Ok((cleaned || changed, notes))
 }
 
 /// Add the IOMMU argument to every kernel entry grubby knows.
@@ -129,7 +146,7 @@ fn install_iommu_fix() -> AppResult<bool> {
 /// # Errors
 ///
 /// Returns an error when the operation fails.
-fn patch_grubby() -> AppResult<bool> {
+fn patch_grubby(notes: &mut Vec<InstallNote>) -> AppResult<bool> {
     if which::which("grubby").is_err() {
         return Ok(false);
     }
@@ -144,7 +161,9 @@ fn patch_grubby() -> AppResult<bool> {
             .args(["--update-kernel", kernel, "--args", IOMMU_ARGUMENT])
             .output()?;
         if output.status.success() {
-            println!("  grubby: added {IOMMU_ARGUMENT} to entry {kernel}");
+            notes.push(InstallNote::Done(format!(
+                "  grubby: added {IOMMU_ARGUMENT} to entry {kernel}"
+            )));
             fixed = true;
         }
     }
@@ -259,7 +278,7 @@ fn strip_iommu_off(content: &str) -> Option<String> {
 /// # Errors
 ///
 /// Returns an error when the operation fails.
-fn install_fabric_clock_unit() -> AppResult<()> {
+fn install_fabric_clock_unit() -> AppResult<Vec<String>> {
     let tmp_dir = tempfile::tempdir()?;
     for file in ["halogen-fabric-clock", "halogen-fabric-clock.service"] {
         let url = format!("{UPSTREAM}/{file}");
@@ -298,10 +317,10 @@ fn install_fabric_clock_unit() -> AppResult<()> {
     let output = Command::new("/usr/local/sbin/halogen-fabric-clock")
         .args(["status"])
         .output()?;
-    for line in String::from_utf8_lossy(&output.stdout).lines() {
-        println!("  {line}");
-    }
-    Ok(())
+    Ok(String::from_utf8_lossy(&output.stdout)
+        .lines()
+        .map(|line| format!("  {line}"))
+        .collect())
 }
 
 #[cfg(test)]

@@ -1,4 +1,5 @@
 // SPDX-FileCopyrightText: 2026 RAprogramm <andrey.rozanov.vl@gmail.com>
+//
 // SPDX-License-Identifier: MIT
 
 //! Server runtime — run, stop, status, use, npu serve.
@@ -21,12 +22,16 @@ pub mod use_cmd;
 pub use container::{resident_sidecars, stop_model};
 pub use npu_serve::{serve_npu, start_server_only};
 pub use paths::{
-    log_dir, new_log_file, trim_kept_recordings, trim_run_logs, voice_kept_dir, widget_dir
+    log_dir, new_log_file, record_launcher_stderr, trim_kept_recordings, trim_run_logs,
+    voice_kept_dir, widget_dir
 };
 pub use preflight::{
     added_resident, check_npu_weights, check_serve_floor, check_start_preflight, stock_resident
 };
-pub use probe::{WaitEnded, ready_timeout, server_answers, setup_running, wait_until_answers};
+pub use probe::{
+    WaitEnded, ready_timeout, server_answers, setup_running, wait_until_answers,
+    wait_until_npu_answers, wait_until_serves
+};
 pub use run::{RunOptions, check_machine, run_model};
 pub use search::search_down;
 pub(crate) use search::spawn_search_when_up;
@@ -37,6 +42,9 @@ pub use use_cmd::{EngineOptions, UseOptions, use_model};
 
 use crate::podman::{model_stop_name, stop_search_service};
 pub use crate::{
-    podman::{SEARCH_CONTAINER, container_exists, container_running, server_without_checkpoint},
+    podman::{
+        SEARCH_CONTAINER, container_exists, container_exists_async, container_running,
+        container_running_async, server_without_checkpoint
+    },
     registry::{running_model_key, running_model_name, server_running}
 };

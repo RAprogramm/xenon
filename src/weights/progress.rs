@@ -1,10 +1,11 @@
 // SPDX-FileCopyrightText: 2026 RAprogramm <andrey.rozanov.vl@gmail.com>
+//
 // SPDX-License-Identifier: MIT
 
 //! Download progress — a bar on a terminal, sparse lines in a pipe.
 
 use std::{
-    io::{IsTerminal, stderr},
+    io::{IsTerminal, Write, stderr},
     sync::{
         Arc,
         atomic::{AtomicU64, Ordering}
@@ -63,12 +64,14 @@ pub fn reporter(label: &str) -> ProgressCallback {
                 total = crate::weights::gibibytes_f64(total)
             )
         };
+        let mut err = stderr();
         if percent >= 100 {
-            eprintln!("{} ●", colors.colorize("green", &line));
+            let _ = writeln!(err, "{} ●", colors.colorize("green", &line));
         } else if tty {
-            eprint!("{line}");
+            let _ = write!(err, "{line}");
+            let _ = err.flush();
         } else {
-            eprintln!("{line}");
+            let _ = writeln!(err, "{line}");
         }
     })
 }

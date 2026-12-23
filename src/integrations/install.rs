@@ -1,4 +1,5 @@
 // SPDX-FileCopyrightText: 2026 RAprogramm <andrey.rozanov.vl@gmail.com>
+//
 // SPDX-License-Identifier: MIT
 
 //! Integration installer — register the local tool with Claude Code and
@@ -132,7 +133,7 @@ pub fn status() -> AppResult<()> {
         colors,
         "Integrations — the tools that talk to Halogen Flash"
     );
-    println!();
+    crate::term_out!();
     field(
         "Claude Code",
         &claude.as_ref().map_or_else(

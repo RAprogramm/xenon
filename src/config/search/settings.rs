@@ -1,4 +1,5 @@
 // SPDX-FileCopyrightText: 2026 RAprogramm <andrey.rozanov.vl@gmail.com>
+//
 // SPDX-License-Identifier: MIT
 
 //! The search settings file, the secret and the config wiring.
@@ -11,7 +12,8 @@ use std::{
 use super::paths::{SETTINGS_FILE, search_dir, search_secret_path};
 use crate::{
     config::{loader::rewrite_config_key, set_private_permissions},
-    error::{AppError, AppResult}
+    error::{AppError, AppResult},
+    podman::podman_output
 };
 
 /// Generate search service settings.yml and secret.
@@ -82,10 +84,7 @@ const fn lacks_rights(error: &AppError) -> bool {
 ///
 /// Returns an error when `podman` refuses the chown.
 fn reclaim_search_dir(dir: &Path) -> AppResult<()> {
-    let output = std::process::Command::new("podman")
-        .args(["unshare", "chown", "-R", "0:0"])
-        .arg(dir)
-        .output()?;
+    let output = podman_output(&["unshare", "chown", "-R", "0:0", &dir.display().to_string()])?;
     if !output.status.success() {
         return Err(AppError::PodmanError {
             command: "podman unshare chown".to_string(),

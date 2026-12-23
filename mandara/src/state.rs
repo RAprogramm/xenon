@@ -1,3 +1,8 @@
+// SPDX-FileCopyrightText: Copyright 2026 RAprogramm
+// <andrey.rozanov.vl@gmail.com>
+//
+// SPDX-License-Identifier: MIT
+
 //! The plugin state: the pipeline stage, the tabs and the cached documents.
 
 use std::cell::RefCell;

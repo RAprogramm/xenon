@@ -1,3 +1,8 @@
+// SPDX-FileCopyrightText: Copyright 2026 RAprogramm
+// <andrey.rozanov.vl@gmail.com>
+//
+// SPDX-License-Identifier: MIT
+
 //! The floating panel: the header, the segmented tabs, the status and model
 //! groups, the log tab and the footer.
 

@@ -1,4 +1,5 @@
 // SPDX-FileCopyrightText: 2026 RAprogramm <andrey.rozanov.vl@gmail.com>
+//
 // SPDX-License-Identifier: MIT
 
 //! The git hooks, served by this binary.
@@ -142,32 +143,51 @@ pub fn uninstall() -> AppResult<bool> {
     Ok(removed)
 }
 
+/// The status of one hook.
+#[derive(Debug, Clone)]
+pub struct HookStatus {
+    /// Hook name.
+    pub name:      String,
+    /// Whether it points at this binary.
+    pub installed: bool
+}
+
+/// Hook status report.
+#[derive(Debug, Clone)]
+pub struct HookReport {
+    /// Hooks directory.
+    pub directory: std::path::PathBuf,
+    /// Per-hook state.
+    pub hooks:     Vec<HookStatus>
+}
+
+impl HookReport {
+    /// Whether every hook is installed.
+    #[must_use]
+    pub fn complete(&self) -> bool {
+        self.hooks.iter().all(|hook| hook.installed)
+    }
+}
+
 /// Report which hooks point at this binary.
-///
-/// # Returns
-///
-/// `Ok(true)` when every hook is installed.
 ///
 /// # Errors
 ///
 /// Returns an error when the operation fails.
-pub fn status() -> AppResult<bool> {
-    use crate::cli::output::{field, heading, scheme};
-    let colors = scheme();
+pub fn status() -> AppResult<HookReport> {
     let directory = hooks_dir()?;
-    let mut complete = true;
-    heading(colors, &format!("Git hooks — {}", directory.display()));
-    println!();
+    let mut hooks = Vec::new();
     for hook in HOOKS {
         let path = directory.join(hook);
-        if points_at_binary(&path) {
-            field(hook, &colors.colorize("green", "installed"));
-        } else {
-            field(hook, &colors.colorize("yellow", "missing"));
-            complete = false;
-        }
+        hooks.push(HookStatus {
+            name:      (*hook).to_string(),
+            installed: points_at_binary(&path)
+        });
     }
-    Ok(complete)
+    Ok(HookReport {
+        directory,
+        hooks
+    })
 }
 
 /// Run the gate the hook stands for.
@@ -186,10 +206,10 @@ pub fn status() -> AppResult<bool> {
 pub fn run(hook: &str) -> AppResult<bool> {
     match hook {
         "pre-commit" => {
-            let passed = check_run(crate::dev::check::CheckOptions {
+            let report = check_run(crate::dev::check::CheckOptions {
                 full: false
             })?;
-            if !passed {
+            if !report.passed() {
                 return Err(AppError::Generic {
                     message: "the checks failed — the commit was not made".to_string()
                 });

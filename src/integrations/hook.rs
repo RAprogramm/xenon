@@ -1,4 +1,5 @@
 // SPDX-FileCopyrightText: 2026 RAprogramm <andrey.rozanov.vl@gmail.com>
+//
 // SPDX-License-Identifier: MIT
 
 //! Claude Code `UserPromptSubmit` hook — answers `/xenon` commands locally.
@@ -88,14 +89,14 @@ fn xenon_binary() -> PathBuf {
     current_exe().unwrap_or_else(|_| PathBuf::from("xenon"))
 }
 
-/// Print a decision that blocks the prompt and shows the reason.
-fn block(reason: &str) {
-    let payload = json!({
+/// The decision that blocks the prompt and shows the reason.
+fn block(reason: &str) -> String {
+    json!({
         "decision": "block",
         "reason": reason,
         "suppressOriginalPrompt": true,
-    });
-    println!("{payload}");
+    })
+    .to_string()
 }
 
 /// Run the hook for one submitted prompt.
@@ -103,14 +104,14 @@ fn block(reason: &str) {
 /// # Errors
 ///
 /// Returns an error when the operation fails.
-pub fn run() -> AppResult<()> {
+pub fn run() -> AppResult<Option<String>> {
     let payload = read_payload()?;
     let prompt = payload
         .get("prompt")
         .and_then(|value| value.as_str())
         .unwrap_or_default();
     let Some(command) = command_from_prompt(prompt) else {
-        return Ok(());
+        return Ok(None);
     };
     let root = working_root();
     let binary = xenon_binary();
@@ -130,6 +131,5 @@ pub fn run() -> AppResult<()> {
     } else {
         report
     };
-    block(&report);
-    Ok(())
+    Ok(Some(block(&report)))
 }

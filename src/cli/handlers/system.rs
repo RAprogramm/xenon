@@ -1,13 +1,17 @@
 // SPDX-FileCopyrightText: 2026 RAprogramm <andrey.rozanov.vl@gmail.com>
+//
 // SPDX-License-Identifier: MIT
 
 //! The command that reads the machine and checks it against the engine.
 
 use crate::{
-    cli::output::{hint, scheme},
+    cli::{
+        handlers::machine::print_system,
+        output::{hint, scheme}
+    },
     config::Config,
     error::AppResult,
-    system::report::{detect_and_check, print_system}
+    system::report::detect_and_check
 };
 
 /// Show what this machine is made of and whether it can run the engine.

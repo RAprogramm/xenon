@@ -1,19 +1,19 @@
 // SPDX-FileCopyrightText: 2026 RAprogramm <andrey.rozanov.vl@gmail.com>
+//
 // SPDX-License-Identifier: MIT
-//! The tables the models command prints.
 
 use std::collections::HashMap;
 
 use comfy_table::{Cell, Color};
 
-use super::{
-    cells::{format_details_cell, format_location_cell, format_size_cell, format_status_cell},
-    display::{ModelDisplay, ModelGroup, collect_model_displays, matches_filter, sort_models}
-};
 use crate::{
     cli::output::{ColorScheme, header_cells, hint, styled_table, warn},
     config::Config,
     error::{AppError, AppResult},
+    models::table::{
+        cells::{format_details_cell, format_location_cell, format_size_cell, format_status_cell},
+        display::{ModelDisplay, ModelGroup, collect_model_displays, matches_filter, sort_models}
+    },
     registry::upstream::{fetch_catalog, refresh}
 };
 

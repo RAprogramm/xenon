@@ -1,4 +1,5 @@
 // SPDX-FileCopyrightText: 2026 RAprogramm <andrey.rozanov.vl@gmail.com>
+//
 // SPDX-License-Identifier: MIT
 
 //! The model a spec names, and the hints printed on start.
@@ -7,7 +8,7 @@ use crate::{
     cli::output::info,
     config::Config,
     error::{AppError, AppResult},
-    registry::{LocalModel, model_dir, models::ModelKey, upstream::engine_update},
+    registry::{LocalModel, local::load, model_dir, models::ModelKey, upstream::engine_update},
     weights::freshness_for
 };
 
@@ -68,7 +69,7 @@ pub fn resolve_model(spec: &str) -> AppResult<Target> {
 ///
 /// Returns an error when no added model carries the name or several do.
 fn resolve_added(spec: &str) -> AppResult<Target> {
-    let matches: Vec<LocalModel> = crate::registry::local::load()
+    let matches: Vec<LocalModel> = load()
         .unwrap_or_default()
         .into_iter()
         .filter(|entry| entry.model.key.starts_with(spec))

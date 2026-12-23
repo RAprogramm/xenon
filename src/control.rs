@@ -1,4 +1,5 @@
 // SPDX-FileCopyrightText: 2026 RAprogramm <andrey.rozanov.vl@gmail.com>
+//
 // SPDX-License-Identifier: MIT
 
 //! The control layer: one command vocabulary shared by the window, the
@@ -115,6 +116,11 @@ pub fn queue_path() -> Option<PathBuf> {
 /// The `flock` call itself is safe: the descriptor belongs to the open file
 /// and stays valid for the call, and the kernel drops the lock when the
 /// file closes.
+///
+/// # Notes
+///
+/// - SAFETY: the descriptor belongs to the open file and stays valid for the
+///   call; the kernel drops the lock when the file closes.
 fn lock(file: &fs::File) -> io::Result<()> {
     let status = unsafe { libc::flock(file.as_raw_fd(), libc::LOCK_EX) };
     if status == 0 {

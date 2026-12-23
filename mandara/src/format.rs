@@ -1,3 +1,8 @@
+// SPDX-FileCopyrightText: Copyright 2026 RAprogramm
+// <andrey.rozanov.vl@gmail.com>
+//
+// SPDX-License-Identifier: MIT
+
 //! The figures the views read: rates, counters, shares and ages as text.
 
 use std::fmt::Write as _;

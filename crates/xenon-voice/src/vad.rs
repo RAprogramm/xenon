@@ -1,4 +1,5 @@
 // SPDX-FileCopyrightText: 2026 RAprogramm <andrey.rozanov.vl@gmail.com>
+//
 // SPDX-License-Identifier: MIT
 
 //! Where a spoken turn ends.
@@ -13,7 +14,7 @@ mod silero;
 use num_traits::ToPrimitive;
 use silero::Silero;
 
-use crate::{cli::output::warn, error::AppResult, voice::audio::resample};
+use crate::{AppResult, audio::resample, warn};
 
 /// The silence that ends a spoken turn.
 pub const END_SILENCE_MS: u64 = 600;

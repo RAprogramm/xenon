@@ -1,4 +1,5 @@
 // SPDX-FileCopyrightText: 2026 RAprogramm <andrey.rozanov.vl@gmail.com>
+//
 // SPDX-License-Identifier: MIT
 
 //! The digests of the community model cards, written by the learn run.
@@ -17,7 +18,7 @@ use sha2::{Digest, Sha256};
 use crate::{
     config::Config,
     error::AppResult,
-    knowledge::{Page, knowledge_dir, manifest},
+    knowledge::{Page, knowledge_dir, manifest, manifest_path},
     registry::local
 };
 
@@ -77,7 +78,7 @@ pub fn collect(config: &Config) -> AppResult<Vec<Page>> {
         }
     }
     write(
-        crate::knowledge::manifest_path(),
+        manifest_path(),
         serde_json::to_string_pretty(&stored)?.as_bytes()
     )?;
     Ok(pages)

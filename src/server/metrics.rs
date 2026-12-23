@@ -1,4 +1,5 @@
 // SPDX-FileCopyrightText: 2026 RAprogramm <andrey.rozanov.vl@gmail.com>
+//
 // SPDX-License-Identifier: MIT
 
 //! The metrics journal: what the server did, over time.
@@ -10,15 +11,15 @@
 //! GPU taken by another client. The samples older than a week are pruned
 //! on write.
 
-use std::{
-    fs::{create_dir_all, read_to_string, write},
-    path::Path
-};
+use std::{fs::read_to_string, path::Path};
 
 use serde::{Deserialize, Serialize};
 
 use super::status::output::StatusOutput;
-use crate::{server::paths::metrics_file, system::sensors, time::now_secs};
+use crate::{
+    error::AppResult, paths::write_private_atomic, server::paths::metrics_file, system::sensors,
+    time::now_secs
+};
 
 /// The samples the journal keeps, in seconds.
 const RETENTION_SECS: u64 = 7 * 24 * 60 * 60;
@@ -72,7 +73,18 @@ pub fn trend(output: &StatusOutput) -> Option<String> {
 /// # Errors
 ///
 /// Returns an error when the file cannot be written.
-pub fn record_at(path: &Path, output: &StatusOutput, now: u64) -> std::io::Result<()> {
+pub fn record_at(path: &Path, output: &StatusOutput, now: u64) -> AppResult<()> {
+    record_at_with_busy(path, output, now, sensors::machine().busy_percent)
+}
+
+/// Append one sample with the given GPU busy share, so the write is testable
+/// without reading the host's sensors.
+fn record_at_with_busy(
+    path: &Path,
+    output: &StatusOutput,
+    now: u64,
+    busy_percent: Option<u32>
+) -> AppResult<()> {
     if output.metrics.decode_tok_s.is_none() {
         return Ok(());
     }
@@ -82,10 +94,10 @@ pub fn record_at(path: &Path, output: &StatusOutput, now: u64) -> std::io::Resul
         prompt_tok_s:     output.metrics.prompt_tok_s,
         in_flight:        output.in_flight,
         queued:           output.queued,
-        kv_used:          output.context_used_positions,
+        kv_used:          output.metrics.kv_used_positions,
         kv_total:         output.kv_pool_positions,
         engine_version:   output.version.clone(),
-        gpu_busy_percent: sensors::machine().busy_percent
+        gpu_busy_percent: busy_percent
     };
     let mut kept: Vec<Sample> = read_samples(path)
         .into_iter()
@@ -97,8 +109,7 @@ pub fn record_at(path: &Path, output: &StatusOutput, now: u64) -> std::io::Resul
         body.push_str(&serde_json::to_string(old)?);
         body.push('\n');
     }
-    create_dir_all(path.parent().unwrap_or_else(|| Path::new(".")))?;
-    write(path, body)
+    write_private_atomic(path, &body)
 }
 
 /// The trend sentence: the current decode speed against the typical of the
@@ -149,6 +160,8 @@ fn read_samples(path: &Path) -> Vec<Sample> {
 
 #[cfg(test)]
 mod tests {
+    use std::fs::write;
+
     use super::*;
     use crate::server::status::query::MetricsResponse;
 
@@ -173,6 +186,20 @@ mod tests {
     }
 
     #[test]
+    fn the_journal_records_the_kv_pool_not_a_slot_context() {
+        let (_dir, path) = journal_path("kv");
+        let mut output = output_with(100.0);
+        output.context_used_positions = Some(4000);
+        output.metrics.kv_used_positions = Some(246_272);
+        output.kv_pool_positions = Some(262_144);
+        record_at_with_busy(&path, &output, 10_000, Some(42)).expect("the sample is written");
+        let samples = read_samples(&path);
+        assert_eq!(samples.len(), 1);
+        assert_eq!(samples[0].kv_used, Some(246_272));
+        assert_eq!(samples[0].kv_total, Some(262_144));
+    }
+
+    #[test]
     fn a_status_without_decode_is_not_recorded() {
         let (_dir, path) = journal_path("empty");
         let output = StatusOutput {
@@ -182,7 +209,7 @@ mod tests {
             },
             ..StatusOutput::default()
         };
-        record_at(&path, &output, 1_000).expect("record");
+        record_at_with_busy(&path, &output, 1_000, Some(42)).expect("record");
         assert!(!path.exists(), "nothing to journal");
     }
 
@@ -190,8 +217,8 @@ mod tests {
     fn the_journal_prunes_past_the_week() {
         let (_dir, path) = journal_path("prune");
         let output = output_with(100.0);
-        record_at(&path, &output, 1).expect("record");
-        record_at(&path, &output, 8 * 24 * 60 * 60).expect("record");
+        record_at_with_busy(&path, &output, 1, Some(42)).expect("record");
+        record_at_with_busy(&path, &output, 8 * 24 * 60 * 60, Some(42)).expect("record");
         let samples = read_samples(&path);
         assert_eq!(samples.len(), 1, "the week-old sample is pruned");
     }
@@ -201,16 +228,19 @@ mod tests {
         let day = 24 * 60 * 60;
         let now = 10 * day;
         let (_par, path) = journal_path("par");
-        record_at(&path, &output_with(100.0), now - 2 * day).expect("baseline");
-        record_at(&path, &output_with(100.0), now - 3600).expect("today");
+        record_at_with_busy(&path, &output_with(100.0), now - 2 * day, Some(42))
+            .expect("baseline");
+        record_at_with_busy(&path, &output_with(100.0), now - 3600, Some(42)).expect("today");
         let trend = trend_at(&path, &output_with(100.0), now);
         assert!(trend.is_some_and(|text| text.contains("on par with")));
         let (_above, path) = journal_path("above");
-        record_at(&path, &output_with(100.0), now - 2 * day).expect("baseline");
+        record_at_with_busy(&path, &output_with(100.0), now - 2 * day, Some(42))
+            .expect("baseline");
         let trend = trend_at(&path, &output_with(150.0), now);
         assert!(trend.is_some_and(|text| text.contains("above")));
         let (_below, path) = journal_path("below");
-        record_at(&path, &output_with(100.0), now - 2 * day).expect("baseline");
+        record_at_with_busy(&path, &output_with(100.0), now - 2 * day, Some(42))
+            .expect("baseline");
         let trend = trend_at(&path, &output_with(50.0), now);
         assert!(trend.is_some_and(|text| text.contains("below")));
     }
@@ -227,14 +257,14 @@ mod tests {
         let (_dir, path) = journal_path("engine");
         let mut output = output_with(100.0);
         output.version = Some("0.23.12".to_string());
-        record_at(&path, &output, 1_000).expect("record");
+        record_at_with_busy(&path, &output, 1_000, Some(42)).expect("record");
         let line = read_to_string(&path).expect("the journal line");
         assert!(
             line.contains("\"engine_version\":\"0.23.12\""),
             "line: {line}"
         );
         assert!(
-            line.contains("\"gpu_busy_percent\":"),
+            line.contains("\"gpu_busy_percent\":42"),
             "the line names the busy share: {line}"
         );
     }

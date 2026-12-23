@@ -1,12 +1,13 @@
 // SPDX-FileCopyrightText: 2026 RAprogramm <andrey.rozanov.vl@gmail.com>
+//
 // SPDX-License-Identifier: MIT
-//! The cells of the models table, one formatter per column.
 
 use comfy_table::{Attribute, Cell, Color};
 
 use super::display::ModelDisplay;
 use crate::{config::images::tag_of, registry::ModelState};
 
+#[must_use]
 pub fn format_status_cell(model: &ModelDisplay) -> Cell {
     if model.running {
         Cell::new("● RUNNING")
@@ -27,6 +28,7 @@ pub fn format_status_cell(model: &ModelDisplay) -> Cell {
     }
 }
 
+#[must_use]
 pub fn format_size_cell(model: &ModelDisplay) -> Cell {
     if model.state.on_disk() {
         Cell::new(model.size.clone()).fg(Color::Green)
@@ -38,6 +40,7 @@ pub fn format_size_cell(model: &ModelDisplay) -> Cell {
     }
 }
 
+#[must_use]
 pub fn format_location_cell(model: &ModelDisplay) -> Cell {
     if model.state.on_disk() {
         model.local_path.as_ref().map_or_else(
@@ -69,6 +72,7 @@ fn short_repo(url: &str) -> String {
         .to_string()
 }
 
+#[must_use]
 pub fn format_details_cell(model: &ModelDisplay) -> Cell {
     let mut parts = Vec::new();
     if let Some(ctx) = model.context {

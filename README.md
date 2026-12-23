@@ -125,7 +125,7 @@ The upstream [claudejaune/Qwen3.8-Halogen-Flash-Strix-Halo](https://github.com/c
 | **Desktop widget** | `xenon widget` writes the server status and the log as plain files a desktop widget reads: the log holds the whole startup block and the recent events; the bar shows the speed of the window that just ran; the widget shows the current speed and the lifetime average for both decode and prefill; `xenon widget --timer` keeps them fresh every 10 seconds |
 | **Machine report** | `xenon system` reads the hardware and the kernel at the moment of the call and checks them against what Halogen Flash needs; the same report opens `xenon status` and `xenon init`, and the start checks it before the server comes up |
 | **Quant migrations** | guided v2 / ht43 / legacy w4b handling in `xenon init` and `xenon upgrade --models` |
-| **Repo hygiene** | one `xenon dev check` (formatting, clippy, tests, docs, release build), `pre-commit` + `pre-push` hooks linked to the binary, CI, changelog generated from history |
+| **Repo hygiene** | one `xenon dev check` (formatting, clippy, quality gate, nextest, docs, release build; `--full` adds audit, 95% coverage floor, benchmarks, licensing, CI lint), `pre-commit` + `pre-push` hooks linked to the binary, CI, changelog generated from history |
 
 ---
 
@@ -148,11 +148,13 @@ The upstream [claudejaune/Qwen3.8-Halogen-Flash-Strix-Halo](https://github.com/c
 │   ├── preset.rs     per-model presets: storage, overlay
 │   ├── preset_check.rs  the memory budget and the rules a preset must pass
 │   └── dev/          repository checks, changelog, releases
-├── assets/           the voice model weights, compiled into the binary
+├── assets/           the images and badges the documents name
 ├── center/           the command center: the live control window for the server
 ├── mandara/          the Mandara shell plugin: the bar item and the desktop widget
 ├── crates/
-│   └── fleet-models/ the shared model catalog, status document and telemetry
+│   ├── fleet-models/ the shared model catalog, status document and telemetry
+│   └── xenon-voice/  the voice I/O: capture, echo cancellation, VAD, playback
+│                      (the `voice` cargo feature pulls it in)
 ├── tests/            the integration tests and their stand-ins
 ├── .claude/          the /xenon hook
 └── .claude-plugin/   plugin manifest and command files

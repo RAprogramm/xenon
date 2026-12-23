@@ -13,10 +13,32 @@ path = [
     ".opencode/**",
     "docs/assets/**",
     "src/registry/upstream_snapshot.json",
+    "src/registry/upstream/upstream_snapshot.json",
     "**/*.md",
     ".gitignore",
+    "mandara/.gitignore",
     "Cargo.lock",
+    "mandara/Cargo.lock",
+    ".rustfmt.toml",
+    "cliff.toml",
+    ".cargo/config.toml",
+    "crates/fleet-models/Cargo.toml",
+    "mandara/Cargo.toml",
+    "mandara/plugin.toml",
+    "mandara/wit/plugin.wit"
 ]
 precedence = "aggregate"
 SPDX-FileCopyrightText = "2026 RAprogramm <andrey.rozanov.vl@gmail.com>"
 SPDX-License-Identifier = "MIT"
+
+[[annotations]]
+path = [
+    "assets/**",
+    "crates/xenon-voice/assets/**",
+    "**/*.png",
+    "**/*.jpg",
+    "**/*.html"
+]
+precedence = "aggregate"
+SPDX-FileCopyrightText = "2026 RAprogramm <andrey.rozanov.vl@gmail.com>"
+SPDX-License-Identifier = "CC0-1.0"

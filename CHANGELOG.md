@@ -16,6 +16,13 @@ All notable changes are generated from the commit history by `xenon dev changelo
 
 
 ### Changed
+- the machine and NPU status commands print from the CLI layer, not the library
+- the metrics journal writes atomically with private permissions
+- the voice I/O lives in its own crate behind the voice feature
+- the timestamps come from jiff instead of the unmaintained chrono
+- the podman asks go through one gateway, the runners keep their streams
+- the check gate runs the quality, audit, coverage, nextest, and licensing gates
+- the workflow that publishes generated files holds the only write access
 - config resolution, duplicate-key handling, and the stale sweep wiring
 - the duplex listener opens the microphone through the shared opener
 - the repeated test scaffolds become helpers
@@ -44,6 +51,18 @@ All notable changes are generated from the commit history by `xenon dev changelo
 
 
 ### Fixed
+- environment overrides apply even when the key is absent from config.env
+- editing an indented config key replaces it instead of creating a duplicate
+- the metrics journal saves the KV pool counter, not a slot context
+- the hints name only commands that exist, checked against the CLI tree
+- the status chats field reads `/slots` instead of the misleading health counter
+- the status web search line probes the service inside its network namespace
+- the status models table names the real stop command and reads the fleet from the engine
+- the NPU-only status shows every served model and feeds the metrics journal
+- the API key reaches the container as a podman secret, not an env value
+- the NPU-only start prepares nested mountpoints under read-only binds
+- the NPU-only start checks an NPU generation model instead of the big model alias
+- a failed start shows the podman error instead of an empty log
 - the daemon rejects its own voice coming back
 - the listener cancels its own echo in every mode
 - the voice listener hears the frame it took, not an emptied buffer

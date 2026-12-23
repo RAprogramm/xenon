@@ -1,4 +1,5 @@
 // SPDX-FileCopyrightText: 2026 RAprogramm <andrey.rozanov.vl@gmail.com>
+//
 // SPDX-License-Identifier: MIT
 
 //! The doctor: the host checks a start depends on, in one pass.
@@ -19,7 +20,10 @@ use crate::{
     config::Config,
     integrations::claude::settings_point_at_server,
     model_catalog::info,
-    registry::npu::{model_size_gib, npu_models},
+    registry::{
+        local::load,
+        npu::{model_size_gib, npu_models}
+    },
     server::{last_used_model, last_used_name},
     system::machine::memory,
     weights::gibibytes_f64
@@ -283,6 +287,11 @@ fn check_gtt() -> Check {
 }
 
 /// The memlock limit the rootless container runs under.
+///
+/// # Notes
+///
+/// - SAFETY: `getrlimit` only writes through the mutable reference, which
+///   outlives the call, and `RLIMIT_MEMLOCK` is a constant resource id.
 fn check_memlock() -> Check {
     let mut limit = libc::rlimit {
         rlim_cur: 0,
@@ -427,12 +436,14 @@ impl Overrun {
             .join(", ");
         format!(
             "The serve is refused: the models that would load cross the host-memory floor.\n\
-             Needed: ~{:.1} GiB of host memory.\n\
-             Free: {:.1} GiB of host memory.\n\
-             Floor: {:.0} GiB the server keeps free — past the floor a request answers 503 host_memory.\n\
+             Needed: ~{needed:.1} GiB of host memory.\n\
+             Free: {free:.1} GiB of host memory.\n\
+             Floor: {floor:.0} GiB the server keeps free — past the floor a request answers 503 host_memory.\n\
              The models that cross: {crosses}.\n\
              Name fewer models: xenon config set HALOGEN_NPU_MODELS <names>.",
-            self.needed_gib, self.free_gib, self.floor_gib
+            needed = self.needed_gib,
+            free = self.free_gib,
+            floor = self.floor_gib
         )
     }
 }
@@ -527,7 +538,7 @@ fn recorded_resident() -> Option<Resident> {
         });
     }
     let name = last_used_name()?;
-    let entry = crate::registry::local::load()
+    let entry = load()
         .ok()?
         .into_iter()
         .find(|local| local.model.key == name)?;
@@ -540,7 +551,7 @@ fn recorded_resident() -> Option<Resident> {
 /// The host-memory floor: the models that would load must keep it free.
 ///
 /// The big model is the one the machine records as its own — the model the
-/// next `xenon use` without a name loads — resolved through the catalogs.
+/// next `xenon model use` without a name loads — resolved through the catalogs.
 fn check_host_floor(config: Option<&Config>) -> Check {
     let Some(config) = config else {
         return Check::ok(
@@ -578,11 +589,11 @@ fn check_host_floor(config: Option<&Config>) -> Check {
         Some(overrun) => Check::fail(
             "Host floor",
             format!(
-                "the models that would load cross the floor — needed ~{:.1} GiB, {:.1} GiB free, floor {:.0} GiB: {} cross",
-                overrun.needed_gib,
-                overrun.free_gib,
-                overrun.floor_gib,
-                overrun
+                "the models that would load cross the floor — needed ~{needed:.1} GiB, {free:.1} GiB free, floor {floor:.0} GiB: {cross} cross",
+                needed = overrun.needed_gib,
+                free = overrun.free_gib,
+                floor = overrun.floor_gib,
+                cross = overrun
                     .crosses
                     .iter()
                     .map(|item| item.name.as_str())
@@ -646,11 +657,13 @@ mod tests {
         assert!(refusal.contains("xenon config set HALOGEN_NPU_MODELS"));
     }
 
+    /// # Notes
+    ///
+    /// - The boundary: the free memory keeps exactly the floor after the load.
     #[test]
     fn the_under_budget_serve_proceeds() {
         let items = vec![resident("main", 10.0), resident("small", 10.0)];
         assert!(floor_overrun(&items, 4.0, 100.0).is_none());
-        // The boundary: the free memory keeps exactly the floor after the load.
         assert!(floor_overrun(&items, 4.0, 24.0).is_none());
         assert!(floor_overrun(&items, 4.0, 23.5).is_some());
     }

@@ -1,3 +1,8 @@
+// SPDX-FileCopyrightText: Copyright 2026 RAprogramm
+// <andrey.rozanov.vl@gmail.com>
+//
+// SPDX-License-Identifier: MIT
+
 //! The file pipeline: one broker request in flight at a time, from the
 //! granted folders to the status document and the log tail.
 

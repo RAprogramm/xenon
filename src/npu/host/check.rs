@@ -1,18 +1,51 @@
 // SPDX-FileCopyrightText: 2026 RAprogramm <andrey.rozanov.vl@gmail.com>
+//
 // SPDX-License-Identifier: MIT
 
 //! The gates of the machine: IOMMU state and firmware report.
 
-use std::fs::{read_dir, read_to_string};
+use std::{
+    fs::{read_dir, read_to_string},
+    path::PathBuf
+};
 
-use super::firmware::{fabric_clock_top, print_fabric_clock, print_firmware};
+use super::firmware::{
+    FclkLevel, FirmwareState, fabric_clock_performance, fabric_clock_top, firmware_state
+};
 use crate::{
     config::Config,
     error::AppResult,
     npu::{configured_npu_ids, load_manifest},
-    registry::npu::npu_dir,
-    system::check::{PARAM_IOMMU_OFF, cmdline_hides_npu, is_passthrough}
+    registry::npu::{NpuDevice, npu_dir},
+    system::check::{cmdline_hides_npu, is_passthrough}
 };
+
+/// What the host gates report for the NPU.
+#[derive(Debug)]
+pub struct HostCheckReport {
+    /// The IOMMU mode the kernel runs in.
+    pub iommu:            IommuState,
+    /// The accelerator device found on the machine.
+    pub device:           Option<PathBuf>,
+    /// The firmware files under `/lib/firmware/amdnpu`.
+    pub firmware:         FirmwareState,
+    /// The highest fabric clock level, when the control exists.
+    pub clock:            Option<FclkLevel>,
+    /// The performance level the cards report.
+    pub performance:      Option<String>,
+    /// The model ids `HALOGEN_NPU_MODELS` names.
+    pub model_ids:        Vec<String>,
+    /// The host memory the named models pin, in gibibytes.
+    pub total_pinned_gib: u64
+}
+
+impl HostCheckReport {
+    /// Whether the IOMMU and clock gates let the NPU driver bind.
+    #[must_use]
+    pub fn gates_clear(&self) -> bool {
+        self.iommu.cleared() && self.clock.is_some_and(|top| top.held)
+    }
+}
 
 /// Check host gates for NPU.
 ///
@@ -23,52 +56,30 @@ use crate::{
 /// # Errors
 ///
 /// Returns an error when the operation fails.
-pub async fn host_check(config: &Config) -> AppResult<()> {
-    use crate::cli::output::{field, scheme};
-    let colors = scheme();
-    println!("NPU — the gates of the machine");
-    println!();
+pub async fn host_check(config: &Config) -> AppResult<HostCheckReport> {
     let iommu = iommu_state()?;
-    field("IOMMU", &iommu_display(iommu, colors));
-    match crate::registry::npu::NpuDevice::resolve() {
-        Some(device) => {
-            let path = device.path.to_string_lossy();
-            field("Device", &colors.colorize("green", &path));
-        }
-        None => field(
-            "Device",
-            &colors.colorize("red", "/dev/accel/accel0 is missing")
-        )
-    }
-    print_firmware();
-    let clock = fabric_clock_top();
-    print_fabric_clock(clock);
-    println!();
     let model_ids = configured_npu_ids(config);
-    if model_ids.is_empty() {
-        println!("HALOGEN_NPU_MODELS names no NPU model yet.");
+    let total_pinned_gib = if model_ids.is_empty() {
+        0
     } else {
-        let manifest = load_manifest(config).await.ok();
-        let total_gib = manifest.as_ref().map_or(0, |manifest| {
+        load_manifest(config).await.ok().map_or(0, |manifest| {
             manifest.total_pinned_gib(&model_ids, &npu_dir())
-        });
-        println!(
-            "HALOGEN_NPU_MODELS names: {} ({total_gib} GiB of host memory, on top of the big model)",
-            model_ids.join(", ")
-        );
-    }
-    let gates_clear = iommu.cleared() && clock.is_some_and(|top| top.held);
-    if !gates_clear {
-        println!();
-        println!("To clear the gates: sudo xenon model npu host-install");
-        println!("Without sudo: pkexec xenon model npu host-install");
-    }
-    Ok(())
+        })
+    };
+    Ok(HostCheckReport {
+        iommu,
+        device: NpuDevice::resolve().map(|device| device.path),
+        firmware: firmware_state(),
+        clock: fabric_clock_top(),
+        performance: fabric_clock_performance(),
+        model_ids,
+        total_pinned_gib
+    })
 }
 
 /// The state the IOMMU the NPU driver needs is in.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum IommuState {
+pub enum IommuState {
     /// The kernel turns the AMD IOMMU off entirely.
     Off,
     /// The IOMMU runs in passthrough mode.
@@ -81,7 +92,8 @@ enum IommuState {
 
 impl IommuState {
     /// Whether the state lets the NPU driver bind its device.
-    const fn cleared(self) -> bool {
+    #[must_use]
+    pub const fn cleared(self) -> bool {
         matches!(self, Self::Passthrough | Self::Translated)
     }
 }
@@ -103,26 +115,5 @@ fn iommu_state() -> AppResult<IommuState> {
         Ok(IommuState::Translated)
     } else {
         Ok(IommuState::Absent)
-    }
-}
-
-/// The line the IOMMU state prints as.
-fn iommu_display(state: IommuState, colors: &crate::cli::output::ColorScheme) -> String {
-    match state {
-        IommuState::Off => colors.colorize(
-            "red",
-            &format!("{PARAM_IOMMU_OFF} is on the kernel command line — the driver cannot bind the NPU, remove it")
-        ),
-        IommuState::Passthrough => colors.colorize(
-            "green",
-            "passthrough — the NPU runs and the GPU pays no address translation"
-        ),
-        IommuState::Translated => colors.colorize(
-            "green",
-            "on (translated) — the NPU runs, the GPU pays for it"
-        ),
-        IommuState::Absent => {
-            colors.colorize("red", "off and no groups — the NPU cannot run")
-        }
     }
 }

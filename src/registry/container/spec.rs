@@ -1,4 +1,5 @@
 // SPDX-FileCopyrightText: 2026 RAprogramm <andrey.rozanov.vl@gmail.com>
+//
 // SPDX-License-Identifier: MIT
 
 //! The container specification podman starts from.
@@ -9,7 +10,11 @@ use std::{
     path::{Path, PathBuf}
 };
 
-use super::args::{GpuArgs, PublishArgs};
+use super::{
+    args::{GpuArgs, PublishArgs},
+    mountpoints::prepare_mountpoints,
+    secrets::{ApiKeyDelivery, SecretMount, api_key_delivery, store_api_key_secret}
+};
 use crate::{
     cli::output::warn,
     config::{Config, fields::engine_env},
@@ -41,6 +46,7 @@ pub struct ContainerSpec {
     pub env:          Vec<(String, String)>,
     pub volumes:      Vec<VolumeSpec>,
     pub devices:      Vec<String>,
+    pub secrets:      Vec<SecretMount>,
     pub extra_args:   Vec<String>,
     pub rm:           bool,
     pub detach:       bool,
@@ -49,14 +55,79 @@ pub struct ContainerSpec {
 }
 
 /// The value as a trimmed string, when it carries anything.
-fn non_empty(value: Option<&str>) -> Option<&str> {
+pub(super) fn non_empty(value: Option<&str>) -> Option<&str> {
     value.map(str::trim).filter(|value| !value.is_empty())
 }
 
+/// Split a `KEY=value` list into pairs, quotes keeping spaces inside a value.
+///
+/// A pair without `=` is skipped: the setting would not reach the engine as
+/// an environment entry anyway. Quotes around a key are read as part of the
+/// key only when they wrap the whole name.
+///
+/// # Arguments
+///
+/// * `extra` — the raw `HALOGEN_EXTRA_ENV` setting.
+///
+/// # Returns
+///
+/// The pairs in the order the setting names them.
+///
+/// # Examples
+///
+/// ```
+/// use xenon::registry::container::parse_extra_env;
+///
+/// let pairs = parse_extra_env("A=1 B=\"two words\" C='x=y'");
+/// assert_eq!(pairs.len(), 3);
+/// assert_eq!(pairs[1], ("B".to_string(), "two words".to_string()));
+/// ```
+#[must_use]
+pub fn parse_extra_env(extra: &str) -> Vec<(String, String)> {
+    let mut pairs = Vec::new();
+    let mut rest = extra;
+    loop {
+        rest = rest.trim_start();
+        if rest.is_empty() {
+            return pairs;
+        }
+        let mut token = String::new();
+        let mut quote = None;
+        let mut ended_on_space = false;
+        for (index, character) in rest.char_indices() {
+            if let Some(mark) = quote {
+                if character == mark {
+                    quote = None;
+                    continue;
+                }
+                token.push(character);
+            } else if character == '"' || character == '\'' {
+                quote = Some(character);
+            } else if character.is_whitespace() {
+                rest = &rest[index..];
+                ended_on_space = true;
+                break;
+            } else {
+                token.push(character);
+            }
+        }
+        if let Some((key, value)) = token.split_once('=') {
+            pairs.push((key.to_string(), value.to_string()));
+        }
+        if !ended_on_space {
+            return pairs;
+        }
+    }
+}
+
+/// One host path bound into the container.
 #[derive(Debug, Clone)]
 pub struct VolumeSpec {
+    /// The path on the host.
     pub source:   PathBuf,
+    /// The path the mount takes inside the container.
     pub target:   String,
+    /// Whether the container may write through the mount.
     pub readonly: bool
 }
 
@@ -202,18 +273,15 @@ impl ContainerSpec {
         }
     }
 
-    /// Push API key and extra env to the environment vector.
+    /// Push the extra env to the environment vector.
+    ///
+    /// The API key never travels here: it reaches the container as a podman
+    /// secret or a bound key file, never as an environment value that `ps`
+    /// and `podman inspect` would show.
     fn push_common_env(env: &mut Vec<(String, String)>, config: &Config) {
-        if let Some(key) = &config.halogen_api_key
-            && !key.is_empty()
-        {
-            env.push(("HALOGEN_API_KEY".to_string(), key.clone()));
-        }
         if let Some(extra) = &config.halogen_extra_env {
-            for pair in extra.split_whitespace() {
-                if let Some((k, v)) = pair.split_once('=') {
-                    env.push((k.to_string(), v.to_string()));
-                }
+            for (key, value) in parse_extra_env(extra) {
+                env.push((key, value));
             }
         }
     }
@@ -396,15 +464,54 @@ impl ContainerSpec {
     /// # Errors
     ///
     /// Returns an error when the configuration lacks the image.
+    /// Add the API key delivery to the environment, the volumes, the secrets.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the configured key file is missing.
+    fn apply_api_key_delivery(
+        config: &Config,
+        env: &mut Vec<(String, String)>,
+        volumes: &mut Vec<VolumeSpec>,
+        secrets: &mut Vec<SecretMount>
+    ) -> AppResult<()> {
+        match api_key_delivery(config)? {
+            None => {}
+            Some(ApiKeyDelivery::Secret(mount)) => {
+                env.push(("HALOGEN_API_KEY_FILE".to_string(), mount.target.clone()));
+                secrets.push(mount);
+            }
+            Some(ApiKeyDelivery::HostFile {
+                host,
+                target
+            }) => {
+                env.push(("HALOGEN_API_KEY_FILE".to_string(), target.clone()));
+                volumes.push(VolumeSpec {
+                    source: host,
+                    target,
+                    readonly: true
+                });
+            }
+        }
+        Ok(())
+    }
+
+    /// Assemble the specification every container run shares.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the configuration lacks the image.
     fn assemble(
         config: &Config,
         gpu: GpuArgs,
         publish: PublishArgs,
-        env: Vec<(String, String)>,
-        volumes: Vec<VolumeSpec>,
+        mut env: Vec<(String, String)>,
+        mut volumes: Vec<VolumeSpec>,
         devices: Vec<String>,
         detach: bool
     ) -> AppResult<Self> {
+        let mut secrets = Vec::new();
+        Self::apply_api_key_delivery(config, &mut env, &mut volumes, &mut secrets)?;
         Ok(Self {
             name: MAIN_CONTAINER.to_string(),
             image: config.configured_image()?,
@@ -413,6 +520,7 @@ impl ContainerSpec {
             env,
             volumes,
             devices,
+            secrets,
             extra_args: Vec::new(),
             rm: true,
             detach,
@@ -480,6 +588,8 @@ impl ContainerSpec {
             registry.mount_readonly,
             config
         );
+        let mut secrets = Vec::new();
+        Self::apply_api_key_delivery(config, &mut env, &mut volumes, &mut secrets)?;
         Ok(Self {
             name: registry.container,
             image,
@@ -488,6 +598,7 @@ impl ContainerSpec {
             env,
             volumes,
             devices,
+            secrets,
             extra_args: Vec::new(),
             rm: true,
             detach: false,
@@ -544,6 +655,8 @@ impl ContainerSpec {
         let mut volumes = Vec::new();
         let devices =
             Self::assemble_model_env_and_mounts(&mut env, &mut volumes, model_dir, false, config);
+        let mut secrets = Vec::new();
+        Self::apply_api_key_delivery(config, &mut env, &mut volumes, &mut secrets)?;
         Ok(Self {
             name: MAIN_CONTAINER.to_string(),
             image,
@@ -552,6 +665,7 @@ impl ContainerSpec {
             env,
             volumes,
             devices,
+            secrets,
             extra_args: Vec::new(),
             rm: true,
             detach: false,
@@ -642,6 +756,10 @@ impl ContainerSpec {
             cmd.push("-v".to_string());
             cmd.push(spec);
         }
+        for secret in &self.secrets {
+            cmd.push("--secret".to_string());
+            cmd.push(secret.to_podman_arg());
+        }
         if let Some(driver) = &self.log_driver {
             cmd.push("--log-driver".to_string());
             cmd.push(driver.clone());
@@ -653,6 +771,96 @@ impl ContainerSpec {
         cmd.extend(self.extra_args.clone());
         cmd.push(self.image.clone());
         cmd
+    }
+
+    /// Prepare the host paths that the mounts need before podman starts.
+    ///
+    /// # Returns
+    ///
+    /// Nothing on success.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when a mountpoint under a read-only bind cannot be
+    /// created safely.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use xenon::registry::container::{ContainerSpec, PublishArgs};
+    ///
+    /// let spec = ContainerSpec {
+    ///     name:         "example".to_string(),
+    ///     image:        "example:latest".to_string(),
+    ///     gpu_args:     Default::default(),
+    ///     publish_args: PublishArgs {
+    ///         bind_host:      "127.0.0.1".to_string(),
+    ///         host_port:      8731,
+    ///         container_port: 8731
+    ///     },
+    ///     env:          Vec::new(),
+    ///     volumes:      Vec::new(),
+    ///     devices:      Vec::new(),
+    ///     secrets:      Vec::new(),
+    ///     extra_args:   Vec::new(),
+    ///     rm:           true,
+    ///     detach:       true,
+    ///     log_driver:   None,
+    ///     log_path:     None
+    /// };
+    /// spec.prepare_mounts()?;
+    /// # Ok::<(), xenon::error::AppError>(())
+    /// ```
+    pub fn prepare_mounts(&self) -> AppResult<()> {
+        prepare_mountpoints(&self.volumes)
+    }
+
+    /// Write every secret the specification names into the podman store.
+    ///
+    /// # Arguments
+    ///
+    /// * `config` — the loaded configuration the secret values come from.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when podman refuses a secret.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use xenon::{
+    ///     config::Config,
+    ///     registry::container::{ContainerSpec, PublishArgs}
+    /// };
+    ///
+    /// let config = Config::default();
+    /// let spec = ContainerSpec {
+    ///     name:         "example".to_string(),
+    ///     image:        "example:latest".to_string(),
+    ///     gpu_args:     Default::default(),
+    ///     publish_args: PublishArgs {
+    ///         bind_host:      "127.0.0.1".to_string(),
+    ///         host_port:      8731,
+    ///         container_port: 8731
+    ///     },
+    ///     env:          Vec::new(),
+    ///     volumes:      Vec::new(),
+    ///     devices:      Vec::new(),
+    ///     secrets:      Vec::new(),
+    ///     extra_args:   Vec::new(),
+    ///     rm:           true,
+    ///     detach:       true,
+    ///     log_driver:   None,
+    ///     log_path:     None
+    /// };
+    /// spec.prepare_secrets(&config)?;
+    /// # Ok::<(), xenon::error::AppError>(())
+    /// ```
+    pub fn prepare_secrets(&self, config: &Config) -> AppResult<()> {
+        if self.secrets.is_empty() {
+            return Ok(());
+        }
+        store_api_key_secret(config)
     }
 }
 
@@ -740,6 +948,23 @@ mod tests {
     }
 
     #[test]
+    fn extra_env_keeps_spaces_inside_quoted_values() {
+        let pairs = parse_extra_env("A=1 B=\"two words\" C='x=y'");
+        assert_eq!(pairs.len(), 3);
+        assert_eq!(pairs[0], ("A".to_string(), "1".to_string()));
+        assert_eq!(pairs[1], ("B".to_string(), "two words".to_string()));
+        assert_eq!(pairs[2], ("C".to_string(), "x=y".to_string()));
+    }
+
+    #[test]
+    fn extra_env_skips_pairs_without_a_value_sign() {
+        let pairs = parse_extra_env("BROKEN D= E=\" \"");
+        assert_eq!(pairs.len(), 2);
+        assert_eq!(pairs[0], ("D".to_string(), String::new()));
+        assert_eq!(pairs[1], ("E".to_string(), " ".to_string()));
+    }
+
+    #[test]
     fn the_npu_weights_are_mounted_where_the_engine_reads_them() {
         let root = tempfile::TempDir::new().unwrap();
         let npu_dir = root.path().join("npu-host");
@@ -762,7 +987,7 @@ mod tests {
         );
         assert!(
             !models_dir.join("npu").exists(),
-            "a start carries no bytes into the model folder"
+            "building a specification carries no bytes into the model folder"
         );
     }
 }
@@ -839,5 +1064,77 @@ mod cache_mount_tests {
         let cmd = main_cmd(&config);
         assert!(!cmd.contains("HALOGEN_CACHE_DIR"));
         assert!(!cmd.contains(":/cache"));
+    }
+}
+
+#[cfg(test)]
+mod api_key_delivery_tests {
+    use std::fs::write;
+
+    use super::*;
+    use crate::registry::container::{API_KEY_SECRET, API_KEY_TARGET};
+
+    /// Whether the spec carries the environment pair.
+    fn carries(spec: &ContainerSpec, key: &str, value: &str) -> bool {
+        spec.env.iter().any(|(k, v)| k == key && v == value)
+    }
+
+    /// A configuration with the recommended image and a key.
+    fn keyed_config() -> Config {
+        Config {
+            halogen_image: Some(crate::config::images::HALOGEN_RECOMMENDED_IMAGE.to_string()),
+            halogen_api_key: Some("hl-test".to_string()),
+            ..Config::default()
+        }
+    }
+
+    #[test]
+    fn the_api_key_travels_as_a_secret_not_an_env_value() {
+        let spec = ContainerSpec::for_checkpointless(
+            &keyed_config(),
+            None,
+            PathBuf::from("/tmp/xenon-key-test.log")
+        )
+        .unwrap();
+        assert!(
+            !spec.env.iter().any(|(k, _)| k == "HALOGEN_API_KEY"),
+            "the key never sits in the container env"
+        );
+        assert!(carries(&spec, "HALOGEN_API_KEY_FILE", API_KEY_TARGET));
+        assert_eq!(spec.secrets.len(), 1);
+        assert_eq!(spec.secrets[0].name, API_KEY_SECRET);
+        let cmd = spec.to_command().join(" ");
+        assert!(cmd.contains("--secret xenon-halogen-api-key,type=mount"));
+        assert!(!cmd.contains("HALOGEN_API_KEY=hl-test"));
+    }
+
+    #[test]
+    fn a_configured_key_file_is_bound_instead_of_a_secret() {
+        let file = tempfile::TempDir::new().unwrap();
+        let host = file.path().join("key");
+        write(&host, b"hl-test").unwrap();
+        let config = Config {
+            halogen_api_key_file: Some(host.display().to_string()),
+            ..keyed_config()
+        };
+        let spec = ContainerSpec::for_checkpointless(
+            &config,
+            None,
+            PathBuf::from("/tmp/xenon-key-file-test.log")
+        )
+        .unwrap();
+        assert_eq!(spec.secrets, Vec::new());
+        assert!(carries(&spec, "HALOGEN_API_KEY_FILE", API_KEY_TARGET));
+        assert!(
+            spec.volumes
+                .iter()
+                .any(|vol| vol.source == host && vol.readonly)
+        );
+    }
+
+    #[test]
+    fn the_model_env_carries_no_key_either() {
+        let env = ContainerSpec::main_model_env(&keyed_config(), false);
+        assert!(!env.iter().any(|(k, _)| k == "HALOGEN_API_KEY"));
     }
 }

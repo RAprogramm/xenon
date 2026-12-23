@@ -1,4 +1,5 @@
 // SPDX-FileCopyrightText: 2026 RAprogramm <andrey.rozanov.vl@gmail.com>
+//
 // SPDX-License-Identifier: MIT
 
 //! The upstream research the learn command writes.
@@ -16,7 +17,6 @@
 
 use std::fs::{create_dir_all, read_to_string, write};
 
-use chrono::DateTime;
 use serde::{Deserialize, Serialize};
 
 use crate::{
@@ -655,9 +655,9 @@ fn render(base: &UpstreamBase) -> String {
 /// The seconds since the epoch, as a readable stamp.
 fn stamp(secs: u64) -> String {
     let seconds = i64::try_from(secs).unwrap_or(0);
-    DateTime::from_timestamp(seconds, 0).map_or_else(
-        || "unknown".to_string(),
-        |moment| moment.format("%Y-%m-%d %H:%M UTC").to_string()
+    jiff::Timestamp::from_second(seconds).map_or_else(
+        |_| "unknown".to_string(),
+        |moment| moment.strftime("%Y-%m-%d %H:%M UTC").to_string()
     )
 }
 

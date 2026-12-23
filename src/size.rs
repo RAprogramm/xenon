@@ -1,4 +1,5 @@
 // SPDX-FileCopyrightText: 2026 RAprogramm <andrey.rozanov.vl@gmail.com>
+//
 // SPDX-License-Identifier: MIT
 
 //! Parsing human-readable sizes into bytes.
@@ -86,4 +87,38 @@ fn scale_decimal(value: &str, unit: u64, original: &str) -> AppResult<u64> {
         .ok_or_else(|| AppError::ParseError {
             message: format!("Size out of range: {original}")
         })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::parse_human_size;
+
+    #[test]
+    fn decimal_and_binary_gigabytes_stay_distinct() {
+        assert_eq!(parse_human_size("1GB").expect("decimal"), 1_000_000_000);
+        assert_eq!(parse_human_size("1GiB").expect("binary"), 1_073_741_824);
+    }
+
+    #[test]
+    fn rejects_empty_and_junk_input() {
+        assert!(parse_human_size("").is_err());
+        assert!(parse_human_size("   ").is_err());
+        assert!(parse_human_size("abc").is_err());
+        assert!(parse_human_size("1.2.3GB").is_err());
+        assert!(parse_human_size("NaNGB").is_err());
+        assert!(parse_human_size("infMB").is_err());
+    }
+
+    #[test]
+    fn rejects_negative_and_overflowing_sizes() {
+        assert!(parse_human_size("-1GB").is_err());
+        assert!(parse_human_size("99999999999999999999999999999TB").is_err());
+    }
+
+    #[test]
+    fn keeps_zero_and_plain_bytes() {
+        assert_eq!(parse_human_size("0").expect("zero"), 0);
+        assert_eq!(parse_human_size("42B").expect("bytes"), 42);
+        assert_eq!(parse_human_size("  7 KiB  ").expect("trimmed"), 7_168);
+    }
 }

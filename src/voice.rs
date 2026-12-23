@@ -1,4 +1,5 @@
 // SPDX-FileCopyrightText: 2026 RAprogramm <andrey.rozanov.vl@gmail.com>
+//
 // SPDX-License-Identifier: MIT
 
 //! The voice loop: the microphone in, the speaker out, the Flash model
@@ -17,19 +18,26 @@ use std::{
     sync::{Mutex, mpsc::sync_channel}
 };
 
+/// The voice I/O refusal becomes the error the crate returns.
+impl From<xenon_voice::AppError> for AppError {
+    fn from(source: xenon_voice::AppError) -> Self {
+        Self::Generic {
+            message: source.to_string()
+        }
+    }
+}
+
 use crate::{
     cli::output::warn,
     config::{fields::try_set_all, loader::rewrite_config_key, source_path},
     server::{trim_kept_recordings, voice_kept_dir}
 };
 pub mod agent;
-pub mod audio;
-pub mod duplex;
-pub mod vad;
 
 use std::time::Duration;
 
 use tokio::task::{JoinHandle, spawn_blocking};
+use xenon_voice::{audio, duplex};
 
 use crate::{
     cli::output::{info, ok},
@@ -145,6 +153,10 @@ pub(super) const fn image_timeout() -> Duration {
 /// How long a speech render may take.
 const SPEECH_TIMEOUT: Duration = Duration::from_secs(120);
 
+/// The most a single stream line may hold before it is dropped: an SSE
+/// line ends on a newline, so a line past this is a broken stream.
+const STREAM_LINE_CAP: usize = 64 * 1024;
+
 /// The turns of the conversation the model sees, oldest dropped first.
 const HISTORY_TURNS: usize = 10;
 
@@ -173,6 +185,7 @@ pub enum VoiceCommand {
 /// Returns an error when the server does not answer, the host misses the
 /// audio devices, or a request fails.
 pub async fn run(config: &Config, command: VoiceCommand) -> AppResult<()> {
+    xenon_voice::install_warn(warn);
     match command {
         VoiceCommand::Talk => talk(config).await,
         VoiceCommand::Daemon => daemon(config).await,
@@ -248,7 +261,7 @@ struct Session {
     turns:              usize,
     barge:              bool,
     barge_delay_ms:     u64,
-    mic:                cpal::Device,
+    mic:                xenon_voice::InputDevice,
     speaker:            String,
     source:             std::path::PathBuf,
     links:              Option<duplex::Links>,
@@ -281,12 +294,12 @@ impl Session {
                 message: "The server is not running. Start it: xenon start".to_string()
             });
         }
-        let (mic, _mic_name) = audio::input_device_for(&config.get_string(
+        let mic = audio::input_device_for(&config.get_string(
             "VOICE_INPUT_DEVICE",
             "VOICE_INPUT_DEVICE",
             ""
         ))?;
-        let (_output, speaker_name) = audio::output_device_for(&config.get_string(
+        let speaker_name = audio::output_name_for(&config.get_string(
             "VOICE_OUTPUT_DEVICE",
             "VOICE_OUTPUT_DEVICE",
             ""
@@ -419,7 +432,7 @@ impl Session {
                 "The recording is almost silent (peak {peak} of 32768) — check the microphone input."
             ));
         }
-        write_wav(&recording, &recorded)?;
+        audio::write_wav(&recording, &recorded)?;
         let transcribe_began = std::time::Instant::now();
         let transcript = self.transcribe(&recording).await?;
         let transcribe_secs = transcribe_began.elapsed().as_secs_f32();
@@ -459,7 +472,7 @@ impl Session {
     /// Returns an error when the file or the transcription fails.
     async fn transcribe_samples(&self, captured: &audio::Recording) -> AppResult<String> {
         let path = self.scratch.path().join("interrupted.wav");
-        write_wav(&path, captured)?;
+        audio::write_wav(&path, captured)?;
         let transcript = self.transcribe(&path).await?;
         let _ = remove_file(&path);
         Ok(transcript)
@@ -472,18 +485,8 @@ impl Session {
     /// [`UPLOAD_CHUNK_SECS`] pieces, so the engine's body limit never
     /// trips; the pieces join with a space.
     async fn transcribe(&self, recording: &std::path::Path) -> AppResult<String> {
-        let mut reader = hound::WavReader::open(recording).map_err(|error| AppError::Generic {
-            message: format!("The recording cannot be read: {error}")
-        })?;
-        let rate = reader.spec().sample_rate;
-        let samples: Vec<i16> = reader
-            .samples::<i16>()
-            .collect::<Result<Vec<i16>, _>>()
-            .map_err(|error| AppError::Generic {
-                message: format!("The recording cannot be read: {error}")
-            })?;
-        drop(reader);
-        let folded = audio::resample(&samples, rate, ASR_RATE)?;
+        let recorded = audio::read_wav(recording)?;
+        let folded = audio::resample(&recorded.samples, recorded.sample_rate, ASR_RATE)?;
         let chunk_samples =
             usize::try_from(u64::from(ASR_RATE) * UPLOAD_CHUNK_SECS).map_err(|_| {
                 AppError::Generic {
@@ -494,7 +497,7 @@ impl Session {
         let mut parts: Vec<String> = Vec::new();
         for (index, chunk) in folded.chunks(chunk_samples).enumerate() {
             let path = self.scratch.path().join(format!("upload-{index}.wav"));
-            write_wav(
+            audio::write_wav(
                 &path,
                 &audio::Recording {
                     samples:     chunk.to_vec(),
@@ -578,6 +581,10 @@ impl Session {
         let mut barged = false;
         'stream: while let Some(chunk) = response.chunk().await? {
             lines.push_str(&String::from_utf8_lossy(&chunk));
+            if lines.len() > STREAM_LINE_CAP {
+                lines.clear();
+                warn("The stream carried no line ends; the unread tail is dropped.");
+            }
             while let Some(end) = lines.find('\n') {
                 let line: String = lines.drain(..=end).collect();
                 if let Some(delta) = chat_delta(line.trim()) {
@@ -628,7 +635,13 @@ impl Session {
             .await?
             .error_for_status()?;
         let (sender, receiver) = sync_channel::<AppResult<Vec<u8>>>(32);
-        let player = spawn_blocking(move || audio::play_stream(receiver.into_iter()));
+        let player = spawn_blocking(move || {
+            audio::play_stream(receiver.into_iter().map(|answer| {
+                answer.map_err(|error| xenon_voice::AppError::Forwarded {
+                    message: error.to_string()
+                })
+            }))
+        });
         info("Speaking...");
         if let Some(links) = &self.links {
             use std::sync::atomic::Ordering;
@@ -751,25 +764,6 @@ fn persist_voice(path: &std::path::Path, voice: &str) -> AppResult<()> {
     Ok(())
 }
 
-/// Write the recorded samples as a WAV file, by `hound`.
-fn write_wav(path: &std::path::Path, recorded: &audio::Recording) -> AppResult<()> {
-    let refused = |error: hound::Error| AppError::Generic {
-        message: format!("The recording cannot be written: {error}")
-    };
-    let spec = hound::WavSpec {
-        channels:        1,
-        sample_rate:     recorded.sample_rate,
-        bits_per_sample: 16,
-        sample_format:   hound::SampleFormat::Int
-    };
-    let mut writer = hound::WavWriter::create(path, spec).map_err(refused)?;
-    for sample in &recorded.samples {
-        writer.write_sample(*sample).map_err(refused)?;
-    }
-    writer.finalize().map_err(refused)?;
-    Ok(())
-}
-
 /// Read the recording and wrap it into the multipart body the server
 /// takes; a set language rides as its own field.
 fn build_multipart(
@@ -852,7 +846,7 @@ async fn daemon(config: &Config) -> AppResult<()> {
             }
             Err(error) => {
                 warn(&format!("The listener stopped: {error}"));
-                return Err(error);
+                return Err(error.into());
             }
         };
         let command = match heard_turn(&session, &recording, &wake_word, dialogue).await {
@@ -1511,7 +1505,7 @@ mod tests {
         assert_eq!(session.asr, "qwen3-asr-0.6b");
         assert_eq!(session.tts, "qwen3-tts-0.6b-customvoice");
         let recording = session.scratch.path().join("test.wav");
-        write_wav(
+        audio::write_wav(
             &recording,
             &audio::Recording {
                 samples:     vec![0_i16; 1_600],

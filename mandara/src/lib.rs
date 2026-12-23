@@ -1,3 +1,8 @@
+// SPDX-FileCopyrightText: Copyright 2026 RAprogramm
+// <andrey.rozanov.vl@gmail.com>
+//
+// SPDX-License-Identifier: MIT
+
 //! Xenon status: the bar item, the panel and the desktop widget that show
 //! the server status and the log tail. The data lives in two plain files the
 //! `xenon widget` command writes; the plugin reads them through the

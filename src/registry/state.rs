@@ -1,4 +1,5 @@
 // SPDX-FileCopyrightText: 2026 RAprogramm <andrey.rozanov.vl@gmail.com>
+//
 // SPDX-License-Identifier: MIT
 
 //! Model folder states and which model a running container serves.
@@ -11,7 +12,7 @@ use crate::{
     cli::output::warn,
     config::{Config, load_machine_settings, state::last_used_model},
     error::AppResult,
-    podman::container_env,
+    podman::{container_env, container_mount_source, podman_stdout},
     registry::upstream::current,
     weights::{selected_checkpoint, weights_check}
 };
@@ -155,17 +156,8 @@ fn container_checkpoint(name: &str) -> Option<String> {
 ///
 /// Returns an error when podman cannot answer or answers with a failure.
 fn running_container_names() -> AppResult<Vec<String>> {
-    let output = std::process::Command::new("podman")
-        .args(["ps", "--format", "{{.Names}}"])
-        .output()?;
-    if !output.status.success() {
-        return Err(crate::error::AppError::PodmanError {
-            command: "podman ps".to_string(),
-            message: String::from_utf8_lossy(&output.stderr).trim().to_string()
-        });
-    }
-    let names = String::from_utf8_lossy(&output.stdout);
-    Ok(names.split_whitespace().map(str::to_string).collect())
+    let stdout = podman_stdout(&["ps", "--format", "{{.Names}}"])?;
+    Ok(stdout.split_whitespace().map(str::to_string).collect())
 }
 
 /// Returns the model key of the running model, if any.
@@ -230,7 +222,7 @@ fn added_model_in_main() -> Option<String> {
 #[must_use]
 pub fn running_added_model() -> Option<(String, String, std::path::PathBuf)> {
     let config = load_machine_settings()?;
-    let source = crate::podman::container_mount_source(MAIN_CONTAINER, "/models")?;
+    let source = container_mount_source(MAIN_CONTAINER, "/models")?;
     let source = source.trim_end_matches('/');
     super::local::load()
         .ok()?

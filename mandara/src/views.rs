@@ -1,3 +1,8 @@
+// SPDX-FileCopyrightText: Copyright 2026 RAprogramm
+// <andrey.rozanov.vl@gmail.com>
+//
+// SPDX-License-Identifier: MIT
+
 //! The views: the shared row helpers and the sizes on Mandara's rhythm,
 //! with the three surfaces in their own modules.
 

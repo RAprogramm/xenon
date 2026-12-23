@@ -1,4 +1,5 @@
 // SPDX-FileCopyrightText: 2026 RAprogramm <andrey.rozanov.vl@gmail.com>
+//
 // SPDX-License-Identifier: MIT
 
 //! Pre-flight check before starting a model.
@@ -8,6 +9,7 @@ use std::{env::var, path::Path};
 use crate::{
     config::Config,
     error::{AppError, AppResult},
+    model_catalog::info,
     registry::{
         LocalModel,
         models::ModelKey,
@@ -87,7 +89,7 @@ pub fn check_serve_floor(config: &Config, main: Resident) -> AppResult<()> {
 /// The big model of a stock serve, from its catalog page.
 #[must_use]
 pub fn stock_resident(model: ModelKey) -> Option<Resident> {
-    crate::model_catalog::info(model.as_str()).map(|entry| Resident {
+    info(model.as_str()).map(|entry| Resident {
         name: model.as_str().to_string(),
         gib:  entry.gib
     })

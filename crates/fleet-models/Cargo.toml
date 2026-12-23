@@ -3,6 +3,7 @@ name = "fleet-models"
 description = "The shared model-fleet data layer: the catalog by task, the status document, rate-window math, and hardware telemetry"
 version = "0.6.0"
 edition = "2024"
+rust-version = "1.100"
 license = "MIT"
 
 [dependencies]

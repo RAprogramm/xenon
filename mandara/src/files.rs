@@ -1,3 +1,8 @@
+// SPDX-FileCopyrightText: Copyright 2026 RAprogramm
+// <andrey.rozanov.vl@gmail.com>
+//
+// SPDX-License-Identifier: MIT
+
 //! Reading the widget files: the parsed status document, the small JSON
 //! helpers for broker replies, and the base64 decoder for file bodies.
 

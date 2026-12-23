@@ -1,4 +1,5 @@
 // SPDX-FileCopyrightText: 2026 RAprogramm <andrey.rozanov.vl@gmail.com>
+//
 // SPDX-License-Identifier: MIT
 
 //! Show how to reach the model once the container starts.
@@ -40,15 +41,15 @@ pub fn print_connection_info(
         bind_host.clone()
     };
     let version_display = image_display(&spec.image);
-    eprintln!();
-    eprintln!(
+    crate::term_err!();
+    crate::term_err!(
         "Xenon — {}",
         colors.colorize(
             "bold",
             &crate::registry::models::ModelLabel::Qwen38FlashNext.to_string()
         )
     );
-    eprintln!();
+    crate::term_err!();
     field("Version", &version_display);
     field(
         "Model files",
@@ -76,33 +77,33 @@ pub fn print_connection_info(
     if let Some(models) = npu_models {
         field("NPU models", models);
     }
-    eprintln!();
+    crate::term_err!();
     field("Endpoint", &chat_endpoint(&display_host, port));
     field("Health", &format!("http://{display_host}:{port}/health"));
     if let Some(key) = &config.halogen_api_key {
         if !key.is_empty() {
             field("API key", &mask_secret(key));
-            eprintln!("  Clients send it as   Authorization: Bearer <key>");
-            eprintln!("                   or  x-api-key: <key>");
+            crate::term_err!("  Clients send it as   Authorization: Bearer <key>");
+            crate::term_err!("                   or  x-api-key: <key>");
         }
     } else if bind_host != "127.0.0.1" {
-        eprintln!();
-        eprintln!(
+        crate::term_err!();
+        crate::term_err!(
             "  ! Anyone who can reach {display_host} can use this server: it answers without a key."
         );
-        eprintln!("  Run `xenon upgrade --models` to add one.");
+        crate::term_err!("  Run `xenon upgrade --models` to add one.");
     }
-    eprintln!();
-    eprintln!("  Stop:      Ctrl + C");
-    eprintln!("             OR run `xenon stop` from another terminal");
-    eprintln!();
+    crate::term_err!();
+    crate::term_err!("  Stop:      Ctrl + C");
+    crate::term_err!("             OR run `xenon stop` from another terminal");
+    crate::term_err!();
     if weights_status.has_errors {
-        eprintln!(
+        crate::term_err!(
             "  The model files are not complete: this start downloads them (~{download_gib} GiB,"
         );
-        eprintln!("  resumes if interrupted) and then loads them for minutes.");
+        crate::term_err!("  resumes if interrupted) and then loads them for minutes.");
     }
-    eprintln!();
+    crate::term_err!();
 }
 
 fn get_first_local_ip() -> Option<String> {

@@ -1,4 +1,5 @@
 // SPDX-FileCopyrightText: 2026 RAprogramm <andrey.rozanov.vl@gmail.com>
+//
 // SPDX-License-Identifier: MIT
 
 //! Editing config.env keys and generating API keys.
@@ -46,23 +47,34 @@ pub fn rewrite_config_key(path: &Path, key: &str, value: &str) -> AppResult<Path
     let key = key.to_ascii_uppercase();
     let content = super::read_env_file(path)?;
     let backup_path = backup_config_file(path)?;
+    let eol = if content.contains("\r\n") {
+        "\r\n"
+    } else {
+        "\n"
+    };
+    let had_final = content.ends_with('\n');
     let mut new_content = String::with_capacity(content.len() + key.len() + value.len() + 10);
     let mut seen = false;
-    let entry = format!("{key}={value}\n");
-    for line in content.lines() {
+    let entry = format!("{key}={value}");
+    let lines: Vec<&str> = content.lines().collect();
+    let mut out: Vec<String> = Vec::with_capacity(lines.len() + 1);
+    for line in lines {
         if matches_key(line, &key) {
             if seen {
                 continue;
             }
             seen = true;
-            new_content.push_str(&entry);
+            out.push(entry.clone());
         } else {
-            new_content.push_str(line);
-            new_content.push('\n');
+            out.push(line.to_string());
         }
     }
     if !seen {
-        new_content.push_str(&entry);
+        out.push(entry);
+    }
+    new_content.push_str(&out.join(eol));
+    if had_final || !out.is_empty() {
+        new_content.push_str(eol);
     }
     write_private_atomic(path, &new_content)?;
     Ok(backup_path)
@@ -89,11 +101,21 @@ pub fn remove_config_key(path: &Path, key: &str) -> AppResult<PathBuf> {
     let content = super::read_env_file(path)?;
     let backup_path = backup_config_file(path)?;
     let key = key.to_ascii_uppercase();
+    let eol = if content.contains("\r\n") {
+        "\r\n"
+    } else {
+        "\n"
+    };
+    let had_final = content.ends_with('\n');
     let kept: Vec<&str> = content
         .lines()
         .filter(|line| !matches_key(line, &key))
         .collect();
-    write_private_atomic(path, &format!("{}\n", kept.join("\n")))?;
+    let mut new_content = kept.join(eol);
+    if had_final && !kept.is_empty() {
+        new_content.push_str(eol);
+    }
+    write_private_atomic(path, &new_content)?;
     Ok(backup_path)
 }
 
@@ -101,7 +123,7 @@ pub fn remove_config_key(path: &Path, key: &str) -> AppResult<PathBuf> {
 /// with spaces, so the key is the trimmed text before the first `=`.
 fn matches_key(line: &str, key: &str) -> bool {
     line.split_once('=')
-        .is_some_and(|(name, _)| name.trim_end().to_ascii_uppercase() == key)
+        .is_some_and(|(name, _)| name.trim().to_ascii_uppercase() == key)
 }
 
 /// Generate a new API key: hl-gn- + 24 hex chars.
@@ -229,6 +251,25 @@ mod tests {
     }
 
     #[test]
+    fn test_rewrite_config_key_replaces_an_indented_spaced_line() {
+        let (_dir, mut file) = seeded_file();
+        writeln!(file, "   PORT = 8731").unwrap();
+        file.flush().unwrap();
+        rewrite_config_key(file.path(), "PORT", "9999").unwrap();
+        let config = load_config(file.path()).unwrap();
+        assert_eq!(config.port, Some(9999));
+        let content = read_to_string(file.path()).unwrap();
+        assert_eq!(
+            content
+                .lines()
+                .filter(|line| matches_key(line, "PORT"))
+                .count(),
+            1,
+            "the indented line is replaced, not duplicated: {content}"
+        );
+    }
+
+    #[test]
     fn test_remove_config_key_takes_a_lowercase_line_out() {
         let mut file = NamedTempFile::new().unwrap();
         writeln!(file, "BIND_HOST=127.0.0.1").unwrap();
@@ -249,5 +290,44 @@ mod tests {
         assert!(key.starts_with("hl-gn-"));
         assert_eq!(key.len(), 6 + 24);
         assert!(key[6..].chars().all(|c| c.is_ascii_hexdigit()));
+    }
+
+    #[test]
+    fn test_rewrite_preserves_crlf_and_collapses_duplicates() {
+        use std::fs::{read_to_string as read, write};
+
+        use crate::config::loader::parse::{LinePolicy, parse_config_env};
+        let (_dir, file) = seeded_file();
+        write(
+            file.path(),
+            "# comment\r\n  HALOGEN_PORT = 9000\r\nHALOGEN_PORT=9001\r\nBIND_HOST=127.0.0.1\r\n"
+        )
+        .unwrap();
+        rewrite_config_key(file.path(), "halogen_port", "9100").unwrap();
+        let content = read(file.path()).unwrap();
+        assert_eq!(
+            content,
+            "# comment\r\nHALOGEN_PORT=9100\r\nBIND_HOST=127.0.0.1\r\n"
+        );
+        let config = parse_config_env(file.path(), |_| None, LinePolicy::Fail).unwrap();
+        assert_eq!(config.halogen_port, Some(9100));
+    }
+
+    #[test]
+    fn test_remove_preserves_crlf_comments_and_empty_result() {
+        use std::fs::{read_to_string as read, write};
+        let (_dir, file) = seeded_file();
+        write(
+            file.path(),
+            "# keep\r\nHALOGEN_PORT=9000\r\nBIND_HOST=127.0.0.1\r\n"
+        )
+        .unwrap();
+        remove_config_key(file.path(), "HALOGEN_PORT").unwrap();
+        let content = read(file.path()).unwrap();
+        assert_eq!(content, "# keep\r\nBIND_HOST=127.0.0.1\r\n");
+        write(file.path(), "HALOGEN_PORT=9000").unwrap();
+        remove_config_key(file.path(), "HALOGEN_PORT").unwrap();
+        let content = read(file.path()).unwrap();
+        assert_eq!(content, "");
     }
 }

@@ -1,4 +1,5 @@
 // SPDX-FileCopyrightText: 2026 RAprogramm <andrey.rozanov.vl@gmail.com>
+//
 // SPDX-License-Identifier: MIT
 
 //! The machine-readable status report and the warnings it carries.
@@ -342,6 +343,7 @@ impl StatusOutput {
             },
             search:                 match self.search_status {
                 SearchStatus::Running => "running",
+                SearchStatus::Unreachable => "unreachable",
                 SearchStatus::Stopped => "stopped",
                 SearchStatus::NotSetup => "not_setup"
             }

@@ -1,22 +1,29 @@
 // SPDX-FileCopyrightText: 2026 RAprogramm <andrey.rozanov.vl@gmail.com>
+//
 // SPDX-License-Identifier: MIT
 
 //! The commands that work with the models.
 
 use crate::{
-    cli::{args::ModelsCmd, output::ColorScheme},
-    config::Config,
+    cli::{
+        args::ModelsCmd,
+        handlers::{model_table::print_models_table, npu::execute_npu},
+        output::{ColorScheme, bold_field, field, heading, hint, scheme}
+    },
+    config::{Config, state},
     error::AppResult,
     models::{
         commands::{
-            add_models, detail_model, install_local_model, install_model, remove_model,
+            add_models, estimate_download_size, install_local_model, install_model, remove_model,
             switch_model
         },
-        status::show,
-        table::print_models_table
+        status::collect as collect_status,
+        table::format_context,
+        unused
     },
-    npu::execute_npu,
-    registry::local::find,
+    registry::{
+        ModelKey, ModelRegistry, local::find, model_dir, model_state, size::model_size_human
+    },
     server::{last_used_model, running_model_key, stop_server}
 };
 
@@ -66,11 +73,11 @@ pub async fn run(config: &Config, cmd: ModelsCmd, colors: &ColorScheme) -> AppRe
         }
         ModelsCmd::Restart => restart(config).await,
         ModelsCmd::Npu(npu_cmd) => execute_npu(config, npu_cmd).await,
-        ModelsCmd::Status => show(config).await,
-        ModelsCmd::Unused => crate::models::unused::show(config),
+        ModelsCmd::Status => show_status(config).await,
+        ModelsCmd::Unused => show_unused(config),
         ModelsCmd::Detail {
             model
-        } => detail_model(config, model).await
+        } => detail_model(config, model)
     }
 }
 
@@ -117,4 +124,198 @@ pub async fn restart(config: &Config) -> AppResult<()> {
         crate::server::EngineOptions::default()
     )
     .await
+}
+
+/// Print the report of what this machine holds and does not use.
+///
+/// # Errors
+///
+/// Returns an error when the models folder the settings name does not exist.
+fn show_unused(config: &Config) -> AppResult<()> {
+    let colors = scheme();
+    let artifacts = unused::collect(config, &state::state_file_path())?;
+    heading(colors, "Unused — what this machine does not use");
+    println!(
+        "  {}",
+        colors.colorize("dim", &unused::models_root(config).display().to_string())
+    );
+    if artifacts.is_empty() {
+        println!("  nothing — every file under this folder serves the model");
+        hint("Next: what the machine serves — `xenon model status`");
+        return Ok(());
+    }
+    for artifact in &artifacts {
+        println!(
+            "  {path:<44}  {size:>6}  {}",
+            artifact.reason.words(),
+            path = colors.colorize("cyan", &format!("{:<44}", artifact.path.display())),
+            size = colors.colorize("green", &format!("{:>6}", size_text(artifact.bytes)))
+        );
+    }
+    let total: u64 = artifacts.iter().map(|artifact| gib(artifact.bytes)).sum();
+    println!(
+        "  {}",
+        colors.colorize(
+            "bold",
+            &format!("Removes nothing. Removing them frees {total} GiB.")
+        )
+    );
+    hint("Next: what the machine serves — `xenon model status`");
+    Ok(())
+}
+
+/// The bytes in one gibibyte, rounded down for the printed total.
+const fn gib(bytes: u64) -> u64 {
+    bytes / (1 << 30)
+}
+
+/// Human size for one artifact.
+fn size_text(bytes: u64) -> String {
+    if bytes >= 1 << 30 {
+        format!("{} GiB", bytes / (1 << 30))
+    } else if bytes >= 1 << 20 {
+        format!("{} MiB", bytes / (1 << 20))
+    } else {
+        format!("{} KiB", bytes / (1 << 10))
+    }
+}
+
+/// Print the model report.
+///
+/// # Errors
+///
+/// Returns an error when the model state cannot be read.
+async fn show_status(config: &Config) -> AppResult<()> {
+    let colors = scheme();
+    let status = collect_status(config).await?;
+    println!(
+        "{}",
+        colors.colorize("bold", "Models — what the server serves")
+    );
+    field(
+        "Running",
+        &status.running.map_or_else(
+            || "none — the server runs without a model or is down".to_string(),
+            |key| format!("{key} — {}", key.label())
+        )
+    );
+    field(
+        "Last used",
+        &status
+            .last_used
+            .map_or_else(|| "none".to_string(), |key| key.to_string())
+    );
+    if let Some(freshness) = status.freshness {
+        let line = match freshness.as_str() {
+            "current" => {
+                colors.colorize("green", "current — the same as the listing on Hugging Face")
+            }
+            "changed" => colors.colorize(
+                "yellow",
+                "changed upstream — run `xenon upgrade --models` to repair"
+            ),
+            other => other.to_string()
+        };
+        field("Model files", &line);
+    }
+    if status.sidecars.is_empty() {
+        field(
+            "NPU models",
+            &colors.colorize("yellow", "none resident — they load on first use")
+        );
+    } else {
+        field(
+            "NPU models",
+            &colors.colorize("green", &status.sidecars.join(", "))
+        );
+    }
+    if !status.npu_named {
+        field(
+            "NPU configured",
+            &colors.colorize("yellow", "HALOGEN_NPU_MODELS names nothing")
+        );
+    }
+    println!();
+    hint("Next: load the selected — `xenon model use <model>`, the table — `xenon model list`");
+    Ok(())
+}
+
+/// Show detailed model info.
+///
+/// # Errors
+///
+/// Returns an error when the running model cannot be determined.
+fn detail_model(config: &Config, model: ModelKey) -> AppResult<()> {
+    let colors = scheme();
+    let registry = ModelRegistry::from_key(model);
+    let dir = model_dir(model, config);
+    let state = model_state(model, config);
+    let running = running_model_key()? == Some(model);
+    println!(
+        "Model — {}",
+        colors.colorize("bold", &registry.label.to_string())
+    );
+    field("Key", model.as_str());
+    field(
+        "Status",
+        &if running {
+            colors.colorize("green", "running")
+        } else {
+            match state {
+                crate::registry::ModelState::Complete => colors.colorize("yellow", "installed"),
+                crate::registry::ModelState::Partial => colors.colorize("yellow", "partial"),
+                crate::registry::ModelState::Missing => colors.colorize("dim", "not installed")
+            }
+        }
+    );
+    field("Directory", &dir.display().to_string());
+    if let Some(version) = &registry.image {
+        field("Version", version);
+    } else {
+        field(
+            "Version",
+            &colors.colorize("dim", "the one HALOGEN_IMAGE names")
+        );
+    }
+    if let Some(ctx) = registry.context {
+        field("Context", &format_context(ctx));
+    }
+    if state.on_disk() {
+        let size = model_size_human(&model, config);
+        field(
+            "Size",
+            &colors.colorize(
+                if state == crate::registry::ModelState::Complete {
+                    "green"
+                } else {
+                    "yellow"
+                },
+                &size
+            )
+        );
+    } else {
+        field("Download size", &estimate_download_size(model, config));
+    }
+    if state == crate::registry::ModelState::Partial {
+        hint(&format!(
+            "Some files are missing or short — `xenon model install {model}` finishes them."
+        ));
+    }
+    field("Source", &format!("huggingface.co/{}", model.source_repo()));
+    if model == ModelKey::Qwen {
+        println!();
+        bold_field(colors, "NPU models", "the ones HALOGEN_NPU_MODELS names");
+        if let Some(npu_models) = &config.halogen_npu_models {
+            for name in npu_models.split(',') {
+                let name = name.trim();
+                if !name.is_empty() {
+                    println!("    {name}");
+                }
+            }
+        } else {
+            println!("    {}", colors.colorize("dim", "none named"));
+        }
+    }
+    println!();
+    Ok(())
 }

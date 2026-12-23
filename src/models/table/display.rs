@@ -1,6 +1,6 @@
 // SPDX-FileCopyrightText: 2026 RAprogramm <andrey.rozanov.vl@gmail.com>
+//
 // SPDX-License-Identifier: MIT
-//! The model rows the table shows, built from the manifests.
 
 use crate::{
     config::Config,
@@ -55,6 +55,7 @@ pub enum ModelGroup {
     Local
 }
 
+#[must_use]
 pub const fn matches_filter(model: &ModelDisplay, filter: &crate::cli::args::ModelFilter) -> bool {
     match filter {
         crate::cli::args::ModelFilter::All | crate::cli::args::ModelFilter::Remote => true,
@@ -298,6 +299,12 @@ fn local_model_displays(config: &Config) -> Vec<ModelDisplay> {
 }
 
 /// Collect all model display info dynamically from manifests
+/// Collect the model rows the table prints.
+///
+/// # Errors
+///
+/// Returns an error when the running model cannot be determined or the NPU
+/// manifest cannot be read.
 pub fn collect_model_displays(config: &Config) -> AppResult<Vec<ModelDisplay>> {
     let running = running_model_key()?;
     let last_used = last_used_model().unwrap_or(ModelKey::Qwen);

@@ -1,4 +1,5 @@
 // SPDX-FileCopyrightText: 2026 RAprogramm <andrey.rozanov.vl@gmail.com>
+//
 // SPDX-License-Identifier: MIT
 
 //! The podman stand-in.
@@ -315,6 +316,11 @@ fn execute(arguments: &[String]) -> ExitCode {
         "inspect" => command_inspect(rest, &containers),
         "stop" | "rm" => return command_stop_or_rm(command, rest, &mut containers),
         "run" => command_run(rest, &mut containers),
+        "secret" => {
+            if rest.first().map(String::as_str) == Some("rm") {
+                return ExitCode::SUCCESS;
+            }
+        }
         "logs" => println!("fake engine line for {arguments:?}"),
         "image" => {
             if rest.first().map(String::as_str) == Some("inspect") {

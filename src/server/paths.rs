@@ -1,10 +1,12 @@
 // SPDX-FileCopyrightText: 2026 RAprogramm <andrey.rozanov.vl@gmail.com>
+//
 // SPDX-License-Identifier: MIT
 
 //! The folders the server logs and widget files live in.
 
 use std::{
-    fs::{create_dir_all, read_dir, remove_file},
+    fs::{OpenOptions, create_dir_all, read_dir, remove_file},
+    io::Write,
     path::Path
 };
 
@@ -139,13 +141,29 @@ pub fn new_log_file(prefix: &str) -> AppResult<std::path::PathBuf> {
     create_dir_all(&dir)?;
     let path = dir.join(format!(
         "{prefix}-{}.log",
-        chrono::Local::now().format("%Y-%m-%d-%H-%M-%S")
+        jiff::ZonedDateTime::now().strftime("%Y-%m-%d-%H-%M-%S")
     ));
-    std::fs::OpenOptions::new()
-        .create(true)
-        .append(true)
-        .open(&path)?;
+    OpenOptions::new().create(true).append(true).open(&path)?;
     Ok(path)
+}
+
+/// Append the launcher's own error output to the log the start named.
+///
+/// A container that never starts prints nothing, so the file the reader is
+/// pointed at would stay empty without this. A failure to append stays
+/// silent: the error already carries the reason.
+///
+/// # Arguments
+///
+/// * `path` — the log file the start named.
+/// * `stderr` — the standard error the launcher captured.
+pub fn record_launcher_stderr(path: &Path, stderr: &str) {
+    if stderr.trim().is_empty() {
+        return;
+    }
+    if let Ok(mut file) = OpenOptions::new().create(true).append(true).open(path) {
+        let _ = writeln!(file, "{stderr}");
+    }
 }
 
 #[cfg(test)]

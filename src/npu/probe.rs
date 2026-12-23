@@ -1,4 +1,5 @@
 // SPDX-FileCopyrightText: 2026 RAprogramm <andrey.rozanov.vl@gmail.com>
+//
 // SPDX-License-Identifier: MIT
 
 //! NPU probe — live API calls to measure model performance.
@@ -10,12 +11,34 @@ use crate::{
     server::{resident_sidecars, server_answers}
 };
 
+/// One measured NPU model probe.
+#[derive(Debug)]
+pub struct ProbeRow {
+    /// The model id.
+    pub model:      String,
+    /// The route the probe called, empty when no probe exists for the task.
+    pub route:      String,
+    /// How long the call took, in milliseconds.
+    pub elapsed_ms: u128,
+    /// The answer, or why the call failed.
+    pub note:       String
+}
+
+/// What probing the resident NPU models found.
+#[derive(Debug)]
+pub enum ProbeOutcome {
+    /// The server holds no NPU model.
+    NoResident,
+    /// One measured row per resident model.
+    Rows(Vec<ProbeRow>)
+}
+
 /// Probe NPU models with live API calls.
 ///
 /// # Errors
 ///
 /// Returns an error when the operation fails.
-pub async fn probe_npu_models(config: &Config) -> AppResult<()> {
+pub async fn probe_npu_models(config: &Config) -> AppResult<ProbeOutcome> {
     let port = config.server_port();
     let api_key = config.api_key_or_empty();
     if !server_answers(port, &api_key).await? {
@@ -27,9 +50,7 @@ pub async fn probe_npu_models(config: &Config) -> AppResult<()> {
     }
     let sides = resident_sidecars(config).await?;
     if sides.is_empty() {
-        println!("The server holds no NPU model, so the accelerator is not loaded.");
-        println!("`xenon model npu host-check` says what holds it back.");
-        return Ok(());
+        return Ok(ProbeOutcome::NoResident);
     }
     let manifest = load_manifest(config).await?;
     let tasks_map: std::collections::HashMap<_, _> = manifest
@@ -37,37 +58,33 @@ pub async fn probe_npu_models(config: &Config) -> AppResult<()> {
         .iter()
         .map(|(id, m)| (id.clone(), m.task.clone()))
         .collect();
-    println!("NPU — what the accelerator answers");
-    println!();
-    println!(
-        "  {model:<26} {route:<26} {time:>9}  answer",
-        model = "MODEL",
-        route = "ROUTE",
-        time = "TIME"
-    );
     let client = reqwest::Client::builder()
         .timeout(std::time::Duration::from_secs(180))
         .build()?;
+    let mut rows = Vec::with_capacity(sides.len());
     for mid in sides {
         let task = tasks_map.get(&mid).cloned().unwrap_or_default();
         let (route, payload, content_type, body) = build_probe_request(&mid, &task);
         if route.is_empty() {
-            println!(
-                "  {mid:<26} {dash:<26} {dash:>9}  no probe for this kind yet",
-                dash = "-"
-            );
+            rows.push(ProbeRow {
+                model:      mid,
+                route:      String::new(),
+                elapsed_ms: 0,
+                note:       "no probe for this kind yet".to_string()
+            });
             continue;
         }
         let start = std::time::Instant::now();
         let result =
             make_probe_call(&client, port, &api_key, &route, payload, content_type, body).await;
-        let elapsed = start.elapsed().as_millis();
-        match result {
-            Ok(note) => println!("  {mid:<26} {route:<26} {elapsed:>7}ms  {note}"),
-            Err(e) => println!("  {mid:<26} {route:<26} {elapsed:>7}ms  {e}")
-        }
+        rows.push(ProbeRow {
+            model: mid,
+            route,
+            elapsed_ms: start.elapsed().as_millis(),
+            note: result.unwrap_or_else(|error| error.to_string())
+        });
     }
-    Ok(())
+    Ok(ProbeOutcome::Rows(rows))
 }
 
 fn build_probe_request(

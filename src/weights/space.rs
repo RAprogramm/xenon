@@ -1,4 +1,5 @@
 // SPDX-FileCopyrightText: 2026 RAprogramm <andrey.rozanov.vl@gmail.com>
+//
 // SPDX-License-Identifier: MIT
 
 //! The room check a download passes before it starts: the bytes the
@@ -7,6 +8,7 @@
 
 use std::{
     ffi::CString,
+    mem::zeroed,
     os::unix::ffi::OsStrExt,
     path::{Path, PathBuf},
     ptr::from_mut
@@ -50,10 +52,10 @@ pub const fn room_check(needed: u64, free: u64) -> Room {
 #[must_use]
 pub fn refusal(needed: u64, free: u64, place: &Path) -> String {
     format!(
-        "Not enough disk space: the download needs ~{} GiB, {} has ~{} GiB free.",
-        gib(needed),
-        place.display(),
-        gib(free)
+        "Not enough disk space: the download needs ~{need} GiB, {place} has ~{free} GiB free.",
+        need = gib(needed),
+        place = place.display(),
+        free = gib(free)
     )
 }
 
@@ -67,6 +69,13 @@ pub fn refusal(needed: u64, free: u64, place: &Path) -> String {
 ///
 /// Returns an error when no folder exists from `path` upwards, or when
 /// the filesystem cannot report its free space.
+///
+/// # Notes
+///
+/// - SAFETY: `statvfs` is a plain-C aggregate, so an all-zero value is a valid
+///   initial state, and the call only fills it from the given path.
+/// - SAFETY: the path is a NUL-terminated C string and the pointer comes from a
+///   mutable reference that outlives the call.
 pub fn free_space(path: &Path) -> AppResult<(u64, PathBuf)> {
     let place = path
         .ancestors()
@@ -81,7 +90,7 @@ pub fn free_space(path: &Path) -> AppResult<(u64, PathBuf)> {
             place.display()
         )
     })?;
-    let mut stats = unsafe { std::mem::zeroed::<libc::statvfs>() };
+    let mut stats = unsafe { zeroed::<libc::statvfs>() };
     let result = unsafe { libc::statvfs(target.as_ptr(), from_mut(&mut stats)) };
     if result != 0 {
         return Err(std::io::Error::last_os_error().into());

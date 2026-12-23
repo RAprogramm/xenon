@@ -1,4 +1,5 @@
 // SPDX-FileCopyrightText: 2026 RAprogramm <andrey.rozanov.vl@gmail.com>
+//
 // SPDX-License-Identifier: MIT
 
 //! The hands of the voice assistant.
@@ -21,9 +22,11 @@ use serde_json::{Value, json};
 
 use crate::{
     cli::output::info,
+    control::apply_report,
     error::AppResult,
     http::client_with_timeout,
     knowledge,
+    registry::running_model_name,
     voice::{chat_timeout, decide_timeout, image_timeout, web_timeout}
 };
 
@@ -359,7 +362,7 @@ async fn machine_text(arguments: &Value) -> String {
         .and_then(Value::as_str)
         .unwrap_or_default();
     match action {
-        "status" => status_text(crate::registry::running_model_name().ok().flatten()),
+        "status" => status_text(running_model_name().ok().flatten()),
         "start" => verdict(
             action,
             None,
@@ -387,7 +390,7 @@ async fn machine_text(arguments: &Value) -> String {
 /// Run one control command on a blocking thread and carry the executor's
 /// verdict back.
 async fn apply_command(command: crate::control::Command) -> Result<(), String> {
-    tokio::task::spawn_blocking(move || crate::control::apply_report(&command))
+    tokio::task::spawn_blocking(move || apply_report(&command))
         .await
         .map_err(|error| error.to_string())?
 }

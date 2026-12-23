@@ -1,7 +1,15 @@
 // SPDX-FileCopyrightText: 2026 RAprogramm <andrey.rozanov.vl@gmail.com>
+//
 // SPDX-License-Identifier: MIT
 
 //! Start the server without a model — empty or with the NPU sidecars.
+
+use std::{
+    io::{Read, Seek, SeekFrom},
+    path::{Path, PathBuf},
+    process::{Command, Stdio},
+    time::Duration
+};
 
 use crate::{
     cli::output::{hint, info},
@@ -9,15 +17,16 @@ use crate::{
     error::{AppError, AppResult},
     notify::notify,
     npu::manifest::load_manifest_sync,
-    podman::{container_rm, pull_image_if_missing},
+    podman::{container_rm, pull_image_if_missing, stderr_detail},
     registry::{
         ContainerSpec, MAIN_CONTAINER,
         container::NpuMount,
         npu::{host_memory_gib, npu_device_for_container, npu_dir, npu_models}
     },
     server::{
-        container_exists, container_running, log_dir, new_log_file, run::check_machine,
-        search_down, server_without_checkpoint, spawn_search_when_up, trim_run_logs
+        container_exists_async, container_running_async, log_dir, new_log_file,
+        record_launcher_stderr, run::check_machine, search_down, server_without_checkpoint,
+        spawn_search_when_up, trim_run_logs
     }
 };
 
@@ -31,9 +40,9 @@ use crate::{
 /// # Errors
 ///
 /// Returns an error when a full model holds the port.
-fn ensure_port_free(config: &Config) -> AppResult<bool> {
+async fn ensure_port_free(config: &Config) -> AppResult<bool> {
     let port = config.server_port();
-    if container_running(MAIN_CONTAINER) {
+    if container_running_async(MAIN_CONTAINER).await? {
         if server_without_checkpoint(MAIN_CONTAINER) {
             info("The server already runs without a model. Run `xenon status` to see it.");
             return Ok(true);
@@ -44,7 +53,7 @@ fn ensure_port_free(config: &Config) -> AppResult<bool> {
     }
     for key in crate::registry::MODEL_KEYS {
         let container = key.container_name();
-        if container != MAIN_CONTAINER && container_running(container) {
+        if container != MAIN_CONTAINER && container_running_async(container).await? {
             return Err(AppError::Generic {
                 message: format!(
                     "The {} model ({container}) already holds port {port}. Run `xenon stop` first.",
@@ -97,15 +106,15 @@ pub async fn serve(config: &Config, npu_ids: Option<String>) -> AppResult<()> {
         Some(ids) => Some(prepare_npu(config, ids)?),
         None => None
     };
-    if ensure_port_free(config)? {
+    if ensure_port_free(config).await? {
         return Ok(());
     }
     let image = config.configured_image()?;
     search_down();
-    if container_exists(MAIN_CONTAINER)
+    if container_exists_async(MAIN_CONTAINER).await?
         && let Err(e) = container_rm(MAIN_CONTAINER)
     {
-        eprintln!("warning: failed to remove container {MAIN_CONTAINER}: {e}");
+        crate::term_err!("warning: failed to remove container {MAIN_CONTAINER}: {e}");
     }
     let log_file = new_log_file(if npu.is_some() { "serve" } else { "start" })?;
     trim_run_logs(&log_dir())?;
@@ -121,27 +130,70 @@ pub async fn serve(config: &Config, npu_ids: Option<String>) -> AppResult<()> {
     let spec = ContainerSpec::for_checkpointless(config, npu.as_ref(), log_file.clone())?;
     let tag = image.split(':').next_back().unwrap_or(&image);
     pull_image_if_missing(&image, &format!("Downloading Halogen Flash {tag}..."))?;
+    spec.prepare_mounts()?;
+    spec.prepare_secrets(config)?;
     let cmd = spec.to_command();
-    let mut child = std::process::Command::new(cmd[0].as_str())
-        .args(cmd[1..].iter().map(std::string::String::as_str))
-        .stdin(std::process::Stdio::null())
-        .stdout(std::process::Stdio::null())
-        .stderr(std::process::Stdio::null())
+    let mut stderr_file = tempfile::tempfile()?;
+    let mut child = Command::new(&cmd[0])
+        .args(&cmd[1..])
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::from(stderr_file.try_clone()?))
         .spawn()?;
     let status = child.wait()?;
     if !status.success() {
+        stderr_file.seek(SeekFrom::Start(0))?;
+        let mut stderr = String::new();
+        stderr_file.read_to_string(&mut stderr)?;
+        record_launcher_stderr(&log_file, &stderr);
         return Err(AppError::Generic {
-            message: format!("The server did not start.\nLook: {}", log_file.display())
+            message: format!(
+                "The server did not start.\n{}Look: {}",
+                stderr_detail(&stderr),
+                log_file.display()
+            )
         });
     }
     let search = spawn_search_when_up(config, MAIN_CONTAINER);
+    finish_when_ready(config, npu.as_ref(), log_file, search).await
+}
+
+/// Wait for the started server and report the served state.
+///
+/// # Arguments
+///
+/// * `config` — the loaded configuration the port and the key come from.
+/// * `npu` — the NPU mount, when the server serves the NPU fleet.
+/// * `log_file` — the log file the start named.
+/// * `search` — the task that starts the search service once the port lives.
+///
+/// # Errors
+///
+/// Returns an error when the server does not answer in time.
+async fn finish_when_ready(
+    config: &Config,
+    npu: Option<&NpuMount>,
+    log_file: PathBuf,
+    search: tokio::task::JoinHandle<()>
+) -> AppResult<()> {
     let port = config.server_port();
     let api_key = config.api_key_or_empty();
     let timeout = super::ready_timeout();
-    match super::wait_until_answers(port, &api_key, timeout, || true).await? {
-        super::WaitEnded::Answered => {
+    let wait = if let Some(mount) = npu {
+        let wanted: Vec<String> = mount
+            .ids
+            .split(',')
+            .map(str::trim)
+            .map(str::to_string)
+            .collect();
+        super::wait_until_npu_answers(port, &api_key, timeout, &wanted).await
+    } else {
+        super::wait_until_serves(port, &api_key, timeout).await
+    };
+    match wait {
+        Ok(super::WaitEnded::Answered) => {
             let _ = search.await;
-            if let Some(mount) = &npu {
+            if let Some(mount) = npu {
                 info(&format!("Served: {}", mount.ids));
                 notify("Xenon", &format!("Served: {}", mount.ids));
             } else {
@@ -151,13 +203,27 @@ pub async fn serve(config: &Config, npu_ids: Option<String>) -> AppResult<()> {
             }
             Ok(())
         }
-        _ => Err(AppError::Generic {
-            message: format!(
-                "The server did not answer within {}s.\nLook: {}",
-                timeout.as_secs(),
-                log_file.display()
-            )
-        })
+        Ok(_) => {
+            search.abort();
+            super::search_down();
+            Err(timeout_error(timeout, &log_file))
+        }
+        Err(error) => {
+            search.abort();
+            super::search_down();
+            Err(error)
+        }
+    }
+}
+
+/// The refusal a start ends with when the server stays silent.
+fn timeout_error(timeout: Duration, log_file: &Path) -> AppError {
+    AppError::Generic {
+        message: format!(
+            "The server did not answer within {}s.\nLook: {}",
+            timeout.as_secs(),
+            log_file.display()
+        )
     }
 }
 

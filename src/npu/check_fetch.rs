@@ -1,27 +1,120 @@
 // SPDX-FileCopyrightText: 2026 RAprogramm <andrey.rozanov.vl@gmail.com>
+//
 // SPDX-License-Identifier: MIT
 
 //! NPU model check and fetch operations.
 
+use std::{path::PathBuf, time::Duration};
+
 use tokio::io::AsyncWriteExt;
 
 use crate::{
-    cli::output::{scheme, warn},
+    cli::output::warn,
     config::Config,
     error::{AppError, AppResult},
     hash::verify_file_sha256,
-    npu::{
-        checked_on_disk, configured_npu_ids, manifest::load_manifest, print_model_check_results
-    },
-    registry::npu::npu_dir,
+    npu::{checked_on_disk, configured_npu_ids, manifest::load_manifest},
+    registry::npu::{FetchTask, ModelCheckResult, npu_dir},
     weights::resolve_url
 };
+
+/// The result of checking the named models against the manifest.
+#[derive(Debug)]
+pub struct CheckReport {
+    /// The folder the files belong under.
+    pub dir:        PathBuf,
+    /// One result per named model, in the order asked for.
+    pub results:    Vec<ModelCheckResult>,
+    /// The ids whose files are missing or wrong.
+    pub incomplete: Vec<String>
+}
+
+/// What one fetch attempt did.
+#[derive(Debug)]
+pub enum FetchOutcome {
+    /// The model and path of the file that arrived whole.
+    Downloaded {
+        /// The model id.
+        model: String,
+        /// The path inside the model.
+        path:  String
+    },
+    /// The file failed with the reason to show.
+    Failed(String)
+}
+
+/// What fetching the missing files did.
+#[derive(Debug)]
+pub struct FetchReport {
+    /// The result of the check after the fetch.
+    pub check:        CheckReport,
+    /// The folder the files belong under.
+    pub dir:          PathBuf,
+    /// The number of files the manifest asked for.
+    pub total:        usize,
+    /// The model and path of every file downloaded and verified.
+    pub downloaded:   Vec<(String, String)>,
+    /// The files that failed on the first try.
+    pub failed_first: Vec<String>,
+    /// How many files were retried.
+    pub retried:      usize
+}
 
 /// Whether a resumed request returned the whole file instead of the requested
 /// range.
 #[must_use]
 const fn must_restart_download(resume_from: u64, status: u16) -> bool {
     resume_from > 0 && status == 200
+}
+
+/// How long the connect phase of a download may take.
+const CONNECT_TIMEOUT: Duration = Duration::from_secs(30);
+
+/// The most times one file restarts from zero on a range refusal.
+const RANGE_RESTART_LIMIT: u8 = 2;
+
+/// The shared client: a connection that never answers is dropped.
+fn download_client() -> AppResult<reqwest::Client> {
+    reqwest::Client::builder()
+        .connect_timeout(CONNECT_TIMEOUT)
+        .timeout(Duration::from_mins(30))
+        .build()
+        .map_err(|error| AppError::Generic {
+            message: format!("the download client did not build: {error}")
+        })
+}
+
+/// Send one ranged or plain download request.
+///
+/// A 416 restarts the file from zero, at most [`RANGE_RESTART_LIMIT`]
+/// times; a server that keeps refusing ends the attempt instead of
+/// spinning forever.
+///
+/// # Errors
+///
+/// Returns an error when the connection fails or the restarts run out.
+async fn send_download(
+    client: &reqwest::Client,
+    url: &str,
+    part_path: &std::path::Path,
+    resume_from: &mut u64
+) -> AppResult<reqwest::Response> {
+    for attempt in 0..=RANGE_RESTART_LIMIT {
+        let mut req = client.get(url);
+        if *resume_from > 0 {
+            req = req.header("Range", format!("bytes={resume_from}-"));
+        }
+        let candidate = req.send().await?;
+        if candidate.status().as_u16() != 416 {
+            return Ok(candidate);
+        }
+        tokio::fs::remove_file(part_path).await.ok();
+        *resume_from = 0;
+        if attempt == RANGE_RESTART_LIMIT {
+            return Ok(candidate);
+        }
+    }
+    unreachable!("the restart loop always breaks")
 }
 
 /// The model ids to act on: the ones named, or every configured id.
@@ -44,36 +137,55 @@ fn target_ids(config: &Config, ids: &[String]) -> AppResult<Vec<String>> {
     Ok(resolved)
 }
 
+/// The most times one download attempt tries the connection before the
+/// attempt fails: a server that never accepts gives up after a bounded
+/// wait instead of retrying forever.
+const FETCH_ATTEMPTS: u8 = 3;
+
+/// Download one file, retrying a failed connection up to
+/// [`FETCH_ATTEMPTS`] times with an increasing pause between tries.
+///
+/// # Errors
+///
+/// Returns an error only when the directory cannot be created.
+async fn fetch_with_retry(task: &FetchTask) -> AppResult<FetchOutcome> {
+    let mut pause = 1_u64;
+    for attempt in 0..FETCH_ATTEMPTS {
+        match fetch_one(task).await {
+            Ok(outcome) => return Ok(outcome),
+            Err(error) if attempt + 1 < FETCH_ATTEMPTS => {
+                warn(&format!(
+                    "  download attempt {} of {FETCH_ATTEMPTS} failed: {error}",
+                    attempt + 1
+                ));
+                tokio::time::sleep(Duration::from_secs(pause)).await;
+                pause *= 2;
+            }
+            Err(error) => return Err(error)
+        }
+    }
+    unreachable!("the attempt loop always answers")
+}
+
 /// Check NPU models against manifest.
 ///
 /// # Errors
 ///
 /// Returns an error when the operation fails.
-pub async fn check_npu_models(config: &Config, ids: &[String]) -> AppResult<()> {
-    let colors = scheme();
+pub async fn check_npu_models(config: &Config, ids: &[String]) -> AppResult<CheckReport> {
     let target_ids = target_ids(config, ids)?;
-    let npu_dir = npu_dir();
+    let dir = npu_dir();
     let results = checked_on_disk(config, &target_ids).await?;
-    println!("Files under {}", npu_dir.display());
-    let bad: Vec<_> = results
+    let incomplete: Vec<String> = results
         .iter()
-        .filter(|r| r.missing > 0 || r.wrong > 0)
+        .filter(|result| result.missing > 0 || result.wrong > 0)
+        .map(|result| result.id.clone())
         .collect();
-    print_model_check_results(&results, colors, 0);
-    if !bad.is_empty() {
-        let names: Vec<_> = bad.iter().map(|r| r.id.clone()).collect();
-        println!();
-        println!(
-            "Not on disk as the image demands: {}. Run: `xenon model npu fetch`",
-            names.join(", ")
-        );
-        return Err(AppError::Generic {
-            message: "NPU models incomplete".to_string()
-        });
-    }
-    println!();
-    println!("Every named model is here at the size and checksum the image expects.");
-    Ok(())
+    Ok(CheckReport {
+        dir,
+        results,
+        incomplete
+    })
 }
 
 /// Fetch missing/incorrect NPU model files.
@@ -81,46 +193,58 @@ pub async fn check_npu_models(config: &Config, ids: &[String]) -> AppResult<()> 
 /// # Errors
 ///
 /// Returns an error when the operation fails.
-pub async fn fetch_npu_models(config: &Config, ids: &[String]) -> AppResult<()> {
+pub async fn fetch_npu_models(config: &Config, ids: &[String]) -> AppResult<FetchReport> {
     let target_ids = target_ids(config, ids)?;
     let manifest = load_manifest(config).await?;
-    let npu_dir = npu_dir();
-    let tasks = manifest.files_to_fetch(&target_ids, &npu_dir);
+    let dir = npu_dir();
+    let tasks = manifest.files_to_fetch(&target_ids, &dir);
+    let total = tasks.len();
     if tasks.is_empty() {
-        return Ok(());
+        return Ok(FetchReport {
+            check: check_npu_models(config, &target_ids).await?,
+            dir,
+            total,
+            downloaded: Vec::new(),
+            failed_first: Vec::new(),
+            retried: 0
+        });
     }
-    println!(
-        "\nFetching {} file(s) into {} ...",
-        tasks.len(),
-        npu_dir.display()
-    );
-    let mut failed: Vec<&crate::registry::npu::FetchTask> = Vec::new();
-    for (index, task) in tasks.iter().enumerate() {
-        println!(
-            "  {done}/{total} {model}/{path}",
-            done = index + 1,
-            total = tasks.len(),
-            model = task.model_id,
-            path = task.path
-        );
-        if !fetch_one(task).await? {
-            failed.push(task);
+    let mut downloaded = Vec::new();
+    let mut failed_first = Vec::new();
+    let mut failed_tasks = Vec::new();
+    for task in &tasks {
+        match fetch_with_retry(task).await? {
+            FetchOutcome::Downloaded {
+                model,
+                path
+            } => downloaded.push((model, path)),
+            FetchOutcome::Failed(note) => {
+                failed_first.push(note);
+                failed_tasks.push(task);
+            }
         }
     }
-    if !failed.is_empty() {
-        println!();
-        warn(&format!(
-            "{} of {} files came back wrong — trying again",
-            failed.len(),
-            tasks.len()
-        ));
-        for task in failed {
-            fetch_one(task).await?;
+    let retried = failed_tasks.len();
+    if retried > 0 {
+        for task in failed_tasks {
+            if let FetchOutcome::Downloaded {
+                model,
+                path
+            } = fetch_one(task).await?
+            {
+                downloaded.push((model, path));
+            }
         }
     }
-    println!();
-    check_npu_models(config, &target_ids).await?;
-    Ok(())
+    let check = check_npu_models(config, &target_ids).await?;
+    Ok(FetchReport {
+        check,
+        dir,
+        total,
+        downloaded,
+        failed_first,
+        retried
+    })
 }
 
 /// Download one file and check it.
@@ -131,40 +255,33 @@ pub async fn fetch_npu_models(config: &Config, ids: &[String]) -> AppResult<()> 
 ///
 /// # Returns
 ///
-/// `Ok(true)` when the file arrived whole and matches its checksum.
+/// [`FetchOutcome::Downloaded`] when the file arrived whole and matches its
+/// checksum, [`FetchOutcome::Failed`] with the reason otherwise.
 ///
 /// # Errors
 ///
 /// Returns an error when the download fails.
-async fn fetch_one(task: &crate::registry::npu::FetchTask) -> AppResult<bool> {
+async fn fetch_one(task: &FetchTask) -> AppResult<FetchOutcome> {
     if let Some(parent) = task.dest.parent() {
         tokio::fs::create_dir_all(parent).await?;
     }
     let url = resolve_url(&task.repo, &task.revision, &task.path);
     let part_path = task.dest.with_extension("part");
-    let client = reqwest::Client::builder().build()?;
+    let client = download_client()?;
     let mut resume_from = part_path.metadata().map_or(0_u64, |meta| meta.len());
     if resume_from >= task.size {
         tokio::fs::remove_file(&part_path).await.ok();
         resume_from = 0;
     }
-    let mut response = loop {
-        let mut req = client.get(&url);
-        if resume_from > 0 {
-            req = req.header("Range", format!("bytes={resume_from}-"));
-        }
-        let candidate = req.send().await?;
-        if candidate.status().as_u16() == 416 {
-            tokio::fs::remove_file(&part_path).await.ok();
-            resume_from = 0;
-            continue;
-        }
-        break candidate;
-    };
+    let mut response = send_download(&client, &url, &part_path, &mut resume_from).await?;
     let status = response.status();
     if !status.is_success() && status.as_u16() != 206 {
-        eprintln!("  failed {}/{}: HTTP {}", task.model_id, task.path, status);
-        return Ok(false);
+        return Ok(FetchOutcome::Failed(format!(
+            "  failed {model}/{path}: HTTP {status}",
+            model = task.model_id,
+            path = task.path,
+            status = status
+        )));
     }
     let mut options = tokio::fs::OpenOptions::new();
     options.create(true).write(true);
@@ -188,15 +305,14 @@ async fn fetch_one(task: &crate::registry::npu::FetchTask) -> AppResult<bool> {
     file.flush().await?;
     let meta = tokio::fs::metadata(&part_path).await?;
     if meta.len() != task.size {
-        eprintln!(
-            "  wrong size {}/{}: {} of {}",
-            task.model_id,
-            task.path,
-            meta.len(),
-            task.size
-        );
         tokio::fs::remove_file(&part_path).await.ok();
-        return Ok(false);
+        return Ok(FetchOutcome::Failed(format!(
+            "  wrong size {model}/{path}: {got} of {expected}",
+            model = task.model_id,
+            path = task.path,
+            got = meta.len(),
+            expected = task.size
+        )));
     }
     let part_for_sha = part_path.clone();
     let actual_sha = tokio::task::spawn_blocking(move || verify_file_sha256(&part_for_sha))
@@ -205,17 +321,25 @@ async fn fetch_one(task: &crate::registry::npu::FetchTask) -> AppResult<bool> {
             message: "the checksum read was interrupted".to_string()
         })??;
     if actual_sha != task.sha256 {
-        eprintln!("  wrong checksum {}/{}", task.model_id, task.path);
         tokio::fs::remove_file(&part_path).await.ok();
-        return Ok(false);
+        return Ok(FetchOutcome::Failed(format!(
+            "  wrong checksum {}/{}",
+            task.model_id, task.path
+        )));
     }
     tokio::fs::rename(&part_path, &task.dest).await?;
-    println!("  downloaded and verified: {}/{}", task.model_id, task.path);
-    Ok(true)
+    Ok(FetchOutcome::Downloaded {
+        model: task.model_id.clone(),
+        path:  task.path.clone()
+    })
 }
 
 #[cfg(test)]
 mod tests {
+    use std::{fs::File, io::Write};
+
+    use tempfile::TempDir;
+
     use super::*;
 
     #[test]
@@ -228,9 +352,6 @@ mod tests {
 
     #[test]
     fn test_verify_file_sha256() {
-        use std::{fs::File, io::Write};
-
-        use tempfile::TempDir;
         let dir = TempDir::new().unwrap();
         let file = dir.path().join("test.txt");
         let mut f = File::create(&file).unwrap();

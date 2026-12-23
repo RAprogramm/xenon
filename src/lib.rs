@@ -1,4 +1,5 @@
 // SPDX-FileCopyrightText: 2026 RAprogramm <andrey.rozanov.vl@gmail.com>
+//
 // SPDX-License-Identifier: MIT
 
 //! Xenon — unified management for the Halogen Flash server and models.
@@ -34,7 +35,9 @@ pub mod server;
 pub mod setup;
 pub mod size;
 pub mod system;
+pub mod term;
 pub mod testing;
 pub mod time;
+#[cfg(feature = "voice")]
 pub mod voice;
 pub mod weights;

@@ -1,4 +1,5 @@
 // SPDX-FileCopyrightText: 2026 RAprogramm <andrey.rozanov.vl@gmail.com>
+//
 // SPDX-License-Identifier: MIT
 
 //! Unified config field handling — each field group provides static methods.
@@ -431,7 +432,9 @@ pub fn answer_change_warning(key: &str, previous: Option<&str>, value: &str) -> 
 }
 
 /// Keys that belong to xenon itself and never reach the container.
-const XENON_ONLY_KEYS: [&str; 12] = [
+const XENON_ONLY_KEYS: [&str; 14] = [
+    "HALOGEN_API_KEY",
+    "HALOGEN_API_KEY_FILE",
     "HALOGEN_AUTOLOAD_MODEL",
     "HALOGEN_EXTRA_ENV",
     "HALOGEN_FLINT_IMAGE",

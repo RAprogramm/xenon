@@ -1,22 +1,23 @@
 // SPDX-FileCopyrightText: 2026 RAprogramm <andrey.rozanov.vl@gmail.com>
+//
 // SPDX-License-Identifier: MIT
 
 //! The status answer the CLI builds and prints.
 
 use super::query::{
     MetricsResponse, container_memory, container_status, query_health, query_metrics,
-    query_served_models, query_slots, search_status
+    query_npu_fleet, query_slot_state, search_status
 };
 use crate::{
-    config::{Config, images::image_version_local},
+    config::{Config, images::image_version_local, search::search_port_for},
     error::AppResult,
     http::client,
     podman::server_version,
-    registry::{model_dir, models::ModelKey, npu::model_size_bytes, upstream::engine_update},
-    server::{
-        last_used_model, metrics::record, resident_sidecars, running_model_key,
-        server_without_checkpoint
+    registry::{
+        model_dir, models::ModelKey, npu::model_size_bytes, running_added_model,
+        upstream::engine_update
     },
+    server::{last_used_model, metrics::record, running_model_key, server_without_checkpoint},
     weights::freshness_for
 };
 
@@ -68,9 +69,8 @@ pub struct StatusOutput {
     pub kv_cache_type:          Option<String>,
     pub kv_pool_positions:      Option<u64>,
     pub npu_sidecars:           Vec<String>,
-    /// The model ids the server serves beside the main model, resident and
-    /// loading-on-request alike.
-    pub served_models:          Vec<String>,
+    /// Every id the engine serves on the NPU, as `/health` names the fleet.
+    pub npu_fleet:              Vec<String>,
     pub weights_freshness:      Option<String>,
     pub update_hint:            Option<String>,
     pub search_status:          SearchStatus
@@ -79,12 +79,22 @@ pub struct StatusOutput {
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub enum SearchStatus {
     Running,
+    Unreachable,
     #[default]
     Stopped,
     NotSetup
 }
 
 impl StatusOutput {
+    /// Whether the server container runs at all.
+    ///
+    /// An empty status means the container was gone by the time its status was
+    /// read, which is a server that does not run.
+    #[must_use]
+    pub fn is_running(&self) -> bool {
+        !self.container_status.is_empty() && !self.container_status.starts_with("not running")
+    }
+
     /// The status of a server nothing runs on: no model, no counters.
     ///
     /// The callers that show a running server take this and fill in what
@@ -112,10 +122,10 @@ impl StatusOutput {
             kv_cache_type: None,
             kv_pool_positions: None,
             npu_sidecars: Vec::new(),
-            served_models: Vec::new(),
+            npu_fleet: Vec::new(),
             weights_freshness: None,
             update_hint: None,
-            search_status: search_status()
+            search_status: SearchStatus::default()
         }
     }
 
@@ -127,7 +137,7 @@ impl StatusOutput {
     /// no row of its own, only its sidecars.
     #[must_use]
     pub fn model_rows(&self) -> Vec<ModelRow> {
-        self.rows_for(crate::registry::running_added_model())
+        self.rows_for(running_added_model())
     }
 
     /// Build the rows from the served facts and the added model.
@@ -145,11 +155,6 @@ impl StatusOutput {
         let npu_only = self.container_status.contains("NPU-only");
         let memory = container_memory(key.container_name());
         if !npu_only {
-            let stop = if self.npu_sidecars.is_empty() {
-                "xenon start"
-            } else {
-                "xenon model npu serve"
-            };
             let (id, label, source) = match added {
                 Some((added_key, added_label, dir)) => {
                     (added_key, added_label, Some(dir.display().to_string()))
@@ -161,7 +166,7 @@ impl StatusOutput {
                 label,
                 state: ModelRowState::Ready,
                 memory_bytes: memory.engine.map(|kib| kib.saturating_mul(1024)),
-                stop_command: stop.to_string(),
+                stop_command: "xenon stop".to_string(),
                 source
             });
         }
@@ -171,11 +176,11 @@ impl StatusOutput {
                 label:        id.clone(),
                 state:        ModelRowState::Resident,
                 memory_bytes: model_size_bytes(id),
-                stop_command: format!("xenon model npu stop {id}"),
+                stop_command: "—".to_string(),
                 source:       None
             });
         }
-        for id in &self.served_models {
+        for id in &self.npu_fleet {
             if self.npu_sidecars.contains(id) {
                 continue;
             }
@@ -193,10 +198,17 @@ impl StatusOutput {
 }
 
 /// The status of a server that runs the NPU models alone.
-fn npu_only_status(key: ModelKey, status: &str, port: u16, sidecars: Vec<String>) -> StatusOutput {
+fn npu_only_status(
+    key: ModelKey,
+    status: &str,
+    port: u16,
+    fleet: Vec<String>,
+    sidecars: Vec<String>
+) -> StatusOutput {
     let mut output = StatusOutput::idle(port);
     output.model = Some(key);
     output.container_status = format!("NPU-only ({status})");
+    output.npu_fleet = fleet;
     output.npu_sidecars = sidecars;
     output
 }
@@ -210,46 +222,35 @@ async fn running_status(
     api_key: &str
 ) -> AppResult<StatusOutput> {
     let client = client()?;
-    let (health, metrics, context_used, sidecars, served) = tokio::join!(
+    let (health, metrics, slots, fleet) = tokio::join!(
         query_health(&client, port, api_key),
         query_metrics(&client, port, api_key),
-        query_slots(&client, port, api_key),
-        crate::server::resident_sidecars(config),
-        query_served_models(&client, port, api_key)
+        query_slot_state(&client, port, api_key),
+        query_npu_fleet(&client, port, api_key)
     );
     let health = health.unwrap_or_default();
     let metrics = metrics.unwrap_or_default();
-    let context_used = context_used.unwrap_or(None);
-    let sidecars = sidecars?;
-    let served = served_beside_main(served.unwrap_or_default(), health.served_model.as_deref());
+    let slots = slots.unwrap_or_default();
+    let (served, sidecars) = fleet.unwrap_or_default();
     let version = server_version(key.container_name());
     let mut output = StatusOutput::idle(port);
     output.model = Some(key);
     output.container_status = status;
     output.version = version;
     output.context = health.context;
-    output.context_used_positions = context_used;
+    output.context_used_positions = slots.context_used;
     output.vision = health.vision;
     output.slots = health.slots;
-    output.in_flight = health.in_flight;
+    output.in_flight = slots.processing;
     output.queued = health.queued;
     output.metrics = metrics;
     output.drafter = health.drafter;
     output.kv_cache_type = health.kv_cache_type;
     output.kv_pool_positions = health.kv_pool_positions;
     output.npu_sidecars = sidecars;
-    output.served_models = served;
+    output.npu_fleet = served;
     output.weights_freshness = freshness_for(config, key, &model_dir(key, config))?;
     Ok(output)
-}
-
-/// The served ids that are not the main model: the ones that get a row
-/// beside the main model.
-fn served_beside_main(served: Vec<String>, main: Option<&str>) -> Vec<String> {
-    served
-        .into_iter()
-        .filter(|id| main != Some(id.as_str()))
-        .collect()
 }
 
 /// The status of a machine where no model runs.
@@ -292,27 +293,38 @@ pub async fn server_status(config: &Config) -> AppResult<StatusOutput> {
         .halogen_image
         .as_deref()
         .and_then(|image| image_version_local(image).ok());
+    let search = search_status(search_port_for(port)).await;
     let Some(key) = running_model_key()? else {
-        return Ok(stopped_report(config, port, installed_version));
+        let mut output = stopped_report(config, port, installed_version);
+        output.search_status = search;
+        return Ok(output);
     };
     let container = key.container_name();
     let status = container_status(container)?;
     if status.is_empty() {
-        return Ok(stopped_report(config, port, installed_version));
+        let mut output = stopped_report(config, port, installed_version);
+        output.search_status = search;
+        return Ok(output);
     }
     if server_without_checkpoint(container) {
-        let sidecars = resident_sidecars(config).await?;
-        let mut output = if sidecars.is_empty() {
+        let client = client()?;
+        let (fleet, sidecars) = query_npu_fleet(&client, port, &api_key)
+            .await
+            .unwrap_or_default();
+        let mut output = if fleet.is_empty() && sidecars.is_empty() {
             bare_server_status(port, &status)
         } else {
-            npu_only_status(key, &status, port, sidecars)
+            npu_only_status(key, &status, port, fleet, sidecars)
         };
         output.version = installed_version;
         output.update_hint = image_update_hint(config);
+        output.search_status = search;
+        record(&output);
         return Ok(output);
     }
     let mut output = running_status(config, key, status, port, &api_key).await?;
     output.update_hint = image_update_hint(config);
+    output.search_status = search;
     record(&output);
     Ok(output)
 }
@@ -328,12 +340,13 @@ fn image_update_hint(config: &Config) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::testing::mock_server::MockServer;
+    use crate::{http::client, testing::mock_server::MockServer};
 
-    /// The ten ids the live server answers on `/v1/models`: the main model
-    /// and the nine it serves beside it.
-    const SERVED: [&str; 10] = [
-        "halogen-qwen4-35b-a3b",
+    /// The main model the engine answers with.
+    const MAIN: &str = "halogen-qwen4-35b-a3b";
+
+    /// The NPU fleet the engine serves, as `/health` names it.
+    const FLEET: [&str; 9] = [
         "decider-0.8b",
         "halogen-spotter-0.6b",
         "qwen3-asr-0.6b",
@@ -348,37 +361,29 @@ mod tests {
     /// The ids the engine holds in memory, as `/health` names them.
     const RESIDENT: [&str; 2] = ["halogen-spotter-0.6b", "qwen3-tts-0.6b-customvoice"];
 
-    /// The mock server answer: `/v1/models` lists the served ids, `/health`
-    /// names the main model and the resident ones.
+    /// The mock server answer: `/health` names the main model, the NPU fleet
+    /// it serves, and the resident part of it.
     fn served_answer(route: &str, _body: &[u8]) -> Vec<u8> {
-        let body = if route == "/v1/models" {
-            serde_json::json!({
-                "data": SERVED.iter().map(|id| serde_json::json!({ "id": id })).collect::<Vec<_>>()
-            })
-        } else {
-            serde_json::json!({
-                "model": SERVED[0],
-                "npu": { "loaded": RESIDENT }
-            })
-        };
+        let body = serde_json::json!({
+            "model": MAIN,
+            "npu": { "status": "ok", "models": FLEET, "loaded": RESIDENT }
+        });
+        let _ = route;
         serde_json::to_vec(&body).expect("the mock answer serializes")
     }
 
-    /// A running status built from the mock server answer: the served ids
-    /// and the resident split as the live queries read them.
+    /// A running status built from the mock server answer: the fleet and the
+    /// resident split as the live queries read them.
     async fn status_from_mock(port: u16) -> StatusOutput {
-        let client = crate::http::client().expect("the http client");
-        let health = query_health(&client, port, "")
+        let client = client().expect("the http client");
+        let (fleet, residents) = query_npu_fleet(&client, port, "")
             .await
-            .expect("the health answer");
-        let served = query_served_models(&client, port, "")
-            .await
-            .expect("the served list");
+            .expect("the fleet answer");
         let mut output = StatusOutput::idle(port);
         output.container_status = "Up 3 hours".to_string();
         output.model = Some(ModelKey::Qwen4_35B);
-        output.served_models = served_beside_main(served, health.served_model.as_deref());
-        output.npu_sidecars = RESIDENT.iter().map(|id| (*id).to_string()).collect();
+        output.npu_fleet = fleet;
+        output.npu_sidecars = residents;
         output
     }
 
@@ -393,7 +398,7 @@ mod tests {
         let server = MockServer::start(served_answer);
         let status = status_from_mock(server.port).await;
         let rows = status.rows_for(None);
-        assert_eq!(rows.len(), SERVED.len());
+        assert_eq!(rows.len(), FLEET.len() + 1);
         assert_eq!(
             rows.iter()
                 .filter(|row| row.state == ModelRowState::Ready)
@@ -414,7 +419,7 @@ mod tests {
             .iter()
             .filter(|row| row.state == ModelRowState::OnRequest)
             .collect::<Vec<_>>();
-        assert_eq!(on_request.len(), SERVED.len() - 1 - RESIDENT.len());
+        assert_eq!(on_request.len(), FLEET.len() - RESIDENT.len());
         assert!(
             !on_request
                 .iter()
@@ -423,6 +428,58 @@ mod tests {
         let main = rows.first().expect("the main model row");
         assert_eq!(main.id, ModelKey::Qwen4_35B.to_string());
         assert_eq!(main.state, ModelRowState::Ready);
+        assert_eq!(main.stop_command, "xenon stop");
+    }
+
+    #[test]
+    fn an_npu_only_status_keeps_the_whole_fleet() {
+        let mut status = StatusOutput::idle(8731);
+        status.model = Some(ModelKey::Qwen4_35B);
+        status.container_status = "NPU-only (Up 2 hours)".to_string();
+        status.npu_fleet = FLEET.iter().map(|id| (*id).to_string()).collect();
+        status.npu_sidecars = RESIDENT.iter().map(|id| (*id).to_string()).collect();
+        let rows = status.rows_for(None);
+        assert_eq!(rows.len(), FLEET.len());
+        assert!(
+            !rows
+                .iter()
+                .any(|row| row.id == ModelKey::Qwen4_35B.to_string())
+        );
+        let residents = rows
+            .iter()
+            .filter(|row| row.state == ModelRowState::Resident)
+            .count();
+        assert_eq!(residents, RESIDENT.len());
+        let on_request = rows
+            .iter()
+            .filter(|row| row.state == ModelRowState::OnRequest)
+            .count();
+        assert_eq!(on_request, FLEET.len() - RESIDENT.len());
+    }
+
+    #[test]
+    fn npu_rows_offer_no_config_rewriting_stop() {
+        let mut status = StatusOutput::idle(8731);
+        status.container_status = "Up 3 hours".to_string();
+        status.model = Some(ModelKey::Qwen4_35B);
+        status.npu_fleet = FLEET.iter().map(|id| (*id).to_string()).collect();
+        status.npu_sidecars = RESIDENT.iter().map(|id| (*id).to_string()).collect();
+        let rows = status.rows_for(None);
+        assert_eq!(
+            rows.first().expect("the main row").stop_command,
+            "xenon stop"
+        );
+        assert!(
+            rows.iter().skip(1).all(|row| row.stop_command == "—"),
+            "only the main model has a stop command"
+        );
+    }
+
+    #[test]
+    fn a_bare_server_carries_no_rows() {
+        let mut status = StatusOutput::idle(8731);
+        status.container_status = "running without a model (Up 1 minute)".to_string();
+        assert!(status.rows_for(None).is_empty());
     }
 
     #[tokio::test]

@@ -1,9 +1,10 @@
 // SPDX-FileCopyrightText: 2026 RAprogramm <andrey.rozanov.vl@gmail.com>
+//
 // SPDX-License-Identifier: MIT
 
 //! Reading the live server: health, slots, metrics and container state.
 
-use std::{collections::HashMap, process::Command};
+use std::collections::HashMap;
 
 use reqwest::Client;
 
@@ -11,7 +12,7 @@ use super::output::SearchStatus;
 use crate::{
     error::{AppError, AppResult},
     http::get,
-    podman::podman_stdout,
+    podman::{podman_output, podman_stdout},
     server::{SEARCH_CONTAINER, container_exists, container_running}
 };
 
@@ -28,12 +29,9 @@ pub fn container_status(name: &str) -> AppResult<String> {
 
 #[derive(Debug, Default)]
 pub struct HealthResponse {
-    /// The model id the server answers as, its main model.
-    pub served_model:      Option<String>,
     pub context:           Option<u64>,
     pub vision:            Option<bool>,
     pub slots:             Option<u32>,
-    pub in_flight:         Option<u32>,
     pub queued:            Option<u32>,
     pub drafter:           Option<String>,
     pub kv_cache_type:     Option<String>,
@@ -50,10 +48,6 @@ pub async fn query_health(client: &Client, port: u16, api_key: &str) -> AppResul
     }
     let json: serde_json::Value = response.json().await?;
     Ok(HealthResponse {
-        served_model:      json
-            .get("model")
-            .and_then(serde_json::Value::as_str)
-            .map(String::from),
         context:           json.get("context").and_then(serde_json::Value::as_u64),
         vision:            json
             .get("vision")
@@ -61,10 +55,6 @@ pub async fn query_health(client: &Client, port: u16, api_key: &str) -> AppResul
             .and_then(serde_json::Value::as_bool),
         slots:             json
             .get("slots")
-            .and_then(serde_json::Value::as_u64)
-            .and_then(|value| u32::try_from(value).ok()),
-        in_flight:         json
-            .get("in_flight")
             .and_then(serde_json::Value::as_u64)
             .and_then(|value| u32::try_from(value).ok()),
         queued:            json
@@ -85,46 +75,74 @@ pub async fn query_health(client: &Client, port: u16, api_key: &str) -> AppResul
     })
 }
 
-/// The model ids the server serves on `/v1/models`.
+/// The NPU fleet the engine serves, with the part resident right now.
 ///
-/// This is what the server answers at the moment of the call: the main
-/// model and every specialized model beside it, the ones the engine holds
-/// in memory and the ones that load on their first request alike.
+/// The engine's own report is the single source: `npu.models` names every
+/// model the NPU engine serves, `npu.loaded` names the ones resident now.
+///
+/// # Arguments
+///
+/// * `client` — the prepared HTTP client.
+/// * `port` — the port the server answers on.
+/// * `api_key` — the key the probe carries.
+///
+/// # Returns
+///
+/// The served ids and the resident ids, both possibly empty.
 ///
 /// # Errors
 ///
-/// Returns an error when the model list cannot be read.
-pub async fn query_served_models(
+/// Returns an error when the server answers with a failure.
+pub async fn query_npu_fleet(
     client: &Client,
     port: u16,
     api_key: &str
-) -> AppResult<Vec<String>> {
-    let url = format!("http://127.0.0.1:{port}/v1/models");
+) -> AppResult<(Vec<String>, Vec<String>)> {
+    let url = format!("http://127.0.0.1:{port}/health");
     let response = get(client, &url, api_key).await?;
     if !response.status().is_success() {
         return Err(AppError::NetworkError {
-            message: format!("Model list failed: {}", response.status())
+            message: format!("Health check failed: {}", response.status())
         });
     }
     let json: serde_json::Value = response.json().await?;
-    Ok(json
-        .get("data")
-        .and_then(serde_json::Value::as_array)
-        .map_or_default(|models| {
-            models
-                .iter()
-                .filter_map(|model| model.get("id").and_then(serde_json::Value::as_str))
-                .map(String::from)
-                .collect()
-        }))
+    let ids = |block: &serde_json::Value, field: &str| {
+        let Some(items) = block.get(field).and_then(serde_json::Value::as_array) else {
+            return Vec::new();
+        };
+        items
+            .iter()
+            .filter_map(serde_json::Value::as_str)
+            .map(String::from)
+            .collect::<Vec<String>>()
+    };
+    let empty = serde_json::Value::Null;
+    let npu = json.get("npu").unwrap_or(&empty);
+    Ok((ids(npu, "models"), ids(npu, "loaded")))
 }
 
-/// The largest context the engine's slots hold right now, in positions, or
-/// `None` when the engine reports no per-slot context.
+/// The context a slot fills and the slots actually processing a request.
 ///
-/// This is the live context a conversation occupies, distinct from the KV
-/// pool: the pool is the shared storage, the context is what a slot fills.
-pub async fn query_slots(client: &Client, port: u16, api_key: &str) -> AppResult<Option<u64>> {
+/// The engine's `/slots` is the authority for what is in use: `/health`'s
+/// `in_flight` also counts held slots that are not generating anything.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct SlotState {
+    pub context_used: Option<u64>,
+    pub processing:   Option<u32>
+}
+
+/// Read the live slot state from the engine.
+///
+/// # Arguments
+///
+/// * `client` — the prepared HTTP client.
+/// * `port` — the port the server answers on.
+/// * `api_key` — the key the probe carries.
+///
+/// # Errors
+///
+/// Returns an error when the engine answers with a failure.
+pub async fn query_slot_state(client: &Client, port: u16, api_key: &str) -> AppResult<SlotState> {
     let url = format!("http://127.0.0.1:{port}/slots");
     let response = get(client, &url, api_key).await?;
     if !response.status().is_success() {
@@ -133,13 +151,25 @@ pub async fn query_slots(client: &Client, port: u16, api_key: &str) -> AppResult
         });
     }
     let json: serde_json::Value = response.json().await?;
-    let busiest = json.as_array().and_then(|slots| {
-        slots
-            .iter()
-            .filter_map(|slot| slot.get("n_past").and_then(serde_json::Value::as_u64))
-            .max()
-    });
-    Ok(busiest)
+    let Some(slots) = json.as_array() else {
+        return Ok(SlotState::default());
+    };
+    let context_used = slots
+        .iter()
+        .filter_map(|slot| slot.get("n_past").and_then(serde_json::Value::as_u64))
+        .max();
+    let processing = slots
+        .iter()
+        .filter(|slot| {
+            slot.get("is_processing")
+                .and_then(serde_json::Value::as_bool)
+                .unwrap_or(false)
+        })
+        .count();
+    Ok(SlotState {
+        context_used,
+        processing: u32::try_from(processing).ok()
+    })
 }
 
 #[derive(Debug, Clone, Default)]
@@ -175,22 +205,13 @@ pub async fn query_metrics(
     let url = format!("http://127.0.0.1:{port}/metrics");
     let response = get(client, &url, api_key).await?;
     if !response.status().is_success() {
-        return Ok(MetricsResponse {
-            decode_tok_s:           None,
-            prompt_tok_s:           None,
-            prompt_tokens_total:    None,
-            generated_tokens_total: None,
-            decode_seconds_total:   None,
-            prompt_seconds_total:   None,
-            requests_total:         None,
-            busy_for_s:             None,
-            draft_tokens_total:     None,
-            draft_accepted_total:   None,
-            compact_total:          None,
-            kv_used_positions:      None
-        });
+        return Ok(MetricsResponse::default());
     }
     let text = response.text().await?;
+    Ok(parse_metrics_text(&text))
+}
+
+fn parse_metrics_text(text: &str) -> MetricsResponse {
     let mut metrics = HashMap::new();
     for line in text.lines() {
         if line.starts_with("llamacpp:") || line.starts_with("halogen:") {
@@ -235,7 +256,7 @@ pub async fn query_metrics(
             compact += value;
         }
     }
-    Ok(MetricsResponse {
+    MetricsResponse {
         decode_tok_s:           gt
             .zip(gs)
             .filter(|&(_, seconds)| seconds > 0.0)
@@ -254,17 +275,45 @@ pub async fn query_metrics(
         draft_accepted_total:   draft_accepted,
         compact_total:          found.then_some(compact),
         kv_used_positions:      kv_used
-    })
+    }
+}
+pub async fn search_status(search_port: u16) -> SearchStatus {
+    if !container_running(SEARCH_CONTAINER) {
+        return if container_exists(SEARCH_CONTAINER) {
+            SearchStatus::Stopped
+        } else {
+            SearchStatus::NotSetup
+        };
+    }
+    if search_answers(search_port) {
+        SearchStatus::Running
+    } else {
+        SearchStatus::Unreachable
+    }
 }
 
-pub fn search_status() -> SearchStatus {
-    if container_running(SEARCH_CONTAINER) {
-        SearchStatus::Running
-    } else if container_exists(SEARCH_CONTAINER) {
-        SearchStatus::Stopped
-    } else {
-        SearchStatus::NotSetup
-    }
+/// The arguments of the health probe inside the search service's namespace.
+///
+/// The service shares the engine's network namespace and binds `127.0.0.1`
+/// there, so a probe from the host cannot reach it even when it is healthy.
+fn search_probe_args(search_port: u16) -> Vec<String> {
+    let script = format!(
+        "import urllib.request; urllib.request.urlopen('http://127.0.0.1:{search_port}/healthz', timeout=2).read()"
+    );
+    vec![
+        "exec".to_string(),
+        SEARCH_CONTAINER.to_string(),
+        "python3".to_string(),
+        "-c".to_string(),
+        script,
+    ]
+}
+
+/// Whether the search service answers `/healthz` in its own namespace.
+fn search_answers(search_port: u16) -> bool {
+    let args = search_probe_args(search_port);
+    let refs: Vec<&str> = args.iter().map(String::as_str).collect();
+    podman_output(&refs).is_ok_and(|output| output.status.success())
 }
 /// The memory the engine and the NPU service take, in kibibytes.
 #[derive(Debug, Default, PartialEq, Eq)]
@@ -275,10 +324,7 @@ pub struct ServiceMemory {
 
 /// The memory each service of a container takes right now.
 pub fn container_memory(container: &str) -> ServiceMemory {
-    let Ok(output) = Command::new("podman")
-        .args(["top", container, "-o", "rss,comm"])
-        .output()
-    else {
+    let Ok(output) = podman_output(&["top", container, "-o", "rss,comm"]) else {
         return ServiceMemory::default();
     };
     if !output.status.success() {
@@ -312,6 +358,43 @@ mod tests {
     use super::*;
 
     #[test]
+    fn the_search_probe_runs_inside_the_service_namespace() {
+        let args = search_probe_args(8732);
+        assert_eq!(args[0], "exec");
+        assert_eq!(args[1], SEARCH_CONTAINER);
+        assert_eq!(args[2], "python3");
+        assert!(args[4].contains("127.0.0.1:8732/healthz"));
+    }
+
+    #[test]
+    fn parse_metrics_text_handles_empty_and_broken_lines() {
+        let parsed = parse_metrics_text("");
+        assert!(parsed.decode_tok_s.is_none());
+        assert!(parsed.kv_used_positions.is_none());
+        let parsed = parse_metrics_text(
+            "garbage
+llamacpp:kv_cache_tokens not-a-number
+halogen:requests_total 7
+"
+        );
+        assert_eq!(parsed.requests_total, Some(7));
+        assert!(parsed.kv_used_positions.is_none());
+    }
+
+    #[test]
+    fn parse_metrics_text_ignores_zero_seconds_and_nan() {
+        let parsed = parse_metrics_text(
+            "llamacpp:tokens_predicted_total 10
+llamacpp:tokens_predicted_seconds_total 0
+llamacpp:prompt_tokens_total 5
+llamacpp:prompt_seconds_total NaN
+"
+        );
+        assert!(parsed.decode_tok_s.is_none());
+        assert!(parsed.prompt_tok_s.is_none());
+    }
+
+    #[test]
     fn the_top_lines_split_into_engine_and_npu() {
         let memory = parse_container_top(
             "32998364 flash_serve-qwe\n16606956 halogen-npu\n490348 python3\n"
@@ -325,5 +408,12 @@ mod tests {
         let memory = parse_container_top("32998364 flash_serve-qwe\n");
         assert_eq!(memory.engine, Some(32_998_364));
         assert_eq!(memory.npu, None);
+    }
+    #[test]
+    fn parse_container_top_ignores_broken_lines() {
+        let memory =
+            parse_container_top("not-a-number flash_serve-qwe\n123\n\n999 halogen-npu --flag\n");
+        assert_eq!(memory.engine, None);
+        assert_eq!(memory.npu, Some(999));
     }
 }
