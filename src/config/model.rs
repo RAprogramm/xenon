@@ -271,6 +271,10 @@ impl Config {
 
     /// Load config from file with environment variable precedence.
     ///
+    /// The strict entry: an unknown key fails the load. The machine-level
+    /// file loads through [`Config::load_ignoring_unknown_keys`] instead —
+    /// a key this build cannot use warns and is skipped.
+    ///
     /// # Errors
     ///
     /// Returns an error when the operation fails.

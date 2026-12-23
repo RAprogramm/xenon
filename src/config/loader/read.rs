@@ -12,6 +12,10 @@ use crate::{config::Config, error::AppResult};
 /// Load config.env as pure data — never evaluated, never expanded.
 /// Environment variables take precedence over file values.
 ///
+/// This is the strict entry: an unknown key fails the whole load. Production
+/// reads of the machine-level file use the tolerant loader instead; the strict
+/// one answers when an invalid file must be refused rather than warned about.
+///
 /// # Errors
 ///
 /// Returns an error when the operation fails.

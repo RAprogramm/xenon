@@ -700,7 +700,7 @@ fn pcm_of(chunk: &[u8]) -> Vec<i16> {
 ///
 /// Returns an error when the file cannot be read or written.
 fn persist_voice(path: &std::path::Path, voice: &str) -> AppResult<()> {
-    let mut config = Config::load(path)?;
+    let mut config = Config::load_ignoring_unknown_keys(path)?;
     if !try_set_all(&mut config, "VOICE", voice, &path.display().to_string())? {
         return Err(AppError::Generic {
             message: format!("VOICE names no setting: {voice}")
@@ -1055,6 +1055,17 @@ mod tests {
         assert!(scratch.is_dir(), "the session makes its folder");
         drop(session);
         assert!(!scratch.exists(), "the folder goes with the session");
+    }
+
+    #[test]
+    fn a_voice_switch_tolerates_an_unknown_key_in_the_file() {
+        let dir = tempfile::tempdir().expect("the dir");
+        let file = dir.path().join("config.env");
+        std::fs::write(&file, "VOICE=serena\nUNKNOWN_KEY=42\n").expect("the seed file");
+        super::persist_voice(&file, "aiden").expect("the switch saves");
+        let after = std::fs::read_to_string(&file).expect("the read back");
+        assert!(after.contains("VOICE=aiden"), "{after}");
+        assert!(after.contains("UNKNOWN_KEY=42"), "{after}");
     }
 
     #[tokio::test]

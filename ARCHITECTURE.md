@@ -143,8 +143,11 @@ wait for endpoint) or attached flow (`ModelRegistry::from_key`,
 - Config: `config.env` (data, never evaluated) at `~/.config/xenon/`
   (`XENON_CONFIG` overrides the path), with environment taking
   precedence; serve presets are TOML (`preset.rs`) and apply on the
-  next start. `config set` rewrites one key atomically. Runtime
-  machine state lives separately in `state.env`.
+   next start. `config set` rewrites one key atomically. Runtime
+   machine state lives separately in `state.env`. Reads of the
+   machine-level file are tolerant: an unknown key warns and is
+   skipped; the strict loader that refuses one exists for callers
+   that must reject an invalid file outright.
 - Registry: upstream (GHCR tags, HF weights, NPU manifests) is read
   live with a ≤24 h cache and an embedded build-time snapshot
   fallback; merged into `ModelRegistry` definitions.
