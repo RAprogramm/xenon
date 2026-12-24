@@ -118,9 +118,8 @@ async fn start_stock(config: &Config, target: ModelKey, options: &UseOptions) ->
         let started = run_model(
             config,
             RunOptions {
-                model:   target,
-                log:     options.engine.log,
-                lowvram: options.engine.lowvram
+                model:  target,
+                engine: options.engine
             }
         )
         .await;

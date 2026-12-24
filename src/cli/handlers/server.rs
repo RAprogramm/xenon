@@ -8,7 +8,7 @@ use std::io::{IsTerminal, Write, stdout};
 
 use crate::{
     cli::{
-        args::{ModelsCmd, StatusArgs, server::EngineArgs},
+        args::{ModelsCmd, StatusArgs, server::EngineKnobs},
         handlers::{machine::print_machine_flat, models::run, status_view::print_cli},
         output::{hint, info, scheme, warn},
         report::{print_error_json, print_json, print_warnings}
@@ -124,7 +124,7 @@ pub async fn start(config: &Config) -> AppResult<()> {
                 model:  Some(key.to_string()),
                 force:  false,
                 detach: false,
-                engine: EngineArgs::default()
+                engine: EngineKnobs::default()
             },
             scheme()
         )

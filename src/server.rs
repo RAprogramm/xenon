@@ -38,7 +38,7 @@ pub(crate) use search::spawn_search_when_up;
 pub use state::{last_used_model, last_used_name, set_last_used_model, set_last_used_name};
 pub use status::{StatusOutput, server_status};
 pub use stop::{stop_all_model_containers, stop_server};
-pub use use_cmd::{EngineOptions, UseOptions, use_model};
+pub use use_cmd::{UseOptions, use_model};
 
 use crate::podman::{model_stop_name, stop_search_service};
 pub use crate::{

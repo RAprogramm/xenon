@@ -7,7 +7,7 @@
 use clap::{Subcommand, ValueEnum};
 
 use crate::{
-    cli::args::server::{EngineArgs, NpuCommand},
+    cli::args::server::{EngineKnobs, NpuCommand},
     registry::models::ModelKey
 };
 
@@ -95,7 +95,7 @@ pub enum ModelsCmd {
 
         /// The options of this start.
         #[command(flatten)]
-        engine: EngineArgs
+        engine: EngineKnobs
     },
 
     /// Restart the running or last used model.

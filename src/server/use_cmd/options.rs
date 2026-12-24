@@ -4,14 +4,7 @@
 
 //! The options the use command carries.
 
-/// The engine options a model start carries.
-#[derive(Debug, Clone, Copy, Default)]
-pub struct EngineOptions {
-    /// Save the engine output to a log file.
-    pub log:     bool,
-    /// Force the 8-bit KV cache for this start.
-    pub lowvram: bool
-}
+use crate::cli::args::server::EngineKnobs;
 
 /// Options for use command.
 #[derive(Debug, Clone, Default)]
@@ -20,7 +13,7 @@ pub struct UseOptions {
     pub model:  Option<String>,
     pub force:  bool,
     pub detach: bool,
-    pub engine: EngineOptions
+    pub engine: EngineKnobs
 }
 
 #[cfg(test)]

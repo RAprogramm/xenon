@@ -30,7 +30,7 @@ pub async fn switch_model(
     model: Option<String>,
     force: bool,
     detach: bool,
-    engine: crate::server::EngineOptions
+    engine: crate::cli::args::server::EngineKnobs
 ) -> AppResult<()> {
     use_model(
         config,

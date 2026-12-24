@@ -9,5 +9,5 @@ mod options;
 mod selection;
 mod switch;
 
-pub use options::{EngineOptions, UseOptions};
+pub use options::UseOptions;
 pub use switch::use_model;

@@ -14,7 +14,7 @@ use clap::{
     builder::styling::{AnsiColor, Effects, Styles}
 };
 pub use models::{GroupBy, ModelFilter, ModelsCmd, SortBy};
-pub use server::{AutostartAction, EngineArgs, NpuCommand, StatusArgs};
+pub use server::{AutostartAction, EngineKnobs, NpuCommand, StatusArgs};
 pub use shells::{CompletionsAction, ShellKind};
 pub use tools::{DevCmd, HooksAction, IntegrationsCmd, OpencodeAction, SearchCommand};
 

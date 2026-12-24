@@ -6,9 +6,8 @@
 
 use std::{env::current_exe, path::Path};
 
-use super::options::EngineOptions;
 use crate::{
-    cli::output::info,
+    cli::{args::server::EngineKnobs, output::info},
     error::{AppError, AppResult},
     http::first_model_id,
     server::{
@@ -36,7 +35,7 @@ use crate::{
 /// Returns an error when the process cannot be started.
 pub fn spawn_start(
     target: &str,
-    engine: EngineOptions,
+    engine: EngineKnobs,
     log_file: &Path
 ) -> AppResult<std::process::Child> {
     let log_file_out = std::fs::File::create(log_file)?;

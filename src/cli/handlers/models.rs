@@ -60,19 +60,7 @@ pub async fn run(config: &Config, cmd: ModelsCmd, colors: &ColorScheme) -> AppRe
             force,
             detach,
             engine
-        } => {
-            switch_model(
-                config,
-                model,
-                force,
-                detach,
-                crate::server::EngineOptions {
-                    log:     engine.log,
-                    lowvram: engine.lowvram
-                }
-            )
-            .await
-        }
+        } => switch_model(config, model, force, detach, engine).await,
         ModelsCmd::Restart => restart(config).await,
         ModelsCmd::Npu(npu_cmd) => execute_npu(config, npu_cmd).await,
         ModelsCmd::Status => show_status(config).await,
@@ -143,7 +131,7 @@ pub async fn restart(config: &Config) -> AppResult<()> {
         Some(target.to_string()),
         true,
         false,
-        crate::server::EngineOptions::default()
+        crate::cli::args::server::EngineKnobs::default()
     )
     .await
 }

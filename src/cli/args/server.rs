@@ -22,9 +22,10 @@ pub struct StatusArgs {
     pub json: bool
 }
 
-/// The options of a start.
+/// The knobs of one engine start: where the output goes and how the KV
+/// cache runs.
 #[derive(Args, Debug, Clone, Copy, Default)]
-pub struct EngineArgs {
+pub struct EngineKnobs {
     /// Detach the Halogen Flash output from the terminal; the log file is
     /// written either way.
     #[arg(long)]

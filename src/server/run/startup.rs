@@ -15,7 +15,7 @@ use launch::{prepare_container, run_prepared_container, run_registry_model};
 
 use super::connection::print_connection_info;
 use crate::{
-    cli::output::info,
+    cli::{args::server::EngineKnobs, output::info},
     config::Config,
     error::{AppError, AppResult},
     podman::pull_image_if_missing,
@@ -36,17 +36,15 @@ use crate::{
 /// Options for running a model.
 #[derive(Debug, Clone)]
 pub struct RunOptions {
-    pub model:   ModelKey,
-    pub log:     bool,
-    pub lowvram: bool
+    pub model:  ModelKey,
+    pub engine: EngineKnobs
 }
 
 impl Default for RunOptions {
     fn default() -> Self {
         Self {
-            model:   ModelKey::Qwen,
-            log:     false,
-            lowvram: false
+            model:  ModelKey::Qwen,
+            engine: EngineKnobs::default()
         }
     }
 }
@@ -157,7 +155,7 @@ pub async fn run_model(config: &Config, options: RunOptions) -> AppResult<()> {
     }
     let kv8_on = config.resolved_bool("HALOGEN_KV8", "HALOGEN_KV8", false)
         || selected_checkpoint(config) == CHECKPOINT_FILE_HT43
-        || options.lowvram;
+        || options.engine.lowvram;
     let vision = config.resolved_bool("HALOGEN_VISION_TOWER", "HALOGEN_VISION_TOWER", false);
     let checkpoint = selected_checkpoint(config);
     let download_gib = quant_download_gib(&checkpoint);
@@ -198,7 +196,7 @@ pub async fn run_model(config: &Config, options: RunOptions) -> AppResult<()> {
     );
     info(&format!("The log is in {}", log_file.display()));
     let search_handle = spawn_search_when_up(config, &spec.name);
-    if let Err(error) = run_prepared_container(config, &spec, options.log).await {
+    if let Err(error) = run_prepared_container(config, &spec, options.engine.log).await {
         search_handle.abort();
         search_down();
         return Err(error);
@@ -242,7 +240,7 @@ mod tests {
     fn test_run_options_default() {
         let opts = RunOptions::default();
         assert_eq!(opts.model, ModelKey::Qwen);
-        assert!(!opts.log);
-        assert!(!opts.lowvram);
+        assert!(!opts.engine.log);
+        assert!(!opts.engine.lowvram);
     }
 }
