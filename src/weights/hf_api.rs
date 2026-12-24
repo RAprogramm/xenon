@@ -15,7 +15,7 @@ use std::time::Duration;
 use serde::{Deserialize, Serialize};
 use ureq::Agent;
 
-use crate::{error::AppResult, weights::HF_TREE_API};
+use crate::{error::AppResult, weights::HF_REPO_ID};
 
 /// How long one catalog request may take.
 const CATALOG_TIMEOUT: Duration = Duration::from_secs(30);
@@ -53,10 +53,7 @@ impl HfApi {
     /// Build the client for the weights repository.
     #[must_use]
     pub fn new() -> Self {
-        Self {
-            agent:        Self::agent(),
-            tree_api_url: HF_TREE_API.to_string()
-        }
+        Self::with_repo(HF_REPO_ID)
     }
 
     /// Build the client for another repository.

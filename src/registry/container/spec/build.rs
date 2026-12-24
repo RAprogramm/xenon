@@ -112,24 +112,22 @@ impl ContainerSpec {
 
     /// Assemble the specification every container run shares.
     ///
-    /// # Errors
-    ///
-    /// Returns an error when the configuration lacks the image.
+    /// The engine defaults and the fixed parts of the run are set here; the
+    /// callers supply the name, the image, the publish args, the
+    /// environment, the volumes, the secrets, and the devices.
     fn assemble(
-        config: &Config,
-        gpu: GpuArgs,
+        name: String,
+        image: String,
         publish: PublishArgs,
-        mut env: Vec<(String, String)>,
-        mut volumes: Vec<VolumeSpec>,
-        devices: Vec<String>,
-        detach: bool
-    ) -> AppResult<Self> {
-        let mut secrets = Vec::new();
-        Self::apply_api_key_delivery(config, &mut env, &mut volumes, &mut secrets)?;
-        Ok(Self {
-            name: MAIN_CONTAINER.to_string(),
-            image: config.configured_image()?,
-            gpu_args: gpu,
+        env: Vec<(String, String)>,
+        volumes: Vec<VolumeSpec>,
+        secrets: Vec<SecretMount>,
+        devices: Vec<String>
+    ) -> Self {
+        Self {
+            name,
+            image,
+            gpu_args: GpuArgs::engine_defaults(),
             publish_args: publish,
             env,
             volumes,
@@ -137,10 +135,10 @@ impl ContainerSpec {
             secrets,
             extra_args: Vec::new(),
             rm: true,
-            detach,
+            detach: false,
             log_driver: None,
             log_path: None
-        })
+        }
     }
 
     /// Build the specification of the main model.
@@ -167,7 +165,6 @@ impl ContainerSpec {
         npu_device: Option<&str>
     ) -> AppResult<Self> {
         let publish = PublishArgs::from_config(config)?;
-        let gpu = GpuArgs::engine_defaults();
         let models_dir = config.configured_models_dir()?;
         let mut env = main_model_env(config, kv8);
         let (devices, npu_dir) = npu_side(&mut env, npu_models, npu_device, config);
@@ -176,7 +173,17 @@ impl ContainerSpec {
         push_mounts(&mut volumes, models_dir, false, npu_dir.as_deref());
         push_host_path_mounts(config, &mut env, &mut volumes);
         Self::check_kv8_composable_conflict(&env, kv8)?;
-        Self::assemble(config, gpu, publish, env, volumes, devices, false)
+        let mut secrets = Vec::new();
+        Self::apply_api_key_delivery(config, &mut env, &mut volumes, &mut secrets)?;
+        Ok(Self::assemble(
+            MAIN_CONTAINER.to_string(),
+            config.configured_image()?,
+            publish,
+            env,
+            volumes,
+            secrets,
+            devices
+        ))
     }
 
     /// Build the specification of a registry model.
@@ -197,7 +204,6 @@ impl ContainerSpec {
     pub fn for_registry_model(key: ModelKey, config: &Config) -> AppResult<Self> {
         let registry = crate::registry::models::ModelRegistry::from_key(key);
         let publish = PublishArgs::from_config(config)?;
-        let gpu = GpuArgs::engine_defaults();
         let model_dir = model_dir(key, config);
         if !model_dir.exists() && !registry.create_dir {
             return Err(AppError::WeightsDirMissing {
@@ -240,21 +246,15 @@ impl ContainerSpec {
         );
         let mut secrets = Vec::new();
         Self::apply_api_key_delivery(config, &mut env, &mut volumes, &mut secrets)?;
-        Ok(Self {
-            name: registry.container,
+        Ok(Self::assemble(
+            registry.container,
             image,
-            gpu_args: gpu,
-            publish_args: publish,
+            publish,
             env,
             volumes,
-            devices,
             secrets,
-            extra_args: Vec::new(),
-            rm: true,
-            detach: false,
-            log_driver: None,
-            log_path: None
-        })
+            devices
+        ))
     }
 
     /// Build the specification of an added model.
@@ -282,7 +282,6 @@ impl ContainerSpec {
         config: &Config
     ) -> AppResult<Self> {
         let publish = PublishArgs::from_config(config)?;
-        let gpu = GpuArgs::engine_defaults();
         let model_dir = entry.dir(config);
         if !model_dir.exists() {
             return Err(AppError::WeightsDirMissing {
@@ -307,21 +306,15 @@ impl ContainerSpec {
             Self::assemble_model_env_and_mounts(&mut env, &mut volumes, model_dir, false, config);
         let mut secrets = Vec::new();
         Self::apply_api_key_delivery(config, &mut env, &mut volumes, &mut secrets)?;
-        Ok(Self {
-            name: MAIN_CONTAINER.to_string(),
+        Ok(Self::assemble(
+            MAIN_CONTAINER.to_string(),
             image,
-            gpu_args: gpu,
-            publish_args: publish,
+            publish,
             env,
             volumes,
-            devices,
             secrets,
-            extra_args: Vec::new(),
-            rm: true,
-            detach: false,
-            log_driver: None,
-            log_path: None
-        })
+            devices
+        ))
     }
 
     /// Build the specification of the server without a big checkpoint.
@@ -346,7 +339,6 @@ impl ContainerSpec {
         log_path: PathBuf
     ) -> AppResult<Self> {
         let publish = PublishArgs::from_config(config)?;
-        let gpu = GpuArgs::engine_defaults();
         let mut env = vec![("_hg_npu_alone".to_string(), "1".to_string())];
         push_common_env(&mut env, config);
         let mut devices = Vec::new();
@@ -370,7 +362,18 @@ impl ContainerSpec {
             push_npu_mount(&mut volumes, &dir);
         }
         push_host_path_mounts(config, &mut env, &mut volumes);
-        let mut spec = Self::assemble(config, gpu, publish, env, volumes, devices, true)?;
+        let mut secrets = Vec::new();
+        Self::apply_api_key_delivery(config, &mut env, &mut volumes, &mut secrets)?;
+        let mut spec = Self::assemble(
+            MAIN_CONTAINER.to_string(),
+            config.configured_image()?,
+            publish,
+            env,
+            volumes,
+            secrets,
+            devices
+        );
+        spec.detach = true;
         spec.log_driver = Some("k8s-file".to_string());
         spec.log_path = Some(log_path);
         Ok(spec)
