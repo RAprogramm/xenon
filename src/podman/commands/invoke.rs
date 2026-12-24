@@ -28,10 +28,15 @@ pub fn podman_output(args: &[&str]) -> AppResult<std::process::Output> {
 ///
 /// # Errors
 ///
-/// Returns an error when the command fails to execute or the output is not
-/// valid UTF-8.
+/// Returns an error when podman cannot be spawned or answers with a failure.
 pub fn podman_stdout(args: &[&str]) -> AppResult<String> {
     let output = podman_output(args)?;
+    if !output.status.success() {
+        return Err(AppError::PodmanError {
+            command: format!("podman {}", args.join(" ")),
+            message: String::from_utf8_lossy(&output.stderr).trim().to_string()
+        });
+    }
     String::from_utf8(output.stdout).map_err(|e| AppError::PodmanError {
         command: format!("podman {}", args.join(" ")),
         message: format!("invalid UTF-8: {e}")
