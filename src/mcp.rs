@@ -50,7 +50,7 @@ impl rmcp::ServerHandler for McpServer {
         info.server_info = rmcp::model::Implementation::new("xenon", env!("CARGO_PKG_VERSION"));
         info.instructions = Some(
             "This server exposes the specialized models of the local Halogen Flash \
-             machine as tools. Call fleet first when a task may fit a specialized \
+             machine as tools. Call models first when a task may fit a specialized \
              model; the big chat model stays the default for everything the tools \
              below do not cover. The machine itself is under the same door: status \
              reports the machine and the server, start and stop bring the server up \
@@ -240,9 +240,9 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn the_fleet_tool_names_the_http_address() {
+    async fn the_models_tool_names_the_http_address() {
         let server = mock_server();
-        let answer = server_at(server.port).fleet(Parameters(Nothing {})).await;
+        let answer = server_at(server.port).models(Parameters(Nothing {})).await;
         assert!(
             answer.contains(&format!("http://127.0.0.1:{}", server.port)),
             "the address is named: {answer}"

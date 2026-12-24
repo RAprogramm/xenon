@@ -159,7 +159,7 @@ wait for endpoint) or attached flow (`ModelRegistry::from_key`,
   never change on a model switch.
 - Widget: `xenon widget --timer` writes `status.env`/`log.txt`; the
   Mandara WASM plugin parses them via `xenon_models::StatusDocument`.
-- MCP: agents call `fleet` first for discovery, then task tools that
+- MCP: agents call `models` first for discovery, then task tools that
   post JSON to the local engine routes; control tools call into the
   crate's own modules. `--json` CLI output uses `schema_version`,
   raw units in field names, and stable error codes.

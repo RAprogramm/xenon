@@ -46,7 +46,7 @@ impl McpServer {
     #[tool(
         description = "The models of this machine, by task: every model, what it does, which tool serves the task, and whether it is installed. Call this first when a task may fit a specialized model instead of the big chat model."
     )]
-    pub async fn fleet(&self, Parameters(_): Parameters<Nothing>) -> String {
+    pub async fn models(&self, Parameters(_): Parameters<Nothing>) -> String {
         let mut lines = vec!["MODEL | TASK | TOOL | STATUS | SIZE | WHAT IT DOES".to_string()];
         for entry in MODELS {
             let tool = match entry.task {
@@ -111,7 +111,7 @@ impl McpServer {
     /// Call any route of the API with any JSON body — the code mode of
     /// the server.
     #[tool(
-        description = "Call any route of the OpenAI-shaped API directly: name the path (/v1/chat/completions, /v1/models, /v1/embeddings, /v1/moderations, ...) and the JSON body — with a body the call POSTs, without one it GETs. The answer carries the status and the body as they arrived. Use to reach the models the dedicated tools do not wrap (the streaming guard, the spotter, a newly installed model), to batch several requests, and to pipeline them in your own code. fleet lists the models and their routes; /v1/models lists the served ids."
+        description = "Call any route of the OpenAI-shaped API directly: name the path (/v1/chat/completions, /v1/models, /v1/embeddings, /v1/moderations, ...) and the JSON body — with a body the call POSTs, without one it GETs. The answer carries the status and the body as they arrived. Use to reach the models the dedicated tools do not wrap (the streaming guard, the spotter, a newly installed model), to batch several requests, and to pipeline them in your own code. The models tool lists the models and their routes; /v1/models lists the served ids."
     )]
     pub async fn route(
         &self,
@@ -121,7 +121,7 @@ impl McpServer {
         if !path.starts_with("/v1/") {
             return Ok(CallToolResult::success(vec![ContentBlock::text(format!(
                 "`{path}` names no route of the API — a path starts with `/v1/`, \
-                 and `fleet` names the routes the models serve."
+                 and the `models` tool names the routes the models serve."
             ))]));
         }
         let body = request.body.as_ref();

@@ -7,7 +7,7 @@
 use rmcp::schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
-/// The arguments the fleet tool takes: none.
+/// The arguments the models tool takes: none.
 #[derive(Serialize, Deserialize, JsonSchema)]
 pub struct Nothing {}
 

@@ -22,7 +22,7 @@ path = [
     ".rustfmt.toml",
     "cliff.toml",
     ".cargo/config.toml",
-    "crates/fleet-models/Cargo.toml",
+    "crates/xenon-models/Cargo.toml",
     "mandara/Cargo.toml",
     "mandara/plugin.toml",
     "mandara/wit/plugin.wit"
