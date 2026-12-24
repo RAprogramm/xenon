@@ -200,9 +200,12 @@ mod tests {
 
     use super::{
         Event, IDLE, Links, Listener, SPEAKING,
-        listen::{FrameStore, RenderWatch}
+        listen::{FrameStore, REFERENCE_STALE_MS, RenderWatch}
     };
-    use crate::audio::{echo_processing, listen_frame};
+    use crate::{
+        audio::{echo_processing, listen_frame},
+        vad::FRAME_MS
+    };
 
     /// A speech-like test signal: a voiced fundamental with its harmonic
     /// and a small deterministic jitter, so the chain sees something like
@@ -278,7 +281,7 @@ mod tests {
     #[test]
     fn the_watch_marks_a_reference_that_stopped_growing_stale() {
         let mut watch = RenderWatch::default();
-        let stale_after = super::REFERENCE_STALE_MS / super::FRAME_MS;
+        let stale_after = REFERENCE_STALE_MS / FRAME_MS;
         watch.watch(false, 1_500);
         for call in 1..stale_after {
             assert!(
@@ -292,7 +295,7 @@ mod tests {
     #[test]
     fn the_watch_returns_to_fresh_when_a_new_reply_arrives() {
         let mut watch = RenderWatch::default();
-        let stale_after = super::REFERENCE_STALE_MS / super::FRAME_MS;
+        let stale_after = REFERENCE_STALE_MS / FRAME_MS;
         for _ in 0..stale_after {
             watch.watch(false, 1_500);
         }

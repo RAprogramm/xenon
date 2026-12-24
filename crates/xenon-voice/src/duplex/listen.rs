@@ -101,7 +101,7 @@ pub(super) fn run(shared: &Arc<Mutex<Vec<i16>>>, rate: u32, context: Context) {
 /// queue sits unchanged long enough for the room to settle, the reference
 /// is stale and the listener clears it.
 #[derive(Default)]
-struct RenderWatch {
+pub struct RenderWatch {
     last_len: usize,
     stale_ms: u64
 }
@@ -109,7 +109,7 @@ struct RenderWatch {
 impl RenderWatch {
     /// Fold one frame of the render queue; whether the reference still
     /// describes what the speaker is playing.
-    const fn watch(&mut self, speaking: bool, len: usize) -> bool {
+    pub const fn watch(&mut self, speaking: bool, len: usize) -> bool {
         if speaking || len != self.last_len {
             self.stale_ms = 0;
         } else {
@@ -123,7 +123,7 @@ impl RenderWatch {
 /// How long the render queue may sit unchanged before its tail counts as
 /// a reference no longer playing: long enough for the room's tail to ring
 /// out, short enough that the next reply aligns on a fresh reference.
-const REFERENCE_STALE_MS: u64 = 480;
+pub(super) const REFERENCE_STALE_MS: u64 = 480;
 
 /// The frame store of the listener loop.
 ///
@@ -132,13 +132,13 @@ const REFERENCE_STALE_MS: u64 = 480;
 /// is out, the store is empty by construction: the only way to hold a frame
 /// is to have taken it, so a consumer can never find the buffer emptied
 /// underneath it.
-struct FrameStore {
-    samples:       Vec<i16>,
+pub struct FrameStore {
+    pub samples:   Vec<i16>,
     frame_samples: usize
 }
 
 impl FrameStore {
-    fn new(frame_samples: usize) -> Self {
+    pub fn new(frame_samples: usize) -> Self {
         Self {
             samples: Vec::with_capacity(frame_samples),
             frame_samples
@@ -146,24 +146,24 @@ impl FrameStore {
     }
 
     /// Fill the store from the microphone buffer, up to one full frame.
-    fn fill(&mut self, shared: &Arc<Mutex<Vec<i16>>>) {
+    pub fn fill(&mut self, shared: &Arc<Mutex<Vec<i16>>>) {
         let room = self.frame_samples - self.samples.len();
         self.samples
             .extend_from_slice(&audio::take_samples(shared, room));
     }
 
     /// Whether one full frame has accumulated.
-    const fn ready(&self) -> bool {
+    pub const fn ready(&self) -> bool {
         self.samples.len() >= self.frame_samples
     }
 
     /// Take the accumulated frame out; the store is left empty.
-    fn take_frame(&mut self) -> Vec<i16> {
+    pub fn take_frame(&mut self) -> Vec<i16> {
         take(&mut self.samples)
     }
 
     /// Return a processed frame to the store, emptied, for its capacity.
-    fn recycle(&mut self, mut frame: Vec<i16>) {
+    pub fn recycle(&mut self, mut frame: Vec<i16>) {
         frame.clear();
         self.samples = frame;
     }
@@ -234,4 +234,4 @@ impl OverTalk {
 
 /// The frames of cleaned audio kept rolling while the assistant speaks,
 /// so an interruption keeps the syllables said before the onset fired.
-const RECENT_FRAMES: usize = 67;
+pub(super) const RECENT_FRAMES: usize = 67;
