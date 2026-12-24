@@ -16,7 +16,7 @@ use std::{
     collections::HashMap,
     env,
     fs::{OpenOptions, read_to_string, write},
-    io::Write,
+    io::{BufWriter, Write, stdout},
     path::PathBuf,
     process::ExitCode,
     thread::sleep
@@ -144,6 +144,7 @@ fn command_ps(rest: &[String], containers: &HashMap<String, Container>) {
             .filter(|character| character.is_ascii_lowercase() || *character == '-')
             .collect::<String>()
     });
+    let mut out = BufWriter::new(stdout().lock());
     for (name, container) in containers {
         if !all && container.state != "running" {
             continue;
@@ -154,13 +155,14 @@ fn command_ps(rest: &[String], containers: &HashMap<String, Container>) {
             continue;
         }
         if quiet {
-            println!("{}", fake_id(name));
+            let _ = writeln!(out, "{}", fake_id(name));
         } else if with_state {
-            println!("{name}|{}", container.state);
+            let _ = writeln!(out, "{name}|{}", container.state);
         } else {
-            println!("{name}");
+            let _ = writeln!(out, "{name}");
         }
     }
+    let _ = out.flush();
 }
 
 /// Answer an inspect with what its template asks for.
@@ -174,6 +176,7 @@ fn command_inspect(rest: &[String], containers: &HashMap<String, Container>) {
         .iter()
         .map(|argument| name_of(argument))
         .collect();
+    let mut out = BufWriter::new(stdout().lock());
     if template.contains("NetworkMode") {
         for name in requested {
             if !containers.contains_key(name) {
@@ -184,27 +187,26 @@ fn command_inspect(rest: &[String], containers: &HashMap<String, Container>) {
             } else {
                 "pasta".to_string()
             };
-            println!("{name}|{}|{mode}", fake_id(name));
+            let _ = writeln!(out, "{name}|{}|{mode}", fake_id(name));
         }
-        return;
-    }
-    if template.contains(".Id") {
+    } else if template.contains(".Id") {
         for name in requested {
             if containers.contains_key(name) {
-                println!("{}", fake_id(name));
+                let _ = writeln!(out, "{}", fake_id(name));
             }
         }
-        return;
-    }
-    println!("HALOGEN_IMAGE_VERSION=0.21.0");
-    for name in requested {
-        if containers
-            .get(name)
-            .is_some_and(|container| container.alone)
-        {
-            println!("_hg_npu_alone=1");
+    } else {
+        let _ = out.write_all(b"HALOGEN_IMAGE_VERSION=0.21.0\n");
+        for name in requested {
+            if containers
+                .get(name)
+                .is_some_and(|container| container.alone)
+            {
+                let _ = out.write_all(b"_hg_npu_alone=1\n");
+            }
         }
     }
+    let _ = out.flush();
 }
 
 /// The arguments that name containers, without the format pair.
@@ -283,7 +285,7 @@ fn command_run(rest: &[String], containers: &mut HashMap<String, Container>) {
         );
         write_state(containers);
     }
-    println!("fakecontainerid");
+    let _ = stdout().lock().write_all(b"fakecontainerid\n");
 }
 
 /// Run a program in a new namespace.
@@ -311,7 +313,9 @@ fn execute(arguments: &[String]) -> ExitCode {
     let rest = &arguments[1..];
     let mut containers = read_state();
     match command.as_str() {
-        "--version" | "version" => println!("podman version 5.4.0"),
+        "--version" | "version" => {
+            let _ = stdout().lock().write_all(b"podman version 5.4.0\n");
+        }
         "ps" => command_ps(rest, &containers),
         "inspect" => command_inspect(rest, &containers),
         "stop" | "rm" => return command_stop_or_rm(command, rest, &mut containers),
@@ -324,7 +328,7 @@ fn execute(arguments: &[String]) -> ExitCode {
         "logs" => println!("fake engine line for {arguments:?}"),
         "image" => {
             if rest.first().map(String::as_str) == Some("inspect") {
-                println!("0.21.0");
+                let _ = stdout().lock().write_all(b"0.21.0\n");
             }
         }
         "unshare" => return command_unshare(rest),

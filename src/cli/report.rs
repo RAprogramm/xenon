@@ -5,6 +5,8 @@
 //! The machine-readable report layer: the JSON schema version, the warning
 //! codes every command shares, and the error body the `--json` mode prints.
 
+use std::io::{BufWriter, Write, stdout};
+
 use serde::Serialize;
 
 use crate::{cli::output::MARKER_WARN, error::AppError};
@@ -112,7 +114,9 @@ pub fn print_warnings(warnings: &[Warning], colors: &crate::cli::output::ColorSc
     }
     let count = warnings.len();
     let noun = if count == 1 { "problem" } else { "problems" };
-    println!(
+    let mut out = BufWriter::new(stdout().lock());
+    let _ = writeln!(
+        out,
         "  {} {count} {noun}",
         colors.colorize("yellow", MARKER_WARN)
     );
@@ -123,6 +127,7 @@ pub fn print_warnings(warnings: &[Warning], colors: &crate::cli::output::ColorSc
             }
             _ => warning.message.clone()
         };
-        println!("  {} {line}", colors.colorize("yellow", MARKER_WARN));
+        let _ = writeln!(out, "  {} {line}", colors.colorize("yellow", MARKER_WARN));
     }
+    let _ = out.flush();
 }

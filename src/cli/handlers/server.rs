@@ -85,17 +85,20 @@ async fn status_human(config: &Config, args: StatusArgs) -> AppResult<()> {
             let _spin = crate::cli::spinner::Spinner::start("Reading the server status...");
             server_status(config).await?
         };
-        if interval.is_some() && stdout().is_terminal() {
-            print!("\x1b[2J\x1b[H");
-            stdout().flush()?;
+        {
+            let mut out = stdout().lock();
+            if interval.is_some() && stdout().is_terminal() {
+                let _ = out.write_all(b"\x1b[2J\x1b[H");
+                out.flush()?;
+            }
+            print_cli(colors);
+            let warnings = collect_warnings(&status, &check, staleness().as_deref());
+            print_warnings(&warnings, colors);
+            let _ = out.write_all(b"\n");
+            print_machine_flat(&machine, colors);
+            let _ = out.write_all(b"\n");
+            status.print(colors, args.detailed);
         }
-        print_cli(colors);
-        let warnings = collect_warnings(&status, &check, staleness().as_deref());
-        print_warnings(&warnings, colors);
-        println!();
-        print_machine_flat(&machine, colors);
-        println!();
-        status.print(colors, args.detailed);
         let Some(seconds) = interval else {
             return Ok(());
         };

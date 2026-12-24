@@ -4,7 +4,7 @@
 
 //! The commands that prepare and refresh the machine.
 
-use std::io::{IsTerminal, stdin};
+use std::io::{IsTerminal, Write, stdin, stdout};
 
 use crate::{
     cli::{
@@ -44,11 +44,14 @@ pub async fn init(config: &Config, lowvram: bool, yes: bool) -> AppResult<()> {
     let colors = scheme();
     let (machine, check) = detect_and_check(config.models_dir.as_deref());
     heading(colors, "Xenon — the machine");
-    println!();
-    print_machine(&machine, colors);
-    println!();
-    print_requirements(&check, colors);
-    println!();
+    {
+        let mut out = stdout().lock();
+        let _ = out.write_all(b"\n");
+        print_machine(&machine, colors);
+        let _ = out.write_all(b"\n");
+        print_requirements(&check, colors);
+        let _ = out.write_all(b"\n");
+    }
     heading(colors, "Setup");
     for tool in ["podman", "curl"] {
         if have(tool) {

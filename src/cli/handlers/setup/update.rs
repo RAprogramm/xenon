@@ -5,6 +5,8 @@
 //! The update report: the table that states what the upstream has — the CLI,
 //! the engine, the installed models, and the local upstream research.
 
+use std::io::{Write, stdout};
+
 use comfy_table::{Cell, Color, ContentArrangement, Table, presets};
 
 use super::npu_rows::{npu_catalog_row, npu_model_rows};
@@ -41,10 +43,14 @@ use crate::{
 /// Returns an error when the registry cannot be reached.
 pub async fn update(config: &Config) -> AppResult<()> {
     let colors = scheme();
-    println!(
-        "{}",
-        colors.colorize("light_blue", "Update — what the upstream has")
-    );
+    {
+        let mut out = stdout().lock();
+        let _ = writeln!(
+            out,
+            "{}",
+            colors.colorize("light_blue", "Update — what the upstream has")
+        );
+    }
     let installed: Vec<crate::registry::models::ModelKey> = crate::registry::MODEL_KEYS
         .iter()
         .copied()
@@ -101,7 +107,10 @@ pub async fn update(config: &Config) -> AppResult<()> {
         Cell::new(&npu_text).fg(npu_color),
     ]);
     drop(spin);
-    println!("{table}");
+    {
+        let mut out = stdout().lock();
+        let _ = writeln!(out, "{table}");
+    }
     ok("The registry cache is fresh.");
     hint("Next: apply what is new — `xenon upgrade`, or a scope — `xenon upgrade --engine --yes`");
     Ok(())

@@ -4,7 +4,10 @@
 
 //! The doctor command: the host checks a start depends on.
 
-use std::process::exit;
+use std::{
+    io::{BufWriter, Write, stdout},
+    process::exit
+};
 
 use crate::{
     cli::output::{ok, scheme, warn},
@@ -33,15 +36,17 @@ pub fn run() -> AppResult<()> {
         .iter()
         .filter(|check| check.level == Level::Warn)
         .count();
+    let mut out = BufWriter::new(stdout().lock());
     for check in &checks {
         let mark = match check.level {
             Level::Ok => colors.colorize("green", "✓"),
             Level::Warn => colors.colorize("yellow", "▲"),
             Level::Fail => colors.colorize("red", "✗")
         };
-        println!("{mark} {:<14} {}", check.name, check.detail);
+        let _ = writeln!(out, "{mark} {:<14} {}", check.name, check.detail);
     }
-    println!();
+    let _ = out.write_all(b"\n");
+    let _ = out.flush();
     if failed > 0 {
         warn(&format!(
             "{failed} failed, {warned} warned — fix what is marked ✗ before starting."

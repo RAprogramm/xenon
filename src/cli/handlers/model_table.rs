@@ -2,7 +2,10 @@
 //
 // SPDX-License-Identifier: MIT
 
-use std::collections::HashMap;
+use std::{
+    collections::HashMap,
+    io::{BufWriter, Write, stderr, stdout}
+};
 
 use comfy_table::{Cell, Color};
 
@@ -51,15 +54,17 @@ pub async fn print_models_table(
         .filter(|m| matches_filter(m, &filter))
         .collect();
     if filtered.is_empty() {
-        eprintln!("No model matches the filter.");
+        let _ = stderr().lock().write_all(b"No model matches the filter.\n");
         return Ok(());
     }
     let mut sorted = filtered;
     sort_models(&mut sorted, sort_by, reverse);
     if names_only {
+        let mut out = BufWriter::new(stdout().lock());
         for m in sorted {
-            println!("{}", m.name);
+            let _ = writeln!(out, "{}", m.name);
         }
+        let _ = out.flush();
         return Ok(());
     }
     let sorted_refs: Vec<&ModelDisplay> = sorted.iter().collect();
@@ -96,11 +101,12 @@ async fn print_remote_catalog() -> AppResult<()> {
                  list remote` again: {error}"
         )
     })?;
-    println!("Models — the catalog of peonist-ai on Hugging Face");
-    println!();
+    let mut out = BufWriter::new(stdout().lock());
+    let _ = out.write_all("Models — the catalog of peonist-ai on Hugging Face\n\n".as_bytes());
     for model in catalog {
-        println!("  {model}");
+        let _ = writeln!(out, "  {model}");
     }
+    let _ = out.flush();
     Ok(())
 }
 

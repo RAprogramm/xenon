@@ -4,6 +4,8 @@
 
 //! The commands that work with the models.
 
+use std::io::{BufWriter, Write, stdout};
+
 use crate::{
     cli::{
         args::ModelsCmd,
@@ -155,17 +157,22 @@ fn show_unused(config: &Config) -> AppResult<()> {
     let colors = scheme();
     let artifacts = unused::collect(config, &state::state_file_path())?;
     heading(colors, "Unused — what this machine does not use");
-    println!(
+    let mut out = BufWriter::new(stdout().lock());
+    let _ = writeln!(
+        out,
         "  {}",
         colors.colorize("dim", &unused::models_root(config).display().to_string())
     );
     if artifacts.is_empty() {
-        println!("  nothing — every file under this folder serves the model");
+        let _ = out
+            .write_all("  nothing — every file under this folder serves the model\n".as_bytes());
+        let _ = out.flush();
         hint("Next: what the machine serves — `xenon model status`");
         return Ok(());
     }
     for artifact in &artifacts {
-        println!(
+        let _ = writeln!(
+            out,
             "  {path:<44}  {size:>6}  {}",
             artifact.reason.words(),
             path = colors.colorize("cyan", &format!("{:<44}", artifact.path.display())),
@@ -173,13 +180,15 @@ fn show_unused(config: &Config) -> AppResult<()> {
         );
     }
     let total: u64 = artifacts.iter().map(|artifact| gib(artifact.bytes)).sum();
-    println!(
+    let _ = writeln!(
+        out,
         "  {}",
         colors.colorize(
             "bold",
             &format!("Removes nothing. Removing them frees {total} GiB.")
         )
     );
+    let _ = out.flush();
     hint("Next: what the machine serves — `xenon model status`");
     Ok(())
 }
@@ -208,7 +217,9 @@ fn size_text(bytes: u64) -> String {
 async fn show_status(config: &Config) -> AppResult<()> {
     let colors = scheme();
     let status = collect_status(config).await?;
-    println!(
+    let mut out = stdout().lock();
+    let _ = writeln!(
+        out,
         "{}",
         colors.colorize("bold", "Models — what the server serves")
     );
@@ -255,7 +266,7 @@ async fn show_status(config: &Config) -> AppResult<()> {
             &colors.colorize("yellow", "HALOGEN_NPU_MODELS names nothing")
         );
     }
-    println!();
+    let _ = out.write_all(b"\n");
     hint("Next: load the selected — `xenon model use <model>`, the table — `xenon model list`");
     Ok(())
 }
@@ -271,10 +282,13 @@ async fn detail_model(config: &Config, model: ModelKey) -> AppResult<()> {
     let dir = model_dir(model, config);
     let state = model_state(model, config);
     let running = running_model_key_async().await? == Some(model);
-    println!(
+    let mut out = BufWriter::new(stdout().lock());
+    let _ = writeln!(
+        out,
         "Model — {}",
         colors.colorize("bold", &registry.label.to_string())
     );
+    let _ = out.flush();
     field("Key", model.as_str());
     field(
         "Status",
@@ -328,19 +342,21 @@ async fn detail_model(config: &Config, model: ModelKey) -> AppResult<()> {
             .map_or_else(|| "—".to_string(), |repo| format!("huggingface.co/{repo}"))
     );
     if model == ModelKey::Qwen {
-        println!();
+        let _ = out.write_all(b"\n");
+        let _ = out.flush();
         bold_field(colors, "NPU models", "the ones HALOGEN_NPU_MODELS names");
         if let Some(npu_models) = &config.halogen_npu_models {
             for name in npu_models.split(',') {
                 let name = name.trim();
                 if !name.is_empty() {
-                    println!("    {name}");
+                    let _ = writeln!(out, "    {name}");
                 }
             }
         } else {
-            println!("    {}", colors.colorize("dim", "none named"));
+            let _ = writeln!(out, "    {}", colors.colorize("dim", "none named"));
         }
     }
-    println!();
+    let _ = out.write_all(b"\n");
+    let _ = out.flush();
     Ok(())
 }

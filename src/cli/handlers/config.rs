@@ -4,6 +4,8 @@
 
 //! The command that reads and changes the settings.
 
+use std::io::{Write, stdout};
+
 use crate::{
     cli::{
         handlers::{
@@ -40,12 +42,14 @@ pub fn path() {
 /// Returns an error when the configuration cannot be read.
 pub fn list(config: &Config) -> AppResult<()> {
     let colors = scheme();
-    println!(
+    let mut out = stdout().lock();
+    let _ = writeln!(
+        out,
         "{}",
         colors.colorize("bold", "Settings — the file they live in")
     );
     field("File", &source_path().display().to_string());
-    println!();
+    let _ = out.write_all(b"\n");
     for key in fields::all_keys() {
         let value = masked(
             key,

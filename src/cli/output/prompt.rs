@@ -55,7 +55,7 @@ pub fn ask_number(prompt: &str, default: u64) -> AppResult<u64> {
         if let Ok(number) = input.parse() {
             return Ok(number);
         }
-        eprintln!("  Please enter a number.");
+        let _ = io::stderr().lock().write_all(b"  Please enter a number.\n");
     }
 }
 
@@ -87,7 +87,9 @@ pub fn ask_yes_no(prompt: &str, default_yes: bool) -> AppResult<bool> {
         match input.as_str() {
             "y" | "yes" => return Ok(true),
             "n" | "no" => return Ok(false),
-            _ => eprintln!("  Please enter y/n")
+            _ => {
+                let _ = io::stderr().lock().write_all(b"  Please enter y/n\n");
+            }
         }
     }
 }

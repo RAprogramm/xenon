@@ -4,6 +4,8 @@
 
 //! The commands that work with the repository itself.
 
+use std::io::{BufWriter, Write, stderr, stdout};
+
 use crate::{
     cli::{
         args::DevCmd,
@@ -30,25 +32,30 @@ use crate::{
 /// cannot complete.
 fn print_check_report(report: &crate::dev::check::CheckReport) -> AppResult<()> {
     let colors = scheme();
-    println!("{}", colors.colorize("bold", "Checks"));
-    println!();
+    let mut out = BufWriter::new(stdout().lock());
+    let _ = writeln!(out, "{}", colors.colorize("bold", "Checks"));
+    let _ = out.write_all(b"\n");
     for result in &report.results {
         if result.passed {
-            println!("  {} {}", colors.colorize("green", "●"), result.name);
+            let _ = writeln!(out, "  {} {}", colors.colorize("green", "●"), result.name);
         } else if let Some(detail) = &result.detail {
-            println!("  {} {detail}", colors.colorize("red", "✖"));
+            let _ = writeln!(out, "  {} {detail}", colors.colorize("red", "✖"));
         } else {
-            println!("  {} {}", colors.colorize("red", "✖"), result.name);
+            let _ = writeln!(out, "  {} {}", colors.colorize("red", "✖"), result.name);
         }
     }
+    let _ = out.flush();
     if !report.passed() {
-        eprintln!();
-        eprintln!("The checks failed, so nothing should be committed on top of this.");
+        let mut err = stderr().lock();
+        let _ = err.write_all(b"\n");
+        let _ =
+            err.write_all(b"The checks failed, so nothing should be committed on top of this.\n");
         return Err(AppError::Generic {
             message: "the checks failed".to_string()
         });
     }
-    println!();
+    let _ = out.write_all(b"\n");
+    let _ = out.flush();
     ok("Every check passed.");
     Ok(())
 }
@@ -134,9 +141,11 @@ pub fn run(cmd: DevCmd) -> AppResult<()> {
         }
         DevCmd::Prepush => {
             let report = crate::dev::prepush::Gate::enforce_stdin()?;
+            let mut err = BufWriter::new(stderr().lock());
             for message in report.messages {
-                eprintln!("{message}");
+                let _ = writeln!(err, "{message}");
             }
+            let _ = err.flush();
             if report.decision == crate::dev::prepush::Decision::Stop {
                 return Err(AppError::Generic {
                     message: "push stopped".to_string()

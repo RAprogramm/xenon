@@ -4,6 +4,8 @@
 
 //! The next step: the line that tells the user what to do after the report.
 
+use std::io::{Write, stdout};
+
 use crate::{
     cli::output::hint,
     registry::models::ModelKey,
@@ -19,7 +21,9 @@ impl StatusOutput {
         println!();
         if !self.is_running() {
             if setup_running() {
-                println!("The setup runs right now. Watch it: `xenon status`");
+                let _ = stdout()
+                    .lock()
+                    .write_all(b"The setup runs right now. Watch it: `xenon status`\n");
                 return;
             }
             if !config_exists() {

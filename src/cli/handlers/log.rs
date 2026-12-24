@@ -4,7 +4,11 @@
 
 //! The command that shows what the server logged, live.
 
-use std::{fs::read_dir, path::PathBuf};
+use std::{
+    fs::read_dir,
+    io::{BufWriter, Write, stdout},
+    path::PathBuf
+};
 
 use tokio::{
     fs::File,
@@ -45,8 +49,9 @@ pub async fn show(pretty: bool) -> AppResult<()> {
         return follow_live(pretty, colors).await;
     }
     let Some(path) = newest_log_path(&log_dir())? else {
-        println!("Log — nothing has been written yet");
-        println!("The logs live in: {}", log_dir().display());
+        let mut out = stdout().lock();
+        let _ = out.write_all("Log — nothing has been written yet\n".as_bytes());
+        let _ = writeln!(out, "The logs live in: {}", log_dir().display());
         return Ok(());
     };
     print_current(&path, pretty).await?;
@@ -113,7 +118,10 @@ async fn follow_live(pretty: bool, colors: &crate::cli::output::ColorScheme) -> 
             reason.trim()
         ));
     }
-    println!("Log — stopped following.");
+    {
+        let mut out = std::io::stdout().lock();
+        let _ = out.write_all("Log — stopped following.\n".as_bytes());
+    }
     Ok(())
 }
 
@@ -172,8 +180,11 @@ const TAIL_WINDOW_BYTES: u64 = 64 * 1024;
 ///
 /// Returns an error when the file cannot be read.
 async fn print_current(path: &std::path::Path, pretty: bool) -> AppResult<()> {
-    println!("Log — {}", path.display());
-    println!();
+    {
+        let mut out = stdout().lock();
+        let _ = writeln!(out, "Log — {}", path.display());
+        let _ = out.write_all(b"\n");
+    }
     if pretty {
         let mut file = File::open(path).await?;
         let len = file.metadata().await?.len();
@@ -223,9 +234,11 @@ async fn print_plain_tail(path: &std::path::Path) -> AppResult<()> {
         window = (window * 2).min(len);
     };
     let start = lines.len().saturating_sub(TAIL_LINES);
+    let mut out = BufWriter::new(stdout().lock());
     for line in lines.iter().skip(start) {
-        println!("{line}");
+        let _ = writeln!(out, "{line}");
     }
+    let _ = out.flush();
     Ok(())
 }
 
@@ -233,12 +246,14 @@ async fn print_plain_tail(path: &std::path::Path) -> AppResult<()> {
 fn print_pretty_all(content: &str) {
     let colors = scheme();
     let (requests, errors) = count_lines(content);
+    let mut out = BufWriter::new(stdout().lock());
     for entry in entries(content) {
-        println!("{}", styled_entry(colors, &entry));
+        let _ = writeln!(out, "{}", styled_entry(colors, &entry));
     }
-    println!();
+    let _ = out.write_all(b"\n");
     let summary = format!("requests served: {requests} · errors: {errors}");
-    println!("{}", colors.colorize("dim", &summary));
+    let _ = writeln!(out, "{}", colors.colorize("dim", &summary));
+    let _ = out.flush();
 }
 
 /// The served requests and the error lines of the raw log.

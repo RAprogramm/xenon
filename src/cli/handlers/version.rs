@@ -5,6 +5,8 @@
 //! The versions report: what runs, what is pinned, when it was last
 //! refreshed.
 
+use std::io::{Write, stdout};
+
 use crate::{
     cli::output::{ago_text, field, heading, hint, ok, scheme, warn},
     config::{Config, images::tag_of, load_machine_settings, state::last_upgrade},
@@ -29,7 +31,10 @@ use crate::{
 pub async fn run() -> AppResult<()> {
     let colors = scheme();
     heading(colors, "Versions");
-    println!();
+    {
+        let mut out = stdout().lock();
+        let _ = out.write_all(b"\n");
+    }
     let config = load_machine_settings();
     let staleness = staleness();
     match staleness {
@@ -95,7 +100,10 @@ pub async fn run() -> AppResult<()> {
     if !cached.npu.is_empty() {
         field("NPU catalog", &format!("{} models", cached.npu.len()));
     }
-    println!();
+    {
+        let mut out = stdout().lock();
+        let _ = out.write_all(b"\n");
+    }
     hint("What is new: `xenon update` · apply it: `xenon upgrade`");
     Ok(())
 }

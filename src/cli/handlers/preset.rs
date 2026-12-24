@@ -4,6 +4,8 @@
 
 //! The commands that work with the named presets.
 
+use std::io::{Write, stdout};
+
 use crate::{
     cli::{
         args::PresetCmd,
@@ -127,21 +129,24 @@ async fn check(name: &str) -> AppResult<()> {
         colors,
         &format!("Preset {name} — the machine has {host_total:.0} GiB")
     );
-    println!();
-    if let Some(budget) = report.budget {
-        field("Weights", &format!("{:.1} GiB", budget.weights_gib));
-        if let Some(pool) = budget.pool_gib {
-            field("KV pool", &format!("{pool:.1} GiB"));
-        } else {
-            field("KV pool", "sized by the server");
+    {
+        let mut out = stdout().lock();
+        let _ = out.write_all(b"\n");
+        if let Some(budget) = report.budget {
+            field("Weights", &format!("{:.1} GiB", budget.weights_gib));
+            if let Some(pool) = budget.pool_gib {
+                field("KV pool", &format!("{pool:.1} GiB"));
+            } else {
+                field("KV pool", "sized by the server");
+            }
+            field("Working", &format!("{:.1} GiB", budget.working_gib));
+            if budget.npu_gib > 0.0 {
+                field("NPU", &format!("{:.1} GiB", budget.npu_gib));
+            }
+            field("Reserve", "20 GiB");
+            field("Host left", &format!("{:.1} GiB", budget.host_left_gib));
+            let _ = out.write_all(b"\n");
         }
-        field("Working", &format!("{:.1} GiB", budget.working_gib));
-        if budget.npu_gib > 0.0 {
-            field("NPU", &format!("{:.1} GiB", budget.npu_gib));
-        }
-        field("Reserve", "20 GiB");
-        field("Host left", &format!("{:.1} GiB", budget.host_left_gib));
-        println!();
     }
     if let Some(budget) = &report.budget
         && let Some(computed_pool) = budget.pool_gib
@@ -166,7 +171,10 @@ async fn check(name: &str) -> AppResult<()> {
             preset_check::Level::Warning => warn(&finding.text)
         }
     }
-    println!();
+    {
+        let mut out = stdout().lock();
+        let _ = out.write_all(b"\n");
+    }
     if errors > 0 {
         warn(&format!("{errors} error(s), {warnings} warning(s)"));
         hint("Fix what is marked ✗; the upstream refuses these at start.");
