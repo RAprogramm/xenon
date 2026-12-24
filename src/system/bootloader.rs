@@ -12,7 +12,7 @@ use std::{
     process::Command
 };
 
-use crate::{error::AppResult, system::check::PARAM_IOMMU_OFF};
+use crate::{cli::output::have, error::AppResult, system::check::PARAM_IOMMU_OFF};
 
 /// The GRUB defaults file.
 const GRUB_DEFAULTS: &str = "/etc/default/grub";
@@ -32,7 +32,7 @@ pub fn grub_rebuild_cmd() -> String {
     let id = os_release_id();
     match id.as_str() {
         "ubuntu" | "debian" => {
-            if which::which("update-grub").is_ok() {
+            if have("update-grub") {
                 "update-grub".to_string()
             } else {
                 "grub-mkconfig -o /boot/grub/grub.cfg".to_string()
@@ -43,9 +43,9 @@ pub fn grub_rebuild_cmd() -> String {
         }
         "arch" => "grub-mkconfig -o /boot/grub/grub.cfg".to_string(),
         _ => {
-            if which::which("update-grub").is_ok() {
+            if have("update-grub") {
                 "update-grub".to_string()
-            } else if which::which("grub2-mkconfig").is_ok() {
+            } else if have("grub2-mkconfig") {
                 "grub2-mkconfig -o /boot/grub2/grub.cfg".to_string()
             } else {
                 "grub-mkconfig -o /boot/grub/grub.cfg".to_string()

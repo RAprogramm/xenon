@@ -11,6 +11,7 @@ use std::{
 };
 
 use crate::{
+    cli::output::have,
     error::{AppError, AppResult},
     system::{
         bootloader::{CmdlineRepair, backup_and_write, grub_rebuild_cmd, repair_kernel_cmdline},
@@ -147,7 +148,7 @@ fn install_iommu_fix() -> AppResult<(bool, Vec<InstallNote>)> {
 ///
 /// Returns an error when the operation fails.
 fn patch_grubby(notes: &mut Vec<InstallNote>) -> AppResult<bool> {
-    if which::which("grubby").is_err() {
+    if !have("grubby") {
         return Ok(false);
     }
     let output = Command::new("grubby").args(["--info=ALL"]).output()?;

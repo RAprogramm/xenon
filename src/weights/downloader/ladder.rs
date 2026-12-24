@@ -11,7 +11,7 @@ use super::{
     tools::{download_with_hf_cli, download_with_podman_hf, download_with_uvx_hf}
 };
 use crate::{
-    cli::output::ok,
+    cli::output::{have, ok},
     error::{AppError, AppResult},
     podman::image_exists_async,
     weights::{
@@ -176,7 +176,7 @@ async fn download_with_ladder(
             repo, ..
         } => repo
     };
-    if which::which("hf").is_ok()
+    if have("hf")
         && run_rung(
             &mut failure,
             download_with_hf_cli(repo, dir, excludes, progress.clone())
@@ -185,7 +185,7 @@ async fn download_with_ladder(
     {
         return Ok(failure.clone());
     }
-    if which::which("uvx").is_ok()
+    if have("uvx")
         && run_rung(
             &mut failure,
             download_with_uvx_hf(repo, dir, excludes, progress.clone())
@@ -195,7 +195,7 @@ async fn download_with_ladder(
         return Ok(failure.clone());
     }
     if let Some(img) = image
-        && which::which("podman").is_ok()
+        && have("podman")
         && image_exists_async(img).await?
         && run_rung(
             &mut failure,
@@ -205,7 +205,7 @@ async fn download_with_ladder(
     {
         return Ok(failure.clone());
     }
-    if which::which("curl").is_ok() {
+    if have("curl") {
         return match plan {
             CurlPlan::Main {
                 vision,

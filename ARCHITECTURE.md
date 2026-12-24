@@ -212,8 +212,10 @@ See `DECISIONS.md` (D1–D11). Highlights:
 - `scraper` — doc scraping for the knowledge base.
 - `comfy-table`, `indicatif` — tables, progress bars.
 - `sha2`, `hex` — weight checksums; `notify-rust` — desktop error
-  notifications; `which` — locate external binaries; `dirs`,
-  `tempfile`, `url`, `flate2`, `tar` — paths, temp files, archives.
+  notifications; `which` — locate external binaries (through
+  `cli::output::have`); `num-traits` — lossless byte→gibibyte casts;
+  `dirs`, `tempfile`, `url`, `flate2`, `tar` — paths, temp files,
+  archives.
 - Release profile: LTO, `codegen-units = 1`, strip, `panic = "abort"`;
   MSRV 1.100; nightly rustfmt (max_width 99).
 

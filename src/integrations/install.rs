@@ -15,7 +15,7 @@ use std::{
 };
 
 use crate::{
-    cli::output::{hint, info, ok, warn},
+    cli::output::{have, hint, info, ok, warn},
     config::base_config_dir,
     dev::{install::installed_path, repo_root},
     error::{AppError, AppResult},
@@ -175,7 +175,7 @@ pub fn status() -> AppResult<()> {
 ///
 /// Returns an error when the operation fails.
 pub fn install_claude_plugin() -> AppResult<()> {
-    if which::which("claude").is_err() {
+    if !have("claude") {
         info("Claude Code is not on the path — nothing to install for it.");
         return Ok(());
     }
@@ -235,10 +235,10 @@ fn run_claude(args: &[&str]) -> bool {
 pub fn install_all() -> AppResult<()> {
     install_binary_link()?;
     write_repo_pointer()?;
-    if which::which("claude").is_ok() {
+    if have("claude") {
         install_claude_plugin()?;
     }
-    if which::which("opencode").is_ok() {
+    if have("opencode") {
         install_opencode_command()?;
     }
     ok("The integrations are in place.");

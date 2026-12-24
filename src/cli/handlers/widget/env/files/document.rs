@@ -9,7 +9,10 @@
 use xenon_models::rates::average;
 
 use super::now_ms;
-use crate::{server::{self, status::SearchStatus}, size::gibibytes_f64};
+use crate::{
+    server::{self, status::SearchStatus},
+    size::gibibytes_f64
+};
 
 /// The hardware telemetry of the machine, as extra `KEY=value` lines.
 pub fn append_telemetry(document: &mut String, telemetry: &xenon_models::telemetry::Telemetry) {
