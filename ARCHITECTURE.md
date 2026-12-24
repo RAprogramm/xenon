@@ -236,3 +236,21 @@ When you discover new architectural information about this
 codebase, add it to this file so future explorations start
 with the full picture. Keep the document under ~300 lines
 of code total. Keep entries concise and link to specific source files.
+
+### Module size
+
+A logical submodule holds 150 to 200 pure lines. Pure lines exclude
+doc blocks and `#[cfg(test)]` tests, so the measure is
+`cargo qual lines <path>` and never `wc -l`. Cut by cohesion rather
+than by length: a submodule owns one concern, and a submodule below
+the floor is right when a second concern would drag in something
+incoherent.
+
+A file past the ceiling splits into a folder named after it. The
+split parts move into that folder; the named file keeps the general
+part and the `mod` declarations, which sit after the import block.
+
+`cargo qual split --pure-lines` drafts the cut, but it clusters by
+size and names modules `functions` and `small_items`. Its own
+defaults are 1000, 500 and 300 lines and say nothing about this
+target, so the draft is re-cut and renamed by hand.
