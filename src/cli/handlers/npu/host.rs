@@ -5,6 +5,8 @@
 //! The machine the NPU runs on: the gates that block it, the install that
 //! clears them, and the probe of what the accelerator answers.
 
+use std::io::{BufWriter, Write, stderr, stdout};
+
 use crate::{
     cli::output::{field, info, scheme},
     config::Config,
@@ -18,15 +20,18 @@ use crate::{
 
 /// Probe the resident NPU models and print the measured rows.
 pub async fn probe_cmd(config: &Config) -> AppResult<()> {
-    match probe_npu_models(config).await? {
+    let outcome = probe_npu_models(config).await?;
+    let mut out = BufWriter::new(stdout().lock());
+    match outcome {
         ProbeOutcome::NoResident => {
-            println!("The server holds no NPU model, so the accelerator is not loaded.");
-            println!("`xenon model npu host-check` says what holds it back.");
+            let _ = out
+                .write_all(b"The server holds no NPU model, so the accelerator is not loaded.\n");
+            let _ = out.write_all(b"`xenon model npu host-check` says what holds it back.\n");
         }
         ProbeOutcome::Rows(rows) => {
-            println!("NPU — what the accelerator answers");
-            println!();
-            println!(
+            let _ = out.write_all("NPU — what the accelerator answers\n\n".as_bytes());
+            let _ = writeln!(
+                out,
                 "  {model:<26} {route:<26} {time:>9}  answer",
                 model = "MODEL",
                 route = "ROUTE",
@@ -34,7 +39,8 @@ pub async fn probe_cmd(config: &Config) -> AppResult<()> {
             );
             for row in rows {
                 if row.route.is_empty() {
-                    println!(
+                    let _ = writeln!(
+                        out,
                         "  {model:<26} {route:<26} {time:>9}  {note}",
                         model = row.model,
                         route = "-",
@@ -42,7 +48,8 @@ pub async fn probe_cmd(config: &Config) -> AppResult<()> {
                         note = row.note
                     );
                 } else {
-                    println!(
+                    let _ = writeln!(
+                        out,
                         "  {model:<26} {route:<26} {elapsed:>7}ms  {note}",
                         model = row.model,
                         route = row.route,
@@ -53,6 +60,7 @@ pub async fn probe_cmd(config: &Config) -> AppResult<()> {
             }
         }
     }
+    let _ = out.flush();
     Ok(())
 }
 
@@ -60,8 +68,8 @@ pub async fn probe_cmd(config: &Config) -> AppResult<()> {
 pub async fn host_check_cmd(config: &Config) -> AppResult<()> {
     let report = host_check(config).await?;
     let colors = scheme();
-    println!("NPU — the gates of the machine");
-    println!();
+    let mut out = stdout().lock();
+    let _ = out.write_all("NPU — the gates of the machine\n\n".as_bytes());
     let iommu = match report.iommu {
         IommuState::Off => colors.colorize(
             "red",
@@ -117,20 +125,21 @@ pub async fn host_check_cmd(config: &Config) -> AppResult<()> {
         }
     };
     field("Fabric clock", &clock);
-    println!();
+    let _ = out.write_all(b"\n");
     if report.model_ids.is_empty() {
-        println!("HALOGEN_NPU_MODELS names no NPU model yet.");
+        let _ = out.write_all(b"HALOGEN_NPU_MODELS names no NPU model yet.\n");
     } else {
-        println!(
+        let _ = writeln!(
+            out,
             "HALOGEN_NPU_MODELS names: {} ({} GiB of host memory, on top of the big model)",
             report.model_ids.join(", "),
             report.total_pinned_gib
         );
     }
     if !report.gates_clear() {
-        println!();
-        println!("To clear the gates: sudo xenon model npu host-install");
-        println!("Without sudo: pkexec xenon model npu host-install");
+        let _ = out.write_all(b"\n");
+        let _ = out.write_all(b"To clear the gates: sudo xenon model npu host-install\n");
+        let _ = out.write_all(b"Without sudo: pkexec xenon model npu host-install\n");
     }
     Ok(())
 }
@@ -138,26 +147,39 @@ pub async fn host_check_cmd(config: &Config) -> AppResult<()> {
 /// Install the host gates and print the report.
 pub async fn host_install_cmd() -> AppResult<()> {
     let report = host_install().await?;
-    println!("NPU — the gates of the machine");
-    println!();
+    let mut out = BufWriter::new(stdout().lock());
+    let mut err = stderr().lock();
+    let _ = out.write_all("NPU — the gates of the machine\n\n".as_bytes());
+    let _ = out.flush();
     info("  The kernel command line");
     if !report.iommu_changed {
-        println!(
+        let _ = writeln!(
+            out,
             "  No systemd-boot, grubby or grub config was found — set {PARAM_IOMMU} by hand before rebooting"
         );
     }
     for note in &report.notes {
         match note {
-            InstallNote::Done(text) => println!("{text}"),
-            InstallNote::Warning(text) => eprintln!("{text}")
+            InstallNote::Done(text) => {
+                let _ = writeln!(out, "{text}");
+            }
+            InstallNote::Warning(text) => {
+                let _ = out.flush();
+                let _ = writeln!(err, "{text}");
+            }
         }
     }
+    let _ = out.flush();
     info("  The fabric clock unit");
     for line in &report.clock_status {
-        println!("{line}");
+        let _ = writeln!(out, "{line}");
     }
-    println!();
-    println!("The gates are set. Restart the machine, then run `xenon model npu host-check`.");
+    let _ = out.write_all(b"\n");
+    let _ = out.write_all(
+        "The gates are set. Restart the machine, then run `xenon model npu host-check`.\n"
+            .as_bytes()
+    );
+    let _ = out.flush();
     field(
         "Next",
         "`xenon model npu probe` measures what the NPU answers"

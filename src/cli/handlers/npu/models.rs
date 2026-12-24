@@ -5,6 +5,8 @@
 //! The NPU models: what the server can serve, what is on disk, and the fetch
 //! of the files that are missing.
 
+use std::io::{BufWriter, Write, stdout};
+
 use crate::{
     cli::{
         output::{ColorScheme, field, scheme, warn},
@@ -31,13 +33,15 @@ pub fn print_model_check_results(
     colors: &ColorScheme,
     indent: usize
 ) {
+    let mut out = BufWriter::new(stdout().lock());
     for result in results {
         let state = if result.missing == 0 && result.wrong == 0 {
             colors.colorize("green", &result.state)
         } else {
             colors.colorize("yellow", &result.state)
         };
-        println!(
+        let _ = writeln!(
+            out,
             "{pad:<width$}  {id:<26}  {state}  {good}/{total} files · {gib:.1} GiB",
             pad = "",
             id = result.id,
@@ -47,6 +51,7 @@ pub fn print_model_check_results(
             width = indent
         );
     }
+    let _ = out.flush();
 }
 
 /// Show NPU status.
@@ -54,33 +59,36 @@ pub async fn npu_status(config: &Config) -> AppResult<()> {
     let colors = scheme();
     let model_ids = configured_npu_ids(config);
     let device = NpuDevice::resolve();
-    println!("NPU — the models that run on the accelerator");
-    println!();
-    field(
-        "Device",
-        &match (&device, model_ids.is_empty()) {
-            (Some(found), _) => colors.colorize("green", &found.path.to_string_lossy()),
-            (None, true) => colors.colorize(
-                "dim",
-                "none on the machine, and HALOGEN_NPU_MODELS names none"
-            ),
-            (None, false) => colors.colorize(
-                "yellow",
-                "none found — `xenon model npu host-check` shows the gates that block it"
-            )
+    {
+        let mut out = stdout().lock();
+        let _ = out.write_all("NPU — the models that run on the accelerator\n\n".as_bytes());
+        field(
+            "Device",
+            &match (&device, model_ids.is_empty()) {
+                (Some(found), _) => colors.colorize("green", &found.path.to_string_lossy()),
+                (None, true) => colors.colorize(
+                    "dim",
+                    "none on the machine, and HALOGEN_NPU_MODELS names none"
+                ),
+                (None, false) => colors.colorize(
+                    "yellow",
+                    "none found — `xenon model npu host-check` shows the gates that block it"
+                )
+            }
+        );
+        field(
+            "Named",
+            &if model_ids.is_empty() {
+                colors.colorize("yellow", "HALOGEN_NPU_MODELS names none")
+            } else {
+                model_ids.join(", ")
+            }
+        );
+        if !model_ids.is_empty() {
+            let _ = out.write_all(b"\n  On disk\n");
         }
-    );
-    field(
-        "Named",
-        &if model_ids.is_empty() {
-            colors.colorize("yellow", "HALOGEN_NPU_MODELS names none")
-        } else {
-            model_ids.join(", ")
-        }
-    );
+    }
     if !model_ids.is_empty() {
-        println!();
-        println!("  On disk");
         let results = checked_on_disk(config, &model_ids).await?;
         print_model_check_results(&results, colors, 2);
     }
@@ -88,12 +96,16 @@ pub async fn npu_status(config: &Config) -> AppResult<()> {
         let _spin = Spinner::start("Reading the resident models...");
         npu_serving(config, model_ids.is_empty()).await?
     };
-    println!();
-    field("Resident now", &serving);
-    println!();
-    println!(
-        "Run `xenon model npu host-check` for the gates, `xenon model npu probe` for live timings."
-    );
+    {
+        let mut out = stdout().lock();
+        let _ = out.write_all(b"\n");
+        field("Resident now", &serving);
+        let _ = out.write_all(b"\n");
+        let _ = out.write_all(
+            "Run `xenon model npu host-check` for the gates, `xenon model npu probe` for live timings.\n"
+                .as_bytes()
+        );
+    }
     Ok(())
 }
 
@@ -136,28 +148,35 @@ pub async fn list_npu_models(config: &Config) -> AppResult<()> {
         .max()
         .unwrap_or(0)
         .max(4);
-    println!("NPU models — what the server can serve");
-    println!();
-    println!(
+    let mut out = BufWriter::new(stdout().lock());
+    let _ = out.write_all("NPU models — what the server can serve\n\n".as_bytes());
+    let _ = writeln!(
+        out,
         "  {model:<name_width$}  {task:<12}{size:>9}",
         model = "MODEL",
         task = "TASK",
         size = "SIZE"
     );
     for (id, task, size_gib, devices) in &rows {
-        println!("  {id:<name_width$}  {task:<12}{size_gib:>7.1} GiB{devices}");
+        let _ = writeln!(
+            out,
+            "  {id:<name_width$}  {task:<12}{size_gib:>7.1} GiB{devices}"
+        );
     }
+    let _ = out.flush();
     Ok(())
 }
 
 /// Check NPU models against the manifest and print the result.
 pub async fn check_cmd(config: &Config, ids: &[String]) -> AppResult<()> {
     let report = check_npu_models(config, ids).await?;
-    println!("Files under {}", report.dir.display());
+    let mut out = stdout().lock();
+    let _ = writeln!(out, "Files under {}", report.dir.display());
     print_model_check_results(&report.results, scheme(), 0);
     if !report.incomplete.is_empty() {
-        println!();
-        println!(
+        let _ = out.write_all(b"\n");
+        let _ = writeln!(
+            out,
             "Not on disk for this Halogen Flash version: {}. Run: `xenon model npu fetch`",
             report.incomplete.join(", ")
         );
@@ -165,9 +184,10 @@ pub async fn check_cmd(config: &Config, ids: &[String]) -> AppResult<()> {
             message: "NPU models incomplete".to_string()
         });
     }
-    println!();
-    println!(
-        "Every named model is here at the size and checksum this Halogen Flash version expects."
+    let _ = out.write_all(b"\n");
+    let _ = out.write_all(
+        "Every named model is here at the size and checksum this Halogen Flash version expects.\n"
+            .as_bytes()
     );
     Ok(())
 }
@@ -175,30 +195,36 @@ pub async fn check_cmd(config: &Config, ids: &[String]) -> AppResult<()> {
 /// Fetch the missing NPU model files and print the result.
 pub async fn fetch_cmd(config: &Config, ids: &[String]) -> AppResult<()> {
     let report = fetch_npu_models(config, ids).await?;
-    if report.total > 0 {
-        println!(
-            "\nFetching {} file(s) into {} ...",
-            report.total,
-            report.dir.display()
-        );
-    }
-    for (index, (model, path)) in report.downloaded.iter().enumerate() {
-        println!("  {}/{} {model}/{path}", index + 1, report.total);
-        println!("  downloaded and checked: {model}/{path}");
-    }
-    if !report.failed_first.is_empty() {
-        println!();
-        warn(&format!(
-            "{} of {} files came back wrong — trying again",
-            report.failed_first.len(),
-            report.total
-        ));
-        for line in &report.failed_first {
-            println!("{line}");
+    {
+        let mut out = BufWriter::new(stdout().lock());
+        if report.total > 0 {
+            let _ = writeln!(
+                out,
+                "\nFetching {} file(s) into {} ...",
+                report.total,
+                report.dir.display()
+            );
         }
-    }
-    if report.total > 0 {
-        println!();
+        for (index, (model, path)) in report.downloaded.iter().enumerate() {
+            let _ = writeln!(out, "  {}/{} {model}/{path}", index + 1, report.total);
+            let _ = writeln!(out, "  downloaded and checked: {model}/{path}");
+        }
+        if !report.failed_first.is_empty() {
+            let _ = out.write_all(b"\n");
+            let _ = out.flush();
+            warn(&format!(
+                "{} of {} files came back wrong — trying again",
+                report.failed_first.len(),
+                report.total
+            ));
+            for line in &report.failed_first {
+                let _ = writeln!(out, "{line}");
+            }
+        }
+        if report.total > 0 {
+            let _ = out.write_all(b"\n");
+        }
+        let _ = out.flush();
     }
     check_cmd(config, ids).await
 }
