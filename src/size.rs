@@ -2,7 +2,8 @@
 //
 // SPDX-License-Identifier: MIT
 
-//! Parsing human-readable sizes into bytes.
+//! Parsing human-readable sizes into bytes, and bytes back into the
+//! gibibytes the user reads.
 
 use crate::error::{AppError, AppResult};
 
@@ -43,6 +44,39 @@ pub fn parse_human_size(text: &str) -> AppResult<u64> {
         .find_map(|(suffix, unit)| text.strip_suffix(*suffix).map(|num| (num, *unit)))
         .unwrap_or((text, 1));
     scale_decimal(num_str.trim(), unit, text)
+}
+
+/// The gibibytes a size covers, rounded down.
+#[must_use]
+pub const fn gibibytes(bytes: u64) -> u64 {
+    const BYTES_IN_GIB: u64 = 1_073_741_824;
+    bytes / BYTES_IN_GIB
+}
+
+/// The gibibytes of a size as a float, computed through two 32-bit halves
+/// so every `u64` converts without loss.
+#[must_use]
+pub fn gibibytes_f64(bytes: u64) -> f64 {
+    const BYTES_IN_GIB: f64 = 1_073_741_824.0;
+    const TWO_POW_32: f64 = 4_294_967_296.0;
+    let high = f64::from(u32::try_from(bytes >> 32).unwrap_or(u32::MAX)) * TWO_POW_32;
+    let low = f64::from(u32::try_from(bytes & 0xffff_ffff).unwrap_or(u32::MAX));
+    (high + low) / BYTES_IN_GIB
+}
+
+/// The size as the reader reads it: gibibytes when large, mebibytes when
+/// middling, kibibytes when small.
+#[must_use]
+pub fn gib_of(bytes: u64) -> String {
+    const GIB: u64 = 1_073_741_824;
+    const MIB: u64 = 1_048_576;
+    if bytes >= GIB {
+        format!("{} GiB", gibibytes(bytes))
+    } else if bytes >= MIB {
+        format!("{} MiB", bytes / MIB)
+    } else {
+        format!("{} KiB", bytes / 1024)
+    }
 }
 
 /// Scale a decimal number by a byte multiplier without losing precision.

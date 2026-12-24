@@ -18,7 +18,8 @@ use crate::{
         upgrade_target
     },
     registry::npu::npu_models,
-    server::server_running
+    server::server_running,
+    size::gib_of
 };
 
 /// Apply the updates the update command found.
@@ -159,20 +160,6 @@ fn check_cache_budget(config: &Config) -> AppResult<()> {
         ));
     }
     Ok(())
-}
-
-/// The size as the reader reads it: gibibytes when large, mebibytes or
-/// kibibytes when small.
-fn gib_of(bytes: u64) -> String {
-    const GIB: u64 = 1024 * 1024 * 1024;
-    const MIB: u64 = 1024 * 1024;
-    if bytes >= GIB {
-        format!("{} GiB", bytes / GIB)
-    } else if bytes >= MIB {
-        format!("{} MiB", bytes / MIB)
-    } else {
-        format!("{} KiB", bytes / 1024)
-    }
 }
 
 /// What the cache folder holds beside the prompt cache, largest first, as

@@ -7,6 +7,7 @@
 use std::fs::read_dir;
 
 use super::dir::model_dir;
+pub use crate::size::gibibytes;
 use crate::{config::Config, registry::models::ModelKey};
 
 /// Get human-readable size of installed model.
@@ -57,19 +58,4 @@ pub fn dir_size_recursive(path: &std::path::Path) -> u64 {
         }
     }
     total
-}
-
-/// The whole gibibytes of a number of bytes.
-///
-/// # Arguments
-///
-/// * `bytes` — the size in bytes.
-///
-/// # Returns
-///
-/// The size in whole gibibytes.
-#[must_use]
-pub const fn gibibytes(bytes: u64) -> u64 {
-    const BYTES_IN_GIB: u64 = 1024 * 1024 * 1024;
-    bytes / BYTES_IN_GIB
 }

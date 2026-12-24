@@ -14,24 +14,7 @@ use super::{
     hf_api::RemoteFileInfo,
     quant::quant_files_for_checkpoint
 };
-
-/// The size in gibibytes of a size in bytes, as a fraction.
-///
-/// # Arguments
-///
-/// * `bytes` — the size in bytes.
-///
-/// # Returns
-///
-/// The size in gibibytes.
-#[must_use]
-pub fn gibibytes_f64(bytes: u64) -> f64 {
-    const BYTES_IN_GIB: f64 = 1_073_741_824.0;
-    const TWO_POW_32: f64 = 4_294_967_296.0;
-    let high = f64::from(u32::try_from(bytes >> 32).unwrap_or(u32::MAX)) * TWO_POW_32;
-    let low = f64::from(u32::try_from(bytes & 0xffff_ffff).unwrap_or(u32::MAX));
-    (high + low) / BYTES_IN_GIB
-}
+pub use crate::size::gibibytes_f64;
 
 /// Size floors for offline validation (in GiB).
 ///

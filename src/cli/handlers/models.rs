@@ -26,7 +26,8 @@ use crate::{
     registry::{
         ModelKey, ModelRegistry, local::find, model_dir, model_state, size::model_size_human
     },
-    server::{last_used_model, running_model_key_async, stop_server}
+    server::{last_used_model, running_model_key_async, stop_server},
+    size::{gib_of, gibibytes}
 };
 
 /// Run the model command the caller chose.
@@ -164,10 +165,13 @@ fn show_unused(config: &Config) -> AppResult<()> {
             "  {path:<44}  {size:>6}  {}",
             artifact.reason.words(),
             path = colors.colorize("cyan", &format!("{:<44}", artifact.path.display())),
-            size = colors.colorize("green", &format!("{:>6}", size_text(artifact.bytes)))
+            size = colors.colorize("green", &format!("{:>6}", gib_of(artifact.bytes)))
         );
     }
-    let total: u64 = artifacts.iter().map(|artifact| gib(artifact.bytes)).sum();
+    let total: u64 = artifacts
+        .iter()
+        .map(|artifact| gibibytes(artifact.bytes))
+        .sum();
     let _ = writeln!(
         out,
         "  {}",
@@ -179,22 +183,6 @@ fn show_unused(config: &Config) -> AppResult<()> {
     let _ = out.flush();
     hint("Next: what the machine serves — `xenon model status`");
     Ok(())
-}
-
-/// The bytes in one gibibyte, rounded down for the printed total.
-const fn gib(bytes: u64) -> u64 {
-    bytes / (1 << 30)
-}
-
-/// Human size for one artifact.
-fn size_text(bytes: u64) -> String {
-    if bytes >= 1 << 30 {
-        format!("{} GiB", bytes / (1 << 30))
-    } else if bytes >= 1 << 20 {
-        format!("{} MiB", bytes / (1 << 20))
-    } else {
-        format!("{} KiB", bytes / (1 << 10))
-    }
 }
 
 /// Print the model report.
