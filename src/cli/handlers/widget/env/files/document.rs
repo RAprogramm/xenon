@@ -9,15 +9,7 @@
 use xenon_models::rates::average;
 
 use super::now_ms;
-use crate::{
-    server::{self, status::SearchStatus},
-    weights::gibibytes_f64
-};
-
-/// The gibibytes a byte count turns into, without losing bits on the way.
-pub fn gib_from_bytes(bytes: u64) -> f64 {
-    gibibytes_f64(bytes)
-}
+use crate::{server::{self, status::SearchStatus}, size::gibibytes_f64};
 
 /// The hardware telemetry of the machine, as extra `KEY=value` lines.
 pub fn append_telemetry(document: &mut String, telemetry: &xenon_models::telemetry::Telemetry) {
@@ -53,25 +45,25 @@ pub fn append_telemetry(document: &mut String, telemetry: &xenon_models::telemet
         document,
         "VRAM_USED_GIB",
         gpu.vram_used
-            .map(|bytes| format!("{:.1}", gib_from_bytes(bytes)))
+            .map(|bytes| format!("{:.1}", gibibytes_f64(bytes)))
     );
     put_opt(
         document,
         "VRAM_TOTAL_GIB",
         gpu.vram_total
-            .map(|bytes| format!("{:.0}", gib_from_bytes(bytes)))
+            .map(|bytes| format!("{:.0}", gibibytes_f64(bytes)))
     );
     put_opt(
         document,
         "GTT_USED_GIB",
         gpu.gtt_used
-            .map(|bytes| format!("{:.1}", gib_from_bytes(bytes)))
+            .map(|bytes| format!("{:.1}", gibibytes_f64(bytes)))
     );
     put_opt(
         document,
         "GTT_TOTAL_GIB",
         gpu.gtt_total
-            .map(|bytes| format!("{:.0}", gib_from_bytes(bytes)))
+            .map(|bytes| format!("{:.0}", gibibytes_f64(bytes)))
     );
 }
 
