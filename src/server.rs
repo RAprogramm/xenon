@@ -22,8 +22,8 @@ pub mod use_cmd;
 pub use container::{resident_sidecars, stop_model};
 pub use npu_serve::{serve_npu, start_server_only};
 pub use paths::{
-    log_dir, new_log_file, record_launcher_stderr, trim_kept_recordings, trim_run_logs,
-    voice_kept_dir, widget_dir
+    log_dir, new_log_file, read_stderr_tail, record_launcher_stderr, trim_kept_recordings,
+    trim_run_logs, voice_kept_dir, widget_dir
 };
 pub use preflight::{
     added_resident, check_npu_weights, check_serve_floor, check_start_preflight, stock_resident

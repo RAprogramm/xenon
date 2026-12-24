@@ -10,7 +10,7 @@ use crate::{
     cli::report::{SCHEMA_VERSION, Warning, WarningCode},
     config::{Config, source_path},
     dev::install::{installed_path, staleness},
-    error::AppResult,
+    error::{AppError, AppResult},
     server::status::{StatusOutput, server_status},
     system::{
         check::{MachineCheck, State},
@@ -82,10 +82,22 @@ pub fn collect_warnings(
 ///
 /// Returns an error when the server status cannot be read.
 pub async fn build_status_report(config: &Config) -> AppResult<StatusReport> {
-    let (machine, check) = detect_and_check(config.models_dir.as_deref());
+    let models_dir = config.models_dir.clone();
+    let (machine, check) =
+        tokio::task::spawn_blocking(move || detect_and_check(models_dir.as_deref()))
+            .await
+            .map_err(|error| AppError::Generic {
+                message: format!("the machine check failed: {error}")
+            })?;
     let status = server_status(config).await?;
     let staleness = staleness();
     let warnings = collect_warnings(&status, &check, staleness.as_deref());
+    let status_for_reports = status.clone();
+    let models = tokio::task::spawn_blocking(move || model_reports(&status_for_reports))
+        .await
+        .map_err(|error| AppError::Generic {
+            message: format!("the model reports failed: {error}")
+        })?;
     Ok(StatusReport {
         schema_version: SCHEMA_VERSION,
         cli: CliReport {
@@ -95,7 +107,7 @@ pub async fn build_status_report(config: &Config) -> AppResult<StatusReport> {
         },
         machine: MachineReport::new(&machine, &check),
         server: status.to_server_report(),
-        models: model_reports(&status),
+        models,
         warnings
     })
 }

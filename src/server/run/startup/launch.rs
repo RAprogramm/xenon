@@ -6,7 +6,6 @@
 //! for the model to answer.
 
 use std::{
-    io::{Read, Seek, SeekFrom},
     path::PathBuf,
     process::{Command, Stdio}
 };
@@ -19,9 +18,9 @@ use crate::{
     podman::{container_rm, pull_image_if_missing, run_container_command, stderr_detail},
     registry::{ContainerSpec, npu::npu_device_for_container},
     server::{
-        check_serve_floor, log_dir, new_log_file, ready_timeout, record_launcher_stderr,
-        run::signals::setup_signal_handlers, spawn_search_when_up, stock_resident,
-        stop_all_model_containers, trim_run_logs, wait_until_answers
+        check_serve_floor, log_dir, new_log_file, read_stderr_tail, ready_timeout,
+        record_launcher_stderr, run::signals::setup_signal_handlers, spawn_search_when_up,
+        stock_resident, stop_all_model_containers, trim_run_logs, wait_until_answers
     }
 };
 
@@ -105,12 +104,7 @@ pub(super) async fn run_prepared_container(
     drop(signals);
     if !status.success() {
         let stderr = match &mut stderr_file {
-            Some(file) => {
-                file.seek(SeekFrom::Start(0))?;
-                let mut text = String::new();
-                file.read_to_string(&mut text)?;
-                text
-            }
+            Some(file) => read_stderr_tail(file)?,
             None => String::new()
         };
         if let Some(path) = &spec.log_path {

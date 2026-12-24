@@ -5,7 +5,6 @@
 //! Start the server without a model — empty or with the NPU sidecars.
 
 use std::{
-    io::{Read, Seek, SeekFrom},
     path::{Path, PathBuf},
     process::{Command, Stdio},
     time::Duration
@@ -24,7 +23,7 @@ use crate::{
         npu::{host_memory_gib, npu_device_for_container, npu_dir, npu_models}
     },
     server::{
-        container_exists_async, container_running_async, log_dir, new_log_file,
+        container_exists_async, container_running_async, log_dir, new_log_file, read_stderr_tail,
         record_launcher_stderr, run::check_machine, search_down, server_without_checkpoint,
         spawn_search_when_up, trim_run_logs
     }
@@ -142,9 +141,7 @@ pub async fn serve(config: &Config, npu_ids: Option<String>) -> AppResult<()> {
         .spawn()?;
     let status = child.wait()?;
     if !status.success() {
-        stderr_file.seek(SeekFrom::Start(0))?;
-        let mut stderr = String::new();
-        stderr_file.read_to_string(&mut stderr)?;
+        let stderr = read_stderr_tail(&mut stderr_file)?;
         record_launcher_stderr(&log_file, &stderr);
         return Err(AppError::Generic {
             message: format!(

@@ -147,6 +147,30 @@ pub fn new_log_file(prefix: &str) -> AppResult<std::path::PathBuf> {
     Ok(path)
 }
 
+/// The bytes of the launcher's error output the failure report reads.
+///
+/// A container that ran for hours can leave a stderr file of gigabytes; the
+/// report names the last words, so the tail bound keeps the read from
+/// eating the memory of the machine that just failed.
+pub const STDERR_TAIL: usize = 64 * 1024;
+
+/// The last [`STDERR_TAIL`] bytes of an open file, as a lossy string.
+///
+/// # Errors
+///
+/// Returns an error when the file cannot be seeked or read.
+pub fn read_stderr_tail(file: &mut std::fs::File) -> AppResult<String> {
+    use std::io::{Read, Seek, SeekFrom};
+    let start = file
+        .metadata()?
+        .len()
+        .saturating_sub(u64::try_from(STDERR_TAIL).unwrap_or(u64::MAX));
+    file.seek(SeekFrom::Start(start))?;
+    let mut bytes = Vec::new();
+    file.read_to_end(&mut bytes)?;
+    Ok(String::from_utf8_lossy(&bytes).into_owned())
+}
+
 /// Append the launcher's own error output to the log the start named.
 ///
 /// A container that never starts prints nothing, so the file the reader is
@@ -170,10 +194,11 @@ pub fn record_launcher_stderr(path: &Path, stderr: &str) {
 mod tests {
     use std::{
         fs::{self, OpenOptions, remove_file},
+        io::Write,
         time::{Duration, SystemTime}
     };
 
-    use super::{new_log_file, trim_kept_recordings, trim_run_logs};
+    use super::{STDERR_TAIL, new_log_file, trim_kept_recordings, trim_run_logs};
 
     #[test]
     fn test_new_log_file() {
@@ -205,6 +230,18 @@ mod tests {
             .collect();
         left.sort();
         left
+    }
+
+    #[test]
+    fn the_stderr_tail_reads_only_the_last_bytes() {
+        let mut file = tempfile::tempfile().expect("the file");
+        let noise = "x".repeat(STDERR_TAIL * 2);
+        file.write_all(noise.as_bytes()).expect("the noise");
+        file.write_all(b"the last words").expect("the tail");
+        let tail = super::read_stderr_tail(&mut file).expect("the tail reads");
+        assert!(tail.ends_with("the last words"));
+        assert!(tail.len() <= STDERR_TAIL + "the last words".len());
+        assert!(tail.starts_with('x'));
     }
 
     #[test]

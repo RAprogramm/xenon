@@ -8,7 +8,7 @@
 use super::row::{SearchStatus, image_update_hint};
 use crate::{
     config::{Config, images::image_version_local, search::search_port_for},
-    error::AppResult,
+    error::{AppError, AppResult},
     http::client,
     podman::server_version,
     registry::{model_dir, models::ModelKey},
@@ -84,7 +84,11 @@ pub async fn running_status(
     let metrics = metrics.unwrap_or_default();
     let slots = slots.unwrap_or_default();
     let (served, sidecars) = served_answer.unwrap_or_default();
-    let version = server_version(key.container_name());
+    let name = key.container_name();
+    let version = tokio::task::spawn_blocking(move || server_version(name))
+        .await
+        .ok()
+        .flatten();
     let mut output = StatusOutput::idle(port);
     output.model = Some(key);
     output.container_status = status;
@@ -145,10 +149,15 @@ pub fn bare_server_status(port: u16, status: &str) -> StatusOutput {
 pub async fn server_status(config: &Config) -> AppResult<StatusOutput> {
     let port = config.server_port();
     let api_key = config.api_key_or_empty();
-    let installed_version = config
-        .halogen_image
-        .as_deref()
-        .and_then(|image| image_version_local(image).ok());
+    let image = config.halogen_image.clone();
+    let installed_version = tokio::task::spawn_blocking(move || {
+        image
+            .as_deref()
+            .and_then(|image| image_version_local(image).ok())
+    })
+    .await
+    .ok()
+    .flatten();
     let search = search_status(search_port_for(port)).await;
     let Some(key) = running_model_key_async().await? else {
         let mut output = stopped_report(config, port, installed_version);
@@ -162,7 +171,12 @@ pub async fn server_status(config: &Config) -> AppResult<StatusOutput> {
         output.search_status = search;
         return Ok(output);
     }
-    if server_without_checkpoint(container) {
+    let alone = tokio::task::spawn_blocking(move || server_without_checkpoint(container))
+        .await
+        .map_err(|error| AppError::Generic {
+            message: format!("the checkpoint check failed: {error}")
+        })?;
+    if alone {
         let client = client()?;
         let (served, sidecars) = query_npu_served(&client, port, &api_key)
             .await
