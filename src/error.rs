@@ -95,7 +95,15 @@ pub enum AppError {
 
     /// Invalid argument
     #[error("invalid argument: {details}")]
-    InvalidArgument { details: String }
+    InvalidArgument { details: String },
+
+    /// The model the command names is not on the machine
+    #[error("{message}")]
+    ModelNotInstalled { message: String },
+
+    /// The setup preflight refuses to continue
+    #[error("{message}")]
+    SetupBlocked { message: String }
 }
 
 impl AppError {
@@ -166,7 +174,13 @@ impl AppError {
             } => "search_not_supported",
             Self::InvalidArgument {
                 ..
-            } => "invalid_argument"
+            } => "invalid_argument",
+            Self::ModelNotInstalled {
+                ..
+            } => "model_not_installed",
+            Self::SetupBlocked {
+                ..
+            } => "setup_blocked"
         }
     }
 }
@@ -240,6 +254,9 @@ impl From<AppError> for masterror::AppError {
             | AppError::ToolNotFound {
                 ..
             }
+            | AppError::ModelNotInstalled {
+                ..
+            }
             | AppError::ServerNotRunning => AppErrorKind::NotFound,
             AppError::ConfigInvalid {
                 ..
@@ -269,6 +286,9 @@ impl From<AppError> for masterror::AppError {
                 ..
             }
             | AppError::HostFloorCrossed {
+                ..
+            }
+            | AppError::SetupBlocked {
                 ..
             } => AppErrorKind::BadRequest,
             AppError::Generic {

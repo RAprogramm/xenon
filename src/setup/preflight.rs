@@ -42,7 +42,7 @@ fn check_tools() -> AppResult<()> {
         if have(tool) {
             ok(&format!("{tool} — {purpose}"));
         } else {
-            return Err(AppError::Generic {
+            return Err(AppError::SetupBlocked {
                 message: format!(
                     "Missing required tool: {tool} ({purpose}). Install it and run `xenon init` again."
                 )
@@ -54,7 +54,7 @@ fn check_tools() -> AppResult<()> {
 
 fn check_sudo() -> AppResult<()> {
     if !have("sudo") {
-        return Err(AppError::Generic {
+        return Err(AppError::SetupBlocked {
             message: "sudo is not installed. Setup needs it to add packages and configure system settings.\n\
                 On Arch, run as root:\n\
                 \tpacman -S --needed sudo\n\
@@ -65,7 +65,7 @@ fn check_sudo() -> AppResult<()> {
     }
     let status = Command::new("sudo").arg("-v").status()?;
     if !status.success() {
-        return Err(AppError::Generic {
+        return Err(AppError::SetupBlocked {
             message:
                 "sudo requires a password. Run `sudo -v` first, then run `xenon setup` again."
                     .to_string()
@@ -94,7 +94,7 @@ fn check_gpu_access() -> AppResult<()> {
         );
         warn("Fix it with: sudo usermod -aG render,video $USER");
         warn("Then log out and log back in.");
-        return Err(AppError::Generic {
+        return Err(AppError::SetupBlocked {
             message: "Graphics access is not set up. Fix the groups and run `xenon setup` again."
                 .to_string()
         });
@@ -106,7 +106,7 @@ fn check_kernel_version() -> AppResult<()> {
     use crate::cli::output::{ok, warn};
     let output = Command::new("uname").args(["-r"]).output()?;
     let version_str = String::from_utf8_lossy(&output.stdout).trim().to_string();
-    let (major, minor) = kernel_version(&version_str).ok_or_else(|| AppError::Generic {
+    let (major, minor) = kernel_version(&version_str).ok_or_else(|| AppError::SetupBlocked {
         message: format!("Could not parse kernel version: {version_str}")
     })?;
     let minimum = crate::system::check::MINIMUM_KERNEL;
@@ -125,7 +125,7 @@ fn check_kernel_version() -> AppResult<()> {
              read-only."
         ));
         warn("On Ubuntu, install the HWE kernel: sudo apt install linux-generic-hwe-24.04");
-        return Err(AppError::Generic {
+        return Err(AppError::SetupBlocked {
             message: format!(
                 "The kernel is too old. Upgrade to {minimum_text} or newer and run `xenon setup` \
                  again."

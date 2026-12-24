@@ -176,7 +176,7 @@ async fn start_added(config: &Config, entry: &LocalModel, options: &UseOptions) 
     config.validate_for_start()?;
     check_machine(config)?;
     if !entry.dir(config).exists() {
-        return Err(AppError::Generic {
+        return Err(AppError::ModelNotInstalled {
             message: format!(
                 "{} is not installed — install it: `xenon model install {name}`",
                 entry.model.label
@@ -184,7 +184,7 @@ async fn start_added(config: &Config, entry: &LocalModel, options: &UseOptions) 
         });
     }
     if !entry.is_downloaded(config) {
-        return Err(AppError::Generic {
+        return Err(AppError::ModelNotInstalled {
             message: format!(
                 "{} has incomplete model files — resume the download: `xenon model install {name}`",
                 entry.model.label
@@ -291,7 +291,7 @@ fn ensure_installed(
     let shown = dir
         .strip_prefix(dirs::home_dir().unwrap_or_default())
         .unwrap_or(&dir);
-    Err(AppError::Generic {
+    Err(AppError::ModelNotInstalled {
         message: format!("{} is not installed in {}", registry.label, shown.display())
     })
 }
