@@ -8,7 +8,7 @@
 mod tests {
     use std::{
         fs::{create_dir_all, metadata, read_dir, write},
-        path::Path
+        path::{Path, PathBuf}
     };
 
     use super::*;
