@@ -11,8 +11,8 @@ mod service;
 mod teardown;
 
 pub use invoke::{
-    podman_output, podman_output_async, podman_stdout, podman_stdout_async, run_container_command,
-    stderr_detail
+    podman_command, podman_output, podman_output_async, podman_status_async, podman_stdout,
+    podman_stdout_async, run_container_command, stderr_detail
 };
 #[cfg(test)]
 pub(super) use probe::names_hold;

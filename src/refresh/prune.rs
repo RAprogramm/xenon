@@ -10,6 +10,7 @@ use crate::{
         HALOGEN_IMAGE_REPO, image_unique_bytes, installed_versions, tag_of, version_compare
     },
     error::AppResult,
+    podman::podman_status_async,
     weights::gibibytes_f64
 };
 
@@ -54,11 +55,7 @@ pub async fn prompt_prune_old_images(current_image: &str, yes: bool) -> AppResul
         for v in to_prune {
             let image_ref = format!("{HALOGEN_IMAGE_REPO}:{v}");
             info(&format!("Removing v{v}..."));
-            let status = tokio::process::Command::new("podman")
-                .args(["rmi", &image_ref])
-                .status()
-                .await?;
-            if status.success() {
+            if podman_status_async(&["rmi", image_ref.as_str()]).await? {
                 ok(&format!("Removed v{v}"));
             } else {
                 warn(&format!("v{v} stayed on the disk."));

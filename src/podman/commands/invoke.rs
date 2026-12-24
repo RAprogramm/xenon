@@ -83,6 +83,35 @@ pub async fn podman_stdout_async(args: &[&str]) -> AppResult<String> {
     Ok(String::from_utf8_lossy(&output.stdout).to_string())
 }
 
+/// Run a podman command to completion, without blocking the runtime.
+///
+/// The bool says whether podman reported success; a command that cannot be
+/// spawned is an error. The output streams to the terminal, so the caller
+/// keeps the progress of a pull or a removal.
+///
+/// # Errors
+///
+/// Returns an error when podman cannot be spawned.
+pub async fn podman_status_async(args: &[&str]) -> AppResult<bool> {
+    let status = tokio::process::Command::new("podman")
+        .args(args)
+        .status()
+        .await
+        .map_err(|e| AppError::PodmanError {
+            command: format!("podman {}", args.join(" ")),
+            message: e.to_string()
+        })?;
+    Ok(status.success())
+}
+
+/// A podman process ready for arguments, without blocking the runtime.
+///
+/// The callers that stream the output wire the stdio themselves.
+#[must_use]
+pub fn podman_command() -> tokio::process::Command {
+    tokio::process::Command::new("podman")
+}
+
 /// Run the container command to completion and report a podman failure.
 ///
 /// The command blocks until the container exits. A container that exits

@@ -24,6 +24,7 @@ use tokio::{
 use super::ladder::{DownloadResult, ProgressCallback};
 use crate::{
     error::{AppError, AppResult},
+    podman::podman_command,
     size::parse_human_size
 };
 
@@ -176,7 +177,7 @@ pub async fn download_with_podman_hf(
     excludes: &[String],
     progress: Option<ProgressCallback>
 ) -> AppResult<DownloadResult> {
-    let mut cmd = Command::new("podman");
+    let mut cmd = podman_command();
     cmd.args(["run", "--rm", "--entrypoint", "/usr/local/bin/hf"]);
     cmd.args(["-e", "HF_HUB_OFFLINE=0", "-e", "HF_HUB_DOWNLOAD_TIMEOUT=30"]);
     if stdout().is_terminal() {

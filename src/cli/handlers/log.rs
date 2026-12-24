@@ -21,6 +21,7 @@ use crate::{
         output::{MARKER_OK, hint, scheme, warn}
     },
     error::{AppError, AppResult},
+    podman::podman_command,
     registry::MAIN_CONTAINER,
     server::{container_running, log_dir}
 };
@@ -72,7 +73,7 @@ pub async fn show(pretty: bool) -> AppResult<()> {
 /// Returns an error when the log stream cannot be started.
 async fn follow_live(pretty: bool, colors: &crate::cli::output::ColorScheme) -> AppResult<()> {
     println!("Log — following {MAIN_CONTAINER} live. Ctrl-C stops; the server keeps running.");
-    let mut child = tokio::process::Command::new("podman")
+    let mut child = podman_command()
         .args([
             "logs",
             "--tail",

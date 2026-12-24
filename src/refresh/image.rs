@@ -7,7 +7,7 @@
 use crate::{
     config::images::tag_of,
     error::{AppError, AppResult},
-    podman::image_exists_async
+    podman::{image_exists_async, podman_status_async}
 };
 
 /// Pull the image.
@@ -33,11 +33,7 @@ pub async fn pull_image(image: &str) -> AppResult<()> {
         return Ok(());
     }
     info(&format!("Downloading Halogen Flash {tag}..."));
-    let status = tokio::process::Command::new("podman")
-        .args(["pull", image])
-        .status()
-        .await?;
-    if !status.success() {
+    if !podman_status_async(&["pull", image]).await? {
         return Err(AppError::PodmanError {
             command: "podman pull".to_string(),
             message: "the Halogen Flash download did not finish".to_string()

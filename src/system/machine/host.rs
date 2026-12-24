@@ -90,10 +90,7 @@ pub fn kernel() -> KernelInfo {
 /// The runtime, when the machine has one.
 #[must_use]
 pub fn runtime() -> Option<RuntimeInfo> {
-    let output = std::process::Command::new("podman")
-        .arg("--version")
-        .output()
-        .ok()?;
+    let output = crate::podman::podman_output(&["--version"]).ok()?;
     if !output.status.success() {
         return None;
     }

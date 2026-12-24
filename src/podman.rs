@@ -4,9 +4,18 @@
 
 //! Shared podman command helpers.
 
+mod commands;
 mod image;
 mod secret;
 
+pub use commands::{
+    SEARCH_CONTAINER, container_env, container_exists, container_exists_async,
+    container_mount_source, container_rm, container_running, container_running_async,
+    container_states, container_stop, container_stop_and_rm, model_stop_name, podman_command,
+    podman_output, podman_output_async, podman_status_async, podman_stdout, podman_stdout_async,
+    run_container_command, running_engine_container, server_version, server_without_checkpoint,
+    stderr_detail, stop_search_service
+};
 pub use image::{
     image_digest, image_exists, image_exists_async, image_id, image_pull, pull_image_if_missing
 };
@@ -14,7 +23,7 @@ pub use secret::{secret_exists, secret_replace};
 
 #[cfg(test)]
 mod tests {
-    use super::*;
+    use super::{commands::names_hold, stderr_detail};
 
     #[test]
     fn names_hold_matches_whole_names_only() {
@@ -48,16 +57,3 @@ mod tests {
         assert_eq!(detail.chars().count(), 201);
     }
 }
-
-mod commands;
-
-#[cfg(test)]
-use commands::names_hold;
-pub use commands::{
-    SEARCH_CONTAINER, container_env, container_exists, container_exists_async,
-    container_mount_source, container_rm, container_running, container_running_async,
-    container_states, container_stop, container_stop_and_rm, model_stop_name, podman_output,
-    podman_output_async, podman_stdout, podman_stdout_async, run_container_command,
-    running_engine_container, server_version, server_without_checkpoint, stderr_detail,
-    stop_search_service
-};
