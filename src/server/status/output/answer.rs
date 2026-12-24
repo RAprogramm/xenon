@@ -156,7 +156,7 @@ pub async fn server_status(config: &Config) -> AppResult<StatusOutput> {
         return Ok(output);
     };
     let container = key.container_name();
-    let status = container_status(container)?;
+    let status = container_status(container).await?;
     if status.is_empty() {
         let mut output = stopped_report(config, port, installed_version);
         output.search_status = search;

@@ -7,36 +7,45 @@
 
 use crate::{
     error::AppResult,
-    podman::{podman_output, podman_stdout},
+    podman::{podman_output, podman_stdout_async},
     server::{
         SEARCH_CONTAINER, container_exists, container_running, status::output::SearchStatus
     }
 };
 
-pub fn container_status(name: &str) -> AppResult<String> {
-    podman_stdout(&[
+pub async fn container_status(name: &str) -> AppResult<String> {
+    podman_stdout_async(&[
         "ps",
         "--format",
         "{{.Status}}",
         "--filter",
         &format!("name=^{name}$")
     ])
+    .await
     .map(|status| status.trim().to_string())
 }
 
 pub async fn search_status(search_port: u16) -> SearchStatus {
-    if !container_running(SEARCH_CONTAINER) {
-        return if container_exists(SEARCH_CONTAINER) {
-            SearchStatus::Stopped
+    // The probe spawns podman and python and waits on them; the runtime must
+    // not block on that, so the whole check runs on a blocking thread.
+    tokio::task::spawn_blocking(move || {
+        if !container_running(SEARCH_CONTAINER) {
+            return if container_exists(SEARCH_CONTAINER) {
+                SearchStatus::Stopped
+            } else {
+                SearchStatus::NotSetup
+            };
+        }
+        if search_answers(search_port) {
+            SearchStatus::Running
         } else {
-            SearchStatus::NotSetup
-        };
-    }
-    if search_answers(search_port) {
-        SearchStatus::Running
-    } else {
-        SearchStatus::Unreachable
-    }
+            SearchStatus::Unreachable
+        }
+    })
+    // A panic never returns under `panic = "abort"`; the fallback keeps the
+    // probe total without pretending to know a state it did not read.
+    .await
+    .unwrap_or(SearchStatus::Unreachable)
 }
 
 /// The arguments of the health probe inside the search service's namespace.
