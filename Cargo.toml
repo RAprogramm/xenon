@@ -45,7 +45,7 @@ tokio = { version = "1", features = [
   "process",
   "signal",
   "sync",
-  "time"
+  "time",
 ] }
 
 reqwest = { version = "0.13", features = ["json", "rustls"] }
