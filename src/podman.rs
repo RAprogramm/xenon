@@ -4,15 +4,17 @@
 
 //! Shared podman command helpers.
 
-use std::{
-    io::Write,
-    process::{Command, Stdio}
-};
+mod image;
+mod secret;
 
-use crate::{
-    cli::output::info,
-    error::{AppError, AppResult}
+use std::process::Command;
+
+pub use image::{
+    image_digest, image_exists, image_exists_async, image_id, image_pull, pull_image_if_missing
 };
+pub use secret::{secret_exists, secret_replace};
+
+use crate::error::{AppError, AppResult};
 
 /// Run a podman command and return the output.
 ///
@@ -194,6 +196,16 @@ pub fn container_stop(name: &str, timeout: u32) -> AppResult<()> {
     Ok(())
 }
 
+/// Stop and remove a container (cleanup).
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
+pub fn container_stop_and_rm(name: &str, timeout: u32) -> AppResult<()> {
+    let _ = container_stop(name, timeout);
+    container_rm(name)
+}
+
 /// Remove a container forcefully, clearing the containers that borrow its
 /// network first.
 ///
@@ -283,49 +295,6 @@ fn network_dependents(name: &str) -> AppResult<Vec<String>> {
         .collect())
 }
 
-/// Pull an image.
-///
-/// # Errors
-///
-/// Returns an error when the operation fails.
-pub fn image_pull(image: &str) -> AppResult<()> {
-    let status = Command::new("podman")
-        .args(["pull", image])
-        .status()
-        .map_err(|e| AppError::PodmanError {
-            command: format!("podman pull {image}"),
-            message: e.to_string()
-        })?;
-    if !status.success() {
-        return Err(AppError::PodmanError {
-            command: format!("podman pull {image}"),
-            message: "pull failed".to_string()
-        });
-    }
-    Ok(())
-}
-
-/// Whether the image is on this machine.
-///
-/// # Errors
-///
-/// Returns an error when podman cannot be asked.
-pub fn image_exists(image: &str) -> AppResult<bool> {
-    Ok(podman_output(&["image", "exists", image])?.status.success())
-}
-
-/// Whether the image is on this machine, asked without blocking the runtime.
-///
-/// # Errors
-///
-/// Returns an error when podman cannot be asked.
-pub async fn image_exists_async(image: &str) -> AppResult<bool> {
-    Ok(podman_output_async(&["image", "exists", image])
-        .await?
-        .status
-        .success())
-}
-
 /// Whether the podman answer lists the name.
 fn names_hold(stdout: &[u8], name: &str) -> bool {
     String::from_utf8_lossy(stdout)
@@ -367,24 +336,6 @@ pub async fn container_running_async(name: &str) -> AppResult<bool> {
 pub async fn container_exists_async(name: &str) -> AppResult<bool> {
     let output = podman_output_async(&["ps", "-a", "--format", "{{.Names}}"]).await?;
     Ok(names_hold(&output.stdout, name))
-}
-
-/// Pull the image when it is not on the machine yet.
-///
-/// # Arguments
-///
-/// * `image` — the image to fetch.
-/// * `progress` — the line shown before the pull starts.
-///
-/// # Errors
-///
-/// Returns an error when podman cannot be asked or the pull fails.
-pub fn pull_image_if_missing(image: &str, progress: &str) -> AppResult<()> {
-    if image_exists(image)? {
-        return Ok(());
-    }
-    info(progress);
-    image_pull(image)
 }
 
 /// Run the container command to completion and report a podman failure.
@@ -438,99 +389,6 @@ pub fn stderr_detail(stderr: &str) -> String {
         detail.push('\n');
     }
     detail
-}
-
-/// Whether the named secret exists in the podman store.
-#[must_use]
-pub fn secret_exists(name: &str) -> bool {
-    Command::new("podman")
-        .args(["secret", "inspect", name])
-        .output()
-        .is_ok_and(|output| output.status.success())
-}
-
-/// Replace the named secret with the value through its standard input.
-///
-/// The value never appears in the command line or the podman metadata, so a
-/// reader of `ps` or `podman inspect` cannot pick it up.
-///
-/// # Arguments
-///
-/// * `name` — the name of the secret in the podman store.
-/// * `value` — the bytes the secret holds.
-///
-/// # Errors
-///
-/// Returns an error when podman refuses the removal or the creation.
-pub fn secret_replace(name: &str, value: &str) -> AppResult<()> {
-    if secret_exists(name) {
-        let removal = Command::new("podman")
-            .args(["secret", "rm", name])
-            .output()?;
-        if !removal.status.success() {
-            return Err(AppError::PodmanError {
-                command: format!("podman secret rm {name}"),
-                message: String::from_utf8_lossy(&removal.stderr).to_string()
-            });
-        }
-    }
-    let mut child = Command::new("podman")
-        .args(["secret", "create", name, "-"])
-        .stdin(Stdio::piped())
-        .stdout(Stdio::null())
-        .stderr(Stdio::piped())
-        .spawn()?;
-    if let Some(mut stdin) = child.stdin.take() {
-        stdin.write_all(value.as_bytes())?;
-    }
-    let output = child.wait_with_output()?;
-    if !output.status.success() {
-        return Err(AppError::PodmanError {
-            command: format!("podman secret create {name}"),
-            message: String::from_utf8_lossy(&output.stderr).to_string()
-        });
-    }
-    Ok(())
-}
-
-/// Get the image digest for a local image.
-///
-/// # Errors
-///
-/// Returns an error when the operation fails.
-pub fn image_digest(image: &str) -> AppResult<Option<String>> {
-    let output = podman_output(&["images", "--format", "{{.Digest}}", image])?;
-    let digest = String::from_utf8_lossy(&output.stdout).trim().to_string();
-    if digest.is_empty() || digest == "<none>" {
-        Ok(None)
-    } else {
-        Ok(Some(digest))
-    }
-}
-
-/// Get the image ID for a local image.
-///
-/// # Errors
-///
-/// Returns an error when the operation fails.
-pub fn image_id(image: &str) -> AppResult<Option<String>> {
-    let output = podman_output(&["images", "--format", "{{.ID}}", image])?;
-    let id = String::from_utf8_lossy(&output.stdout).trim().to_string();
-    if id.is_empty() {
-        Ok(None)
-    } else {
-        Ok(Some(id))
-    }
-}
-
-/// Stop and remove a container (cleanup).
-///
-/// # Errors
-///
-/// Returns an error when the operation fails.
-pub fn container_stop_and_rm(name: &str, timeout: u32) -> AppResult<()> {
-    let _ = container_stop(name, timeout);
-    container_rm(name)
 }
 
 /// The container name of the web search service.
