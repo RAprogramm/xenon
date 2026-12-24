@@ -155,14 +155,14 @@ impl ManifestCache {
         }
     }
 
-    /// Get the manifest: from memory when the image is unchanged, from the
+    /// The manifest: from memory when the image is unchanged, from the
     /// disk cache when only the process is new, from the image otherwise.
     ///
     /// # Errors
     ///
     /// Returns an error when `HALOGEN_IMAGE` is unset, when the image is not
     /// on the machine, or when its manifest cannot be read.
-    pub async fn get(&self, config: &Config) -> AppResult<NpuManifest> {
+    pub async fn load(&self, config: &Config) -> AppResult<NpuManifest> {
         let image = config.configured_image()?;
         let image_for_digest = image.clone();
         let digest = run_blocking(move || image_digest(&image_for_digest)).await?;
@@ -194,7 +194,7 @@ static MANIFEST_CACHE: LazyLock<ManifestCache> = LazyLock::new(ManifestCache::ne
 ///
 /// Returns an error when the manifest cannot be loaded or parsed.
 pub async fn load_manifest(config: &Config) -> AppResult<NpuManifest> {
-    MANIFEST_CACHE.get(config).await
+    MANIFEST_CACHE.load(config).await
 }
 
 #[cfg(test)]

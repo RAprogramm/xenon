@@ -101,7 +101,7 @@ pub async fn run(cli: Cli) -> AppResult<()> {
             crate::cli::args::ConfigCmd::List => handlers::config::list(&config),
             crate::cli::args::ConfigCmd::Get {
                 key
-            } => handlers::config::get(&config, &key),
+            } => handlers::config::show(&config, &key),
             crate::cli::args::ConfigCmd::Set {
                 key,
                 value

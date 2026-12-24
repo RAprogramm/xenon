@@ -8,7 +8,7 @@
 use crate::{
     config::{
         Config,
-        fields::{get_bool, get_number, set_bool, set_number}
+        fields::{bool_text, number_text, set_bool, set_number}
     },
     error::AppResult
 };
@@ -178,22 +178,22 @@ impl PolicyFields {
     #[must_use]
     pub fn get(config: &Config, key: &str) -> Option<String> {
         match key {
-            "HALOGEN_MAX_TOKENS_CAP" => get_number(&config.halogen_max_tokens_cap),
-            "HALOGEN_KEEPALIVE_TIMEOUT" => get_number(&config.halogen_keepalive_timeout),
-            "HALOGEN_SSE_KEEPALIVE_S" => get_number(&config.halogen_sse_keepalive_s),
-            "HALOGEN_RETRY_GRACE_S" => get_number(&config.halogen_retry_grace_s),
-            "HALOGEN_QUEUE_TIMEOUT" => get_number(&config.halogen_queue_timeout),
-            "HALOGEN_MAX_TOKENS_DEFAULT" => get_number(&config.halogen_max_tokens_default),
-            "HALOGEN_TEMPERATURE" => get_number(&config.halogen_temperature),
-            "HALOGEN_TOP_P" => get_number(&config.halogen_top_p),
-            "HALOGEN_TOP_K" => get_number(&config.halogen_top_k),
-            "HALOGEN_MIN_P" => get_number(&config.halogen_min_p),
-            "HALOGEN_PRESENCE_PENALTY" => get_number(&config.halogen_presence_penalty),
-            "HALOGEN_FREQUENCY_PENALTY" => get_number(&config.halogen_frequency_penalty),
-            "HALOGEN_REPETITION_PENALTY" => get_number(&config.halogen_repetition_penalty),
-            "HALOGEN_SCHEMA_LENIENT" => get_bool(&config.halogen_schema_lenient),
-            "HALOGEN_SCHEMA_INT_BOUNDS" => get_bool(&config.halogen_schema_int_bounds),
-            "HALOGEN_TOOL_DEFER" => get_bool(&config.halogen_tool_defer),
+            "HALOGEN_MAX_TOKENS_CAP" => number_text(&config.halogen_max_tokens_cap),
+            "HALOGEN_KEEPALIVE_TIMEOUT" => number_text(&config.halogen_keepalive_timeout),
+            "HALOGEN_SSE_KEEPALIVE_S" => number_text(&config.halogen_sse_keepalive_s),
+            "HALOGEN_RETRY_GRACE_S" => number_text(&config.halogen_retry_grace_s),
+            "HALOGEN_QUEUE_TIMEOUT" => number_text(&config.halogen_queue_timeout),
+            "HALOGEN_MAX_TOKENS_DEFAULT" => number_text(&config.halogen_max_tokens_default),
+            "HALOGEN_TEMPERATURE" => number_text(&config.halogen_temperature),
+            "HALOGEN_TOP_P" => number_text(&config.halogen_top_p),
+            "HALOGEN_TOP_K" => number_text(&config.halogen_top_k),
+            "HALOGEN_MIN_P" => number_text(&config.halogen_min_p),
+            "HALOGEN_PRESENCE_PENALTY" => number_text(&config.halogen_presence_penalty),
+            "HALOGEN_FREQUENCY_PENALTY" => number_text(&config.halogen_frequency_penalty),
+            "HALOGEN_REPETITION_PENALTY" => number_text(&config.halogen_repetition_penalty),
+            "HALOGEN_SCHEMA_LENIENT" => bool_text(&config.halogen_schema_lenient),
+            "HALOGEN_SCHEMA_INT_BOUNDS" => bool_text(&config.halogen_schema_int_bounds),
+            "HALOGEN_TOOL_DEFER" => bool_text(&config.halogen_tool_defer),
             _ => None
         }
     }

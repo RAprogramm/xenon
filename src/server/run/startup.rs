@@ -155,10 +155,10 @@ pub async fn run_model(config: &Config, options: RunOptions) -> AppResult<()> {
             path: models_dir.display().to_string()
         });
     }
-    let kv8_on = config.get_bool("HALOGEN_KV8", "HALOGEN_KV8", false)
+    let kv8_on = config.resolved_bool("HALOGEN_KV8", "HALOGEN_KV8", false)
         || selected_checkpoint(config) == CHECKPOINT_FILE_HT43
         || options.lowvram;
-    let vision = config.get_bool("HALOGEN_VISION_TOWER", "HALOGEN_VISION_TOWER", false);
+    let vision = config.resolved_bool("HALOGEN_VISION_TOWER", "HALOGEN_VISION_TOWER", false);
     let checkpoint = selected_checkpoint(config);
     let download_gib = quant_download_gib(&checkpoint);
     let weights_status = weights_check_auto(&models_dir, vision, &checkpoint)?;

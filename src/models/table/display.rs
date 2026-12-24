@@ -167,7 +167,7 @@ fn main_model_displays(
             display_for_key(
                 key,
                 ModelGroup::GpuMain,
-                get_quant_info_for_checkpoint(default_checkpoint),
+                quant_tag_for_checkpoint(default_checkpoint),
                 config,
                 running,
                 last_used
@@ -317,7 +317,7 @@ pub fn collect_model_displays(config: &Config) -> AppResult<Vec<ModelDisplay>> {
     Ok(displays)
 }
 
-fn get_quant_info_for_checkpoint(checkpoint: &str) -> String {
+fn quant_tag_for_checkpoint(checkpoint: &str) -> String {
     if checkpoint.contains("v2") {
         "v2".to_string()
     } else if checkpoint.contains("ht43") {
@@ -361,15 +361,12 @@ mod tests {
     }
 
     #[test]
-    fn test_get_quant_info() {
+    fn the_quant_tag_follows_the_checkpoint_name() {
+        assert_eq!(quant_tag_for_checkpoint("qwen38-flash-next-v2.hgn"), "v2");
         assert_eq!(
-            get_quant_info_for_checkpoint("qwen38-flash-next-v2.hgn"),
-            "v2"
-        );
-        assert_eq!(
-            get_quant_info_for_checkpoint("qwen38-flash-next-ht43.hgn"),
+            quant_tag_for_checkpoint("qwen38-flash-next-ht43.hgn"),
             "ht43"
         );
-        assert_eq!(get_quant_info_for_checkpoint("qwen38-27b-ht4.hgn"), "ht4");
+        assert_eq!(quant_tag_for_checkpoint("qwen38-27b-ht4.hgn"), "ht4");
     }
 }

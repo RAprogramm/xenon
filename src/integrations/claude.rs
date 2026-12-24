@@ -82,8 +82,8 @@ pub fn sync_claude_config(config: &Config) -> AppResult<bool> {
 /// Returns an error when the operation fails.
 fn write_claude_config(config: &Config, repo_root: Option<&Path>, model: &str) -> AppResult<bool> {
     let path = settings_path();
-    let port = config.get::<u16>("PORT", "PORT", 0);
-    let api_key = config.get_string("HALOGEN_API_KEY", "HALOGEN_API_KEY", "");
+    let port = config.resolved_value::<u16>("PORT", "PORT", 0);
+    let api_key = config.resolved_string("HALOGEN_API_KEY", "HALOGEN_API_KEY", "");
     if port == 0 || api_key.is_empty() {
         return Err(AppError::Generic {
             message: "Xenon is not configured on this machine yet. Run `xenon init` first."

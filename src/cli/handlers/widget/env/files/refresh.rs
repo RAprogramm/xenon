@@ -152,7 +152,7 @@ pub fn metrics_value(metrics: &str, name: &str) -> Option<f64> {
 
 /// The interval a config key sets, in seconds, clamped to 1..=60.
 pub fn widget_secs(config: &Config, key: &str, default: &str) -> u64 {
-    let raw = config.get_string(key, key, default);
+    let raw = config.resolved_string(key, key, default);
     let seconds = raw
         .trim()
         .parse()

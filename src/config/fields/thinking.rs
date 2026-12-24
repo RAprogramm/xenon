@@ -8,7 +8,7 @@
 use crate::{
     config::{
         Config,
-        fields::{get_bool, get_number, get_string, set_bool, set_number, set_string}
+        fields::{bool_text, number_text, set_bool, set_number, set_string, string_text}
     },
     error::AppResult
 };
@@ -118,23 +118,25 @@ impl ThinkingFields {
     #[must_use]
     pub fn get(config: &Config, key: &str) -> Option<String> {
         match key {
-            "HALOGEN_ENABLE_THINKING" => get_bool(&config.halogen_enable_thinking),
-            "HALOGEN_MAX_THINKING_TOKENS" => get_number(&config.halogen_max_thinking_tokens),
-            "HALOGEN_THINK_PRESENCE_PENALTY" => get_number(&config.halogen_think_presence_penalty),
-            "HALOGEN_THINKING_BUDGET_MESSAGE" => {
-                get_string(&config.halogen_thinking_budget_message)
+            "HALOGEN_ENABLE_THINKING" => bool_text(&config.halogen_enable_thinking),
+            "HALOGEN_MAX_THINKING_TOKENS" => number_text(&config.halogen_max_thinking_tokens),
+            "HALOGEN_THINK_PRESENCE_PENALTY" => {
+                number_text(&config.halogen_think_presence_penalty)
             }
-            "HALOGEN_THINKING_ANSWER_ROOM" => get_number(&config.halogen_thinking_answer_room),
-            "HALOGEN_DRAFTER_DEFAULT" => get_number(&config.halogen_drafter_default),
-            "HALOGEN_SPEC_GROUP" => get_number(&config.halogen_spec_group),
-            "HALOGEN_PLD" => get_string(&config.halogen_pld),
-            "HALOGEN_SPEC_ADAPT" => get_string(&config.halogen_spec_adapt),
-            "HALOGEN_GRAMMAR" => get_bool(&config.halogen_grammar),
-            "HALOGEN_STRICT_TOOLS" => get_bool(&config.halogen_strict_tools),
-            "HALOGEN_TOKENIZER_NATIVE" => get_bool(&config.halogen_tokenizer_native),
-            "HALOGEN_CHAT_TEMPLATE" => get_string(&config.halogen_chat_template),
-            "HALOGEN_TEMPLATE_CHECK" => get_string(&config.halogen_template_check),
-            "HALOGEN_CLIENT_MARKERS" => get_string(&config.halogen_client_markers),
+            "HALOGEN_THINKING_BUDGET_MESSAGE" => {
+                string_text(&config.halogen_thinking_budget_message)
+            }
+            "HALOGEN_THINKING_ANSWER_ROOM" => number_text(&config.halogen_thinking_answer_room),
+            "HALOGEN_DRAFTER_DEFAULT" => number_text(&config.halogen_drafter_default),
+            "HALOGEN_SPEC_GROUP" => number_text(&config.halogen_spec_group),
+            "HALOGEN_PLD" => string_text(&config.halogen_pld),
+            "HALOGEN_SPEC_ADAPT" => string_text(&config.halogen_spec_adapt),
+            "HALOGEN_GRAMMAR" => bool_text(&config.halogen_grammar),
+            "HALOGEN_STRICT_TOOLS" => bool_text(&config.halogen_strict_tools),
+            "HALOGEN_TOKENIZER_NATIVE" => bool_text(&config.halogen_tokenizer_native),
+            "HALOGEN_CHAT_TEMPLATE" => string_text(&config.halogen_chat_template),
+            "HALOGEN_TEMPLATE_CHECK" => string_text(&config.halogen_template_check),
+            "HALOGEN_CLIENT_MARKERS" => string_text(&config.halogen_client_markers),
             _ => None
         }
     }

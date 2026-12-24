@@ -97,37 +97,37 @@ macro_rules! config_group {
         set_number(&mut $config.$field, $path, $value, $key, "number")
     };
     (@get bool, $config:ident, $field:ident) => {
-        get_bool(&$config.$field)
+        bool_text(&$config.$field)
     };
     (@get string, $config:ident, $field:ident) => {
-        get_string(&$config.$field)
+        string_text(&$config.$field)
     };
     (@get path, $config:ident, $field:ident) => {
-        get_pathbuf(&$config.$field)
+        path_text(&$config.$field)
     };
     (@get u8, $config:ident, $field:ident) => {
-        get_number(&$config.$field)
+        number_text(&$config.$field)
     };
     (@get u16, $config:ident, $field:ident) => {
-        get_number(&$config.$field)
+        number_text(&$config.$field)
     };
     (@get u32, $config:ident, $field:ident) => {
-        get_number(&$config.$field)
+        number_text(&$config.$field)
     };
     (@get u64, $config:ident, $field:ident) => {
-        get_number(&$config.$field)
+        number_text(&$config.$field)
     };
     (@get i32, $config:ident, $field:ident) => {
-        get_number(&$config.$field)
+        number_text(&$config.$field)
     };
     (@get i64, $config:ident, $field:ident) => {
-        get_number(&$config.$field)
+        number_text(&$config.$field)
     };
     (@get f64, $config:ident, $field:ident) => {
-        get_number(&$config.$field)
+        number_text(&$config.$field)
     };
     (@get number, $config:ident, $field:ident) => {
-        get_number(&$config.$field)
+        number_text(&$config.$field)
     };
 }
 
@@ -363,7 +363,7 @@ mod access;
 mod group;
 
 pub use access::{
-    answer_change_warning, get_bool, get_number, get_pathbuf, get_string, parse_bool,
-    parse_number, set_bool, set_number, set_pathbuf, set_string
+    answer_change_warning, bool_text, number_text, parse_bool, parse_number, path_text, set_bool,
+    set_number, set_pathbuf, set_string, string_text
 };
 pub use group::{all_keys, try_get_all, try_set_all};

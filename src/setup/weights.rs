@@ -27,7 +27,7 @@ pub async fn download_weights_step(config: &Config) -> AppResult<()> {
     ));
     info("This is resumable — you can interrupt and re-run setup to continue.");
     create_dir_all(&models_dir)?;
-    let vision = config.get_bool("HALOGEN_VISION_TOWER", "HALOGEN_VISION_TOWER", false);
+    let vision = config.resolved_bool("HALOGEN_VISION_TOWER", "HALOGEN_VISION_TOWER", false);
     let progress = Some(reporter(&checkpoint));
     match download_weights(
         &models_dir,
@@ -64,7 +64,7 @@ fn verify_downloaded_weights(config: &Config) -> AppResult<()> {
         weights::weights_check_auto
     };
     let models_dir = config.configured_models_dir()?;
-    let vision = config.get_bool("HALOGEN_VISION_TOWER", "HALOGEN_VISION_TOWER", false);
+    let vision = config.resolved_bool("HALOGEN_VISION_TOWER", "HALOGEN_VISION_TOWER", false);
     let checkpoint = selected_checkpoint(config);
     let check = weights_check_auto(&models_dir, vision, &checkpoint)?;
     if check.has_errors {

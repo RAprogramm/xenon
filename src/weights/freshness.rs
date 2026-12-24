@@ -41,7 +41,7 @@ pub fn freshness_for(
     if model == ModelKey::Qwen {
         return super::checker::weights_fresh(
             dir,
-            config.get_bool("HALOGEN_VISION_TOWER", "HALOGEN_VISION_TOWER", false),
+            config.resolved_bool("HALOGEN_VISION_TOWER", "HALOGEN_VISION_TOWER", false),
             &selected_checkpoint(config)
         );
     }

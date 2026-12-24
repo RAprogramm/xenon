@@ -74,7 +74,7 @@ pub fn is_stale(now: u64) -> bool {
 pub fn enabled(config: &Config) -> bool {
     !matches!(
         config
-            .get_string("LEARN_UPSTREAM", "LEARN_UPSTREAM", "on")
+            .resolved_string("LEARN_UPSTREAM", "LEARN_UPSTREAM", "on")
             .to_lowercase()
             .as_str(),
         "off" | "false" | "0"

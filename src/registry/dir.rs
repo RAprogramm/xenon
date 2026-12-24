@@ -24,7 +24,7 @@ fn home_relative(rel: impl AsRef<std::path::Path>) -> std::path::PathBuf {
 /// every folder sits under the home directory.
 #[must_use]
 pub fn model_dir(key: ModelKey, config: &Config) -> PathBuf {
-    let named = config.get_string("MODELS_DIR", "MODELS_DIR", "");
+    let named = config.resolved_string("MODELS_DIR", "MODELS_DIR", "");
     if key == ModelKey::Qwen {
         return if named.is_empty() {
             home_relative("models/halogen/qwen")

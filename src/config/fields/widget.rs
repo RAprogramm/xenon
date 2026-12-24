@@ -6,7 +6,7 @@
 
 use crate::config::{
     Config,
-    fields::{get_number, set_number}
+    fields::{number_text, set_number}
 };
 
 config_group! {

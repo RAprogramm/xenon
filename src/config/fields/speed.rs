@@ -8,7 +8,7 @@
 use crate::{
     config::{
         Config,
-        fields::{get_bool, get_number, get_string, set_bool, set_number, set_string}
+        fields::{bool_text, number_text, set_bool, set_number, set_string, string_text}
     },
     error::AppResult
 };
@@ -105,20 +105,20 @@ impl SpeedFields {
     #[must_use]
     pub fn get(config: &Config, key: &str) -> Option<String> {
         match key {
-            "HALOGEN_CONC_MODE" => get_string(&config.halogen_conc_mode),
-            "HALOGEN_MATMUL_TUNING_FILE" => get_string(&config.halogen_matmul_tuning_file),
-            "HALOGEN_COMPOSABLE_CONTEXT" => get_bool(&config.halogen_composable_context),
+            "HALOGEN_CONC_MODE" => string_text(&config.halogen_conc_mode),
+            "HALOGEN_MATMUL_TUNING_FILE" => string_text(&config.halogen_matmul_tuning_file),
+            "HALOGEN_COMPOSABLE_CONTEXT" => bool_text(&config.halogen_composable_context),
             "HALOGEN_COMPOSABLE_CONTEXT_FLOOR" => {
-                get_number(&config.halogen_composable_context_floor)
+                number_text(&config.halogen_composable_context_floor)
             }
             "HALOGEN_COMPOSABLE_CONTEXT_BYTES" => {
-                get_number(&config.halogen_composable_context_bytes)
+                number_text(&config.halogen_composable_context_bytes)
             }
-            "HALOGEN_PROMPT_CACHE" => get_number(&config.halogen_prompt_cache),
-            "HALOGEN_PREFILL_CHUNK" => get_number(&config.halogen_prefill_chunk),
-            "HALOGEN_PREFILL_KEEP_TRUNK" => get_bool(&config.halogen_prefill_keep_trunk),
-            "HALOGEN_NGRAM_PREWARM" => get_bool(&config.halogen_ngram_prewarm),
-            "HALOGEN_NGRAM_GATHER_THREADS" => get_number(&config.halogen_ngram_gather_threads),
+            "HALOGEN_PROMPT_CACHE" => number_text(&config.halogen_prompt_cache),
+            "HALOGEN_PREFILL_CHUNK" => number_text(&config.halogen_prefill_chunk),
+            "HALOGEN_PREFILL_KEEP_TRUNK" => bool_text(&config.halogen_prefill_keep_trunk),
+            "HALOGEN_NGRAM_PREWARM" => bool_text(&config.halogen_ngram_prewarm),
+            "HALOGEN_NGRAM_GATHER_THREADS" => number_text(&config.halogen_ngram_gather_threads),
             _ => None
         }
     }

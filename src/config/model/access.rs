@@ -65,27 +65,28 @@ impl Config {
         loader::load_config_ignoring_unknown_keys(path)
     }
 
-    /// Get a setting with precedence: env var > config file > default.
-    pub fn get<T: std::str::FromStr>(&self, key: &str, env_key: &str, default: T) -> T {
+    /// The value of a setting with precedence: env var > config file > default.
+    pub fn resolved_value<T: std::str::FromStr>(&self, key: &str, env_key: &str, default: T) -> T {
         if let Ok(val) = var(env_key)
             && let Ok(parsed) = val.parse()
         {
             return parsed;
         }
-        self.get_field(key)
+        self.configured_value(key)
             .and_then(|v| v.parse().ok())
             .unwrap_or(default)
     }
 
-    /// Get a string setting with precedence.
+    /// The value of a string setting with precedence.
     #[must_use]
-    pub fn get_string(&self, key: &str, env_key: &str, default: &str) -> String {
+    pub fn resolved_string(&self, key: &str, env_key: &str, default: &str) -> String {
         if let Ok(val) = var(env_key)
             && !val.is_empty()
         {
             return val;
         }
-        self.get_field(key).unwrap_or_else(|| default.to_string())
+        self.configured_value(key)
+            .unwrap_or_else(|| default.to_string())
     }
 
     /// The host local clients use to reach the server.
@@ -106,7 +107,7 @@ impl Config {
     /// The port the server listens on.
     #[must_use]
     pub fn server_port(&self) -> u16 {
-        self.get::<u16>("PORT", "PORT", Self::DEFAULT_PORT)
+        self.resolved_value::<u16>("PORT", "PORT", Self::DEFAULT_PORT)
     }
 
     /// The key clients present, empty when the server answers without one.
@@ -115,9 +116,9 @@ impl Config {
         self.halogen_api_key.clone().unwrap_or_default()
     }
 
-    /// Get a bool setting with precedence.
+    /// The value of a bool setting with precedence.
     #[must_use]
-    pub fn get_bool(&self, key: &str, env_key: &str, default: bool) -> bool {
+    pub fn resolved_bool(&self, key: &str, env_key: &str, default: bool) -> bool {
         if let Ok(val) = var(env_key) {
             let parsed = match val.as_str() {
                 "1" | "true" | "yes" | "on" => Some(true),
@@ -128,12 +129,12 @@ impl Config {
                 return parsed;
             }
         }
-        self.get_field(key)
+        self.configured_value(key)
             .and_then(|v| v.parse().ok())
             .unwrap_or(default)
     }
 
-    fn get_field(&self, key: &str) -> Option<String> {
+    fn configured_value(&self, key: &str) -> Option<String> {
         fields::try_get_all(self, key)
     }
 

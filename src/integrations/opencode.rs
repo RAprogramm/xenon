@@ -179,14 +179,14 @@ pub fn sync_opencode_config(
 ) -> AppResult<bool> {
     let key = model.map(str::parse::<ModelKey>).transpose()?;
     let path = settings_path();
-    let port = config.get::<u16>("PORT", "PORT", 0);
+    let port = config.resolved_value::<u16>("PORT", "PORT", 0);
     if port == 0 {
         return Err(AppError::Generic {
             message: "Xenon is not configured yet. Run `xenon init` first.".to_string()
         });
     }
     let base_url = format!("http://{}:{port}/v1", config.client_host());
-    let api_key = config.get_string("HALOGEN_API_KEY", "HALOGEN_API_KEY", "");
+    let api_key = config.resolved_string("HALOGEN_API_KEY", "HALOGEN_API_KEY", "");
     let data = read_settings(&path)?;
     let mut root = data.as_object().cloned().ok_or_else(|| AppError::Generic {
         message: format!("{} is not a JSON object.", path.display())

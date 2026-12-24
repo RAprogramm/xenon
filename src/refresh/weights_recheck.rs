@@ -34,7 +34,7 @@ use crate::{
 pub async fn recheck_weights(config: &Config, yes: bool) -> AppResult<()> {
     use crate::cli::output::{ask_yes_no, info, ok, warn};
     let models_dir = config.configured_models_dir()?;
-    let vision = config.get_bool("HALOGEN_VISION_TOWER", "HALOGEN_VISION_TOWER", false);
+    let vision = config.resolved_bool("HALOGEN_VISION_TOWER", "HALOGEN_VISION_TOWER", false);
     let checkpoint = selected_checkpoint(config);
     info("Checking the model files again...");
     if let Ok(Some(freshness)) = weights_fresh(&models_dir, vision, &checkpoint) {

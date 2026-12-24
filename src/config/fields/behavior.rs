@@ -7,7 +7,7 @@
 
 use crate::config::{
     Config,
-    fields::{get_bool, set_bool}
+    fields::{bool_text, set_bool}
 };
 
 config_group! {

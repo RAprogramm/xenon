@@ -59,7 +59,7 @@ pub async fn prompt_quant_switch(config: &mut Config, image: &str) -> AppResult<
         info("Stopping the server to switch the model...");
         stop_all_model_containers()?;
     }
-    let vision = config.get_bool("HALOGEN_VISION_TOWER", "HALOGEN_VISION_TOWER", false);
+    let vision = config.resolved_bool("HALOGEN_VISION_TOWER", "HALOGEN_VISION_TOWER", false);
     let progress = Some(reporter(CHECKPOINT_FILE_V2));
     report_download(
         "v2 model files",

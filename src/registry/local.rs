@@ -69,7 +69,7 @@ impl LocalModel {
 /// moves the added models with the others.
 #[must_use]
 pub fn local_dir(name: &str, config: &Config) -> PathBuf {
-    let named = config.get_string("MODELS_DIR", "MODELS_DIR", "");
+    let named = config.resolved_string("MODELS_DIR", "MODELS_DIR", "");
     let home_root = || {
         dirs::home_dir()
             .unwrap_or_else(|| PathBuf::from("/"))

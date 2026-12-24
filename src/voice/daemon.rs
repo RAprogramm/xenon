@@ -28,10 +28,10 @@ use crate::{
 pub(super) async fn daemon(config: &Config) -> AppResult<()> {
     let mut session = Session::prepare(config).await?;
     let wake_word = config
-        .get_string("WAKE_WORD", "WAKE_WORD", "xenon")
+        .resolved_string("WAKE_WORD", "WAKE_WORD", "xenon")
         .trim()
         .to_lowercase();
-    let sleep_secs = config.get("VOICE_SLEEP_SECS", "VOICE_SLEEP_SECS", 60);
+    let sleep_secs = config.resolved_value("VOICE_SLEEP_SECS", "VOICE_SLEEP_SECS", 60);
     info(&format!(
         "Daemon on. Address me: {wake_word}, then the task; «стоп» ends."
     ));
@@ -40,7 +40,7 @@ pub(super) async fn daemon(config: &Config) -> AppResult<()> {
         audio::device_name(&session.mic),
         session.speaker
     ));
-    let follow_up_secs = config.get("FOLLOW_UP_SECS", "FOLLOW_UP_SECS", 0);
+    let follow_up_secs = config.resolved_value("FOLLOW_UP_SECS", "FOLLOW_UP_SECS", 0);
     let mut listener =
         match duplex::start(&session.mic, session.min_record_ms, session.end_silence_ms) {
             Ok(listener) => listener,

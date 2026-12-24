@@ -62,7 +62,7 @@ pub fn model_state(key: ModelKey, config: &Config) -> ModelState {
         let Some(entry) = catalog.model(key.upstream_key()) else {
             return ModelState::Complete;
         };
-        let vision = config.get_bool("HALOGEN_VISION_TOWER", "HALOGEN_VISION_TOWER", false);
+        let vision = config.resolved_bool("HALOGEN_VISION_TOWER", "HALOGEN_VISION_TOWER", false);
         let checkpoint = selected_checkpoint(config);
         let table: Vec<crate::weights::RemoteFileInfo> = entry
             .files

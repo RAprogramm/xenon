@@ -261,7 +261,7 @@ pub async fn analyze(
         return false;
     }
     let analyst = config
-        .get_string("LEARN_ANALYST", "LEARN_ANALYST", "")
+        .resolved_string("LEARN_ANALYST", "LEARN_ANALYST", "")
         .trim()
         .to_string();
     let answer = match ask_analyst(port, &api_key, &analyst, entries).await {

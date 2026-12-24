@@ -3,7 +3,7 @@
 // SPDX-License-Identifier: MIT
 
 //! The readers and the writers of one setting: the parse from the text, the
-//! set into the field, the get back out of it.
+//! set into the field, the text back out of it.
 
 use std::path::PathBuf;
 
@@ -87,27 +87,27 @@ pub fn set_bool(
     Ok(true)
 }
 
-/// Helper to get a string field.
+/// The string field rendered as text.
 #[must_use]
-pub fn get_string(field: &Option<String>) -> Option<String> {
+pub fn string_text(field: &Option<String>) -> Option<String> {
     field.clone()
 }
 
-/// Helper to get a [`PathBuf`] field.
+/// The [`PathBuf`] field rendered as text.
 #[must_use]
-pub fn get_pathbuf(field: &Option<PathBuf>) -> Option<String> {
+pub fn path_text(field: &Option<PathBuf>) -> Option<String> {
     field.as_ref().map(|v| v.display().to_string())
 }
 
-/// Helper to get a numeric field.
+/// The numeric field rendered as text.
 #[must_use]
-pub fn get_number<T: ToString>(field: &Option<T>) -> Option<String> {
+pub fn number_text<T: ToString>(field: &Option<T>) -> Option<String> {
     field.as_ref().map(ToString::to_string)
 }
 
-/// Helper to get a boolean field.
+/// The boolean field rendered as text.
 #[must_use]
-pub fn get_bool(field: &Option<bool>) -> Option<String> {
+pub fn bool_text(field: &Option<bool>) -> Option<String> {
     field.as_ref().map(ToString::to_string)
 }
 

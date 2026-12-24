@@ -8,7 +8,7 @@
 use crate::{
     config::{
         Config,
-        fields::{get_bool, get_number, get_string, set_bool, set_number, set_string}
+        fields::{bool_text, number_text, set_bool, set_number, set_string, string_text}
     },
     error::AppResult
 };
@@ -139,22 +139,22 @@ impl StabilityFields {
     #[must_use]
     pub fn get(config: &Config, key: &str) -> Option<String> {
         match key {
-            "HALOGEN_GPU_DEVICE" => get_string(&config.halogen_gpu_device),
-            "HALOGEN_VERBOSE" => get_number(&config.halogen_verbose),
-            "HALOGEN_STARTUP_PROGRESS" => get_bool(&config.halogen_startup_progress),
-            "HALOGEN_ENGINE_WAIT_S" => get_number(&config.halogen_engine_wait_s),
-            "HALOGEN_ENGINE_WATCHDOG_S" => get_number(&config.halogen_engine_watchdog_s),
+            "HALOGEN_GPU_DEVICE" => string_text(&config.halogen_gpu_device),
+            "HALOGEN_VERBOSE" => number_text(&config.halogen_verbose),
+            "HALOGEN_STARTUP_PROGRESS" => bool_text(&config.halogen_startup_progress),
+            "HALOGEN_ENGINE_WAIT_S" => number_text(&config.halogen_engine_wait_s),
+            "HALOGEN_ENGINE_WATCHDOG_S" => number_text(&config.halogen_engine_watchdog_s),
             "HALOGEN_ENGINE_WATCHDOG_DEFER_S" => {
-                get_number(&config.halogen_engine_watchdog_defer_s)
+                number_text(&config.halogen_engine_watchdog_defer_s)
             }
-            "HALOGEN_NEXT_TOKEN_S" => get_number(&config.halogen_next_token_s),
-            "HALOGEN_WEIGHTS_LOCK" => get_bool(&config.halogen_weights_lock),
-            "HALOGEN_FLASH_PIN_TRUNK" => get_bool(&config.halogen_flash_pin_trunk),
-            "HALOGEN_FRAG_WARN_BLOCKS" => get_number(&config.halogen_frag_warn_blocks),
-            "HALOGEN_FRAG_WARN_STALLS" => get_number(&config.halogen_frag_warn_stalls),
-            "HALOGEN_DMALLOC_LOG" => get_number(&config.halogen_dmalloc_log),
-            "HALOGEN_PREFILL_CANCEL" => get_bool(&config.halogen_prefill_cancel),
-            "HALOGEN_QSA_FORCE_SEL" => get_bool(&config.halogen_qsa_force_sel),
+            "HALOGEN_NEXT_TOKEN_S" => number_text(&config.halogen_next_token_s),
+            "HALOGEN_WEIGHTS_LOCK" => bool_text(&config.halogen_weights_lock),
+            "HALOGEN_FLASH_PIN_TRUNK" => bool_text(&config.halogen_flash_pin_trunk),
+            "HALOGEN_FRAG_WARN_BLOCKS" => number_text(&config.halogen_frag_warn_blocks),
+            "HALOGEN_FRAG_WARN_STALLS" => number_text(&config.halogen_frag_warn_stalls),
+            "HALOGEN_DMALLOC_LOG" => number_text(&config.halogen_dmalloc_log),
+            "HALOGEN_PREFILL_CANCEL" => bool_text(&config.halogen_prefill_cancel),
+            "HALOGEN_QSA_FORCE_SEL" => bool_text(&config.halogen_qsa_force_sel),
             _ => None
         }
     }

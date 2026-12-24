@@ -66,7 +66,7 @@ pub fn list(config: &Config) -> AppResult<()> {
 /// # Errors
 ///
 /// Returns an error when the key is unknown.
-pub fn get(config: &Config, key: &str) -> AppResult<()> {
+pub fn show(config: &Config, key: &str) -> AppResult<()> {
     let key = key.to_ascii_uppercase();
     fields::try_get_all(config, &key).map_or_else(
         || {

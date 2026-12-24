@@ -6,7 +6,7 @@
 
 use crate::config::{
     Config,
-    fields::{get_bool, get_number, get_string, set_bool, set_number, set_string}
+    fields::{bool_text, number_text, set_bool, set_number, set_string, string_text}
 };
 
 config_group! {

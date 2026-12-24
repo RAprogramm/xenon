@@ -85,18 +85,21 @@ impl PublishArgs {
     /// Returns an error when the address the configuration names is not on this
     /// machine.
     pub fn from_config(config: &Config) -> AppResult<Self> {
-        let bind_host = config.get_string("BIND_HOST", "BIND_HOST", "127.0.0.1");
+        let bind_host = config.resolved_string("BIND_HOST", "BIND_HOST", "127.0.0.1");
         let host_port = config.server_port();
         if bind_host != "0.0.0.0"
             && !LOOPBACK_NAMES.contains(&bind_host.as_str())
-            && !is_local_ipv4(&bind_host)?
+            && !address_belongs_to_machine(&bind_host)?
         {
             return Err(AppError::InvalidArgument {
                 details: format!("BIND_HOST '{bind_host}' is not an address on this machine")
             });
         }
-        let container_port =
-            config.get::<u16>("HALOGEN_API_PORT", "HALOGEN_API_PORT", Config::DEFAULT_PORT);
+        let container_port = config.resolved_value::<u16>(
+            "HALOGEN_API_PORT",
+            "HALOGEN_API_PORT",
+            Config::DEFAULT_PORT
+        );
         Ok(Self {
             bind_host,
             host_port,
@@ -142,7 +145,7 @@ fn publish_address(host: &str) -> String {
     host.to_string()
 }
 
-fn is_local_ipv4(ip: &str) -> AppResult<bool> {
+fn address_belongs_to_machine(ip: &str) -> AppResult<bool> {
     let output = std::process::Command::new("hostname")
         .args(["-I"])
         .output()?;

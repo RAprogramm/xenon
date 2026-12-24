@@ -6,7 +6,7 @@
 
 use crate::config::{
     Config,
-    fields::{get_number, get_pathbuf, get_string, set_number, set_pathbuf, set_string}
+    fields::{number_text, path_text, set_number, set_pathbuf, set_string, string_text}
 };
 
 config_group! {

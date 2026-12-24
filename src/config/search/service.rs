@@ -55,7 +55,7 @@ fn podman_lacked_container(output: &std::process::Output) -> bool {
 ///
 /// Returns an error when the operation fails.
 pub async fn start_service(config: &crate::config::Config) -> AppResult<()> {
-    let Some(container) = get_running_model_container()? else {
+    let Some(container) = running_engine_container_name()? else {
         info("Halogen Flash is not running. Run `xenon model use`, then `xenon search start`.");
         return Ok(());
     };
@@ -97,7 +97,7 @@ pub async fn start_service(config: &crate::config::Config) -> AppResult<()> {
 }
 
 /// The engine container the search service joins, when one runs.
-fn get_running_model_container() -> AppResult<Option<String>> {
+fn running_engine_container_name() -> AppResult<Option<String>> {
     Ok(running_engine_container(&container_states()?).map(std::string::ToString::to_string))
 }
 

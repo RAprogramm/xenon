@@ -134,7 +134,7 @@ pub async fn cmd_test(config: &crate::config::Config) -> AppResult<()> {
     }
     let port = config.server_port();
     let api_key = config.api_key_or_empty();
-    let model = get_first_model(port, &api_key).await?;
+    let model = fetch_first_model_id(port, &api_key).await?;
     let client = reqwest::Client::new();
     let url = format!("http://127.0.0.1:{port}/v1/messages");
     let response = client
@@ -207,7 +207,7 @@ fn is_search_supported(version: Option<&str>) -> bool {
     })
 }
 
-async fn get_first_model(port: u16, api_key: &str) -> AppResult<String> {
+async fn fetch_first_model_id(port: u16, api_key: &str) -> AppResult<String> {
     first_model_id(port, api_key)
         .await?
         .ok_or_else(|| AppError::NetworkError {

@@ -86,7 +86,7 @@ pub(super) fn main_model_env(config: &Config, kv8: bool) -> Vec<(String, String)
         (
             "HALOGEN_KV_SLOTS".to_string(),
             config
-                .get::<u32>("HALOGEN_KV_SLOTS", "HALOGEN_KV_SLOTS", 4)
+                .resolved_value::<u32>("HALOGEN_KV_SLOTS", "HALOGEN_KV_SLOTS", 4)
                 .to_string()
         ),
     ];
@@ -105,7 +105,7 @@ pub(super) fn main_model_env(config: &Config, kv8: bool) -> Vec<(String, String)
     if let Some(value) = &config.halogen_checkpoint {
         env.push(("HALOGEN_CHECKPOINT".to_string(), value.clone()));
     }
-    if config.get_bool("HALOGEN_VISION_TOWER", "HALOGEN_VISION_TOWER", false) {
+    if config.resolved_bool("HALOGEN_VISION_TOWER", "HALOGEN_VISION_TOWER", false) {
         env.push(("HALOGEN_VISION_TOWER".to_string(), "1".to_string()));
     }
     if let Some(value) = &config.halogen_reasoning_effort {
@@ -179,7 +179,9 @@ pub(super) fn push_model_checkpoint_env(
         "HALOGEN_CHECKPOINT".to_string(),
         format!("/models/{checkpoint}")
     ));
-    if config.get_bool("HALOGEN_VISION_TOWER", "HALOGEN_VISION_TOWER", false) && has_vision_file {
+    if config.resolved_bool("HALOGEN_VISION_TOWER", "HALOGEN_VISION_TOWER", false)
+        && has_vision_file
+    {
         env.push(("HALOGEN_VISION_TOWER".to_string(), "1".to_string()));
     }
 }

@@ -70,12 +70,12 @@ impl Session {
                 message: "The server is not running. Start it: xenon start".to_string()
             });
         }
-        let mic = audio::input_device_for(&config.get_string(
+        let mic = audio::input_device_for(&config.resolved_string(
             "VOICE_INPUT_DEVICE",
             "VOICE_INPUT_DEVICE",
             ""
         ))?;
-        let speaker_name = audio::output_name_for(&config.get_string(
+        let speaker_name = audio::output_name_for(&config.resolved_string(
             "VOICE_OUTPUT_DEVICE",
             "VOICE_OUTPUT_DEVICE",
             ""
@@ -93,20 +93,24 @@ impl Session {
                 .cloned()
                 .unwrap_or_else(|| "halogen-flash".to_string()),
             voice: config
-                .get_string("VOICE", "VOICE", "serena")
+                .resolved_string("VOICE", "VOICE", "serena")
                 .trim()
                 .to_lowercase(),
-            end_silence_ms: config.get("VOICE_SILENCE_MS", "VOICE_SILENCE_MS", 600),
-            min_record_ms: config.get("VOICE_MIN_RECORD_MS", "VOICE_MIN_RECORD_MS", 1_200),
+            end_silence_ms: config.resolved_value("VOICE_SILENCE_MS", "VOICE_SILENCE_MS", 600),
+            min_record_ms: config.resolved_value(
+                "VOICE_MIN_RECORD_MS",
+                "VOICE_MIN_RECORD_MS",
+                1_200
+            ),
             turns: 0,
-            barge: config.get("BARGE_IN", "BARGE_IN", false),
-            barge_delay_ms: config.get("BARGE_DELAY_MS", "BARGE_DELAY_MS", 180),
+            barge: config.resolved_value("BARGE_IN", "BARGE_IN", false),
+            barge_delay_ms: config.resolved_value("BARGE_DELAY_MS", "BARGE_DELAY_MS", 180),
             mic: mic.clone(),
             speaker: speaker_name,
             source: source_path(),
             links: None,
             asr_language: config
-                .get_string("ASR_LANGUAGE", "ASR_LANGUAGE", "")
+                .resolved_string("ASR_LANGUAGE", "ASR_LANGUAGE", "")
                 .trim()
                 .to_string(),
             own_voice: Mutex::new(VecDeque::new())

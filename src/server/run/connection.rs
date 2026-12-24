@@ -33,10 +33,10 @@ pub fn print_connection_info(
 ) {
     use crate::cli::output::{field, scheme};
     let colors = scheme();
-    let bind_host = config.get_string("BIND_HOST", "BIND_HOST", "127.0.0.1");
+    let bind_host = config.resolved_string("BIND_HOST", "BIND_HOST", "127.0.0.1");
     let port = config.server_port();
     let display_host = if bind_host == "0.0.0.0" {
-        get_first_local_ip().unwrap_or_else(|| "0.0.0.0".to_string())
+        detect_local_ip().unwrap_or_else(|| "0.0.0.0".to_string())
     } else {
         bind_host.clone()
     };
@@ -62,12 +62,12 @@ pub fn print_connection_info(
     field(
         "Chats at once",
         &config
-            .get::<u32>("HALOGEN_KV_SLOTS", "HALOGEN_KV_SLOTS", 4)
+            .resolved_value::<u32>("HALOGEN_KV_SLOTS", "HALOGEN_KV_SLOTS", 4)
             .to_string()
     );
     field(
         "Vision file",
-        if config.get_bool("HALOGEN_VISION_TOWER", "HALOGEN_VISION_TOWER", false) {
+        if config.resolved_bool("HALOGEN_VISION_TOWER", "HALOGEN_VISION_TOWER", false) {
             "in use"
         } else {
             "not in use"
@@ -106,7 +106,7 @@ pub fn print_connection_info(
     crate::term_err!();
 }
 
-fn get_first_local_ip() -> Option<String> {
+fn detect_local_ip() -> Option<String> {
     let output = std::process::Command::new("hostname")
         .args(["-I"])
         .output()

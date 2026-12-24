@@ -55,7 +55,7 @@ pub async fn install_model(config: &Config, model: ModelKey, yes: bool) -> AppRe
     }
     if model == ModelKey::Qwen {
         info("Downloading the model files...");
-        let vision = config.get_bool("HALOGEN_VISION_TOWER", "HALOGEN_VISION_TOWER", false);
+        let vision = config.resolved_bool("HALOGEN_VISION_TOWER", "HALOGEN_VISION_TOWER", false);
         let checkpoint = selected_checkpoint(config);
         let progress = Some(reporter(&checkpoint));
         report_download(
@@ -178,7 +178,7 @@ pub fn estimate_download_size(model: ModelKey, config: &Config) -> String {
         return "—".to_string();
     };
     let bytes = if model == ModelKey::Qwen {
-        let vision = config.get_bool("HALOGEN_VISION_TOWER", "HALOGEN_VISION_TOWER", false);
+        let vision = config.resolved_bool("HALOGEN_VISION_TOWER", "HALOGEN_VISION_TOWER", false);
         let checkpoint = selected_checkpoint(config);
         let excludes = hf_download_excludes(vision, &checkpoint);
         entry
