@@ -106,11 +106,8 @@ async fn bootstrap(config: &Config, lowvram: bool, yes: bool) -> AppResult<()> {
         return Ok(());
     }
     let mut owned = config.clone();
-    run_setup(
-        &mut owned,
-        crate::setup::SetupOptions {
-            lowvram
-        }
-    )
-    .await
+    let options = crate::setup::SetupOptions {
+        lowvram
+    };
+    run_setup(&mut owned, &options).await
 }

@@ -42,12 +42,13 @@ pub fn non_empty(value: Option<&str>) -> Option<&str> {
 pub fn parse_extra_env(extra: &str) -> Vec<(String, String)> {
     let mut pairs = Vec::new();
     let mut rest = extra;
+    let mut token = String::new();
     loop {
         rest = rest.trim_start();
         if rest.is_empty() {
             return pairs;
         }
-        let mut token = String::new();
+        token.clear();
         let mut quote = None;
         let mut ended_on_space = false;
         for (index, character) in rest.char_indices() {

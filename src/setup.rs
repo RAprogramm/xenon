@@ -23,7 +23,7 @@ pub struct SetupOptions {
 /// # Errors
 ///
 /// Returns an error when the operation fails.
-pub async fn run_setup(config: &mut Config, options: SetupOptions) -> AppResult<()> {
+pub async fn run_setup(config: &mut Config, options: &SetupOptions) -> AppResult<()> {
     preflight::run_preflight()?;
     interactive::run_interactive_config(config, options.lowvram)?;
     writer::write_config(config)?;

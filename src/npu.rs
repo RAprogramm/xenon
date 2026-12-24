@@ -68,11 +68,12 @@ pub(crate) async fn checked_in_parallel(
     spin: &Spinner
 ) -> Vec<Option<ModelCheckResult>> {
     let manifest = Arc::new(manifest);
+    let dir = Arc::new(npu_dir);
     let mut set = tokio::task::JoinSet::new();
     for (index, id) in ids.iter().enumerate() {
         let manifest = Arc::clone(&manifest);
         let id = id.clone();
-        let dir = npu_dir.clone();
+        let dir = Arc::clone(&dir);
         set.spawn_blocking(move || {
             let result = manifest.check_model(&id, &dir);
             (index, result)

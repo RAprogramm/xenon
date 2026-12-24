@@ -205,9 +205,10 @@ async fn print_plain_tail(path: &std::path::Path) -> AppResult<()> {
     let mut file = File::open(path).await?;
     let len = file.metadata().await?.len();
     let mut window = TAIL_WINDOW_BYTES.min(len);
+    let mut buf = Vec::new();
     let lines = loop {
         file.seek(SeekFrom::Start(len - window)).await?;
-        let mut buf = Vec::new();
+        buf.clear();
         file.read_to_end(&mut buf).await?;
         let text = String::from_utf8_lossy(&buf);
         let text = if window < len {
