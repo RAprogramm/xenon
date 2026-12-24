@@ -5,11 +5,7 @@
 //! The checks the doctor runs: the kernel floor, the firmware, the memory
 //! carve-out, the GTT state, the limits, the NPU and the client settings.
 
-use std::{
-    fs::{read_dir, read_to_string},
-    path::PathBuf,
-    ptr::from_mut
-};
+use std::{fs::read_to_string, path::PathBuf, ptr::from_mut};
 
 use super::{
     host::{check_host_floor, parse_release},
@@ -18,7 +14,6 @@ use super::{
 use crate::{
     config::Config, integrations::claude::settings_point_at_server, weights::gibibytes_f64
 };
-
 /// One check the doctor reports.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Check {
@@ -111,8 +106,8 @@ pub fn check_svm() -> Check {
 /// The GPU firmware that fixes the short-prompt dispatch refusal.
 pub fn check_firmware() -> Check {
     const FLOOR: u64 = 0x24;
-    for card in read_dir("/sys/class/drm").into_iter().flatten().flatten() {
-        let path = card.path().join("device/fw_version/mec_fw_version");
+    for card in xenon_models::telemetry::card_dirs() {
+        let path = card.join("device/fw_version/mec_fw_version");
         let Some(text) = read_to_string(&path).ok().map(|t| t.trim().to_string()) else {
             continue;
         };
@@ -141,8 +136,8 @@ pub fn check_firmware() -> Check {
 /// The BIOS carve-out: a large Auto value silently shrinks the machine.
 pub fn check_uma() -> Check {
     let mut total = 0_u64;
-    for card in read_dir("/sys/class/drm").into_iter().flatten().flatten() {
-        let path = card.path().join("device/mem_info_vram_total");
+    for card in xenon_models::telemetry::card_dirs() {
+        let path = card.join("device/mem_info_vram_total");
         if let Ok(text) = read_to_string(&path) {
             total = total.max(text.trim().parse().unwrap_or(0));
         }
@@ -170,9 +165,9 @@ pub fn check_uma() -> Check {
 
 /// The GTT state: a leak strands the host until reboot.
 pub fn check_gtt() -> Check {
-    for card in read_dir("/sys/class/drm").into_iter().flatten().flatten() {
-        let used_path = card.path().join("device/mem_info_gtt_used");
-        let total_path = card.path().join("device/mem_info_gtt_total");
+    for card in xenon_models::telemetry::card_dirs() {
+        let used_path = card.join("device/mem_info_gtt_used");
+        let total_path = card.join("device/mem_info_gtt_total");
         if let (Ok(used), Ok(total)) = (read_to_string(&used_path), read_to_string(&total_path)) {
             let used = used.trim().parse::<u64>().unwrap_or(0);
             let total = total.trim().parse::<u64>().unwrap_or(0);
