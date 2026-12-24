@@ -4,8 +4,6 @@
 
 //! The folders Xenon keeps its own files in, and the atomic write they share.
 
-use std::path::PathBuf;
-
 #[cfg(test)]
 mod tests {
     use std::{
