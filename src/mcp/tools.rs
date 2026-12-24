@@ -4,27 +4,30 @@
 
 //! The tools the agent calls: the models of the machine and the machine
 //! itself, over the MCP door.
+//!
+//! The router scans the `#[tool]` items of the one impl block it is
+//! attached to, so every tool keeps its signature here and hands the work
+//! to the module that owns the concern.
 
-use std::{env::temp_dir, fs::write, sync::Arc};
+use std::sync::Arc;
 
-use requests::{
-    ConfigRequest, DecideRequest, DocsRequest, EmbedRequest, ImageRequest, LogsRequest,
-    ModerateRequest, Nothing, RerankRequest, RouteRequest, SpeakRequest, TranscribeRequest
-};
-use rmcp::{
-    handler::server::wrapper::Parameters,
-    model::{CallToolResult, ContentBlock},
-    tool, tool_router
-};
-use xenon_models::catalog::{MODELS, Task};
+use rmcp::{handler::server::wrapper::Parameters, model::CallToolResult, tool, tool_router};
 
-use super::{McpServer, client, config_tool, logs_tool, requests, tool_error};
+use super::{McpServer, client};
 use crate::{
-    cli::handlers::server::start,
     config::Config,
-    knowledge,
-    server::{status::build_status_report, stop_server}
+    mcp::{
+        ConfigRequest, DecideRequest, DocsRequest, EmbedRequest, ImageRequest, LogsRequest,
+        ModerateRequest, Nothing, RerankRequest, RouteRequest, SpeakRequest, TranscribeRequest
+    }
 };
+
+mod catalog;
+mod compute;
+mod control;
+mod judgement;
+mod reference;
+mod speech;
 
 #[tool_router(router = tool_router)]
 impl McpServer {
@@ -47,65 +50,7 @@ impl McpServer {
         description = "The models of this machine, by task: every model, what it does, which tool serves the task, and whether it is installed. Call this first when a task may fit a specialized model instead of the big chat model."
     )]
     pub async fn models(&self, Parameters(_): Parameters<Nothing>) -> String {
-        let mut lines = vec!["MODEL | TASK | TOOL | STATUS | SIZE | WHAT IT DOES".to_string()];
-        for entry in MODELS {
-            let tool = match entry.task {
-                Task::Chat => "the chat model itself",
-                Task::Decide => "decide",
-                Task::Embed => "embed",
-                Task::Rerank => "rerank",
-                Task::Moderate => "moderate",
-                Task::Guard => "the route tool",
-                Task::Image => "generate_image",
-                Task::Transcribe => "transcribe",
-                Task::Speak => "speak",
-                Task::Generate => "the chat completions route, model=qwen3.5-2b"
-            };
-            let status = if entry.installed {
-                "installed"
-            } else {
-                "not installed"
-            };
-            lines.push(format!(
-                "{model} | {task} | {tool} | {status} | {size} | {what}",
-                model = entry.model,
-                task = entry.task_name(),
-                size = entry.size,
-                what = entry.description
-            ));
-        }
-        for entry in crate::registry::local::load().unwrap_or_default() {
-            let dir = entry.dir(&self.config);
-            let size = if entry.is_downloaded(&self.config) {
-                crate::registry::dir_size_human(&dir)
-            } else {
-                format!(
-                    "~{} GiB",
-                    crate::registry::gibibytes(entry.model.total_bytes())
-                )
-            };
-            let status = if entry.is_downloaded(&self.config) {
-                "installed"
-            } else {
-                "not installed"
-            };
-            lines.push(format!(
-                "{model} | {task} | the route tool | {status} | {size} | Added from {publisher} — {label}.",
-                model = entry.model.key,
-                task = entry.task.as_str(),
-                size = size,
-                publisher = entry.publisher(),
-                label = entry.model.label
-            ));
-        }
-        lines.push(String::new());
-        lines.push(format!(
-            "Every row is a thin wrapper over the OpenAI-shaped API at {}. The route \
-             tool calls any of those paths directly — loops, batches and pipelines run \
-             in your code, instead of one tool call at a time.",
-            self.local.base_url()
-        ));
-        lines.join("\n")
+        catalog::models(&self.local, &self.config)
     }
 
     /// Call any route of the API with any JSON body — the code mode of
@@ -117,60 +62,7 @@ impl McpServer {
         &self,
         Parameters(request): Parameters<RouteRequest>
     ) -> Result<CallToolResult, rmcp::ErrorData> {
-        let path = request.path.trim();
-        if !path.starts_with("/v1/") {
-            return Ok(CallToolResult::success(vec![ContentBlock::text(format!(
-                "`{path}` names no route of the API — a path starts with `/v1/`, \
-                 and the `models` tool names the routes the models serve."
-            ))]));
-        }
-        let body = request.body.as_ref();
-        let answer = self.local.route(path, body).await.map_err(|error| {
-            tool_error(
-                "the route could not be called",
-                &error,
-                &serde_json::json!({"path": path})
-            )
-        })?;
-        let head = match &answer.content_type {
-            Some(kind) => format!("HTTP {} ({kind})", answer.status),
-            None => format!("HTTP {}", answer.status)
-        };
-        let kind = answer.content_type.as_deref().unwrap_or_default();
-        if kind.starts_with("audio/") {
-            let nanos = std::time::SystemTime::now()
-                .duration_since(std::time::UNIX_EPOCH)
-                .unwrap_or_default()
-                .as_nanos();
-            let ext = if kind.contains("wav") {
-                "wav"
-            } else if kind.contains("mpeg") {
-                "mp3"
-            } else {
-                "bin"
-            };
-            let path =
-                temp_dir().join(format!("xenon-route-{}-{nanos}.{ext}", std::process::id()));
-            write(&path, &answer.body).map_err(|error| {
-                rmcp::ErrorData::internal_error(
-                    format!("the route answered but the file could not be written: {error}"),
-                    None
-                )
-            })?;
-            return Ok(CallToolResult::success(vec![ContentBlock::text(format!(
-                "{head} — the audio answer was written to {}; play the file or send \
-                 it on, the bytes never ride the context.",
-                path.display()
-            ))]));
-        }
-        let body_text = match serde_json::from_slice::<serde_json::Value>(&answer.body) {
-            Ok(value) => serde_json::to_string_pretty(&value)
-                .unwrap_or_else(|_| String::from_utf8_lossy(&answer.body).into_owned()),
-            Err(_) => String::from_utf8_lossy(&answer.body).into_owned()
-        };
-        Ok(CallToolResult::success(vec![ContentBlock::text(format!(
-            "{head}\n{body_text}"
-        ))]))
+        catalog::route(&self.local, request).await
     }
 
     /// Render an image from a text prompt.
@@ -181,32 +73,7 @@ impl McpServer {
         &self,
         Parameters(request): Parameters<ImageRequest>
     ) -> Result<CallToolResult, rmcp::ErrorData> {
-        let mut body = serde_json::json!({
-            "model": "flux2-klein-4b",
-            "prompt": request.prompt
-        });
-        if let Some(size) = request.size {
-            body["size"] = serde_json::Value::String(size);
-        }
-        let payload = self
-            .local
-            .post_json("/v1/images/generations", &body)
-            .await
-            .map_err(|error| tool_error("the image model refused", &error, &body))?;
-        let mut content = Vec::new();
-        let encoded = payload
-            .get("data")
-            .and_then(serde_json::Value::as_array)
-            .and_then(|data| data.first())
-            .and_then(|first| first.get("b64_json"))
-            .and_then(serde_json::Value::as_str);
-        match encoded {
-            Some(png) => content.push(ContentBlock::image(png, "image/png")),
-            None => content.push(ContentBlock::text(
-                "The server answered without an image.".to_string()
-            ))
-        }
-        Ok(CallToolResult::success(content))
+        compute::generate_image(&self.local, request).await
     }
 
     /// Speak a text out loud.
@@ -217,33 +84,7 @@ impl McpServer {
         &self,
         Parameters(request): Parameters<SpeakRequest>
     ) -> Result<CallToolResult, rmcp::ErrorData> {
-        let body = serde_json::json!({
-            "model": "qwen3-tts-0.6b-customvoice",
-            "input": request.text,
-            "voice": request.voice.unwrap_or_else(|| "serena".to_string()),
-            "response_format": "wav"
-        });
-        let audio = self
-            .local
-            .post_json_bytes("/v1/audio/speech", &body)
-            .await
-            .map_err(|error| tool_error("the speech model refused", &error, &body))?;
-        let nanos = std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .unwrap_or_default()
-            .as_nanos();
-        let path = temp_dir().join(format!("xenon-speak-{}-{nanos}.wav", std::process::id()));
-        write(&path, &audio).map_err(|error| {
-            rmcp::ErrorData::internal_error(
-                format!("the speech was rendered but the file could not be written: {error}"),
-                None
-            )
-        })?;
-        Ok(CallToolResult::success(vec![ContentBlock::text(format!(
-            "The speech of {} characters was written to {} — play the file or send it on.",
-            request.text.chars().count(),
-            path.display()
-        ))]))
+        speech::speak(&self.local, request).await
     }
 
     /// Transcribe a WAV recording.
@@ -254,20 +95,7 @@ impl McpServer {
         &self,
         Parameters(request): Parameters<TranscribeRequest>
     ) -> Result<CallToolResult, rmcp::ErrorData> {
-        let request_body = serde_json::json!({"path": request.path});
-        let payload = self
-            .local
-            .post_wav(
-                "/v1/audio/transcriptions",
-                "qwen3-asr-0.6b",
-                std::path::Path::new(&request.path),
-                request.language.as_deref()
-            )
-            .await
-            .map_err(|error| {
-                tool_error("the transcription model refused", &error, &request_body)
-            })?;
-        Ok(CallToolResult::success(vec![ContentBlock::json(payload)?]))
+        speech::transcribe(&self.local, request).await
     }
 
     /// Embed texts into vectors.
@@ -278,16 +106,7 @@ impl McpServer {
         &self,
         Parameters(request): Parameters<EmbedRequest>
     ) -> Result<CallToolResult, rmcp::ErrorData> {
-        let body = serde_json::json!({
-            "model": "qwen3-embedding-0.6b",
-            "input": request.input
-        });
-        let payload = self
-            .local
-            .post_json("/v1/embeddings", &body)
-            .await
-            .map_err(|error| tool_error("the embedding model refused", &error, &body))?;
-        Ok(CallToolResult::success(vec![ContentBlock::json(payload)?]))
+        compute::embed(&self.local, request).await
     }
 
     /// Score documents against a query.
@@ -298,20 +117,7 @@ impl McpServer {
         &self,
         Parameters(request): Parameters<RerankRequest>
     ) -> Result<CallToolResult, rmcp::ErrorData> {
-        let mut body = serde_json::json!({
-            "model": "qwen3-reranker-0.6b",
-            "query": request.query,
-            "documents": request.documents
-        });
-        if let Some(top_n) = request.top_n {
-            body["top_n"] = serde_json::Value::from(top_n);
-        }
-        let payload = self
-            .local
-            .post_json("/v1/rerank", &body)
-            .await
-            .map_err(|error| tool_error("the reranker refused", &error, &body))?;
-        Ok(CallToolResult::success(vec![ContentBlock::json(payload)?]))
+        compute::rerank(&self.local, request).await
     }
 
     /// Decide with probabilities over named options.
@@ -322,17 +128,7 @@ impl McpServer {
         &self,
         Parameters(request): Parameters<DecideRequest>
     ) -> Result<CallToolResult, rmcp::ErrorData> {
-        let body = serde_json::json!({
-            "model": "decider-0.8b",
-            "state": request.state,
-            "questions": request.questions
-        });
-        let payload = self
-            .local
-            .post_json("/v1/systemone", &body)
-            .await
-            .map_err(|error| tool_error("the decision model refused", &error, &body))?;
-        Ok(CallToolResult::success(vec![ContentBlock::json(payload)?]))
+        judgement::decide(&self.local, request).await
     }
 
     /// Label content Safe, Unsafe or Controversial.
@@ -343,16 +139,7 @@ impl McpServer {
         &self,
         Parameters(request): Parameters<ModerateRequest>
     ) -> Result<CallToolResult, rmcp::ErrorData> {
-        let body = serde_json::json!({
-            "model": "qwen3guard-gen-0.6b",
-            "input": request.input
-        });
-        let payload = self
-            .local
-            .post_json("/v1/moderations", &body)
-            .await
-            .map_err(|error| tool_error("the moderation model refused", &error, &body))?;
-        Ok(CallToolResult::success(vec![ContentBlock::json(payload)?]))
+        judgement::moderate(&self.local, request).await
     }
 
     /// Read the server's official documentation, offline.
@@ -363,26 +150,7 @@ impl McpServer {
         &self,
         Parameters(request): Parameters<DocsRequest>
     ) -> Result<CallToolResult, rmcp::ErrorData> {
-        if let Some(query) = request.query {
-            let body = knowledge::search_answer(&query);
-            return Ok(CallToolResult::success(vec![ContentBlock::text(body)]));
-        }
-        if let Some(page) = request.page {
-            let text = knowledge::read_page(&page)
-                .map_err(|error| rmcp::ErrorData::internal_error(error.to_string(), None))?;
-            return Ok(CallToolResult::success(vec![ContentBlock::text(text)]));
-        }
-        let manifest = knowledge::manifest();
-        let mut body = format!("The knowledge base holds {} pages.\n", manifest.pages.len());
-        for page in &manifest.pages {
-            body.push_str("  ");
-            body.push_str(&page.file);
-            body.push_str(" — ");
-            body.push_str(&page.title);
-            body.push('\n');
-        }
-        body.push_str("Read one with the page argument, or search with the query argument.");
-        Ok(CallToolResult::success(vec![ContentBlock::text(body)]))
+        reference::docs(request)
     }
 
     /// Read the server log on demand, the newest lines with a level filter.
@@ -393,20 +161,7 @@ impl McpServer {
         &self,
         Parameters(request): Parameters<LogsRequest>
     ) -> Result<CallToolResult, rmcp::ErrorData> {
-        let tail = request
-            .tail
-            .unwrap_or(logs_tool::DEFAULT_LOG_TAIL)
-            .clamp(1, logs_tool::MAX_LOG_TAIL);
-        let raw = match logs_tool::read(tail).await {
-            Ok(raw) => raw,
-            Err(message) => return Ok(CallToolResult::success(vec![ContentBlock::text(message)]))
-        };
-        let body = match logs_tool::select(&raw, request.level.as_deref()) {
-            Ok(body) if !body.trim().is_empty() => body,
-            Ok(_) => "No log lines match at this time.".to_string(),
-            Err(message) => return Err(rmcp::ErrorData::internal_error(message, None))
-        };
-        Ok(CallToolResult::success(vec![ContentBlock::text(body)]))
+        reference::logs(request).await
     }
 
     /// Read the machine and server status as one report.
@@ -417,12 +172,7 @@ impl McpServer {
         &self,
         Parameters(_): Parameters<Nothing>
     ) -> Result<CallToolResult, rmcp::ErrorData> {
-        let report = build_status_report(&self.config)
-            .await
-            .map_err(|error| rmcp::ErrorData::internal_error(error.to_string(), None))?;
-        let body = serde_json::to_string_pretty(&report)
-            .map_err(|error| rmcp::ErrorData::internal_error(error.to_string(), None))?;
-        Ok(CallToolResult::success(vec![ContentBlock::text(body)]))
+        control::status(&self.config).await
     }
 
     /// Start the server with the last used model.
@@ -433,13 +183,7 @@ impl McpServer {
         &self,
         Parameters(_): Parameters<Nothing>
     ) -> Result<CallToolResult, rmcp::ErrorData> {
-        start(&self.config).await.map_err(|error| {
-            tool_error("the server did not start", &error, &serde_json::json!({}))
-        })?;
-        Ok(CallToolResult::success(vec![ContentBlock::text(format!(
-            "The server is up and answers on {}.",
-            self.local.base_url()
-        ))]))
+        control::start(&self.local, &self.config).await
     }
 
     /// Stop the running server.
@@ -450,12 +194,7 @@ impl McpServer {
         &self,
         Parameters(_): Parameters<Nothing>
     ) -> Result<CallToolResult, rmcp::ErrorData> {
-        stop_server().await.map_err(|error| {
-            tool_error("the server did not stop", &error, &serde_json::json!({}))
-        })?;
-        Ok(CallToolResult::success(vec![ContentBlock::text(
-            "The server is stopped.".to_string()
-        )]))
+        control::stop().await
     }
 
     /// Read and change the machine settings.
@@ -466,21 +205,7 @@ impl McpServer {
         &self,
         Parameters(request): Parameters<ConfigRequest>
     ) -> Result<CallToolResult, rmcp::ErrorData> {
-        let action = request.action.trim().to_ascii_lowercase();
-        let body = match action.as_str() {
-            "list" => config_tool::list(&self.config),
-            "get" => config_tool::get(&self.config, request.key.as_deref()),
-            "set" => {
-                config_tool::set(
-                    &self.config,
-                    request.key.as_deref(),
-                    request.value.as_deref()
-                )
-                .await
-            }
-            other => format!("`{other}` is no action — name one: list, get, set.")
-        };
-        Ok(CallToolResult::success(vec![ContentBlock::text(body)]))
+        control::settings(&self.config, request).await
     }
 }
 
