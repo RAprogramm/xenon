@@ -9,19 +9,14 @@ use std::{collections::VecDeque, sync::Mutex};
 
 use xenon_voice::{audio, duplex};
 
-use super::{listed_models, missing_model, pick_model, speech_model};
+use super::models::{
+    ASR_MODELS, TTS_MODELS, listed_models, missing_model, pick_model, speech_model
+};
 use crate::{
     config::{Config, source_path},
     error::{AppError, AppResult},
     server::server_answers
 };
-
-/// The speech-to-text model the server serves, in the order preferred.
-pub(super) const ASR_MODELS: &[&str] = &["qwen3-asr-0.6b", "qwen3-asr-1.7b"];
-
-/// The text-to-speech model the server serves, in the order preferred.
-pub(super) const TTS_MODELS: &[&str] =
-    &["qwen3-tts-0.6b-customvoice", "qwen3-tts-1.7b-customvoice"];
 
 /// The turns of the conversation the model sees, oldest dropped first.
 pub(super) const HISTORY_TURNS: usize = 10;
