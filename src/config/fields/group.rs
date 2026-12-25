@@ -122,6 +122,16 @@ pub fn all_keys() -> Vec<&'static str> {
         .collect()
 }
 
+/// Whether the settings table knows a key.
+///
+/// A key a group owns answers true whether or not it carries a value, so a
+/// reader tells a setting the file leaves out from one no setting names. The
+/// shorthand keys belong to their group and answer here too.
+#[must_use]
+pub fn known(key: &str) -> bool {
+    GROUPS.iter().any(|group| (group.keys)().contains(&key))
+}
+
 /// Try to set a key in all field groups.
 ///
 /// # Errors

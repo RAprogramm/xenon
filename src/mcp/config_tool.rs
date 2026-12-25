@@ -33,14 +33,16 @@ pub(super) fn get(config: &Config, key: Option<&str>) -> String {
         return "get needs a key — name the setting; list shows every key.".to_string();
     };
     let key = key.to_ascii_uppercase();
-    fields::try_get_all(config, &key).map_or_else(
-        || format!("`{key}` names no setting — list shows every key."),
-        |value| {
-            format!(
-                "{key} = {}",
-                crate::cli::handlers::config::masked(&key, &value)
-            )
-        }
+    let Some(value) = fields::try_get_all(config, &key) else {
+        return if fields::known(&key) {
+            format!("{key} is not written — Halogen Flash picks its own.")
+        } else {
+            format!("`{key}` names no setting — list shows every key.")
+        };
+    };
+    format!(
+        "{key} = {}",
+        crate::cli::handlers::config::masked(&key, &value)
     )
 }
 

@@ -156,8 +156,21 @@ pub use engine_env::engine_env;
 /// Keys that belong to xenon itself and never reach the container.
 #[cfg(test)]
 mod tests {
-    use super::{answer_change_warning, engine_env, group::GROUPS, try_get_all, try_set_all};
+    use super::{
+        answer_change_warning, engine_env, group::GROUPS, known, try_get_all, try_set_all
+    };
     use crate::config::Config;
+
+    #[test]
+    fn a_key_the_table_owns_is_known_even_when_it_carries_no_value() {
+        assert!(known("HALOGEN_CTX"), "the key the settings carry");
+        assert!(known("PORT"), "a shorthand key belongs to its group");
+        assert!(!known("NO_SUCH_KEY"));
+        assert!(
+            !known("halogen_ctx"),
+            "the table holds the keys in the case the file writes them"
+        );
+    }
 
     #[test]
     fn every_key_has_one_owner() {
@@ -366,4 +379,4 @@ pub use access::{
     answer_change_warning, bool_text, number_text, parse_bool, parse_number, path_text, set_bool,
     set_number, set_pathbuf, set_string, string_text
 };
-pub use group::{all_keys, try_get_all, try_set_all};
+pub use group::{all_keys, known, try_get_all, try_set_all};

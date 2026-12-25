@@ -359,7 +359,23 @@ pub enum ConfigCmd {
     /// Show one setting.
     Get {
         /// The setting key, for example PORT.
-        key: String
+        key: String,
+
+        /// Print one JSON document instead of the report.
+        #[command(flatten)]
+        json: JsonOut
+    },
+    /// Report the context the next start runs with, or write a new one.
+    ///
+    /// A number writes `HALOGEN_CTX` and reports what the next start runs with.
+    /// No number reports alone.
+    Context {
+        /// The context to write, in tokens, for example 1048576.
+        positions: Option<u64>,
+
+        /// Print one JSON document instead of the report.
+        #[command(flatten)]
+        json: JsonOut
     },
     /// Set one setting.
     Set {

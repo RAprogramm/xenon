@@ -133,8 +133,13 @@ async fn run_config(config: &mut Config, config_cmd: ConfigCmd) -> AppResult<()>
             fields
         } => handlers::config::list(config, json.json, limit.limit, &fields.fields),
         ConfigCmd::Get {
-            key
-        } => handlers::config::show(config, &key),
+            key,
+            json
+        } => handlers::config::show(config, &key, json.json),
+        ConfigCmd::Context {
+            positions,
+            json
+        } => handlers::config::context::run(config, positions, json.json).await,
         ConfigCmd::Set {
             key,
             value
@@ -242,7 +247,15 @@ fn load_config_for_cmd(cmd: &Commands) -> AppResult<Config> {
             | Commands::Completions(_)
             | Commands::Find { .. }
             | Commands::Schema { .. }
-            | Commands::Config(ConfigCmd::List { .. } | ConfigCmd::Path | ConfigCmd::Get { .. })
+            | Commands::Config(
+                ConfigCmd::List { .. }
+                    | ConfigCmd::Path
+                    | ConfigCmd::Get { .. }
+                    | ConfigCmd::Context {
+                        positions: None,
+                        ..
+                    }
+            )
             | Commands::Search(SearchCommand::Status(_))
             | Commands::Integrations(IntegrationsCmd::Status)
             | Commands::Model(

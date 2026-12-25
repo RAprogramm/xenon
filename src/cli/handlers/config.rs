@@ -4,6 +4,8 @@
 
 //! The command that reads and changes the settings.
 
+pub mod context;
+
 use std::io::{Write, stdout};
 
 use crate::{
@@ -13,8 +15,8 @@ use crate::{
             npu::{autostart_disable_cmd, autostart_enable_cmd}
         },
         output::{
-            CONFIG_LIST_FIELDS, config_list_document, field, field_w, hint, hint_stderr, info,
-            mask_secret, ok, print_json_result, scheme, select_fields, warn
+            CONFIG_LIST_FIELDS, config_get_document, config_list_document, field, field_w, hint,
+            hint_stderr, info, mask_secret, ok, print_json_result, scheme, select_fields, warn
         }
     },
     config::{
@@ -86,24 +88,35 @@ pub fn list(
 
 /// Show one setting.
 ///
-/// The key names the setting in any case the settings file itself tolerates.
+/// The key names the setting in any case the settings file itself tolerates. A
+/// setting the file leaves out reports its key with no value: the default runs,
+/// and the line on stderr says so.
+///
+/// With `--json` the key and its value go out as one document; a setting the
+/// file leaves out carries a null value.
 ///
 /// # Errors
 ///
-/// Returns an error when the key is unknown.
-pub fn show(config: &Config, key: &str) -> AppResult<()> {
+/// Returns an error when no setting carries the key.
+pub fn show(config: &Config, key: &str, json: bool) -> AppResult<()> {
     let key = key.to_ascii_uppercase();
-    fields::try_get_all(config, &key).map_or_else(
-        || {
-            Err(AppError::UnknownKey {
-                key: key.clone()
-            })
-        },
-        |value| {
-            println!("{}", masked(&key, &value));
-            Ok(())
-        }
-    )
+    if !fields::known(&key) {
+        return Err(AppError::UnknownKey {
+            key
+        });
+    }
+    let value = fields::try_get_all(config, &key);
+    if json {
+        print_json_result(Ok(config_get_document(&key, value.as_deref())))?;
+    } else if let Some(ref value) = value {
+        println!("{}", masked(&key, value));
+    } else {
+        println!("{key}");
+    }
+    if value.is_none() {
+        hint_stderr("Not written — Halogen Flash picks its own.");
+    }
+    Ok(())
 }
 
 /// Set one setting and write the file back.

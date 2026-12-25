@@ -112,7 +112,7 @@ pub fn advice(error: &AppError) -> Advice {
 fn not_found_model(text: &str, verb: &str, fix: &str) -> Advice {
     let known = model_names();
     let names: Vec<&str> = known.iter().map(String::as_str).collect();
-    let near = closest_word(text, &names);
+    let near = near_miss(text, &names);
     Advice {
         suggest: near.map_or_else(Vec::new, |name| {
             vec![format!("`xenon model {verb} {name}`")]
@@ -125,17 +125,32 @@ fn not_found_model(text: &str, verb: &str, fix: &str) -> Advice {
 fn installed_model_near(message: &str) -> Option<String> {
     let owned = model_names();
     let names: Vec<&str> = owned.iter().map(String::as_str).collect();
-    closest_word(message, &names).map(str::to_string)
+    near_miss(message, &names).map(str::to_string)
 }
 
 /// The advice for a setting key no setting carries.
 fn unknown_setting(key: &str) -> Advice {
-    let keys = fields::all_keys();
-    let near = closest_word(key, &keys);
+    let owned = fields::all_keys();
+    let near = near_miss(key, &owned);
     Advice {
         suggest: near.map_or_else(Vec::new, |name| vec![format!("`xenon config get {name}`")]),
         fix:     Some(String::from(LIST_SETTINGS))
     }
+}
+
+/// The near miss the text points at, when it is not the text itself.
+///
+/// A name the machine already knows earns no suggestion. Telling the reader to
+/// run the command they just ran says nothing, and the command the advice
+/// builds from such a name is the one that failed.
+///
+/// # Arguments
+///
+/// * `text` — the name or the message the failure carries.
+/// * `candidates` — the names the suggestion comes from.
+fn near_miss<'a>(text: &str, candidates: &[&'a str]) -> Option<&'a str> {
+    let near = closest_word(text, candidates)?;
+    (!near.eq_ignore_ascii_case(text.trim())).then_some(near)
 }
 
 /// Every model name this machine knows: the stock catalog and the added ones.
@@ -202,6 +217,50 @@ mod tests {
             advice(&error),
             Advice::default(),
             "the message already says it"
+        );
+    }
+
+    #[test]
+    fn a_key_that_exists_suggests_nothing() {
+        let error = AppError::UnknownKey {
+            key: String::from("HALOGEN_CTX")
+        };
+        let advice = advice(&error);
+        assert!(
+            advice.suggest.is_empty(),
+            "the advice must not name the command that just failed: {:?}",
+            advice.suggest
+        );
+        assert_eq!(
+            advice.fix.as_deref(),
+            Some("`xenon config list` shows the settings")
+        );
+    }
+
+    #[test]
+    fn a_misspelled_setting_is_suggested_with_the_command_that_reads_it() {
+        let error = AppError::UnknownKey {
+            key: String::from("HALOGEN_CTXX")
+        };
+        let advice = advice(&error);
+        assert!(
+            advice
+                .suggest
+                .iter()
+                .any(|line| line.contains("HALOGEN_CTX")),
+            "{:?}",
+            advice.suggest
+        );
+    }
+
+    #[test]
+    fn a_model_the_machine_knows_is_not_suggested_back() {
+        let error = AppError::ModelNotFound {
+            key: String::from("qwen4-35b")
+        };
+        assert!(
+            advice(&error).suggest.is_empty(),
+            "the advice must not name the command that just failed"
         );
     }
 }
