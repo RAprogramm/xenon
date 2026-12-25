@@ -64,7 +64,9 @@ pub enum ModelsCmd {
         yes: bool
     },
 
-    /// Remove a model: delete the model files and clean up.
+    /// Remove a model and delete its files. Cannot be undone.
+    ///
+    /// The model files leave this machine and the space they take is freed.
     #[command(alias = "delete", alias = "rm")]
     Remove {
         /// The model key or the name of an added model.

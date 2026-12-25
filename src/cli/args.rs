@@ -33,7 +33,7 @@ pub struct Cli {
 }
 
 /// The palette of the help and the errors: cargo-grade, brand green.
-const CLI_STYLES: Styles = Styles::styled()
+pub(crate) const CLI_STYLES: Styles = Styles::styled()
     .header(AnsiColor::Green.on_default().effects(Effects::BOLD))
     .usage(AnsiColor::Green.on_default().effects(Effects::BOLD))
     .literal(AnsiColor::Cyan.on_default().effects(Effects::BOLD))
@@ -45,9 +45,11 @@ const CLI_STYLES: Styles = Styles::styled()
 /// Every command the binary understands.
 #[derive(Subcommand, Debug, Clone)]
 pub enum Commands {
-    /// Show the status: the CLI itself, the machine, the server, and the
-    /// models the server serves, each with the state it is in and the
-    /// memory it takes.
+    /// Show the status: the server, the machine, and the models.
+    ///
+    /// The report names the CLI itself, the machine, the server, and every
+    /// model the server serves, each with the state it is in and the memory
+    /// it takes.
     Status(StatusArgs),
 
     /// Start the server with the last used model.
@@ -62,7 +64,7 @@ pub enum Commands {
     /// `xenon model use <model>`.
     Stop,
 
-    /// Manage the models: list, install, remove, switch, and the NPU models.
+    /// Manage the models: list, install, remove, switch.
     ///
     /// The NPU models carry the small jobs: image generation, embeddings,
     /// and speech. They live under `xenon model npu`.
@@ -92,28 +94,30 @@ pub enum Commands {
         yes: bool
     },
 
-    /// Work with the named presets: a model, its memory shape, and the NPU
-    /// set that applies on the next start.
     /// Show the versions and the last update dates.
     Version,
 
-    /// Run the host checks a start depends on: kernel, KFD SVM, firmware,
-    /// memory carve-out, GTT, memlock, IOMMU, NPU, the client alias.
+    /// Run the host checks a start depends on.
+    ///
+    /// The checks cover the kernel, KFD SVM, firmware, the memory carve-out,
+    /// GTT, memlock, IOMMU, the NPU, and the client alias.
     Doctor,
 
-    /// Work with the named presets: a model, its memory shape, and the NPU
-    /// set that applies on the next start.
+    /// Work with the named presets.
+    ///
+    /// A preset is a model, its memory shape, and the NPU set that applies
+    /// on the next start.
     #[command(subcommand, name = "preset")]
     Preset(PresetCmd),
 
-    /// Check the CLI itself, Halogen Flash, the models, and the NPU models
-    /// for updates.
+    /// Check what is new in the CLI, Halogen Flash, and the models.
     ///
-    /// The command refreshes the upstream registry cache and reports what is
-    /// new. Nothing is downloaded or replaced.
+    /// The command refreshes the upstream registry cache, then reports what
+    /// is new in the CLI, Halogen Flash, the models on disk, and the NPU
+    /// models the configuration names. Nothing is downloaded or replaced.
     Update,
 
-    /// Apply the updates the update command found.
+    /// Apply the updates the update command found. Cannot be undone.
     ///
     /// Without a scope flag every part comes up to date, the CLI binary
     /// included.
@@ -148,10 +152,10 @@ pub enum Commands {
         plan: bool
     },
 
-    /// Show the server log: followed live while the server runs, the last
-    /// written file when it does not.
+    /// Show the server log, live while the server runs.
     ///
-    /// While it follows, Ctrl-C stops — the server keeps running.
+    /// When the server does not run, the last written log file shows. While
+    /// the log follows, Ctrl-C stops the view — the server keeps running.
     Log {
         /// Filter the noise and color the lines by meaning.
         #[arg(long)]
@@ -167,18 +171,22 @@ pub enum Commands {
         #[arg(long)]
         timer: bool,
 
-        /// Remove the timer that refreshes the files.
+        /// Remove the timer that refreshes the files. Cannot be undone.
         #[arg(long)]
         no_timer: bool
     },
 
-    /// Print the shell completion, or install it where the shell reads it.
+    /// Print the shell completion, or install it.
+    ///
+    /// The install action writes the completion where the shell reads it;
+    /// the other actions print the script to the terminal.
     #[command(subcommand)]
     Completions(CompletionsAction),
 
-    /// Talk to the server with your voice: the microphone in, the speaker
-    /// out, the Flash model between. The recording and the speech run on
-    /// the NPU models.
+    /// Talk to the server with your voice.
+    ///
+    /// The microphone in, the speaker out, the Flash model between. The
+    /// recording and the speech run on the NPU models.
     #[command(name = "voice")]
     Voice {
         /// The voice action; without it, the talk loop runs.
@@ -186,15 +194,17 @@ pub enum Commands {
         action: Option<VoiceCommand>
     },
 
-    /// Serve the models of this machine over the Model Context Protocol, so
-    /// an agent on this machine calls every specialized model by task:
+    /// Serve this machine's models over the Model Context Protocol.
+    ///
+    /// An agent on this machine calls every specialized model by task:
     /// images, speech in and out, embeddings, rerank, decisions, moderation.
     #[command(name = "mcp")]
     Mcp,
 
-    /// Learn the server's official documentation: the author's agent map
-    /// lists every page, and the pages land in a local knowledge base the
-    /// `docs` MCP tool reads offline.
+    /// Learn the server's official documentation.
+    ///
+    /// The author's agent map lists every page, and the pages land in a
+    /// local knowledge base the `docs` MCP tool reads offline.
     Learn {
         /// Re-fetch every page even when the base is fresh.
         #[arg(long)]
@@ -273,7 +283,9 @@ pub enum PresetCmd {
         /// The preset to apply.
         name: String
     },
-    /// Clear the active preset; the next start uses the settings file.
+    /// Clear the active preset. Cannot be undone.
+    ///
+    /// The next start uses the settings file alone.
     Unset
 }
 

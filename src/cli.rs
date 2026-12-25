@@ -6,6 +6,7 @@
 
 pub mod args;
 pub mod handlers;
+pub mod help;
 pub mod main;
 pub mod output;
 pub mod report;

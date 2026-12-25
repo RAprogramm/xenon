@@ -1,6 +1,6 @@
 ---
 category: Models
-description: Remove a model: delete the model files and clean up
+description: Remove a model and delete its files. Cannot be undone
 argument-hint: <model> [confirm]
 order: 32
 ---

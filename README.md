@@ -186,7 +186,7 @@ The `/xenon` surface, generated from the plugin's command files (`xenon dev read
 <!-- commands:start -->
 | Category | Command | Description |
 |---|---|---|
-| Server | `/xenon:status` | Show the status: the CLI itself, the machine, the server, and the models the server serves, each with the state it is in and the memory it takes |
+| Server | `/xenon:status` | Show the status: the server, the machine, and the models |
 | Server | `/xenon:start (run)` | Start the server with the last used model |
 | Server | `/xenon:stop` | Stop the server and all models on it |
 | Server | `/xenon:restart (reload)` | Restart the running or last used model |
@@ -196,7 +196,7 @@ The `/xenon` surface, generated from the plugin's command files (`xenon dev read
 | Models | `/xenon:use [model] [--force] [--log] [--lowvram]` | Switch to a model: stop the current one and wait for the new one |
 | Models | `/xenon:models [filter] [--group] [--sort] [--reverse] [--names-only]` | List the main and NPU models in a grouped table |
 | Models | `/xenon:installed` | List installed main and NPU models |
-| Models | `/xenon:delete <model> [confirm]` | Remove a model: delete the model files and clean up |
+| Models | `/xenon:delete <model> [confirm]` | Remove a model and delete its files. Cannot be undone |
 | Setup | `/xenon:init` | Check this machine and set up Xenon when it is missing |
 | Help | `/xenon:help` | List all Xenon commands with one line each |
 

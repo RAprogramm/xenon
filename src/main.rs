@@ -9,8 +9,8 @@ use std::{
     process::ExitCode
 };
 
-use clap::{CommandFactory, Parser};
-use xenon::cli::{args::Cli, main::run};
+use clap::{CommandFactory, FromArgMatches};
+use xenon::cli::{args::Cli, help, main::run};
 
 #[tokio::main]
 async fn main() -> ExitCode {
@@ -27,7 +27,7 @@ async fn main() -> ExitCode {
             Err(error) => fail(&error)
         };
     }
-    let cli = Cli::parse();
+    let cli = parse_cli();
     let desktop = desktop_error_channel(&cli);
     match run(cli).await {
         Ok(()) => ExitCode::SUCCESS,
@@ -48,6 +48,19 @@ async fn main() -> ExitCode {
 /// stderr nobody watches, so the desktop notice is its channel.
 fn desktop_error_channel(cli: &Cli) -> bool {
     !stdout().is_terminal() && !cli.runs_detached()
+}
+
+/// Parse the command line, with the root help printed under its groups.
+fn parse_cli() -> Cli {
+    let command = help::grouped(Cli::command());
+    let matches = match command.try_get_matches() {
+        Ok(matches) => matches,
+        Err(error) => error.exit()
+    };
+    match Cli::from_arg_matches(&matches) {
+        Ok(cli) => cli,
+        Err(error) => error.exit()
+    }
 }
 
 /// Report the failure on stderr and return the failure code.
