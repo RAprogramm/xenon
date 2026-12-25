@@ -64,7 +64,9 @@ static WARN: OnceLock<Warn> = OnceLock::new();
 /// Install the printer the crate reports its notes through.
 ///
 /// The audio path has no terminal styling of its own, so the binary hands a
-/// printer in at startup and every note goes through it.
+/// printer in at startup and every note goes through it. The printer owns the
+/// terminal alone: the crate records every note through `tracing` itself, so
+/// the printer must not record a second event for the same note.
 ///
 /// # Arguments
 ///
@@ -79,8 +81,12 @@ pub fn install_warn(printer: fn(&str)) {
     let _ = WARN.set(printer);
 }
 
-/// The note the audio path reports through the installed printer.
+/// The note the audio path reports.
+///
+/// The note travels twice: `tracing` carries it to the journal, and the
+/// printer the binary installed puts it on the terminal.
 pub(crate) fn warn(message: &str) {
+    tracing::warn!("{message}");
     if let Some(printer) = WARN.get() {
         printer(message);
     }

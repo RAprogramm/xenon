@@ -3,6 +3,13 @@
 // SPDX-License-Identifier: MIT
 
 //! The message levels and report lines the CLI prints.
+//!
+//! Every helper prints its line to the terminal and records the same line in
+//! the journal through `tracing`, under [`JOURNAL_TARGET`]. The stderr view
+//! of the journal leaves that target out (see [`crate::observe`]), so a line
+//! the terminal already printed never prints twice.
+
+use tracing::{debug, info, warn};
 
 use super::colors::{ColorScheme, LABEL_WIDTH, scheme};
 
@@ -13,9 +20,20 @@ pub const MARKER_WARN: &str = "▲";
 /// The marker for something that failed.
 pub const MARKER_ERR: &str = "✖";
 
+/// The journal target every terminal helper records under.
+///
+/// The helpers print their line to the terminal themselves, so the events
+/// carry one target the stderr view can leave out: the reader meets the line
+/// once, styled, from the terminal, and the journal keeps every record.
+/// [`crate::observe`] names this target among the exclusions of the stderr
+/// view.
+pub const JOURNAL_TARGET: &str = "xenon::cli::output::text";
+
 /// Print the next-step hint: dim italic, one line, with the example.
 ///
 /// Every command ends with one, so the user always knows what to do next.
+/// The journal takes the hint at `debug`: it is a suggestion, not an outcome,
+/// and the journal keeps the suggestions only when the filter asks for them.
 ///
 /// # Arguments
 ///
@@ -23,10 +41,13 @@ pub const MARKER_ERR: &str = "✖";
 pub fn hint(text: &str) {
     let colors = scheme();
     println!("{}", colors.colorize("dim italic", text));
+    debug!(target: JOURNAL_TARGET, "{text}");
 }
 
 /// Print the next-step hint on stderr: the JSON mode keeps stdout for the
 /// document alone, and the hint travels with the report, not with it.
+///
+/// The journal takes the hint at `debug`, like [`hint`].
 ///
 /// # Arguments
 ///
@@ -34,14 +55,22 @@ pub fn hint(text: &str) {
 pub fn hint_stderr(text: &str) {
     let colors = scheme();
     eprintln!("{}", colors.colorize("dim italic", text));
+    debug!(target: JOURNAL_TARGET, "{text}");
 }
 
 /// Print a line of plain information.
+///
+/// The journal takes the line at `info`, the level the journal keeps by
+/// default.
 pub fn info(msg: &str) {
     eprintln!("{msg}");
+    info!(target: JOURNAL_TARGET, "{msg}");
 }
 
 /// Print a line that reports something done.
+///
+/// The journal takes the line at `info`: the confirmations are the story of
+/// the run, and the journal is where the story is read after the fact.
 ///
 /// # Arguments
 ///
@@ -49,14 +78,31 @@ pub fn info(msg: &str) {
 pub fn ok(msg: &str) {
     let colors = scheme();
     eprintln!("{} {msg}", colors.colorize("green", MARKER_OK));
+    info!(target: JOURNAL_TARGET, "{msg}");
 }
 
 /// Print a line that reports something the user should look at.
+///
+/// The journal takes the line at `warn`.
 ///
 /// # Arguments
 ///
 /// * `msg` — what to look at.
 pub fn warn(msg: &str) {
+    warn_line(msg);
+    warn!(target: JOURNAL_TARGET, "{msg}");
+}
+
+/// Print a warning line on the terminal, without the journal record.
+///
+/// The voice path installs this as its printer: the voice crate records its
+/// own notes through `tracing`, so the printer must not record a second
+/// event for the same note.
+///
+/// # Arguments
+///
+/// * `msg` — what to look at.
+pub fn warn_line(msg: &str) {
     let colors = scheme();
     eprintln!("{} {msg}", colors.colorize("yellow", MARKER_WARN));
 }

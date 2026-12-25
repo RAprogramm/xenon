@@ -21,6 +21,7 @@ pub fn container_stop(name: &str, timeout: u32) -> AppResult<()> {
             message: String::from_utf8_lossy(&output.stderr).to_string()
         });
     }
+    tracing::info!(container = name, grace = timeout, "the container stops");
     Ok(())
 }
 
@@ -49,11 +50,13 @@ pub fn container_stop_and_rm(name: &str, timeout: u32) -> AppResult<()> {
 pub fn container_rm(name: &str) -> AppResult<()> {
     let refused = podman_output(&["rm", "-f", name])?;
     if refused.status.success() {
+        tracing::info!(container = name, "the container is removed");
         return Ok(());
     }
     remove_network_dependents(name);
     let retried = podman_output(&["rm", "-f", name])?;
     if retried.status.success() {
+        tracing::info!(container = name, "the container is removed");
         return Ok(());
     }
     Err(AppError::PodmanError {

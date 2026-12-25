@@ -98,6 +98,7 @@ pub(super) async fn run_prepared_container(
         .stdout(if log { Stdio::null() } else { Stdio::inherit() })
         .stderr(stderr)
         .spawn()?;
+    tracing::info!(pid = child.id(), image = %spec.image, "the server container starts");
     let signals = setup_signal_handlers(child.id());
     sync_tools_when_answered(config, &mut child).await;
     let status = child.wait()?;
@@ -141,6 +142,7 @@ async fn sync_tools_when_answered(config: &Config, child: &mut std::process::Chi
     })
     .await;
     if matches!(answered, Ok(crate::server::WaitEnded::Answered)) {
+        tracing::info!(port = port, "the server answers on its port");
         let _ = sync_claude_config(config);
     }
 }

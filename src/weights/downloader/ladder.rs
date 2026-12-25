@@ -85,15 +85,20 @@ enum CurlPlan<'a> {
 /// the refusal names the bytes needed and the bytes free, and nothing
 /// downloads.
 ///
+/// # Returns
+///
+/// The bytes the download still writes, when the room fits.
+///
 /// # Errors
 ///
 /// Returns an error when the filesystem cannot be read or the room is
 /// short.
-fn check_room(dir: &Path, plan: &CurlPlan<'_>) -> AppResult<()> {
+fn check_room(dir: &Path, plan: &CurlPlan<'_>) -> AppResult<u64> {
     let (free, place) = free_space(dir)?;
-    let room = room_check(needed_bytes(dir, plan), free);
+    let needed = needed_bytes(dir, plan);
+    let room = room_check(needed, free);
     match room {
-        Room::Fits => Ok(()),
+        Room::Fits => Ok(needed),
         Room::Short {
             needed,
             free
@@ -145,6 +150,9 @@ async fn run_rung(
     run: impl std::future::Future<Output = AppResult<DownloadResult>>
 ) -> AppResult<bool> {
     *failure = run.await?;
+    if !matches!(failure, DownloadResult::Success) {
+        tracing::debug!(reason = ?failure, "a download method failed and the ladder moves on");
+    }
     Ok(matches!(failure, DownloadResult::Success))
 }
 
@@ -165,7 +173,7 @@ async fn download_with_ladder(
     plan: CurlPlan<'_>,
     progress: Option<ProgressCallback>
 ) -> AppResult<DownloadResult> {
-    check_room(dir, &plan)?;
+    let needed = check_room(dir, &plan)?;
     create_dir_all(dir)?;
     let mut failure = DownloadResult::NoTool;
     let repo = match &plan {
@@ -176,6 +184,7 @@ async fn download_with_ladder(
             repo, ..
         } => repo
     };
+    tracing::info!(repo = %repo, bytes = needed, "the weights download begins");
     if have("hf")
         && run_rung(
             &mut failure,

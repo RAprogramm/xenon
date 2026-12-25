@@ -17,6 +17,10 @@
 //! (`XENON_LOG=xenon=trace,reqwest=warn`). The journal keeps the newest 14
 //! daily files and trims the rest itself.
 //!
+//! The stderr view leaves out the targets that print their lines on the
+//! terminal themselves — the CLI's message helpers and the voice crate's
+//! notes — so no line ever prints twice; the journal keeps every one of them.
+//!
 //! A panic writes its own line into the journal by hand before the process
 //! dies: the binary aborts on a panic, so the buffered writer never gets the
 //! chance to flush, and `strip = true` leaves nothing else behind.
@@ -33,12 +37,23 @@ use tracing_appender::{
     non_blocking::WorkerGuard,
     rolling::{Builder, Rotation}
 };
-use tracing_subscriber::{EnvFilter, Layer, fmt, layer::SubscriberExt, util::SubscriberInitExt};
+use tracing_subscriber::{
+    EnvFilter, Layer, filter::Directive, fmt, layer::SubscriberExt, util::SubscriberInitExt
+};
 
 use crate::server::log_dir;
 
 /// The number of daily journal files the folder keeps.
 const JOURNAL_FILES_KEPT: usize = 14;
+
+/// The targets the stderr view leaves out.
+///
+/// The CLI's message helpers and the voice crate print their lines on the
+/// terminal themselves, so the stderr view would repeat lines the reader
+/// already sees. [`crate::cli::output::JOURNAL_TARGET`] owns the first name;
+/// the voice crate's notes reach the terminal through the printer the binary
+/// installs. The journal keeps every one of these targets.
+const STDERR_VIEW_EXCLUSIONS: [&str; 2] = ["xenon::cli::output::text=off", "xenon_voice=off"];
 
 /// Install the hook that writes a panic into the journal by hand.
 ///
@@ -110,8 +125,7 @@ pub fn init() -> WorkerGuard {
         .max_log_files(JOURNAL_FILES_KEPT)
         .build(&dir);
     let (journal, guard) = writer.map_or_else(|_| non_blocking(sink()), non_blocking);
-    let filter =
-        EnvFilter::try_from_default_env().unwrap_or_else(|_| EnvFilter::new("xenon=info"));
+    let filter = env_filter();
     let registry = tracing_subscriber::registry().with(
         fmt::layer()
             .json()
@@ -122,7 +136,11 @@ pub fn init() -> WorkerGuard {
     );
     if var_os("XENON_LOG").is_some() || var_os("RUST_LOG").is_some() {
         registry
-            .with(fmt::layer().with_writer(stderr).with_filter(filter))
+            .with(
+                fmt::layer()
+                    .with_writer(stderr)
+                    .with_filter(stderr_view(&filter))
+            )
             .init();
     } else {
         registry.init();
@@ -130,9 +148,33 @@ pub fn init() -> WorkerGuard {
     guard
 }
 
+/// The filter the journal reads: `XENON_LOG` first, then `RUST_LOG`, and the
+/// `xenon` crate at `info` when neither names one.
+fn env_filter() -> EnvFilter {
+    var_os("XENON_LOG")
+        .and_then(|value| value.into_string().ok())
+        .and_then(|value| EnvFilter::try_new(value).ok())
+        .or_else(|| EnvFilter::try_from_default_env().ok())
+        .unwrap_or_else(|| EnvFilter::new("xenon=info"))
+}
+
+/// The filter of the stderr view: the journal's filter with the targets that
+/// print on the terminal themselves turned off, so no line prints twice.
+fn stderr_view(filter: &EnvFilter) -> EnvFilter {
+    let mut view = filter.clone();
+    for exclusion in STDERR_VIEW_EXCLUSIONS {
+        if let Ok(directive) = exclusion.parse::<Directive>() {
+            view = view.add_directive(directive);
+        }
+    }
+    view
+}
+
 #[cfg(test)]
 mod tests {
-    use super::journal_line;
+    use tracing_subscriber::filter::EnvFilter;
+
+    use super::{STDERR_VIEW_EXCLUSIONS, journal_line, stderr_view};
 
     #[test]
     fn the_panic_line_is_one_valid_json_object() {
@@ -149,5 +191,21 @@ mod tests {
                 .as_str()
                 .is_some_and(|ts| ts.ends_with('Z'))
         );
+    }
+
+    #[test]
+    fn the_stderr_view_leaves_the_terminal_lines_out() {
+        let view = stderr_view(&EnvFilter::new("xenon=info"));
+        let text = view.to_string();
+        assert!(text.contains("xenon=info"));
+        for exclusion in STDERR_VIEW_EXCLUSIONS {
+            assert!(text.contains(exclusion));
+        }
+    }
+
+    #[test]
+    fn the_exclusion_names_the_helpers_target() {
+        let expected = format!("{}=off", crate::cli::output::JOURNAL_TARGET);
+        assert!(STDERR_VIEW_EXCLUSIONS.contains(&expected.as_str()));
     }
 }

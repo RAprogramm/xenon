@@ -35,6 +35,7 @@ pub fn run(json: bool) -> AppResult<()> {
         .iter()
         .filter(|check| check.level == Level::Warn)
         .count();
+    tracing::info!(total = checks.len(), failed, warned, "the doctor pass ends");
     if json {
         print_json_result(Ok(doctor_document(&checks)))?;
         return verdict(failed, warned);

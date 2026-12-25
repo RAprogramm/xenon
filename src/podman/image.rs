@@ -44,6 +44,7 @@ pub fn image_pull(image: &str, progress: &str) -> AppResult<()> {
             message: pull_failure(&output.stderr)
         });
     }
+    tracing::info!(image = image, "the image pull finishes");
     Ok(())
 }
 

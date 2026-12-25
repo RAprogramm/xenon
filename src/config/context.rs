@@ -296,6 +296,12 @@ pub async fn heal_context(config: &Config) -> AppResult<Config> {
         &source_path()
     )
     .await?;
+    tracing::info!(
+        ctx = ctx,
+        native = native,
+        target = target,
+        "the context heals against the weights author's facts"
+    );
     info(&format!(
         "HALOGEN_CTX={ctx} goes past the native {native} without static YaRN from the weights author; set it to {target} so the server starts."
     ));

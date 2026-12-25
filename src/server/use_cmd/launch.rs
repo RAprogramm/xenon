@@ -58,6 +58,11 @@ pub fn spawn_start(
         .stdout(std::process::Stdio::from(log_file_out))
         .stderr(std::process::Stdio::from(log_file_err))
         .spawn()?;
+    tracing::info!(
+        pid = child.id(),
+        target = target,
+        "the detached start spawns"
+    );
     Ok(child)
 }
 

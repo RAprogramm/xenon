@@ -31,7 +31,7 @@ pub struct Check {
 /// Run every check against the machine.
 #[must_use]
 pub fn run(config: Option<&Config>) -> Vec<Check> {
-    vec![
+    let checks = vec![
         check_kernel(),
         check_svm(),
         check_firmware(),
@@ -46,7 +46,11 @@ pub fn run(config: Option<&Config>) -> Vec<Check> {
         check_weights(config),
         check_records(config),
         check_alias(),
-    ]
+    ];
+    for check in &checks {
+        tracing::debug!(check = %check.name, level = ?check.level, "a doctor check ends");
+    }
+    checks
 }
 
 /// Whether any check failed.

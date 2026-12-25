@@ -99,6 +99,7 @@ async fn offer_weights_download(
         &format!("Download or repair the model files now (~{download_gib} GiB)?"),
         true
     )? {
+        tracing::info!(gib = download_gib, "the weights download is accepted");
         download_weights(
             models_dir,
             config.halogen_image.as_deref(),
@@ -140,6 +141,7 @@ pub fn check_machine(config: &Config) -> AppResult<()> {
 ///
 /// Returns an error when the operation fails.
 pub async fn run_model(config: &Config, options: RunOptions) -> AppResult<()> {
+    tracing::info!(model = options.model.as_str(), "the server start begins");
     let healed = heal_context(config).await?;
     let config = &healed;
     config.validate_for_start()?;

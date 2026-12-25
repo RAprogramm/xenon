@@ -4,7 +4,7 @@
 [package]
 name = "xenon"
 description = "Xenon — manage Qwen3.8-Flash-Next server and models"
-version = "0.7.1"
+version = "0.7.2"
 edition = "2024"
 rust-version = "1.100"
 license = "MIT"

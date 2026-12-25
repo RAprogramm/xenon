@@ -165,7 +165,10 @@ wait for endpoint) or attached flow (`ModelRegistry::from_key`,
 - Observability: every command spans a `command` run in the JSON journal
   (`~/.local/state/xenon/logs/xenon.jsonl.*`); failures carry their stable
   `code` field, and a panic hook writes one line by hand because the binary
-  aborts. `XENON_LOG=debug` adds a readable stderr view. The MCP `events`
+  aborts. The CLI message helpers (`src/cli/output/text.rs`) and the voice
+  crate's notes record every line they print on the terminal into the journal
+  as well; the stderr view leaves those targets out, so no line prints twice.
+  `XENON_LOG=debug` adds a readable stderr view. The MCP `events`
   tool (`src/mcp/events_tool.rs`) reads the journal back for the agent; the
   doctor warns when request records would keep the prompt text.
 - MCP: agents call `models` first for discovery, then task tools that

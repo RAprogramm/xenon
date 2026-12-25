@@ -11,7 +11,7 @@ use super::{
     text::{extract_thinking, stop_word}
 };
 use crate::{
-    cli::output::{info, ok, warn},
+    cli::output::{info, ok, warn, warn_line},
     config::Config,
     error::AppResult
 };
@@ -41,7 +41,7 @@ pub enum VoiceCommand {
 /// Returns an error when the server does not answer, the host misses the
 /// audio devices, or a request fails.
 pub async fn run(config: &Config, command: VoiceCommand) -> AppResult<()> {
-    xenon_voice::install_warn(warn);
+    xenon_voice::install_warn(warn_line);
     match command {
         VoiceCommand::Talk => talk(config).await,
         VoiceCommand::Daemon => daemon(config).await,
