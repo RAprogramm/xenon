@@ -5,6 +5,7 @@ All notable changes are generated from the commit history by `xenon dev changelo
 ## Unreleased
 
 ### Added
+- the data commands answer with --json
 - the help groups the commands and marks the destructive ones
 - the weights folder answers what it declares about itself
 - an added model keeps its weights in a folder of its author
