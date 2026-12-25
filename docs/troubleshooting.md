@@ -10,7 +10,7 @@ Quick fixes first:
 
 ## Watch what the CLI does
 
-Every command writes a structured journal to `~/.local/state/xenon/logs/xenon.jsonl.*` — one JSON object per line: the command, its spans with durations, and every failure with its stable `code`. Read the newest lines with `tail -n 20 ~/.local/state/xenon/logs/xenon.jsonl.* | jq .`. For a live, readable view of one run, prefix it: `XENON_LOG=debug xenon start`.
+Every command writes a structured journal to `~/.local/state/xenon/logs/xenon.jsonl.*` — one JSON object per line: the command, its spans with durations, and every failure with its stable `code`. Read the newest lines with `tail -n 20 ~/.local/state/xenon/logs/xenon.jsonl.* | jq .`. For a live, readable view of one run, prefix it: `XENON_LOG=debug xenon start`. An agent reads the same journal through the `events` MCP tool; the `about` tool names the versions and the log locations. A panic writes its own line into the journal before the process dies.
 
 ## The server will not start
 

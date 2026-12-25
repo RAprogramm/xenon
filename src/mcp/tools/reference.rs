@@ -3,14 +3,63 @@
 // SPDX-License-Identifier: MIT
 
 //! What the machine wrote down: the documentation pages of the server, read
-//! offline, and the log it keeps while it runs.
+//! offline, the log it keeps while it runs, and the CLI journal of its own
+//! runs.
 
 use rmcp::model::{CallToolResult, ContentBlock};
 
 use crate::{
     knowledge,
-    mcp::{DocsRequest, LogsRequest, logs_tool}
+    mcp::{DocsRequest, EventsRequest, LogsRequest, events_tool, logs_tool}
 };
+
+/// Read the newest lines of the CLI journal: what `xenon` did, in order.
+///
+/// A journal that cannot be read or that holds nothing yet is an answer like
+/// any other, so the tool never fails the call for the agent.
+pub(super) fn events(request: &EventsRequest) -> CallToolResult {
+    let tail = request
+        .tail
+        .unwrap_or(events_tool::DEFAULT_TAIL)
+        .clamp(1, events_tool::MAX_TAIL);
+    let lines = match events_tool::read_tail(tail) {
+        Ok(lines) => lines,
+        Err(error) => {
+            return CallToolResult::success(vec![ContentBlock::text(format!(
+                "The journal is not readable: {error}"
+            ))]);
+        }
+    };
+    let body = events_tool::select(&lines, request.level.as_deref(), request.command.as_deref());
+    let body = if body.trim().is_empty() {
+        "No journal lines match at this time.".to_string()
+    } else {
+        body
+    };
+    CallToolResult::success(vec![ContentBlock::text(body)])
+}
+
+/// Describe this machine: the versions in play, where things live, and what
+/// the journal keeps.
+pub(super) fn about() -> CallToolResult {
+    let dir = crate::server::log_dir();
+    let body = format!(
+        concat!(
+            "Xenon {version}\n",
+            "A management CLI for the Halogen Flash server on this machine.\n",
+            "\n",
+            "The server: the podman container named halogen-flash, on port {port}, ",
+            "serving the OpenAI-shaped API under a stable model alias.\n",
+            "The logs: the server log through `xenon log` (podman), the CLI journal in {dir} ",
+            "through the events tool.\n",
+            "The knowledge: the server's own documentation pages, read offline through the docs tool."
+        ),
+        version = env!("CARGO_PKG_VERSION"),
+        port = crate::config::Config::DEFAULT_PORT,
+        dir = dir.display()
+    );
+    CallToolResult::success(vec![ContentBlock::text(body)])
+}
 
 /// List the pages of the knowledge base, read one, or search them.
 ///

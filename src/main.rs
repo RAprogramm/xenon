@@ -17,6 +17,7 @@ use xenon::cli::{args::Cli, help, main::run, report};
 async fn main() -> ExitCode {
     restore_sigpipe_default();
     let _journal = xenon::observe::init();
+    xenon::observe::install_panic_hook();
     clap_complete::CompleteEnv::with_factory(Cli::command)
         .completer("xenon")
         .complete();

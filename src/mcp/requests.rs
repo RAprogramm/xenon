@@ -83,6 +83,20 @@ pub struct ModerateRequest {
     pub input: String
 }
 
+/// The arguments of the events tool.
+#[derive(Serialize, Deserialize, JsonSchema)]
+pub struct EventsRequest {
+    /// How many of the newest journal lines to return. The default is 50,
+    /// the limit is 500.
+    pub tail:    Option<u32>,
+    /// The least level to return: `info`, `warn` or `error`. Leave empty
+    /// for every line.
+    pub level:   Option<String>,
+    /// Keep the lines of one `xenon <command>` run only, as the command
+    /// names itself (`start`, `model`, `upgrade`).
+    pub command: Option<String>
+}
+
 /// The arguments of the log tool.
 #[derive(Serialize, Deserialize, JsonSchema)]
 pub struct LogsRequest {

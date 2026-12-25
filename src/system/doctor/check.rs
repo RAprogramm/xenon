@@ -3,13 +3,16 @@
 // SPDX-License-Identifier: MIT
 
 //! The checks the doctor runs: the kernel floor, the firmware, the memory
-//! carve-out, the GTT state, the limits, the NPU and the client settings.
+//! carve-out, the GTT state, the limits, the NPU, the context, the weights and
+//! the client settings.
 
 use std::{fs::read_to_string, path::PathBuf, ptr::from_mut};
 
 use super::{
+    context::check_context,
     host::{check_host_floor, parse_release},
-    report::{Level, strix_node}
+    report::{Level, strix_node},
+    weights::check_weights
 };
 use crate::{
     config::Config, integrations::claude::settings_point_at_server, weights::gibibytes_f64
@@ -39,6 +42,9 @@ pub fn run(config: Option<&Config>) -> Vec<Check> {
         check_npu(config),
         check_fabric_clock(config),
         check_host_floor(config),
+        check_context(config),
+        check_weights(config),
+        check_records(config),
         check_alias(),
     ]
 }
@@ -289,6 +295,47 @@ pub fn check_fabric_clock(config: Option<&Config>) -> Check {
         _ => Check::warn(
             "Fabric clock",
             "the halogen-fabric-clock unit is not installed or not working — install with `xenon model npu host-install`"
+        )
+    }
+}
+
+/// The request records: text on disk is a privacy decision, not a default.
+///
+/// The engine records every request once `HALOGEN_RECORD_DIR` is set, and
+/// `HALOGEN_RECORD_TEXT` defaults to `all` — the text of every prompt and
+/// reply lands in the folder. The check refuses to call that OK when nobody
+/// chose it.
+pub fn check_records(config: Option<&Config>) -> Check {
+    let Some(config) = config else {
+        return Check::ok(
+            "Records",
+            "no settings loaded — the records are not checked"
+        );
+    };
+    let Some(dir) = config
+        .halogen_record_dir
+        .as_deref()
+        .map(str::trim)
+        .filter(|dir| !dir.is_empty())
+    else {
+        return Check::ok("Records", "off — no request is written to disk");
+    };
+    match config.halogen_record_text.as_deref().map(str::trim) {
+        Some("none") => Check::ok(
+            "Records",
+            format!("{dir} — the numbers only, no text of the prompts")
+        ),
+        None => Check::warn(
+            "Records",
+            format!(
+                "{dir} records every request with its text: `HALOGEN_RECORD_TEXT` defaults to all. Set it to none to keep only the numbers, or name the fields to keep"
+            )
+        ),
+        Some(text) => Check::warn(
+            "Records",
+            format!(
+                "{dir} keeps the request text the {text:?} list names — check that the fields fit the machine's trust"
+            )
         )
     }
 }

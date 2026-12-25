@@ -12,6 +12,7 @@
 
 pub mod client;
 mod config_tool;
+mod events_tool;
 mod logs_tool;
 mod requests;
 mod tools;
@@ -19,8 +20,9 @@ mod tools;
 use std::sync::Arc;
 
 pub use requests::{
-    ConfigRequest, DecideRequest, DocsRequest, EmbedRequest, ImageRequest, LogsRequest,
-    ModerateRequest, Nothing, RerankRequest, RouteRequest, SpeakRequest, TranscribeRequest
+    ConfigRequest, DecideRequest, DocsRequest, EmbedRequest, EventsRequest, ImageRequest,
+    LogsRequest, ModerateRequest, Nothing, RerankRequest, RouteRequest, SpeakRequest,
+    TranscribeRequest
 };
 use rmcp::{
     handler::server::router::tool::ToolRouter, model::ServerCapabilities, service::ServiceExt,

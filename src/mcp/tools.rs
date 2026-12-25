@@ -17,8 +17,9 @@ use super::{McpServer, client};
 use crate::{
     config::Config,
     mcp::{
-        ConfigRequest, DecideRequest, DocsRequest, EmbedRequest, ImageRequest, LogsRequest,
-        ModerateRequest, Nothing, RerankRequest, RouteRequest, SpeakRequest, TranscribeRequest
+        ConfigRequest, DecideRequest, DocsRequest, EmbedRequest, EventsRequest, ImageRequest,
+        LogsRequest, ModerateRequest, Nothing, RerankRequest, RouteRequest, SpeakRequest,
+        TranscribeRequest
     }
 };
 
@@ -162,6 +163,22 @@ impl McpServer {
         Parameters(request): Parameters<LogsRequest>
     ) -> Result<CallToolResult, rmcp::ErrorData> {
         reference::logs(request).await
+    }
+
+    /// Read the CLI journal: what `xenon` itself did, in order, as events.
+    #[tool(
+        description = "Read the journal this CLI keeps of its own runs: one JSON line per event, with the level, the command, the fields, and the duration of each run. The level filter keeps `info`, `warn`, or `error`; the command filter keeps the lines of one `xenon <command>` run. Use to answer what a failed start, upgrade, or model switch did and why — the story of the machine's management, not the server's."
+    )]
+    pub async fn events(&self, Parameters(request): Parameters<EventsRequest>) -> CallToolResult {
+        reference::events(&request)
+    }
+
+    /// Describe this machine: the versions in play and where the logs live.
+    #[tool(
+        description = "Describe this machine: the Xenon version, the server it manages (container name, port, API shape), and where the logs live — the server log through `xenon log` and the CLI journal through the events tool. Call this to orient on the machine before diagnosing."
+    )]
+    pub async fn about(&self) -> CallToolResult {
+        reference::about()
     }
 
     /// Read the machine and server status as one report.

@@ -164,7 +164,10 @@ wait for endpoint) or attached flow (`ModelRegistry::from_key`,
   Mandara WASM plugin parses them via `xenon_models::StatusDocument`.
 - Observability: every command spans a `command` run in the JSON journal
   (`~/.local/state/xenon/logs/xenon.jsonl.*`); failures carry their stable
-  `code` field. `XENON_LOG=debug` adds a readable stderr view.
+  `code` field, and a panic hook writes one line by hand because the binary
+  aborts. `XENON_LOG=debug` adds a readable stderr view. The MCP `events`
+  tool (`src/mcp/events_tool.rs`) reads the journal back for the agent; the
+  doctor warns when request records would keep the prompt text.
 - MCP: agents call `models` first for discovery, then task tools that
   post JSON to the local engine routes; control tools call into the
   crate's own modules. `--json` CLI output uses `schema_version`,
