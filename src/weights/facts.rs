@@ -235,6 +235,8 @@ struct Tensor {
 
 #[cfg(test)]
 mod tests {
+    use std::env::temp_dir;
+
     use super::*;
 
     #[test]
@@ -258,7 +260,7 @@ mod tests {
 
     #[test]
     fn the_sampling_defaults_come_from_the_generation_configuration() {
-        let dir = std::env::temp_dir().join("xenon-facts-sampling");
+        let dir = temp_dir().join("xenon-facts-sampling");
         let _ = fs::remove_dir_all(&dir);
         fs::create_dir_all(dir.join("tokenizer")).expect("the folder");
         fs::write(
@@ -267,7 +269,6 @@ mod tests {
                 "eos_token_id": [248046, 248044]}"#
         )
         .expect("the generation configuration");
-
         let sampling = Facts::read(&dir, None).sampling.expect("the sampling");
         assert_eq!(sampling.do_sample, Some(true));
         assert_eq!(sampling.temperature, Some(1.0));
@@ -279,7 +280,7 @@ mod tests {
 
     #[test]
     fn a_configuration_that_names_no_setting_reports_no_default() {
-        let dir = std::env::temp_dir().join("xenon-facts-token-ids-only");
+        let dir = temp_dir().join("xenon-facts-token-ids-only");
         let _ = fs::remove_dir_all(&dir);
         fs::create_dir_all(dir.join("tokenizer")).expect("the folder");
         fs::write(
@@ -287,14 +288,13 @@ mod tests {
             r#"{"eos_token_id": 200006, "pad_token_id": 199999}"#
         )
         .expect("the generation configuration");
-
         assert_eq!(Facts::read(&dir, None).sampling, None);
         let _ = fs::remove_dir_all(&dir);
     }
 
     #[test]
     fn a_folder_answers_with_what_it_carries() {
-        let dir = std::env::temp_dir().join("xenon-facts-read");
+        let dir = temp_dir().join("xenon-facts-read");
         let _ = fs::remove_dir_all(&dir);
         fs::create_dir_all(dir.join("tokenizer")).expect("the folder");
         fs::write(
@@ -317,7 +317,6 @@ mod tests {
             "reasoning_effort not in ('xhigh', 'high', 'off')"
         )
         .expect("the template");
-
         let facts = Facts::read(&dir, Some("qwen4-35b-a3b-ht4.hgn"));
         assert_eq!(facts.recipe.as_deref(), Some("ht4"));
         assert_eq!(facts.policy.as_deref(), Some("bf16-hgn-ht4"));
