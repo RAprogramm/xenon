@@ -17,7 +17,8 @@ pub use commands::{
     stderr_detail, stop_search_service
 };
 pub use image::{
-    image_digest, image_exists, image_exists_async, image_id, image_pull, pull_image_if_missing
+    image_digest, image_exists, image_exists_async, image_id, image_pull, image_pull_async,
+    pull_image_if_missing
 };
 pub use secret::{secret_exists, secret_replace};
 

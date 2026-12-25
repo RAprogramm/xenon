@@ -6,8 +6,8 @@
 
 use crate::{
     config::images::tag_of,
-    error::{AppError, AppResult},
-    podman::{image_exists_async, podman_status_async}
+    error::AppResult,
+    podman::{image_exists_async, image_pull_async}
 };
 
 /// Pull the image.
@@ -25,20 +25,14 @@ use crate::{
 ///
 /// Returns an error when the operation fails.
 pub async fn pull_image(image: &str) -> AppResult<()> {
-    use crate::cli::output::{info, ok};
+    use crate::cli::output::ok;
     let tag = tag_of(image);
     let pinned = tag.chars().next().is_some_and(|c| c.is_ascii_digit());
     if pinned && image_exists_async(image).await? {
         ok(&format!("Halogen Flash {tag} is already on disk."));
         return Ok(());
     }
-    info(&format!("Downloading Halogen Flash {tag}..."));
-    if !podman_status_async(&["pull", image]).await? {
-        return Err(AppError::PodmanError {
-            command: "podman pull".to_string(),
-            message: "the Halogen Flash download did not finish".to_string()
-        });
-    }
+    image_pull_async(image, &format!("Downloading Halogen Flash {tag}")).await?;
     ok(&format!("Halogen Flash {tag} is on disk."));
     Ok(())
 }

@@ -8,31 +8,76 @@
 use std::process::Command;
 
 use crate::{
-    cli::output::info,
+    cli::output::Ticker,
     error::{AppError, AppResult},
-    podman::{podman_output, podman_output_async}
+    podman::{podman_output, podman_output_async, stderr_detail}
 };
 
-/// Pull an image.
+/// Pull an image, keeping one line on the screen.
+///
+/// The pull is asked quietly: podman reports the layers one by one, and the
+/// reader wants the fact that the image arrives, not the list of them. The
+/// line the ticker keeps says what is pulled and for how long; a pull that
+/// fails reports what podman said.
+///
+/// # Arguments
+///
+/// * `image` — the image reference to pull.
+/// * `progress` — the line the screen keeps while the pull runs.
 ///
 /// # Errors
 ///
-/// Returns an error when the operation fails.
-pub fn image_pull(image: &str) -> AppResult<()> {
-    let status = Command::new("podman")
-        .args(["pull", image])
-        .status()
+/// Returns an error when podman cannot be spawned or the pull fails.
+pub fn image_pull(image: &str, progress: &str) -> AppResult<()> {
+    let ticker = Ticker::start(progress);
+    let output = Command::new("podman")
+        .args(["pull", "--quiet", image])
+        .output()
         .map_err(|e| AppError::PodmanError {
             command: format!("podman pull {image}"),
             message: e.to_string()
         })?;
-    if !status.success() {
+    drop(ticker);
+    if !output.status.success() {
         return Err(AppError::PodmanError {
             command: format!("podman pull {image}"),
-            message: "pull failed".to_string()
+            message: pull_failure(&output.stderr)
         });
     }
     Ok(())
+}
+
+/// What podman said when the pull failed.
+fn pull_failure(stderr: &[u8]) -> String {
+    let detail = stderr_detail(&String::from_utf8_lossy(stderr))
+        .trim()
+        .to_string();
+    if detail.is_empty() {
+        "the pull did not finish".to_string()
+    } else {
+        detail
+    }
+}
+
+/// Pull an image without blocking the runtime.
+///
+/// # Arguments
+///
+/// * `image` — the image reference to pull.
+/// * `progress` — the line the screen keeps while the pull runs.
+///
+/// # Errors
+///
+/// Returns an error when podman cannot be spawned or the pull fails.
+pub async fn image_pull_async(image: &str, progress: &str) -> AppResult<()> {
+    let image = image.to_string();
+    let progress = progress.to_string();
+    tokio::task::spawn_blocking(move || image_pull(&image, &progress))
+        .await
+        .map_err(|error| AppError::PodmanError {
+            command: "podman pull".to_string(),
+            message: format!("the pull cannot run: {error}")
+        })?
 }
 
 /// Whether the image is on this machine.
@@ -58,8 +103,7 @@ pub fn pull_image_if_missing(image: &str, progress: &str) -> AppResult<()> {
     if image_exists(image)? {
         return Ok(());
     }
-    info(progress);
-    image_pull(image)
+    image_pull(image, progress)
 }
 
 /// Get the image digest for a local image.
