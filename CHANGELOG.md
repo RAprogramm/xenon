@@ -5,6 +5,8 @@ All notable changes are generated from the commit history by `xenon dev changelo
 ## Unreleased
 
 ### Added
+- every failure exits with the code of its class
+- a failure names the model or the setting it meant
 - the data commands answer with --json
 - the help groups the commands and marks the destructive ones
 - the weights folder answers what it declares about itself
