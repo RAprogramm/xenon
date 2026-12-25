@@ -228,6 +228,18 @@ A command that fails with `--json` prints one error document on stdout instead o
 
 The `code` is the stable name of the failure, `message` the line the terminal reads, `suggest` the commands the reader could try — a model one letter off from an installed one, a setting one misspelling away from a real key — and `retryable` whether the same command may work when it runs again. The terminal keeps the same advice on stderr as a `Try:` and a `Fix:` line under the error.
 
+### Questions and scripts
+
+`xenon init`, `xenon upgrade`, `xenon model install`, and `xenon model remove` ask before they stop the server, delete files, or start a download. The question goes to stderr, so stdout stays clean, and the answer comes from the terminal.
+
+A run with no terminal — a pipe, a cron job, a detached child — never takes the default answer. It exits `3` and names the question it could not ask:
+
+```
+Error: no one can answer "Proceed?". Run it in a terminal, or add --yes.
+```
+
+`--yes` is the answer that lets the command through, and `--no-input` refuses the questions on a terminal too, so a script can say "do not ask" without guessing an answer. The deletions an upgrade offers at the end — the older engine versions, the folders the machine no longer reads — are named and left alone when no one can answer, because the upgrade has already changed the machine by then.
+
 ### Exit codes
 
 A failure exits with the code of its class, so a script can tell one failure from another without reading the message. clap owns `2` for a usage error; the rest are the classes this tool names.
@@ -237,14 +249,14 @@ A failure exits with the code of its class, so a script can tell one failure fro
 | 0 | — | the command worked |
 | 1 | `unexpected` | a failure no class covers |
 | 2 | — | a usage error |
-| 3 | `argument` | an argument, a setting, or a value does not fit |
+| 3 | `argument` | an argument, a setting, a value, or an answer does not fit |
 | 4 | `not_found` | the model, the file, the image, or the tool does not exist |
 | 5 | `server_down` | the server is not running, or it refused the command |
 | 6 | `cannot_run` | the machine cannot run what was asked for |
 | 7 | `network` | the network failed; the command may work when it runs again |
 | 8 | `permission` | the command has no permission to do what it asks |
 
-`xenon doctor` exits 6 when a host check failed, so a script can gate on it.
+`xenon doctor` exits 6 when a host check failed, so a script can gate on it. A command that would ask and finds no terminal exits `3` with the code `input_required`, so a script can gate on it too.
 
 ### Shell completion
 

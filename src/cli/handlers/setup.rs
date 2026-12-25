@@ -4,7 +4,7 @@
 
 //! The commands that prepare and refresh the machine.
 
-use std::io::{IsTerminal, Write, stdin, stdout};
+use std::io::{Write, stdout};
 
 use crate::{
     cli::{
@@ -97,14 +97,17 @@ pub async fn init(config: &Config, lowvram: bool, yes: bool) -> AppResult<()> {
 
 /// Run the bootstrap when the caller agrees to it.
 ///
+/// The agreement is the question itself: `--yes` answers it, a terminal puts
+/// it to the reader, and a run with neither fails instead of taking the
+/// default answer and downloading the model files.
+///
 /// # Errors
 ///
-/// Returns an error when the bootstrap fails.
+/// Returns an error when no one can answer, the reader declines, or the
+/// bootstrap fails.
 async fn bootstrap(config: &Config, lowvram: bool, yes: bool) -> AppResult<()> {
     use crate::cli::output::{ask_yes_no, info};
-    let interactive = stdin().is_terminal();
-    let proceeds = yes || (interactive && ask_yes_no("Set the machine up now?", true)?);
-    if !proceeds {
+    if !yes && !ask_yes_no("Set the machine up now?", true)? {
         info("Run `xenon init` any time to set the machine up.");
         return Ok(());
     }

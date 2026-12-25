@@ -111,7 +111,11 @@ pub enum AppError {
 
     /// The command name the caller asked for is not one this tool has
     #[error("unknown command: {command}")]
-    CommandNotFound { command: String }
+    CommandNotFound { command: String },
+
+    /// The command asked a question that no one could answer
+    #[error("no one can answer \"{question}\". Run it in a terminal, or add --yes.")]
+    InputRequired { question: String }
 }
 
 impl AppError {
@@ -204,7 +208,10 @@ impl AppError {
             } => "host_checks_failed",
             Self::CommandNotFound {
                 ..
-            } => "command_not_found"
+            } => "command_not_found",
+            Self::InputRequired {
+                ..
+            } => "input_required"
         }
     }
 }
@@ -295,6 +302,9 @@ impl From<AppError> for masterror::AppError {
                 ..
             }
             | AppError::InvalidArgument {
+                ..
+            }
+            | AppError::InputRequired {
                 ..
             } => AppErrorKind::Validation,
             AppError::PodmanError {

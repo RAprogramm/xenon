@@ -67,11 +67,13 @@ pub async fn run(config: &Config, cmd: ModelsCmd, colors: &ColorScheme) -> AppRe
         } => add_models(&source, all).await,
         ModelsCmd::Install {
             model,
-            yes
+            yes,
+            ..
         } => install(config, &model, yes).await,
         ModelsCmd::Remove {
             model,
-            yes
+            yes,
+            ..
         } => remove(config, &model, yes).await,
         ModelsCmd::Use {
             model,

@@ -17,7 +17,7 @@ use std::{
 };
 
 use crate::{
-    cli::output::{ask_yes_no, info, ok, warn},
+    cli::output::{ask_yes_no, can_ask, info, ok, warn},
     error::AppResult,
     registry::{npu::npu_dir, size::dir_size_recursive},
     size::gib_of
@@ -85,6 +85,9 @@ pub fn find_stale_folders() -> Vec<StaleFolder> {
 
 /// Show the stale folders and delete them once the user agrees.
 ///
+/// A run with no terminal does the same as `--yes`: the folders are named and
+/// nothing is deleted, because no one is there to agree.
+///
 /// # Arguments
 ///
 /// * `yes` — non-interactive: the folders are named, nothing is deleted.
@@ -109,9 +112,9 @@ pub fn prompt_prune_stale_folders(yes: bool) -> AppResult<()> {
             kind = folder.kind
         ));
     }
-    let delete = if yes {
+    let delete = if yes || !can_ask() {
         warn(
-            "Nothing is deleted without an answer: run xenon update in a terminal, or remove \
+            "Nothing is deleted without an answer: run `xenon upgrade` in a terminal, or remove \
              the folders by hand."
         );
         false

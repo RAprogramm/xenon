@@ -6,6 +6,7 @@
 
 pub mod json;
 pub mod models;
+pub mod no_input;
 pub mod server;
 pub mod shells;
 pub mod tools;
@@ -16,6 +17,7 @@ use clap::{
 };
 pub use json::{FieldsArgs, JsonOut, LimitArgs};
 pub use models::{GroupBy, ModelFilter, ModelsCmd, SortBy};
+pub use no_input::NoInput;
 pub use server::{AutostartAction, EngineKnobs, NpuCommand, StatusArgs};
 pub use shells::{CompletionsAction, ShellKind};
 pub use tools::{DevCmd, HooksAction, IntegrationsCmd, OpencodeAction, SearchCommand};
@@ -94,7 +96,11 @@ pub enum Commands {
 
         /// Bootstrap without the questions.
         #[arg(long)]
-        yes: bool
+        yes: bool,
+
+        /// Refuse the questions of the bootstrap.
+        #[command(flatten)]
+        no_input: NoInput
     },
 
     /// Show the versions and the last update dates.
@@ -152,7 +158,11 @@ pub enum Commands {
 
         /// Print the upgrade plan without executing it.
         #[arg(long)]
-        plan: bool
+        plan: bool,
+
+        /// Refuse the questions of the upgrade.
+        #[command(flatten)]
+        no_input: NoInput
     },
 
     /// Show the server log, live while the server runs.
@@ -385,6 +395,36 @@ impl Cli {
                 ..
             }))
         )
+    }
+
+    /// Whether the invocation carries `--no-input`.
+    ///
+    /// The flag belongs to the commands that ask, so the answer is read from
+    /// the command that was chosen. A command that never asks carries no flag
+    /// and answers false, and a run without a terminal refuses its questions
+    /// on its own.
+    #[must_use]
+    pub const fn refuses_questions(&self) -> bool {
+        let Some(command) = &self.command else {
+            return false;
+        };
+        match command {
+            Commands::Init {
+                no_input, ..
+            }
+            | Commands::Upgrade {
+                no_input, ..
+            }
+            | Commands::Model(
+                ModelsCmd::Install {
+                    no_input, ..
+                }
+                | ModelsCmd::Remove {
+                    no_input, ..
+                }
+            ) => no_input.no_input,
+            _ => false
+        }
     }
 }
 

@@ -8,7 +8,7 @@ use clap::{Subcommand, ValueEnum};
 
 use crate::{
     cli::args::{
-        FieldsArgs, JsonOut, LimitArgs,
+        FieldsArgs, JsonOut, LimitArgs, NoInput,
         server::{EngineKnobs, NpuCommand}
     },
     registry::models::ModelKey
@@ -77,7 +77,11 @@ pub enum ModelsCmd {
 
         /// Skip the confirmation.
         #[arg(long)]
-        yes: bool
+        yes: bool,
+
+        /// Refuse the confirmation instead of answering it with the default.
+        #[command(flatten)]
+        no_input: NoInput
     },
 
     /// Remove a model and delete its files.
@@ -92,7 +96,11 @@ pub enum ModelsCmd {
 
         /// Confirm the removal.
         #[arg(long)]
-        yes: bool
+        yes: bool,
+
+        /// Refuse the confirmation instead of answering it with the default.
+        #[command(flatten)]
+        no_input: NoInput
     },
 
     /// Switch to a model: stop the current one and wait for the new one.

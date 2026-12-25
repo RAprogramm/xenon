@@ -9,7 +9,7 @@
 
 use std::{
     env::var,
-    fs::{create_dir_all, read_to_string, write},
+    fs::{create_dir_all, read_to_string, remove_dir_all, write},
     io::Write,
     os::unix::fs::symlink,
     path::{Path, PathBuf},
@@ -657,6 +657,172 @@ fn the_limit_without_json_is_refused() {
         holds(&output, "--json"),
         "the error points at --json: {}",
         text(&output)
+    );
+}
+
+/// A model folder on disk with one file inside it, the folder a removal takes
+/// away.
+fn seed_model_folder(sandbox: &Sandbox) -> PathBuf {
+    let dir = sandbox.root.join("qwen4-35b");
+    create_dir_all(&dir).expect("the model folder");
+    write(dir.join("qwen4-35b-a3b-ht4.hgn"), b"weights").expect("the model file");
+    dir
+}
+
+/// The standard error of a run, on its own.
+fn stderr_of(output: &Output) -> String {
+    String::from_utf8_lossy(&output.stderr).to_string()
+}
+
+/// The standard output of a run, on its own.
+fn stdout_of(output: &Output) -> String {
+    String::from_utf8_lossy(&output.stdout).to_string()
+}
+
+#[test]
+fn an_install_that_would_ask_refuses_a_pipe() {
+    let sandbox = Sandbox::new("install-pipe");
+    let output = sandbox.run(&["model", "install", "qwen4-35b"]);
+    assert_eq!(
+        output.status.code(),
+        Some(3),
+        "the install exits with the code of its class: {}",
+        text(&output)
+    );
+    assert!(
+        stdout_of(&output).is_empty(),
+        "the question and the failure stay off stdout: {}",
+        stdout_of(&output)
+    );
+    let stderr = stderr_of(&output);
+    assert!(
+        stderr.contains("Proceed?"),
+        "the failure names the question: {stderr}"
+    );
+    assert!(
+        stderr.contains("--yes"),
+        "the failure names the flag: {stderr}"
+    );
+    assert!(
+        sandbox.calls().is_empty(),
+        "the refused install ran nothing: {:?}",
+        sandbox.calls()
+    );
+    assert!(
+        !sandbox.root.join("qwen4-35b").exists(),
+        "the refused install created no folder"
+    );
+}
+
+#[test]
+fn the_no_input_flag_refuses_the_questions() {
+    let sandbox = Sandbox::new("install-no-input");
+    let output = sandbox.run(&["model", "install", "qwen4-35b", "--no-input"]);
+    assert_eq!(
+        output.status.code(),
+        Some(3),
+        "the flag refuses, it is not a usage error: {}",
+        text(&output)
+    );
+    assert!(
+        stderr_of(&output).contains("--yes"),
+        "the failure names the flag: {}",
+        stderr_of(&output)
+    );
+    assert!(
+        sandbox.calls().is_empty(),
+        "the refused install ran nothing: {:?}",
+        sandbox.calls()
+    );
+}
+
+#[test]
+fn a_removal_that_would_ask_keeps_the_files() {
+    let sandbox = Sandbox::new("remove-pipe");
+    let dir = seed_model_folder(&sandbox);
+    let output = sandbox.run(&["model", "remove", "qwen4-35b"]);
+    assert_eq!(
+        output.status.code(),
+        Some(3),
+        "the removal exits with the code of its class: {}",
+        text(&output)
+    );
+    assert!(
+        dir.join("qwen4-35b-a3b-ht4.hgn").exists(),
+        "the refused removal deleted nothing"
+    );
+    assert!(
+        !stdout_of(&output).contains("Confirm deletion"),
+        "the question is not on stdout: {}",
+        stdout_of(&output)
+    );
+}
+
+#[test]
+fn yes_lets_the_removal_through() {
+    let sandbox = Sandbox::new("remove-yes");
+    let dir = seed_model_folder(&sandbox);
+    let output = sandbox.run(&["model", "remove", "qwen4-35b", "--yes"]);
+    assert!(output.status.success(), "{}", text(&output));
+    assert!(!dir.exists(), "--yes deletes the folder: {}", text(&output));
+}
+
+#[test]
+fn an_upgrade_refuses_the_stop_before_it_pulls() {
+    let sandbox = Sandbox::new("upgrade-pipe");
+    write(sandbox.state_file(), "halogen-flash running -\n").expect("state");
+    let output = sandbox.run(&["upgrade", "--engine"]);
+    assert_eq!(
+        output.status.code(),
+        Some(3),
+        "the upgrade exits with the code of its class: {}",
+        text(&output)
+    );
+    let stderr = stderr_of(&output);
+    assert!(
+        stderr.contains("Stop it to upgrade"),
+        "the failure names the question: {stderr}"
+    );
+    let calls = sandbox.calls();
+    assert!(
+        !calls.iter().any(|call| call.contains(" pull ")),
+        "the refused upgrade pulled nothing: {calls:?}"
+    );
+    assert!(
+        !calls.iter().any(|call| call.contains(" stop ")),
+        "the refused upgrade stopped nothing: {calls:?}"
+    );
+    let state = read_to_string(sandbox.state_file()).unwrap_or_default();
+    assert!(
+        state.contains("halogen-flash running"),
+        "the server is still up: {state}"
+    );
+}
+
+#[test]
+fn the_bootstrap_refuses_a_pipe() {
+    let sandbox = Sandbox::new("init-pipe");
+    remove_dir_all(sandbox.root.join("models")).expect("the model folder goes");
+    let output = sandbox.run(&["init"]);
+    assert_eq!(
+        output.status.code(),
+        Some(3),
+        "the bootstrap exits with the code of its class: {}",
+        text(&output)
+    );
+    let stderr = stderr_of(&output);
+    assert!(
+        stderr.contains("Set the machine up now"),
+        "the failure names the question: {stderr}"
+    );
+    assert!(
+        stderr.contains("--yes"),
+        "the failure names the flag: {stderr}"
+    );
+    assert!(
+        !stdout_of(&output).contains("Set the machine up now"),
+        "the question is not on stdout: {}",
+        stdout_of(&output)
     );
 }
 

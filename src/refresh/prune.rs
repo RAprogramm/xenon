@@ -5,7 +5,7 @@
 //! Prune old image versions.
 
 use crate::{
-    cli::output::{ask_yes_no, info, ok, warn},
+    cli::output::{ask_yes_no, can_ask, info, ok, warn},
     config::images::{
         HALOGEN_IMAGE_REPO, image_unique_bytes, installed_versions, tag_of, version_compare
     },
@@ -51,7 +51,15 @@ pub async fn prompt_prune_old_images(current_image: &str, yes: bool) -> AppResul
         let size_gib = gibibytes_f64(size);
         info(&format!("  v{v} — {size_gib} GiB"));
     }
-    if !yes && ask_yes_no("Delete these older versions?", false)? {
+    if yes {
+        return Ok(());
+    }
+    if !can_ask() {
+        warn("No one can answer here, so the older versions stay on disk.");
+        warn("Run `xenon upgrade --yes` in a terminal to prune them.");
+        return Ok(());
+    }
+    if ask_yes_no("Delete these older versions?", false)? {
         for v in to_prune {
             let image_ref = format!("{HALOGEN_IMAGE_REPO}:{v}");
             info(&format!("Removing v{v}..."));

@@ -58,8 +58,9 @@ pub async fn upgrade_engine(
         ok(&format!("Halogen Flash {tag} is up to date."));
         return Ok(());
     }
+    confirm_stop(yes)?;
     pull_image(&new_image).await?;
-    stop_server_if_running(yes)?;
+    stop_server_if_running()?;
     config.halogen_image = Some(new_image.clone());
     rewrite_config_key(
         config.configured_source_path()?,
@@ -144,13 +145,18 @@ pub fn engine_changed(current: &str, new: &str) -> bool {
     true
 }
 
-/// Stop the models that run, so the image can be replaced.
+/// Whether the upgrade may stop the running server.
+///
+/// The question goes before the pull. An upgrade that has nobody to ask must
+/// fail before it downloads anything, not after it has already stopped the
+/// server and rewritten the configuration.
 ///
 /// # Errors
 ///
-/// Returns an error when the operation fails or the caller declines.
-fn stop_server_if_running(yes: bool) -> AppResult<()> {
-    use crate::server::{server_running, stop_all_model_containers};
+/// Returns an error when no one can answer the question, or the caller
+/// declines.
+fn confirm_stop(yes: bool) -> AppResult<()> {
+    use crate::server::server_running;
     if !server_running() {
         return Ok(());
     }
@@ -158,6 +164,21 @@ fn stop_server_if_running(yes: bool) -> AppResult<()> {
         return Err(AppError::Generic {
             message: "The upgrade needs the server stopped. Run `xenon stop` first.".to_string()
         });
+    }
+    Ok(())
+}
+
+/// Stop the models that run, so the image can be replaced.
+///
+/// The caller asked first with [`confirm_stop`]; nothing here asks again.
+///
+/// # Errors
+///
+/// Returns an error when the stop fails.
+fn stop_server_if_running() -> AppResult<()> {
+    use crate::server::{server_running, stop_all_model_containers};
+    if !server_running() {
+        return Ok(());
     }
     info("Stopping the running models for the update.");
     stop_all_model_containers()?;

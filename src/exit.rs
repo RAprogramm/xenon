@@ -16,7 +16,7 @@
 //! | 0 | — | the command finished |
 //! | 1 | `unexpected` | an error no class covers |
 //! | 2 | — | a usage error, owned by clap |
-//! | 3 | `argument` | an argument, a setting, or a value does not fit |
+//! | 3 | `argument` | an argument, a setting, a value, or an answer does not fit |
 //! | 4 | `not_found` | the model, the file, the tool does not exist |
 //! | 5 | `server_down` | the server is not running, or it refused the command |
 //! | 6 | `cannot_run` | the machine cannot run what was asked for |
@@ -38,7 +38,7 @@ pub const USAGE: u8 = 2;
 pub enum Failure {
     /// An error no class covers, the code a generic failure exits with.
     Unexpected,
-    /// An argument, a setting, or a value does not fit.
+    /// An argument, a setting, a value, or an answer does not fit.
     Argument,
     /// The model, the file, the image, or the tool does not exist.
     NotFound,
@@ -101,6 +101,9 @@ impl Failure {
                 ..
             }
             | AppError::SearchNotSupported {
+                ..
+            }
+            | AppError::InputRequired {
                 ..
             } => Self::Argument,
             AppError::ConfigNotFound {

@@ -10,7 +10,7 @@ use crate::{
     cli::{
         args::{Cli, Commands, ConfigCmd, IntegrationsCmd, ModelsCmd, NpuCommand, SearchCommand},
         handlers,
-        output::{init_colors, ok, warn}
+        output::{init_colors, ok, refuse_questions, warn}
     },
     completions::{install, print},
     config::{Config, loader::generate_api_key, set_private_permissions, source_path},
@@ -27,6 +27,9 @@ use crate::{
 /// Returns an error when the requested command fails.
 pub async fn run(cli: Cli) -> AppResult<()> {
     let colors = init_colors();
+    if cli.refuses_questions() {
+        refuse_questions();
+    }
     let cmd = cli.effective_command();
     let mut config = load_config_for_cmd(&cmd)?;
     if wants_registry_fetch(&cmd) {
@@ -44,7 +47,8 @@ pub async fn run(cli: Cli) -> AppResult<()> {
         Commands::System(json) => handlers::system::system(&config, json.json),
         Commands::Init {
             lowvram,
-            yes
+            yes,
+            ..
         } => handlers::setup::init(&config, lowvram, yes).await,
         Commands::Update => handlers::setup::update(&config).await,
         Commands::Upgrade {
@@ -54,7 +58,8 @@ pub async fn run(cli: Cli) -> AppResult<()> {
             cli,
             image,
             yes,
-            plan
+            plan,
+            ..
         } => {
             handlers::upgrade::run_up(
                 &mut config,
