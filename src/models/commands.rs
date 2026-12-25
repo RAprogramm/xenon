@@ -4,6 +4,9 @@
 
 //! The model commands: install one, add them from a source, remove one,
 //! switch to one, and see the size the download of a model takes.
+//!
+//! Every command that changes the machine takes `--dry-run`, and the
+//! `dry_run` module holds the description each one prints under it.
 
 use crate::{
     config::Config,
@@ -12,6 +15,7 @@ use crate::{
 };
 
 mod add;
+mod dry_run;
 mod install;
 mod remove;
 

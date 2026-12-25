@@ -58,7 +58,7 @@ pub async fn run(cli: Cli) -> AppResult<()> {
             cli,
             image,
             yes,
-            plan,
+            dry_run,
             ..
         } => {
             handlers::upgrade::run_up(
@@ -67,7 +67,7 @@ pub async fn run(cli: Cli) -> AppResult<()> {
                     scopes: upgrade_scopes(&[engine, models, npu, cli]),
                     image_override: image,
                     yes,
-                    plan
+                    dry_run: dry_run.dry_run
                 }
             )
             .await

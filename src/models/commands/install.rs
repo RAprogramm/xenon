@@ -11,8 +11,10 @@ use crate::{
     cli::output::{ask_yes_no, info, ok},
     config::Config,
     error::{AppError, AppResult},
+    models::commands::dry_run::describe_install,
     refresh::image::pull_image,
     registry::{model_dir, model_state, models::ModelKey, upstream::current},
+    size::gib_of,
     weights::{
         download_repo, download_weights, gibibytes_f64, hf_download_excludes, progress::reporter,
         report_download, selected_checkpoint
@@ -21,14 +23,35 @@ use crate::{
 
 /// Install a model (download weights, pull image).
 ///
+/// Under `--dry-run` the description prints and nothing is created, pulled, or
+/// downloaded; the command asks nothing either, because there is nothing to
+/// confirm.
+///
 /// # Errors
 ///
 /// Returns an error when the weights directory cannot be created, the
 /// container image cannot be pulled, or the weights cannot be downloaded.
-pub async fn install_model(config: &Config, model: ModelKey, yes: bool) -> AppResult<()> {
+pub async fn install_model(
+    config: &Config,
+    model: ModelKey,
+    yes: bool,
+    dry_run: bool
+) -> AppResult<()> {
     let registry = crate::registry::ModelRegistry::from_key(model);
     let dir = model_dir(model, config);
-    if model_state(model, config) == crate::registry::ModelState::Complete {
+    let complete = model_state(model, config) == crate::registry::ModelState::Complete;
+    if dry_run {
+        let download = (!complete).then(|| estimate_download_size(model, config));
+        describe_install(
+            &registry.label.to_string(),
+            model.as_str(),
+            &dir,
+            download.as_deref(),
+            registry.image.as_deref()
+        );
+        return Ok(());
+    }
+    if complete {
         ok(&format!(
             "{} already installed at {}",
             registry.label,
@@ -101,6 +124,10 @@ pub async fn install_model(config: &Config, model: ModelKey, yes: bool) -> AppRe
 
 /// Install one added model: download the weights its catalog entry lists.
 ///
+/// Under `--dry-run` the description prints and nothing is created, pulled, or
+/// downloaded; the command asks nothing either, because there is nothing to
+/// confirm.
+///
 /// # Errors
 ///
 /// Returns an error when the weights directory cannot be created, the
@@ -108,10 +135,23 @@ pub async fn install_model(config: &Config, model: ModelKey, yes: bool) -> AppRe
 pub async fn install_local_model(
     config: &Config,
     entry: &crate::registry::LocalModel,
-    yes: bool
+    yes: bool,
+    dry_run: bool
 ) -> AppResult<()> {
     let dir = entry.dir(config);
-    if entry.is_downloaded(config) {
+    let downloaded = entry.is_downloaded(config);
+    if dry_run {
+        let size = (!downloaded).then(|| format!("~{}", gib_of(entry.model.total_bytes())));
+        describe_install(
+            &entry.model.label,
+            &entry.model.key,
+            &dir,
+            size.as_deref(),
+            config.halogen_image.as_deref()
+        );
+        return Ok(());
+    }
+    if downloaded {
         ok(&format!(
             "{} already installed at {}",
             entry.model.label,

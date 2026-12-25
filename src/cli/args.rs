@@ -4,6 +4,7 @@
 
 //! CLI argument definitions — ergonomic, unified structure.
 
+pub mod dry_run;
 pub mod json;
 pub mod models;
 pub mod no_input;
@@ -15,6 +16,7 @@ use clap::{
     Parser, Subcommand, ValueEnum,
     builder::styling::{AnsiColor, Effects, Styles}
 };
+pub use dry_run::DryRun;
 pub use json::{FieldsArgs, JsonOut, LimitArgs};
 pub use models::{GroupBy, ModelFilter, ModelsCmd, SortBy};
 pub use no_input::NoInput;
@@ -156,9 +158,9 @@ pub enum Commands {
         #[arg(long)]
         yes: bool,
 
-        /// Print the upgrade plan without executing it.
-        #[arg(long)]
-        plan: bool,
+        /// Print what the upgrade would change and change nothing.
+        #[command(flatten)]
+        dry_run: DryRun,
 
         /// Refuse the questions of the upgrade.
         #[command(flatten)]

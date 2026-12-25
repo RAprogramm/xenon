@@ -9,29 +9,27 @@ use std::fs::read_dir;
 
 use crate::{
     cli::output::{hint, warn},
-    config::{Config, images::tag_of, state::set_last_upgrade},
+    config::{Config, state::set_last_upgrade},
     dev::install::run as run_install,
     error::AppResult,
     paths,
-    refresh::{
-        engine_changed, prompt_prune_stale_folders, upgrade_engine, upgrade_models, upgrade_npu,
-        upgrade_target
-    },
-    registry::npu::npu_models,
-    server::server_running,
+    refresh::{prompt_prune_stale_folders, upgrade_engine, upgrade_models, upgrade_npu},
     size::gib_of
 };
+
+mod plan;
 
 /// Apply the updates the update command found.
 ///
 /// The engine pull, the model quants, the NPU sidecars, and the CLI
-/// rebuild run as the scopes the command names; the plan prints before any
-/// of them touches the machine.
+/// rebuild run as the scopes the command names. Under `--dry-run` the
+/// description prints before any of them touches the machine and nothing
+/// runs.
 ///
 /// # Errors
 ///
-/// Returns an error when a scope of the refresh fails or the plan cannot
-/// be applied.
+/// Returns an error when a scope of the refresh fails or the upgrade cannot
+/// write its state file.
 pub async fn run_up(
     config: &mut Config,
     options: crate::refresh::UpgradeOptions
@@ -51,8 +49,8 @@ pub async fn run_up(
     } else {
         options.scopes.clone()
     };
-    if options.plan {
-        print_plan(&scopes, config, &options);
+    if options.dry_run {
+        plan::print(&scopes, config, &options);
         return Ok(());
     }
     let colors = scheme();
@@ -188,73 +186,4 @@ fn holders_of(cache: &std::path::Path, prompt: &std::path::Path) -> String {
         .map(|(_, pair)| pair)
         .collect::<Vec<_>>()
         .join(", ")
-}
-
-fn print_plan(
-    scopes: &[crate::refresh::UpgradeScope],
-    config: &Config,
-    options: &crate::refresh::UpgradeOptions
-) {
-    use crate::cli::output::{info, scheme};
-    let colors = scheme();
-    println!("{}", colors.colorize("bold", "Upgrade plan (dry-run)"));
-    for scope in scopes {
-        match scope {
-            crate::refresh::UpgradeScope::Engine => print_engine_plan(config, options),
-            crate::refresh::UpgradeScope::Models => print_models_plan(config),
-            crate::refresh::UpgradeScope::Npu => print_npu_plan(config),
-            crate::refresh::UpgradeScope::Cli => print_cli_plan()
-        }
-    }
-    info("No changes applied (dry-run). Run without --plan to execute.");
-}
-
-fn print_engine_plan(config: &Config, options: &crate::refresh::UpgradeOptions) {
-    use crate::cli::output::info;
-    let current_image = config
-        .halogen_image
-        .clone()
-        .unwrap_or_else(|| "not set".to_string());
-    let new_image = upgrade_target(&current_image, options.image_override.as_deref());
-    let changed = engine_changed(&current_image, &new_image);
-    if !changed && options.image_override.is_none() {
-        let tag = tag_of(&new_image);
-        info(&format!(
-            "Halogen Flash: {tag} is up to date (no pull, no stop)"
-        ));
-        return;
-    }
-    info(&format!("Halogen Flash: pull {new_image}"));
-    if server_running() {
-        info("Halogen Flash: stop running models (downtime begins)");
-    } else {
-        info("Halogen Flash: no running models to stop");
-    }
-    info("Halogen Flash: rewrite HALOGEN_IMAGE in config");
-    info("Halogen Flash: prune old versions");
-}
-
-fn print_models_plan(config: &Config) {
-    use crate::cli::output::info;
-    let image = config.halogen_image.clone().unwrap_or_default();
-    info("Models: model version switch prompt (rewrite HALOGEN_QUANT in config when it changes)");
-    info(&format!(
-        "Models: recheck the model files against Hugging Face for {image}"
-    ));
-    info("Models: download missing or changed model files");
-}
-
-fn print_npu_plan(config: &Config) {
-    use crate::cli::output::info;
-    let Some(ids) = npu_models(config) else {
-        info("NPU: no models named in HALOGEN_NPU_MODELS (nothing to fetch)");
-        return;
-    };
-    let id_list: Vec<String> = ids.split(',').map(str::trim).map(String::from).collect();
-    info(&format!("NPU: fetch models: {}", id_list.join(", ")));
-}
-
-fn print_cli_plan() {
-    use crate::cli::output::info;
-    info("CLI: rebuild and install xenon binary");
 }

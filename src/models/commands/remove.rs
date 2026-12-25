@@ -12,6 +12,7 @@ use crate::{
     config::Config,
     error::{AppError, AppResult},
     integrations::opencode::sync_opencode_config,
+    models::commands::dry_run::describe_remove,
     registry::{
         local::{load, save},
         model_dir, model_size_human,
@@ -22,6 +23,10 @@ use crate::{
 
 /// Remove an added model: drop the record and delete the weights folder.
 ///
+/// Under `--dry-run` the description prints and nothing is deleted; the record
+/// stays in the catalog, and the command asks nothing either, because there is
+/// nothing to confirm.
+///
 /// # Errors
 ///
 /// Returns an error when the model runs, the weights folder cannot be
@@ -29,7 +34,8 @@ use crate::{
 pub async fn remove_local_model(
     config: &Config,
     entry: &crate::registry::LocalModel,
-    yes: bool
+    yes: bool,
+    dry_run: bool
 ) -> AppResult<()> {
     if crate::registry::running_added_model().is_some_and(|(key, _, _)| key == entry.model.key) {
         return Err(AppError::Generic {
@@ -45,6 +51,10 @@ pub async fn remove_local_model(
     } else {
         "—".to_string()
     };
+    if dry_run {
+        describe_remove(&entry.model.label, &entry.model.key, &dir, &size, true);
+        return Ok(());
+    }
     if !yes {
         warn(&format!(
             "This will delete {label} ({size}) from: {from}, and drop the record.",
@@ -73,11 +83,20 @@ pub async fn remove_local_model(
 
 /// Remove a model (delete weights, cleanup).
 ///
+/// Under `--dry-run` the description prints and nothing is deleted; the files
+/// stay on disk, and the command asks nothing either, because there is nothing
+/// to confirm.
+///
 /// # Errors
 ///
 /// Returns an error when the model runs, the weights directory cannot be
 /// removed, or the question cannot be answered.
-pub async fn remove_model(config: &Config, model: ModelKey, yes: bool) -> AppResult<()> {
+pub async fn remove_model(
+    config: &Config,
+    model: ModelKey,
+    yes: bool,
+    dry_run: bool
+) -> AppResult<()> {
     let registry = crate::registry::ModelRegistry::from_key(model);
     let dir = model_dir(model, config);
     if !dir.exists() {
@@ -97,6 +116,16 @@ pub async fn remove_model(config: &Config, model: ModelKey, yes: bool) -> AppRes
         });
     }
     let size = model_size_human(&model, config);
+    if dry_run {
+        describe_remove(
+            &registry.label.to_string(),
+            model.as_str(),
+            &dir,
+            &size,
+            false
+        );
+        return Ok(());
+    }
     if !yes {
         warn(&format!(
             "This will delete {label} ({size}) from: {from}",

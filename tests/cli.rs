@@ -768,6 +768,116 @@ fn yes_lets_the_removal_through() {
 }
 
 #[test]
+fn a_dry_run_install_writes_nothing() {
+    let sandbox = Sandbox::new("install-dry-run");
+    let output = sandbox.run(&["model", "install", "qwen4-35b", "--dry-run"]);
+    assert!(output.status.success(), "{}", text(&output));
+    let stdout = stdout_of(&output);
+    assert!(
+        stdout.contains("Install (dry-run)"),
+        "the description is headed: {stdout}"
+    );
+    assert!(
+        stdout.contains("Nothing changed."),
+        "the description closes on the next step: {stdout}"
+    );
+    assert!(
+        !sandbox.root.join("qwen4-35b").exists(),
+        "the dry run created no folder: {}",
+        text(&output)
+    );
+    assert!(
+        sandbox.calls().is_empty(),
+        "the dry run ran nothing: {:?}",
+        sandbox.calls()
+    );
+}
+
+#[test]
+fn a_dry_run_is_not_blocked_by_the_refusal() {
+    let sandbox = Sandbox::new("install-dry-run-no-input");
+    let output = sandbox.run(&["model", "install", "qwen4-35b", "--dry-run", "--no-input"]);
+    assert!(
+        output.status.success(),
+        "the refusal does not reach a dry run: {}",
+        text(&output)
+    );
+    assert!(
+        stdout_of(&output).contains("Install (dry-run)"),
+        "the description still prints: {}",
+        text(&output)
+    );
+}
+
+#[test]
+fn yes_and_no_input_agree_with_a_plain_dry_run() {
+    let sandbox = Sandbox::new("install-dry-run-agree");
+    let plain = sandbox.run(&["model", "install", "qwen4-35b", "--dry-run"]);
+    let forced = sandbox.run(&["model", "install", "qwen4-35b", "--dry-run", "--yes"]);
+    let refused = sandbox.run(&["model", "install", "qwen4-35b", "--dry-run", "--no-input"]);
+    assert!(plain.status.success(), "{}", text(&plain));
+    assert_eq!(
+        stdout_of(&forced),
+        stdout_of(&plain),
+        "--yes beside --dry-run means the same: {}",
+        text(&forced)
+    );
+    assert_eq!(
+        stdout_of(&refused),
+        stdout_of(&plain),
+        "--no-input beside --dry-run means the same: {}",
+        text(&refused)
+    );
+}
+
+#[test]
+fn a_dry_run_removal_keeps_the_files() {
+    let sandbox = Sandbox::new("remove-dry-run");
+    let dir = seed_model_folder(&sandbox);
+    let output = sandbox.run(&["model", "remove", "qwen4-35b", "--dry-run"]);
+    assert!(output.status.success(), "{}", text(&output));
+    assert!(
+        stdout_of(&output).contains("Remove (dry-run)"),
+        "the description is headed: {}",
+        text(&output)
+    );
+    assert!(
+        dir.join("qwen4-35b-a3b-ht4.hgn").exists(),
+        "the dry run deleted nothing: {}",
+        text(&output)
+    );
+    let calls = sandbox.calls();
+    assert!(
+        calls.iter().all(|call| call.contains("ps")),
+        "the dry run only asked what runs: {calls:?}"
+    );
+}
+
+#[test]
+fn the_plan_alias_answers_like_the_dry_run_flag() {
+    let sandbox = Sandbox::new("upgrade-plan-alias");
+    let alias = sandbox.run(&["upgrade", "--plan"]);
+    let flag = sandbox.run(&["upgrade", "--dry-run"]);
+    assert!(alias.status.success(), "{}", text(&alias));
+    assert!(flag.status.success(), "{}", text(&flag));
+    assert_eq!(
+        stdout_of(&alias),
+        stdout_of(&flag),
+        "--plan is --dry-run under the name it carried before"
+    );
+    assert!(
+        stdout_of(&flag).contains("Upgrade (dry-run)"),
+        "the description is headed: {}",
+        stdout_of(&flag)
+    );
+    let calls = sandbox.calls();
+    assert!(
+        calls.iter().all(|call| call.contains("ps")),
+        "the dry run only asked what runs: {calls:?}"
+    );
+}
+
+#[test]
 fn an_upgrade_refuses_the_stop_before_it_pulls() {
     let sandbox = Sandbox::new("upgrade-pipe");
     write(sandbox.state_file(), "halogen-flash running -\n").expect("state");

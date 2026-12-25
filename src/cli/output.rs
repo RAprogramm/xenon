@@ -6,6 +6,7 @@
 
 mod checks;
 mod colors;
+pub(crate) mod dry_run;
 mod json;
 mod numbers;
 mod progress;

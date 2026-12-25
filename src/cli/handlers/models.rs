@@ -63,18 +63,21 @@ pub async fn run(config: &Config, cmd: ModelsCmd, colors: &ColorScheme) -> AppRe
         }
         ModelsCmd::Add {
             source,
-            all
-        } => add_models(&source, all).await,
+            all,
+            dry_run
+        } => add_models(&source, all, dry_run.dry_run).await,
         ModelsCmd::Install {
             model,
             yes,
+            dry_run,
             ..
-        } => install(config, &model, yes).await,
+        } => install(config, &model, yes, dry_run.dry_run).await,
         ModelsCmd::Remove {
             model,
             yes,
+            dry_run,
             ..
-        } => remove(config, &model, yes).await,
+        } => remove(config, &model, yes, dry_run.dry_run).await,
         ModelsCmd::Use {
             model,
             force,
@@ -118,12 +121,12 @@ pub async fn run(config: &Config, cmd: ModelsCmd, colors: &ColorScheme) -> AppRe
 /// # Errors
 ///
 /// Returns an error when the name matches no model or the install fails.
-async fn install(config: &Config, name: &str, yes: bool) -> AppResult<()> {
+async fn install(config: &Config, name: &str, yes: bool, dry_run: bool) -> AppResult<()> {
     if let Ok(key) = name.parse::<crate::registry::ModelKey>() {
-        return install_model(config, key, yes).await;
+        return install_model(config, key, yes, dry_run).await;
     }
     match find(name) {
-        Some(entry) => install_local_model(config, &entry, yes).await,
+        Some(entry) => install_local_model(config, &entry, yes, dry_run).await,
         None => Err(crate::error::AppError::ModelNotFound {
             key: format!(
                 "model not found: {name} — xenon model list shows the models, \
@@ -138,12 +141,12 @@ xenon model add brings new ones"
 /// # Errors
 ///
 /// Returns an error when the model does not exist or the removal fails.
-async fn remove(config: &Config, name: &str, yes: bool) -> AppResult<()> {
+async fn remove(config: &Config, name: &str, yes: bool, dry_run: bool) -> AppResult<()> {
     if let Ok(key) = name.parse::<crate::registry::ModelKey>() {
-        return remove_model(config, key, yes).await;
+        return remove_model(config, key, yes, dry_run).await;
     }
     match find(name) {
-        Some(entry) => remove_local_model(config, &entry, yes).await,
+        Some(entry) => remove_local_model(config, &entry, yes, dry_run).await,
         None => Err(crate::error::AppError::ModelNotFound {
             key: format!(
                 "model not found: {name} — xenon model list shows the models, \

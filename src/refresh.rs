@@ -41,6 +41,6 @@ pub struct UpgradeOptions {
     pub image_override: Option<String>,
     /// Apply without the questions.
     pub yes:            bool,
-    /// Print the upgrade plan without executing it.
-    pub plan:           bool
+    /// Print what the upgrade would change and change nothing.
+    pub dry_run:        bool
 }

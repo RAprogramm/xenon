@@ -8,7 +8,7 @@ use clap::{Subcommand, ValueEnum};
 
 use crate::{
     cli::args::{
-        FieldsArgs, JsonOut, LimitArgs, NoInput,
+        DryRun, FieldsArgs, JsonOut, LimitArgs, NoInput,
         server::{EngineKnobs, NpuCommand}
     },
     registry::models::ModelKey
@@ -59,6 +59,8 @@ pub enum ModelsCmd {
     /// The source is scanned for repositories that carry models
     /// (a `.hgn` file); every one it finds joins the model list as an
     /// added model. The author comes out of a repository link on its own.
+    ///
+    /// `--dry-run` names the models a scan would add and writes no catalog.
     Add {
         /// The author (`owner`), the repository (`owner/repo`), or the full
         /// huggingface.co link to either.
@@ -66,10 +68,17 @@ pub enum ModelsCmd {
 
         /// Keep the models that do not fit the machine memory as well.
         #[arg(long)]
-        all: bool
+        all: bool,
+
+        /// Print what the scan would add and write no catalog.
+        #[command(flatten)]
+        dry_run: DryRun
     },
 
     /// Install a model: download the model files and pull the version.
+    ///
+    /// `--dry-run` names the folder, the download, and the pull, and leaves
+    /// the machine as it is.
     Install {
         /// The model name from the list: a registry key or an added model.
         #[arg(add = crate::completions::available_model_completer())]
@@ -78,6 +87,10 @@ pub enum ModelsCmd {
         /// Skip the confirmation.
         #[arg(long)]
         yes: bool,
+
+        /// Print what the install would download and download nothing.
+        #[command(flatten)]
+        dry_run: DryRun,
 
         /// Refuse the confirmation instead of answering it with the default.
         #[command(flatten)]
@@ -88,6 +101,8 @@ pub enum ModelsCmd {
     ///
     /// The model files leave this machine and the space they take is freed.
     /// `xenon model install` downloads them again.
+    ///
+    /// `--dry-run` names the folder and the space, and deletes nothing.
     #[command(alias = "delete", alias = "rm")]
     Remove {
         /// The model key or the name of an added model.
@@ -97,6 +112,10 @@ pub enum ModelsCmd {
         /// Confirm the removal.
         #[arg(long)]
         yes: bool,
+
+        /// Print what the removal would delete and delete nothing.
+        #[command(flatten)]
+        dry_run: DryRun,
 
         /// Refuse the confirmation instead of answering it with the default.
         #[command(flatten)]

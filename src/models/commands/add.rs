@@ -8,6 +8,7 @@
 use crate::{
     cli::output::{hint, info, ok},
     error::AppResult,
+    models::commands::dry_run::describe_add,
     registry::{
         local::{load, save},
         models::ModelKey,
@@ -22,11 +23,14 @@ use crate::{
 /// one the stock catalog does not already cover joins the added-model
 /// catalog and shows in the model list.
 ///
+/// Under `--dry-run` the scan runs and the description names the models it
+/// would bring in, and the catalog is left as it is.
+///
 /// # Errors
 ///
 /// Returns an error when the source is unusable, the listing cannot be
 /// read, or the catalog cannot be saved.
-pub async fn add_models(source: &str, all: bool) -> AppResult<()> {
+pub async fn add_models(source: &str, all: bool, dry_run: bool) -> AppResult<()> {
     let source = parse_source(source)?;
     info(&format!("Scanning {} on Hugging Face...", source.display()));
     let found = scan(&source).await?;
@@ -66,7 +70,7 @@ pub async fn add_models(source: &str, all: bool) -> AppResult<()> {
         .filter_map(ModelKey::source_repo)
         .collect();
     let mut catalog = load()?;
-    let mut added = 0usize;
+    let first_new = catalog.len();
     for model in found {
         let known = stock_repos.contains(&model.model.hf_repo)
             || catalog
@@ -76,18 +80,23 @@ pub async fn add_models(source: &str, all: bool) -> AppResult<()> {
             continue;
         }
         catalog.push(model);
-        added += 1;
     }
-    if added == 0 {
+    let fresh = &catalog[first_new..];
+    if fresh.is_empty() {
         info(&format!(
             "{} is already in the model list.",
             source.display()
         ));
         return Ok(());
     }
+    if dry_run {
+        describe_add(&source.display(), fresh);
+        return Ok(());
+    }
     save(&catalog)?;
     ok(&format!(
-        "Added {added} model(s) from {}.",
+        "Added {} model(s) from {}.",
+        fresh.len(),
         source.display()
     ));
     hint("Install one: `xenon model install <name>`");
