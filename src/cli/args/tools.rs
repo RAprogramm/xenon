@@ -7,11 +7,13 @@
 
 use clap::{Subcommand, ValueEnum};
 
+use super::json::JsonOut;
+
 /// The search commands.
 #[derive(Subcommand, Debug, Clone)]
 pub enum SearchCommand {
     /// Show the status of the search service.
-    Status,
+    Status(JsonOut),
     /// Install and configure the search service.
     Install,
     /// Start the search service.

@@ -25,6 +25,17 @@ pub fn hint(text: &str) {
     println!("{}", colors.colorize("dim italic", text));
 }
 
+/// Print the next-step hint on stderr: the JSON mode keeps stdout for the
+/// document alone, and the hint travels with the report, not with it.
+///
+/// # Arguments
+///
+/// * `text` — the next step, with the example inline.
+pub fn hint_stderr(text: &str) {
+    let colors = scheme();
+    eprintln!("{}", colors.colorize("dim italic", text));
+}
+
 /// Print a line of plain information.
 pub fn info(msg: &str) {
     eprintln!("{msg}");

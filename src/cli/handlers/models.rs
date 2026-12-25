@@ -9,8 +9,15 @@ use std::io::{BufWriter, Write, stdout};
 use crate::{
     cli::{
         args::ModelsCmd,
-        handlers::{model_table::print_models_table, npu::execute_npu},
-        output::{ColorScheme, bold_field, field, heading, hint, scheme}
+        handlers::{
+            model_table::{print_models_list_json, print_models_table},
+            npu::execute_npu
+        },
+        output::{
+            ColorScheme, ModelDetail, bold_field, field, heading, hint, hint_stderr,
+            model_detail_document, model_status_document, print_json_result, scheme,
+            unused_document
+        }
     },
     config::{Config, state},
     error::AppResult,
@@ -42,8 +49,18 @@ pub async fn run(config: &Config, cmd: ModelsCmd, colors: &ColorScheme) -> AppRe
             group,
             sort,
             reverse,
-            names_only
-        } => print_models_table(config, filter, group, sort, reverse, names_only, colors).await,
+            names_only,
+            json,
+            limit,
+            fields
+        } => {
+            if json.json {
+                print_models_list_json(config, filter, sort, reverse, limit.limit, &fields.fields)
+                    .await
+            } else {
+                print_models_table(config, filter, group, sort, reverse, names_only, colors).await
+            }
+        }
         ModelsCmd::Add {
             source,
             all
@@ -64,11 +81,33 @@ pub async fn run(config: &Config, cmd: ModelsCmd, colors: &ColorScheme) -> AppRe
         } => switch_model(config, model, force, detach, engine).await,
         ModelsCmd::Restart => restart(config).await,
         ModelsCmd::Npu(npu_cmd) => execute_npu(config, npu_cmd).await,
-        ModelsCmd::Status => show_status(config).await,
-        ModelsCmd::Unused => show_unused(config),
+        ModelsCmd::Status(json) => {
+            if json.json {
+                show_status_json(config).await
+            } else {
+                show_status(config).await
+            }
+        }
+        ModelsCmd::Unused {
+            json,
+            limit
+        } => {
+            if json.json {
+                show_unused_json(config, limit.limit)
+            } else {
+                show_unused(config)
+            }
+        }
         ModelsCmd::Detail {
-            model
-        } => detail_model(config, model).await
+            model,
+            json
+        } => {
+            if json.json {
+                detail_model_json(config, model).await
+            } else {
+                detail_model(config, model).await
+            }
+        }
     }
 }
 
@@ -185,6 +224,19 @@ fn show_unused(config: &Config) -> AppResult<()> {
     Ok(())
 }
 
+/// Print the unused report as one JSON document.
+///
+/// # Errors
+///
+/// Returns an error when the models folder the settings name cannot be read.
+fn show_unused_json(config: &Config, limit: Option<usize>) -> AppResult<()> {
+    let document = unused::collect(config, &state::state_file_path())
+        .map(|artifacts| unused_document(&artifacts, limit));
+    print_json_result(document)?;
+    hint_stderr("Next: what the machine serves — `xenon model status`");
+    Ok(())
+}
+
 /// Print the model report.
 ///
 /// # Errors
@@ -244,6 +296,22 @@ async fn show_status(config: &Config) -> AppResult<()> {
     }
     let _ = out.write_all(b"\n");
     hint("Next: load the selected — `xenon model use <model>`, the table — `xenon model list`");
+    Ok(())
+}
+
+/// Print the model report as one JSON document.
+///
+/// # Errors
+///
+/// Returns an error when the model state cannot be read.
+async fn show_status_json(config: &Config) -> AppResult<()> {
+    let document = collect_status(config)
+        .await
+        .map(|status| model_status_document(&status));
+    print_json_result(document)?;
+    hint_stderr(
+        "Next: load the selected — `xenon model use <model>`, the table — `xenon model list`"
+    );
     Ok(())
 }
 
@@ -335,4 +403,47 @@ async fn detail_model(config: &Config, model: ModelKey) -> AppResult<()> {
     let _ = out.write_all(b"\n");
     let _ = out.flush();
     Ok(())
+}
+
+/// Print the model detail as one JSON document.
+///
+/// # Errors
+///
+/// Returns an error when the running model cannot be determined.
+async fn detail_model_json(config: &Config, model: ModelKey) -> AppResult<()> {
+    let registry = ModelRegistry::from_key(model);
+    let dir = model_dir(model, config);
+    let state = model_state(model, config);
+    let running = running_model_key_async().await? == Some(model);
+    let size = state.on_disk().then(|| model_size_human(&model, config));
+    let download_size = (!state.on_disk()).then(|| estimate_download_size(model, config));
+    let npu_models = (model == ModelKey::Qwen).then(|| {
+        config
+            .halogen_npu_models
+            .as_deref()
+            .map_or_default(|named| {
+                named
+                    .split(',')
+                    .map(str::trim)
+                    .filter(|name| !name.is_empty())
+                    .map(String::from)
+                    .collect()
+            })
+    });
+    let detail = ModelDetail {
+        key: model.as_str().to_string(),
+        label: registry.label.to_string(),
+        state,
+        running,
+        directory: dir.display().to_string(),
+        version: registry.image.clone(),
+        context: registry.context,
+        size,
+        download_size,
+        source: model
+            .source_repo()
+            .map(|repo| format!("huggingface.co/{repo}")),
+        npu_models
+    };
+    print_json_result(Ok(model_detail_document(&detail)))
 }

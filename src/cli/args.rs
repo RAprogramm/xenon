@@ -4,6 +4,7 @@
 
 //! CLI argument definitions — ergonomic, unified structure.
 
+pub mod json;
 pub mod models;
 pub mod server;
 pub mod shells;
@@ -13,6 +14,7 @@ use clap::{
     Parser, Subcommand, ValueEnum,
     builder::styling::{AnsiColor, Effects, Styles}
 };
+pub use json::{FieldsArgs, JsonOut, LimitArgs};
 pub use models::{GroupBy, ModelFilter, ModelsCmd, SortBy};
 pub use server::{AutostartAction, EngineKnobs, NpuCommand, StatusArgs};
 pub use shells::{CompletionsAction, ShellKind};
@@ -76,7 +78,7 @@ pub enum Commands {
     Search(SearchCommand),
 
     /// Show what this machine is and whether it can run Halogen Flash.
-    System,
+    System(JsonOut),
 
     /// Check this machine and set up Xenon when it is missing.
     ///
@@ -95,13 +97,13 @@ pub enum Commands {
     },
 
     /// Show the versions and the last update dates.
-    Version,
+    Version(JsonOut),
 
     /// Run the host checks a start depends on.
     ///
     /// The checks cover the kernel, KFD SVM, firmware, the memory carve-out,
     /// GTT, memlock, IOMMU, the NPU, and the client alias.
-    Doctor,
+    Doctor(JsonOut),
 
     /// Work with the named presets.
     ///
@@ -267,7 +269,16 @@ pub enum VoiceCommand {
 #[derive(Debug, Clone, Subcommand)]
 pub enum PresetCmd {
     /// List the presets and name the active one.
-    List,
+    List {
+        /// Print one JSON document instead of the report.
+        #[command(flatten)]
+        json: JsonOut,
+
+        /// Cut the items to the first N rows; the total still reports the whole
+        /// list.
+        #[command(flatten)]
+        limit: LimitArgs
+    },
     /// Show one preset's settings.
     Show {
         /// The preset to show.
@@ -293,7 +304,20 @@ pub enum PresetCmd {
 #[derive(Debug, Clone, Subcommand)]
 pub enum ConfigCmd {
     /// List the settings with their values and the file they live in.
-    List,
+    List {
+        /// Print one JSON document instead of the report.
+        #[command(flatten)]
+        json: JsonOut,
+
+        /// Cut the items to the first N rows; the total still reports the whole
+        /// list.
+        #[command(flatten)]
+        limit: LimitArgs,
+
+        /// Keep only these fields of each item, as a comma-separated list.
+        #[command(flatten)]
+        fields: FieldsArgs
+    },
     /// Show one setting.
     Get {
         /// The setting key, for example PORT.

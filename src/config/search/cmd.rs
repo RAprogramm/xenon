@@ -19,6 +19,62 @@ use crate::{
     podman::{container_states, running_engine_container, server_version}
 };
 
+/// The state of the search service on this machine.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SearchState {
+    /// The engine does not know about search yet, or none runs.
+    Unsupported,
+    /// The service runs.
+    Running,
+    /// The service exists but does not run.
+    Stopped,
+    /// The service is not set up.
+    NotSetUp
+}
+
+/// The facts the search status reports, gathered once for both reports.
+pub struct SearchFacts {
+    /// Where the service stands.
+    pub state:          SearchState,
+    /// Whether the settings point the searches at the service.
+    pub configured:     bool,
+    /// The version the running engine reports, when an engine runs.
+    pub engine_version: Option<String>
+}
+
+/// Gather the facts the search status reports.
+///
+/// # Errors
+///
+/// Returns an error when the container states cannot be read.
+pub fn status_facts(config: &crate::config::Config) -> AppResult<SearchFacts> {
+    let states = container_states()?;
+    let engine_version = running_engine_version(&states);
+    if !is_search_supported(engine_version.as_deref()) {
+        return Ok(SearchFacts {
+            state: SearchState::Unsupported,
+            configured: is_search_configured(config),
+            engine_version
+        });
+    }
+    let container = search_container_name();
+    let running = states.iter().any(|(name, up)| *up && name == container);
+    let exists = states.iter().any(|(name, _)| name == container);
+    let installed = search_dir().exists();
+    let state = if running {
+        SearchState::Running
+    } else if exists || installed {
+        SearchState::Stopped
+    } else {
+        SearchState::NotSetUp
+    };
+    Ok(SearchFacts {
+        state,
+        configured: is_search_configured(config),
+        engine_version
+    })
+}
+
 /// Show search service status.
 ///
 /// # Errors
@@ -26,11 +82,10 @@ use crate::{
 /// Returns an error when the operation fails.
 pub fn cmd_status(config: &crate::config::Config) -> AppResult<()> {
     use crate::cli::output::{field, heading, scheme};
-    let states = container_states()?;
-    let ver = running_engine_version(&states);
+    let facts = status_facts(config)?;
     heading(scheme(), "Search — the local web search");
-    if !is_search_supported(ver.as_deref()) {
-        match &ver {
+    if facts.state == SearchState::Unsupported {
+        match &facts.engine_version {
             Some(version) => field(
                 "Halogen Flash",
                 &format!("v{version} does not know about search yet")
@@ -40,25 +95,20 @@ pub fn cmd_status(config: &crate::config::Config) -> AppResult<()> {
         info("Update it: `xenon upgrade --engine --yes`");
         return Ok(());
     }
-    let container = search_container_name();
-    let running = states.iter().any(|(name, up)| *up && name == container);
-    let exists = states.iter().any(|(name, _)| name == container);
-    let installed = search_dir().exists();
-    let service = if running {
-        "running".to_string()
-    } else if exists || installed {
-        "stopped — start it: `xenon search start`".to_string()
-    } else {
-        "not set up — set it up: `xenon search install`".to_string()
+    let service = match facts.state {
+        SearchState::Running => "running",
+        SearchState::Stopped => "stopped — start it: `xenon search start`",
+        SearchState::NotSetUp => "not set up — set it up: `xenon search install`",
+        SearchState::Unsupported => "not running"
     };
-    field("Search service", &service);
-    let pointed = if is_search_configured(config) {
+    field("Search service", service);
+    let pointed = if facts.configured {
         "yes".to_string()
     } else {
         "no — run `xenon search install`".to_string()
     };
     field("Configured", &pointed);
-    match &ver {
+    match &facts.engine_version {
         Some(version) => field(
             "Halogen Flash",
             &format!("v{version} — check it answers: `xenon search test`")

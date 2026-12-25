@@ -5,10 +5,15 @@
 //! The commands that work with the search service.
 
 use crate::{
-    cli::args::SearchCommand,
+    cli::{
+        args::SearchCommand,
+        output::{print_json_result, search_status_document}
+    },
     config::{
         Config,
-        search::{cmd_install, cmd_status, cmd_test, start_service, stop_search_container}
+        search::{
+            cmd_install, cmd_status, cmd_test, start_service, status_facts, stop_search_container
+        }
     },
     error::AppResult
 };
@@ -20,8 +25,13 @@ use crate::{
 /// Returns an error when the search service action fails.
 pub async fn run(config: &Config, cmd: SearchCommand) -> AppResult<()> {
     match cmd {
-        SearchCommand::Status => {
-            cmd_status(config)?;
+        SearchCommand::Status(json) => {
+            if json.json {
+                let document = status_facts(config).map(|facts| search_status_document(&facts));
+                print_json_result(document)?;
+            } else {
+                cmd_status(config)?;
+            }
         }
         SearchCommand::Install => {
             cmd_install(config).await?;

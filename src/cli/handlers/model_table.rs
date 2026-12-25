@@ -11,7 +11,10 @@ use comfy_table::{Cell, Color};
 
 use crate::{
     cli::{
-        output::{ColorScheme, header_cells, hint, styled_table, warn},
+        output::{
+            ColorScheme, MODEL_LIST_FIELDS, header_cells, hint, hint_stderr, model_list_document,
+            name_list_document, print_json_result, select_fields, styled_table, warn
+        },
         spinner::Spinner
     },
     config::Config,
@@ -71,6 +74,50 @@ pub async fn print_models_table(
         crate::cli::args::GroupBy::Status => print_grouped_by_status(&sorted, colors)
     }
     hint(
+        "Next: install a model — `xenon model install <model>`, the report — `xenon model status`"
+    );
+    Ok(())
+}
+
+/// Print the model list as one JSON document.
+///
+/// The fields are checked before the rows are gathered: a bad `--fields`
+/// fails at once, without the wait for the registry and the disk. The
+/// remote filter lists the catalog names, one item per name.
+///
+/// # Errors
+///
+/// Returns an error when a requested field is unknown, the running model
+/// cannot be determined, or the remote catalog cannot be fetched.
+pub(crate) async fn print_models_list_json(
+    config: &Config,
+    filter: crate::cli::args::ModelFilter,
+    sort_by: crate::cli::args::SortBy,
+    reverse: bool,
+    limit: Option<usize>,
+    fields: &[String]
+) -> AppResult<()> {
+    let selected = select_fields(MODEL_LIST_FIELDS, fields)?;
+    if filter == crate::cli::args::ModelFilter::Remote {
+        let catalog = fetch_catalog().await.map_err(|error| AppError::Generic {
+            message: format!(
+                "Couldn't reach Hugging Face. Check your internet connection and run `xenon model \
+                     list remote` again: {error}"
+            )
+        })?;
+        return print_json_result(Ok(name_list_document(&catalog, limit)));
+    }
+    let spinner = Spinner::start("Reading the upstream catalog...");
+    refresh_registry().await;
+    spinner.stage("Measuring the model folders...");
+    let mut models = collect_model_displays(config)?
+        .into_iter()
+        .filter(|m| matches_filter(m, &filter))
+        .collect::<Vec<_>>();
+    drop(spinner);
+    sort_models(&mut models, sort_by, reverse);
+    print_json_result(Ok(model_list_document(&models, limit, &selected)))?;
+    hint_stderr(
         "Next: install a model — `xenon model install <model>`, the report — `xenon model status`"
     );
     Ok(())

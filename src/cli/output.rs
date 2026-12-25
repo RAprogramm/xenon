@@ -6,6 +6,7 @@
 
 mod checks;
 mod colors;
+mod json;
 mod numbers;
 mod progress;
 mod prompt;
@@ -14,11 +15,17 @@ mod text;
 
 pub use checks::have;
 pub use colors::{ColorScheme, LABEL_WIDTH, init_colors, scheme};
+pub use json::{
+    CONFIG_LIST_FIELDS, MODEL_LIST_FIELDS, ModelDetail, VersionFacts, config_list_document,
+    doctor_document, model_detail_document, model_list_document, model_status_document,
+    name_list_document, preset_list_document, print_json_result, search_status_document,
+    select_fields, system_document, unused_document, version_document
+};
 pub use numbers::{fmt_count, fmt_num};
 pub use progress::Ticker;
 pub use prompt::{ask, ask_number, ask_yes_no, mask_secret};
 pub use tables::{header_cells, styled_table};
 pub use text::{
-    MARKER_ERR, MARKER_OK, MARKER_WARN, ago_text, bold_field, field, field_w, heading, hint, info,
-    ok, warn
+    MARKER_ERR, MARKER_OK, MARKER_WARN, ago_text, bold_field, field, field_w, heading, hint,
+    hint_stderr, info, ok, warn
 };

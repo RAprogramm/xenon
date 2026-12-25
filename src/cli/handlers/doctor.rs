@@ -10,7 +10,7 @@ use std::{
 };
 
 use crate::{
-    cli::output::{ok, scheme, warn},
+    cli::output::{doctor_document, ok, print_json_result, scheme, warn},
     config::load_machine_settings,
     error::AppResult,
     system::doctor::{self, Level}
@@ -24,7 +24,7 @@ use crate::{
 /// # Errors
 ///
 /// Returns an error only when the report cannot be printed.
-pub fn run() -> AppResult<()> {
+pub fn run(json: bool) -> AppResult<()> {
     let config = load_machine_settings();
     let checks = doctor::run(config.as_ref());
     let colors = scheme();
@@ -36,6 +36,13 @@ pub fn run() -> AppResult<()> {
         .iter()
         .filter(|check| check.level == Level::Warn)
         .count();
+    if json {
+        print_json_result(Ok(doctor_document(&checks)))?;
+        if failed > 0 {
+            exit(1);
+        }
+        return Ok(());
+    }
     let mut out = BufWriter::new(stdout().lock());
     for check in &checks {
         let mark = match check.level {

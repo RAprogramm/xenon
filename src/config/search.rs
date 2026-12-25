@@ -9,7 +9,7 @@ mod paths;
 mod service;
 mod settings;
 
-pub use cmd::{cmd_install, cmd_status, cmd_test};
+pub use cmd::{SearchFacts, SearchState, cmd_install, cmd_status, cmd_test, status_facts};
 pub use paths::{search_container_name, search_dir, searxng_image};
 pub use service::{start_service, stop_search_container};
 pub use settings::{

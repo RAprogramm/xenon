@@ -9,7 +9,9 @@ use std::io::{Write, stdout};
 use crate::{
     cli::{
         args::PresetCmd,
-        output::{field, heading, hint, info, ok, scheme, warn}
+        output::{
+            field, heading, hint, info, ok, preset_list_document, print_json_result, scheme, warn
+        }
     },
     config::{Config, load_machine_settings},
     error::{AppError, AppResult},
@@ -28,9 +30,16 @@ use crate::{
 /// Returns an error when the named preset is missing or cannot be parsed.
 pub async fn run(command: PresetCmd) -> AppResult<()> {
     match command {
-        PresetCmd::List => {
-            list();
-            Ok(())
+        PresetCmd::List {
+            json,
+            limit
+        } => {
+            if json.json {
+                list_json(limit.limit)
+            } else {
+                list();
+                Ok(())
+            }
         }
         PresetCmd::Show {
             name
@@ -86,6 +95,23 @@ fn list() {
         println!();
         info("No preset is active; the next start uses the settings file.");
     }
+}
+
+/// List the presets as one JSON document.
+///
+/// The presets that do not parse warn on stderr and stay out of the
+/// document; the total counts the ones that parse.
+fn list_json(limit: Option<usize>) -> AppResult<()> {
+    let active = preset::active();
+    let mut presets = Vec::new();
+    for entry in preset::list() {
+        match entry {
+            Ok((name, prof)) => presets.push((name, prof)),
+            Err((name, error)) => warn(&format!("{name}: does not parse — {error}"))
+        }
+    }
+    let document = preset_list_document(active.as_deref(), &presets, limit);
+    print_json_result(Ok(document))
 }
 
 /// Show one preset's settings.

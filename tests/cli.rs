@@ -498,3 +498,358 @@ fn upgrade_pulls_the_image_before_it_stops_the_models() {
         "the pull runs while the models serve: {calls:?}"
     );
 }
+
+/// The JSON document on stdout, with the no-ANSI rule the scripts read by.
+fn json_doc(output: &Output) -> serde_json::Value {
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    assert!(
+        !stdout.contains('\u{1b}'),
+        "the JSON document must not carry ANSI codes: {stdout}"
+    );
+    serde_json::from_str(&stdout)
+        .unwrap_or_else(|error| panic!("the JSON does not parse: {error}\n{stdout}"))
+}
+
+#[test]
+fn model_list_json_is_one_clean_document() {
+    let sandbox = Sandbox::new("model-list-json");
+    let output = sandbox.run(&["model", "list", "--json"]);
+    let document = json_doc(&output);
+    assert!(
+        document["items"].is_array(),
+        "the items are an array: {document}"
+    );
+    assert_eq!(document["total"], 5, "the five registry models: {document}");
+    let first = &document["items"][0];
+    for key in [
+        "name",
+        "group",
+        "status",
+        "last_used",
+        "size",
+        "location",
+        "details"
+    ] {
+        assert!(first.get(key).is_some(), "the item carries {key}: {first}");
+    }
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(
+        !stderr.contains("\"items\""),
+        "the document belongs to stdout alone: {stderr}"
+    );
+}
+
+#[test]
+fn model_list_json_limit_cuts_the_items_and_keeps_the_total() {
+    let sandbox = Sandbox::new("model-list-limit");
+    let output = sandbox.run(&["model", "list", "--json", "--limit", "1"]);
+    let document = json_doc(&output);
+    assert_eq!(
+        document["items"].as_array().map_or(0, Vec::len),
+        1,
+        "one item after the limit: {document}"
+    );
+    assert_eq!(
+        document["total"], 5,
+        "the total still counts the whole list: {document}"
+    );
+}
+
+#[test]
+fn model_list_json_fields_keep_only_the_named_keys() {
+    let sandbox = Sandbox::new("model-list-fields");
+    let output = sandbox.run(&["model", "list", "--json", "--fields", "name,status"]);
+    let document = json_doc(&output);
+    for item in document["items"]
+        .as_array()
+        .expect("the items are an array")
+    {
+        let keys: Vec<&String> = item
+            .as_object()
+            .expect("the item is an object")
+            .keys()
+            .collect();
+        assert_eq!(
+            keys,
+            vec!["name", "status"],
+            "the cut keeps the asked keys: {item}"
+        );
+    }
+}
+
+#[test]
+fn model_list_json_refuses_an_unknown_field_with_the_valid_ones() {
+    let sandbox = Sandbox::new("model-list-bad-field");
+    let output = sandbox.run(&["model", "list", "--json", "--fields", "bogus"]);
+    assert!(
+        !output.status.success(),
+        "the unknown field fails the command"
+    );
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    assert!(stdout.trim().is_empty(), "nothing reaches stdout: {stdout}");
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(
+        stderr.contains("bogus"),
+        "the error names the field: {stderr}"
+    );
+    assert!(
+        stderr.contains("name, group, status, last_used, size, location, details"),
+        "the error lists the valid fields: {stderr}"
+    );
+}
+
+#[test]
+fn the_limit_without_json_is_refused() {
+    let sandbox = Sandbox::new("model-limit-needs-json");
+    let output = sandbox.run(&["model", "list", "--limit", "1"]);
+    assert!(
+        !output.status.success(),
+        "the limit names the json mode it cuts"
+    );
+    assert!(
+        holds(&output, "--json"),
+        "the error points at --json: {}",
+        text(&output)
+    );
+}
+
+#[test]
+fn config_list_json_is_one_clean_document() {
+    let sandbox = Sandbox::new("config-list-json");
+    let output = sandbox.run(&["config", "list", "--json"]);
+    let document = json_doc(&output);
+    let items = document["items"]
+        .as_array()
+        .expect("the items are an array");
+    assert!(!items.is_empty(), "the settings carry keys: {document}");
+    assert_eq!(
+        document["total"],
+        items.len(),
+        "the whole list, no limit: {document}"
+    );
+    for item in items {
+        assert!(item["key"].is_string(), "the item carries a key: {item}");
+        assert!(
+            item["value"].is_string(),
+            "the item carries a value: {item}"
+        );
+    }
+    let api_key = items
+        .iter()
+        .find(|item| item["key"] == "HALOGEN_API_KEY")
+        .expect("the settings carry the API key");
+    assert!(
+        api_key["value"]
+            .as_str()
+            .is_some_and(|value| !value.contains("hl-gn-")),
+        "the secret stays masked: {api_key}"
+    );
+}
+
+#[test]
+fn config_list_json_limit_and_fields_cut_the_document() {
+    let sandbox = Sandbox::new("config-list-cuts");
+    let output = sandbox.run(&[
+        "config", "list", "--json", "--limit", "2", "--fields", "key"
+    ]);
+    let document = json_doc(&output);
+    assert_eq!(
+        document["items"].as_array().map_or(0, Vec::len),
+        2,
+        "two items after the limit: {document}"
+    );
+    assert!(
+        document["total"].as_u64().is_some_and(|total| total > 2),
+        "the total still counts the whole list: {document}"
+    );
+    for item in document["items"]
+        .as_array()
+        .expect("the items are an array")
+    {
+        assert!(
+            item.as_object().is_some_and(|keys| keys.len() == 1),
+            "one key per item: {item}"
+        );
+        assert!(
+            item.get("key").is_some(),
+            "the key survives the cut: {item}"
+        );
+    }
+}
+
+#[test]
+fn version_json_is_one_clean_document() {
+    let sandbox = Sandbox::new("version-json");
+    let output = sandbox.run(&["version", "--json"]);
+    let document = json_doc(&output);
+    assert!(
+        document["cli"]["version"].is_string(),
+        "the CLI version is a string: {document}"
+    );
+    assert!(
+        document["cli"]["up_to_date"].is_boolean(),
+        "the CLI state is a boolean: {document}"
+    );
+    for key in ["running", "pinned", "upstream"] {
+        assert!(
+            document["engine"].get(key).is_some(),
+            "the engine carries {key}: {document}"
+        );
+    }
+}
+
+#[test]
+fn system_json_is_one_clean_document() {
+    let sandbox = Sandbox::new("system-json");
+    let output = sandbox.run(&["system", "--json"]);
+    let document = json_doc(&output);
+    assert!(
+        document["ready"].is_boolean(),
+        "the readiness is a boolean: {document}"
+    );
+    assert!(
+        document["requirements"].is_array(),
+        "the requirements are an array: {document}"
+    );
+    assert!(
+        document["cpu_model"].is_string(),
+        "the machine facts stay flat: {document}"
+    );
+}
+
+#[test]
+fn doctor_json_is_one_clean_document() {
+    let sandbox = Sandbox::new("doctor-json");
+    let output = sandbox.run(&["doctor", "--json"]);
+    let document = json_doc(&output);
+    let items = document["items"]
+        .as_array()
+        .expect("the items are an array");
+    assert!(!items.is_empty(), "the checks always run: {document}");
+    assert_eq!(
+        document["total"],
+        items.len(),
+        "the whole list, no limit: {document}"
+    );
+    for item in items {
+        assert!(item["name"].is_string(), "the check carries a name: {item}");
+        assert!(
+            ["ok", "warning", "failed"].contains(&item["level"].as_str().unwrap_or_default()),
+            "the level is one of the three: {item}"
+        );
+        assert!(
+            item["detail"].is_string(),
+            "the check carries a detail: {item}"
+        );
+    }
+}
+
+#[test]
+fn search_status_json_is_one_clean_document() {
+    let sandbox = Sandbox::new("search-json");
+    let output = sandbox.run(&["search", "status", "--json"]);
+    let document = json_doc(&output);
+    assert!(
+        document["supported"].is_boolean(),
+        "the support state is a boolean: {document}"
+    );
+    assert!(
+        ["unsupported", "running", "stopped", "not_set_up"]
+            .contains(&document["service"].as_str().unwrap_or_default()),
+        "the service names its state: {document}"
+    );
+    assert!(
+        document["configured"].is_boolean(),
+        "the configuration state is a boolean: {document}"
+    );
+}
+
+#[test]
+fn preset_list_json_is_one_clean_document() {
+    let sandbox = Sandbox::new("preset-list-json");
+    let output = sandbox.run(&["preset", "list", "--json"]);
+    let document = json_doc(&output);
+    assert_eq!(
+        document,
+        serde_json::json!({ "items": [], "total": 0 }),
+        "an empty preset folder is a whole document: {document}"
+    );
+}
+
+#[test]
+fn model_unused_json_is_one_clean_document() {
+    let sandbox = Sandbox::new("model-unused-json");
+    let output = sandbox.run(&["model", "unused", "--json"]);
+    let document = json_doc(&output);
+    let items = document["items"].as_array().expect("the items are an array");
+    assert_eq!(document["total"], items.len(), "the whole list, no limit: {document}");
+    for item in items {
+        assert!(item["path"].is_string(), "the artifact names its path: {item}");
+        assert!(item["bytes"].is_u64(), "the artifact carries its bytes: {item}");
+        assert!(item["gib"].is_u64(), "the artifact carries its gibibytes: {item}");
+        assert!(
+            [
+                "another_size",
+                "unserved_model",
+                "converter_source",
+                "empty_folder",
+                "unnamed"
+            ]
+            .contains(&item["reason"].as_str().unwrap_or_default()),
+            "the reason is one of the five: {item}"
+        );
+    }
+}
+
+#[test]
+fn model_status_json_is_one_clean_document() {
+    let sandbox = Sandbox::new("model-status-json");
+    let output = sandbox.run(&["model", "status", "--json"]);
+    let document = json_doc(&output);
+    for key in ["running", "last_used", "freshness", "sidecars", "npu_named"] {
+        assert!(
+            document.get(key).is_some(),
+            "the report carries {key}: {document}"
+        );
+    }
+    assert!(
+        document["sidecars"].is_array(),
+        "the sidecars are an array: {document}"
+    );
+    assert!(
+        document["npu_named"].is_boolean(),
+        "the named state is a boolean: {document}"
+    );
+}
+
+#[test]
+fn model_detail_json_is_one_clean_document() {
+    let sandbox = Sandbox::new("model-detail-json");
+    let output = sandbox.run(&["model", "detail", "qwen4-35b", "--json"]);
+    let document = json_doc(&output);
+    assert_eq!(
+        document["key"], "qwen4-35b",
+        "the key names the model: {document}"
+    );
+    assert_eq!(
+        document["status"], "not installed",
+        "the empty folder holds no files: {document}"
+    );
+    assert!(
+        document["directory"].is_string(),
+        "the directory names where the files live: {document}"
+    );
+    assert!(
+        document["download_size"].is_string(),
+        "the absent model carries the download estimate: {document}"
+    );
+    assert!(
+        document["size"].is_null(),
+        "the absent model holds no size: {document}"
+    );
+    assert_eq!(
+        document["npu_models"],
+        serde_json::Value::Null,
+        "only Qwen names NPU models: {document}"
+    );
+}

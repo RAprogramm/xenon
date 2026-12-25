@@ -8,7 +8,10 @@
 use std::io::{Write, stdout};
 
 use crate::{
-    cli::output::{ago_text, field, heading, hint, ok, scheme, warn},
+    cli::output::{
+        VersionFacts, ago_text, field, heading, hint, hint_stderr, ok, print_json_result, scheme,
+        version_document, warn
+    },
     config::{Config, images::tag_of, load_machine_settings, state::last_upgrade},
     dev::install::staleness,
     error::AppResult,
@@ -27,45 +30,69 @@ use crate::{
 ///
 /// # Errors
 ///
-/// Returns an error when the last-upgrade record cannot be written.
-pub async fn run() -> AppResult<()> {
-    let colors = scheme();
-    heading(colors, "Versions");
-    {
-        let mut out = stdout().lock();
-        let _ = out.write_all(b"\n");
+/// Returns an error when the report cannot be printed.
+pub async fn run(json: bool) -> AppResult<()> {
+    let facts = gather().await;
+    if json {
+        print_json_result(Ok(version_document(&facts)))?;
+        hint_stderr("What is new: `xenon update` · apply it: `xenon upgrade`");
+        return Ok(());
     }
+    print_human(&facts);
+    Ok(())
+}
+
+/// Gather the version facts the reports read.
+async fn gather() -> VersionFacts {
     let config = load_machine_settings();
     let staleness = staleness();
-    match staleness {
-        Some(reason) => warn(&format!("CLI: {reason}")),
-        None => ok(&format!(
-            "CLI: {} · matches the repository",
-            env!("CARGO_PKG_VERSION")
-        ))
-    }
     let cached = upstream::current();
-    let upstream_latest = cached.latest_stable_version();
-    let check_age = upstream::load_cache().map(|cache| {
-        let minutes = now_secs().saturating_sub(cache.fetched_at) / 60;
-        ago_text(minutes)
-    });
-    let pinned = config.as_ref().and_then(|config| {
+    let engine_upstream = cached.latest_stable_version();
+    let checked_minutes_ago =
+        upstream::load_cache().map(|cache| now_secs().saturating_sub(cache.fetched_at) / 60);
+    let engine_pinned = config.as_ref().and_then(|config| {
         config
             .halogen_image
             .as_deref()
             .map(tag_of)
             .map(String::from)
     });
-    let running = match &config {
+    let engine_running = match &config {
         Some(config) => {
             let _spin = crate::cli::spinner::Spinner::start("Asking the server its version...");
             running_engine_version(config).await
         }
         None => None
     };
+    VersionFacts {
+        cli_version: env!("CARGO_PKG_VERSION").to_string(),
+        cli_reason: staleness,
+        engine_running,
+        engine_pinned,
+        engine_upstream,
+        checked_minutes_ago,
+        last_upgrade: last_upgrade(),
+        npu_catalog: cached.npu.len()
+    }
+}
+
+/// Print the versions report for the eye.
+fn print_human(facts: &VersionFacts) {
+    let colors = scheme();
+    heading(colors, "Versions");
+    {
+        let mut out = stdout().lock();
+        let _ = out.write_all(b"\n");
+    }
+    match &facts.cli_reason {
+        Some(reason) => warn(&format!("CLI: {reason}")),
+        None => ok(&format!(
+            "CLI: {} · matches the repository",
+            facts.cli_version
+        ))
+    }
     let mut parts: Vec<String> = Vec::new();
-    match (&running, &pinned) {
+    match (&facts.engine_running, &facts.engine_pinned) {
         (Some(run), pinned) => {
             parts.push(format!("running {run}"));
             if let Some(pinned) = pinned {
@@ -78,34 +105,32 @@ pub async fn run() -> AppResult<()> {
         }
         (None, None) => warn("Engine: no image pinned — run `xenon init`")
     }
-    if let Some(latest) = upstream_latest.as_deref() {
+    if let Some(latest) = facts.engine_upstream.as_deref() {
         parts.push(format!("upstream {latest}"));
     }
     if !parts.is_empty() {
-        if running.is_some() {
+        if facts.engine_running.is_some() {
             ok(&parts.join(" · "));
         } else {
             warn(&parts.join(" · "));
         }
     }
-    if let Some(check_age) = check_age {
-        field("Update check", &format!("{check_age} ago"));
-    } else {
-        field("Update check", "never — run `xenon update`");
+    match facts.checked_minutes_ago {
+        Some(minutes) => field("Update check", &format!("{} ago", ago_text(minutes))),
+        None => field("Update check", "never — run `xenon update`")
     }
-    match last_upgrade() {
-        Some(record) => field("Last upgrade", &record),
+    match &facts.last_upgrade {
+        Some(record) => field("Last upgrade", record),
         None => field("Last upgrade", "not recorded — run `xenon upgrade`")
     }
-    if !cached.npu.is_empty() {
-        field("NPU catalog", &format!("{} models", cached.npu.len()));
+    if facts.npu_catalog > 0 {
+        field("NPU catalog", &format!("{} models", facts.npu_catalog));
     }
     {
         let mut out = stdout().lock();
         let _ = out.write_all(b"\n");
     }
     hint("What is new: `xenon update` · apply it: `xenon upgrade`");
-    Ok(())
 }
 
 /// The version the running server reports, when it runs.

@@ -7,7 +7,10 @@
 use clap::{Subcommand, ValueEnum};
 
 use crate::{
-    cli::args::server::{EngineKnobs, NpuCommand},
+    cli::args::{
+        FieldsArgs, JsonOut, LimitArgs,
+        server::{EngineKnobs, NpuCommand}
+    },
     registry::models::ModelKey
 };
 
@@ -35,7 +38,20 @@ pub enum ModelsCmd {
 
         /// Print only the model names, one per line.
         #[arg(long)]
-        names_only: bool
+        names_only: bool,
+
+        /// Print one JSON document instead of the report.
+        #[command(flatten)]
+        json: JsonOut,
+
+        /// Cut the items to the first N rows; the total still reports the whole
+        /// list.
+        #[command(flatten)]
+        limit: LimitArgs,
+
+        /// Keep only these fields of each item, as a comma-separated list.
+        #[command(flatten)]
+        fields: FieldsArgs
     },
 
     /// Add models from a Hugging Face author or a repository link.
@@ -115,14 +131,23 @@ pub enum ModelsCmd {
 
     /// Report the models: what runs, what was used last, the files, the NPU
     /// models.
-    Status,
+    Status(JsonOut),
 
     /// Name the model files this machine does not use: a second size of the
     /// model, a model nothing serves, the source a converter keeps beside the
     /// model, and an empty folder. Each with the space it takes.
     ///
     /// The report removes nothing.
-    Unused,
+    Unused {
+        /// Print one JSON document instead of the report.
+        #[command(flatten)]
+        json: JsonOut,
+
+        /// Cut the items to the first N rows; the total still reports the whole
+        /// list.
+        #[command(flatten)]
+        limit: LimitArgs
+    },
 
     /// Show what is known about a model: files, context, vision, and NPU
     /// models.
@@ -130,7 +155,11 @@ pub enum ModelsCmd {
     Detail {
         /// The model key or the number from the list.
         #[arg(add = crate::completions::installed_model_completer())]
-        model: ModelKey
+        model: ModelKey,
+
+        /// Print one JSON document instead of the report.
+        #[command(flatten)]
+        json: JsonOut
     }
 }
 

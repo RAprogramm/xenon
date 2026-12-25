@@ -41,7 +41,7 @@ use crate::{
 ///
 /// Returns an error when the server status cannot be read.
 pub async fn status(config: &Config, args: StatusArgs) -> AppResult<()> {
-    if args.json {
+    if args.json.json {
         return status_json(config).await;
     }
     status_human(config, args).await

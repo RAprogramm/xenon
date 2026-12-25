@@ -28,16 +28,29 @@ pub fn format_status_cell(model: &ModelDisplay) -> Cell {
     }
 }
 
+/// The size text the size column carries, without its colour.
+///
+/// # Arguments
+///
+/// * `model` — the row the size prints for.
+#[must_use]
+pub fn size_text(model: &ModelDisplay) -> String {
+    if model.state.on_disk() || model.size == "—" {
+        model.size.clone()
+    } else {
+        format!("~{}", model.size.trim_start_matches('~'))
+    }
+}
+
 #[must_use]
 pub fn format_size_cell(model: &ModelDisplay) -> Cell {
-    if model.state.on_disk() {
-        Cell::new(model.size.clone()).fg(Color::Green)
-    } else if model.size == "—" {
-        Cell::new(model.size.clone()).fg(Color::DarkGrey)
+    let text = size_text(model);
+    let color = if model.state.on_disk() {
+        Color::Green
     } else {
-        let size = format!("~{}", model.size.trim_start_matches('~'));
-        Cell::new(size).fg(Color::DarkGrey)
-    }
+        Color::DarkGrey
+    };
+    Cell::new(text).fg(color)
 }
 
 #[must_use]
@@ -72,8 +85,13 @@ fn short_repo(url: &str) -> String {
         .to_string()
 }
 
+/// The details text the details column carries, without its colour.
+///
+/// # Arguments
+///
+/// * `model` — the row the details print for.
 #[must_use]
-pub fn format_details_cell(model: &ModelDisplay) -> Cell {
+pub fn details_text(model: &ModelDisplay) -> String {
     let mut parts = Vec::new();
     if let Some(ctx) = model.context {
         parts.push(format!("ctx={}", format_context(ctx)));
@@ -91,10 +109,15 @@ pub fn format_details_cell(model: &ModelDisplay) -> Cell {
         parts.push(model.description.clone());
     }
     if parts.is_empty() {
-        Cell::new("—").fg(Color::DarkGrey)
+        "—".to_string()
     } else {
-        Cell::new(parts.join(" · ")).fg(Color::DarkGrey)
+        parts.join(" · ")
     }
+}
+
+#[must_use]
+pub fn format_details_cell(model: &ModelDisplay) -> Cell {
+    Cell::new(details_text(model)).fg(Color::DarkGrey)
 }
 
 /// The context length as the tables and the detail view print it.

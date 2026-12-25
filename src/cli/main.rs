@@ -33,15 +33,15 @@ pub async fn run(cli: Cli) -> AppResult<()> {
         ensure_fresh(waits_for_first_fetch(&cmd)).await;
     }
     match cmd {
-        Commands::Version => handlers::version::run().await,
-        Commands::Doctor => handlers::doctor::run(),
+        Commands::Version(json) => handlers::version::run(json.json).await,
+        Commands::Doctor(json) => handlers::doctor::run(json.json),
         Commands::Preset(preset_cmd) => handlers::preset::run(preset_cmd).await,
         Commands::Status(args) => handlers::server::status(&config, args).await,
         Commands::Start => handlers::server::start(&config).await,
         Commands::Stop => handlers::server::stop(&config).await,
         Commands::Model(models_cmd) => handlers::models::run(&config, models_cmd, &colors).await,
         Commands::Search(search_cmd) => handlers::search::run(&config, search_cmd).await,
-        Commands::System => handlers::system::system(&config),
+        Commands::System(json) => handlers::system::system(&config, json.json),
         Commands::Init {
             lowvram,
             yes
@@ -97,23 +97,7 @@ pub async fn run(cli: Cli) -> AppResult<()> {
             }
             other => other.shell().map_or(Ok(()), print)
         },
-        Commands::Config(config_cmd) => match config_cmd {
-            crate::cli::args::ConfigCmd::List => handlers::config::list(&config),
-            crate::cli::args::ConfigCmd::Get {
-                key
-            } => handlers::config::show(&config, &key),
-            crate::cli::args::ConfigCmd::Set {
-                key,
-                value
-            } => handlers::config::set(&mut config, &key, &value).await,
-            crate::cli::args::ConfigCmd::RotateKey => {
-                handlers::config::rotate_key(&mut config).await
-            }
-            crate::cli::args::ConfigCmd::Path => {
-                handlers::config::path();
-                Ok(())
-            }
-        },
+        Commands::Config(config_cmd) => run_config(&mut config, config_cmd).await,
         Commands::Integrations(integrations_cmd) => {
             handlers::integrations::run(&config, integrations_cmd)
         }
@@ -121,6 +105,33 @@ pub async fn run(cli: Cli) -> AppResult<()> {
             kind
         } => handlers::integrations::hook(&kind),
         Commands::Dev(dev_cmd) => handlers::dev::run(dev_cmd)
+    }
+}
+
+/// Run the settings command the caller chose.
+///
+/// # Errors
+///
+/// Returns an error when the settings action fails.
+async fn run_config(config: &mut Config, config_cmd: ConfigCmd) -> AppResult<()> {
+    match config_cmd {
+        ConfigCmd::List {
+            json,
+            limit,
+            fields
+        } => handlers::config::list(config, json.json, limit.limit, &fields.fields),
+        ConfigCmd::Get {
+            key
+        } => handlers::config::show(config, &key),
+        ConfigCmd::Set {
+            key,
+            value
+        } => handlers::config::set(config, &key, &value).await,
+        ConfigCmd::RotateKey => handlers::config::rotate_key(config).await,
+        ConfigCmd::Path => {
+            handlers::config::path();
+            Ok(())
+        }
     }
 }
 
@@ -167,7 +178,7 @@ const fn wants_registry_fetch(cmd: &Commands) -> bool {
 
 /// Whether the command answers from this machine alone.
 const fn reads_only_this_machine(cmd: &Commands) -> bool {
-    matches!(cmd, Commands::Model(ModelsCmd::Unused))
+    matches!(cmd, Commands::Model(ModelsCmd::Unused { .. }))
 }
 
 /// Whether the command may hold for the first registry fetch.
@@ -201,23 +212,23 @@ fn load_config_for_cmd(cmd: &Commands) -> AppResult<Config> {
         Commands::Hook { .. }
             | Commands::Dev(_)
             | Commands::Preset(_)
-            | Commands::Version
-            | Commands::Doctor
-            | Commands::System
+            | Commands::Version(_)
+            | Commands::Doctor(_)
+            | Commands::System(_)
             | Commands::Learn { .. }
             | Commands::Stop
             | Commands::Log { .. }
             | Commands::Widget { .. }
             | Commands::Completions(_)
-            | Commands::Config(ConfigCmd::List | ConfigCmd::Path | ConfigCmd::Get { .. })
-            | Commands::Search(SearchCommand::Status)
+            | Commands::Config(ConfigCmd::List { .. } | ConfigCmd::Path | ConfigCmd::Get { .. })
+            | Commands::Search(SearchCommand::Status(_))
             | Commands::Integrations(IntegrationsCmd::Status)
             | Commands::Model(
                 ModelsCmd::List { .. }
                     | ModelsCmd::Npu(
                         NpuCommand::List | NpuCommand::HostCheck | NpuCommand::HostInstall
                     )
-                    | ModelsCmd::Unused
+                    | ModelsCmd::Unused { .. }
             )
     );
     let source = source_path();

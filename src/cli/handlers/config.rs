@@ -12,7 +12,10 @@ use crate::{
             models::restart,
             npu::{autostart_disable_cmd, autostart_enable_cmd}
         },
-        output::{field, field_w, hint, info, mask_secret, ok, scheme, warn}
+        output::{
+            CONFIG_LIST_FIELDS, config_list_document, field, field_w, hint, hint_stderr, info,
+            mask_secret, ok, print_json_result, scheme, select_fields, warn
+        }
     },
     config::{
         Config, fields,
@@ -37,10 +40,28 @@ pub fn path() {
 
 /// List the settings with their values.
 ///
+/// With `--json` the keys and their masked values go out as one document;
+/// the file the settings live in stays a fact of the terminal report.
+///
 /// # Errors
 ///
-/// Returns an error when the configuration cannot be read.
-pub fn list(config: &Config) -> AppResult<()> {
+/// Returns an error when the configuration cannot be read or a requested
+/// field is unknown.
+pub fn list(
+    config: &Config,
+    json: bool,
+    limit: Option<usize>,
+    fields_selected: &[String]
+) -> AppResult<()> {
+    if json {
+        let selected = select_fields(CONFIG_LIST_FIELDS, fields_selected)?;
+        let document = config_list_document(config, limit, &selected);
+        print_json_result(Ok(document))?;
+        hint_stderr(
+            "Next: change one — `xenon config set <KEY> <VALUE>`, one value — `xenon config get <KEY>`"
+        );
+        return Ok(());
+    }
     let colors = scheme();
     let mut out = stdout().lock();
     let _ = writeln!(

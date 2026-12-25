@@ -6,6 +6,8 @@
 
 use clap::{Args, Subcommand, ValueEnum};
 
+use super::json::JsonOut;
+
 /// The arguments of the status command.
 #[derive(Args, Debug, Clone, Default)]
 pub struct StatusArgs {
@@ -17,9 +19,10 @@ pub struct StatusArgs {
     #[arg(long, short = 'w', value_name = "SECONDS")]
     pub watch: Option<u64>,
 
-    /// Print one JSON document and exit. Watch mode does not apply.
-    #[arg(long)]
-    pub json: bool
+    /// Print one JSON document instead of the report. Watch mode does not
+    /// apply.
+    #[command(flatten)]
+    pub json: JsonOut
 }
 
 /// The knobs of one engine start: where the output goes and how the KV
