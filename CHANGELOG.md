@@ -142,6 +142,7 @@ All notable changes are generated from the commit history by `xenon dev changelo
 
 
 ### Fixed
+- a model's context is the native length it was built for
 - the help names what a command costs instead of claiming it cannot be undone
 - the model list names the stage it is on instead of a silent wait
 - the engine pull keeps one line on the screen instead of the podman stream
