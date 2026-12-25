@@ -19,6 +19,7 @@ pub mod progress;
 
 mod checkpoint;
 mod constants;
+mod facts;
 mod freshness;
 mod quant;
 mod sizes;
@@ -32,6 +33,7 @@ pub use constants::{
     TOKENIZER_REQUIRED, VISION_FILE
 };
 pub use downloader::{DownloadResult, download_repo, download_weights, report_download};
+pub use facts::{Facts, Sampling};
 pub use freshness::freshness_for;
 pub use hf_api::{HfApi, RemoteFileInfo, resolve_url};
 pub use quant::hf_download_excludes;
