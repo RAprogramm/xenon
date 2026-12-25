@@ -5,6 +5,7 @@ All notable changes are generated from the commit history by `xenon dev changelo
 ## Unreleased
 
 ### Added
+- the context the next start runs with, and a get that never refuses a known key
 - a dry run for every command that changes the machine
 - a command that would ask refuses a run with no terminal
 - the command tree answers as a schema and a search
