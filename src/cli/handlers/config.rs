@@ -95,8 +95,8 @@ pub fn show(config: &Config, key: &str) -> AppResult<()> {
     let key = key.to_ascii_uppercase();
     fields::try_get_all(config, &key).map_or_else(
         || {
-            Err(AppError::Generic {
-                message: format!("`{key}` names no setting. The keys: `xenon config list`")
+            Err(AppError::UnknownKey {
+                key: key.clone()
             })
         },
         |value| {
@@ -145,8 +145,8 @@ pub(crate) async fn apply_set(
 ) -> AppResult<()> {
     let previous = fields::try_get_all(config, key);
     if !fields::try_set_all(config, key, value, &path.display().to_string())? {
-        return Err(AppError::Generic {
-            message: format!("`{key}` names no setting. The keys: `xenon config list`")
+        return Err(AppError::UnknownKey {
+            key: key.to_string()
         });
     }
     config.source_path = Some(path.to_path_buf());

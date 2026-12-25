@@ -8,6 +8,7 @@
 //! the CLI and plugin integrations share a single code path. The binary entry
 //! point lives in `src/main.rs`.
 
+pub mod advice;
 pub mod cli;
 pub mod completions;
 pub mod config;
