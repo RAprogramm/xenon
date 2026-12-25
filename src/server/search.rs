@@ -4,27 +4,24 @@
 
 //! The web search service sidecar of the server.
 
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use crate::{
     cli::output::{info, warn},
     config::{Config, search::search_dir},
-    podman::{container_running_async, stop_search_service}
+    podman::{container_running_async, stop_search_service},
+    server::{ready_timeout, server_answers}
 };
 
-/// How long the start waits for the container before giving up on the search
-/// service: one check a second, a fresh container answers within seconds.
-const UP_TRIES: usize = 60;
-
-/// The pause between two checks of the container state.
+/// The pause between two checks of the server state.
 const UP_POLL: Duration = Duration::from_secs(1);
 
-/// Start the web search service once the container is up.
+/// Start the web search service once the server answers.
 ///
-/// A freshly spawned container needs a moment, and the search service is of
-/// no use while the server does not answer, so the start waits for the
-/// container first. A service that still fails is reported, never passed
-/// over in silence.
+/// A server that has not answered yet can still fail while it starts, and its
+/// container can be removed while the search service joins its network. Waiting
+/// for the port to answer keeps the search service out of that race. A service
+/// that still fails is reported, never passed over in silence.
 ///
 /// # Arguments
 ///
@@ -42,17 +39,11 @@ pub fn spawn_search_when_up(config: &Config, container_name: &str) -> tokio::tas
     let config = config.clone();
     let container = container_name.to_string();
     tokio::spawn(async move {
-        for _ in 0..UP_TRIES {
-            if container_running_async(&container).await.unwrap_or(false) {
-                break;
-            }
-            tokio::time::sleep(UP_POLL).await;
-        }
-        if !container_running_async(&container).await.unwrap_or(false) {
-            return;
-        }
         if !search_dir().exists() {
             info("Web search is configured but not installed. Run `xenon search install`.");
+            return;
+        }
+        if !server_is_up(&config, &container).await {
             return;
         }
         if let Err(error) = start_service(&config).await {
@@ -61,6 +52,27 @@ pub fn spawn_search_when_up(config: &Config, container_name: &str) -> tokio::tas
             ));
         }
     })
+}
+
+/// Whether the named container runs and the server serves its port.
+///
+/// The wait lasts as long as the start's own readiness wait, so a slow load
+/// still gets the search service once the server answers.
+async fn server_is_up(config: &Config, container: &str) -> bool {
+    let port = config.server_port();
+    let api_key = config.api_key_or_empty();
+    let deadline = Instant::now() + ready_timeout();
+    loop {
+        if container_running_async(container).await.unwrap_or(false)
+            && server_answers(port, &api_key).await.unwrap_or(false)
+        {
+            return true;
+        }
+        if Instant::now() >= deadline {
+            return false;
+        }
+        tokio::time::sleep(UP_POLL).await;
+    }
 }
 
 /// Stop search service.

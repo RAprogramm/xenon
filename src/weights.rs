@@ -12,6 +12,7 @@
 //! the listing it should match. The checking and downloading halves live in
 //! [`checker`] and [`downloader`].
 
+pub mod author;
 pub mod checker;
 pub mod downloader;
 pub mod hf_api;

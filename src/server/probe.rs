@@ -170,10 +170,12 @@ pub async fn wait_until_answers(
 /// * `port` — the port the server answers on.
 /// * `api_key` — the key the probe carries, empty when the server needs none.
 /// * `timeout` — how long the wait lasts before it gives up.
+/// * `alive` — reports whether the process that starts the server still runs.
 ///
 /// # Returns
 ///
-/// [`WaitEnded::Answered`] once the server answers, or
+/// [`WaitEnded::Answered`] once the server answers,
+/// [`WaitEnded::StarterStopped`] when the starter stops, or
 /// [`WaitEnded::TimedOut`] when the wait runs out.
 ///
 /// # Errors
@@ -182,13 +184,17 @@ pub async fn wait_until_answers(
 pub async fn wait_until_serves(
     port: u16,
     api_key: &str,
-    timeout: Duration
+    timeout: Duration,
+    mut alive: impl FnMut() -> bool
 ) -> AppResult<WaitEnded> {
     let client = client_with_timeout(PROBE_TIMEOUT)?;
     let started = Instant::now();
     loop {
         if server_answers_with(&client, port, api_key).await {
             return Ok(WaitEnded::Answered);
+        }
+        if !alive() {
+            return Ok(WaitEnded::StarterStopped);
         }
         if started.elapsed() >= timeout {
             return Ok(WaitEnded::TimedOut);
@@ -210,10 +216,12 @@ pub async fn wait_until_serves(
 /// * `timeout` — how long the wait lasts before it gives up.
 /// * `wanted` — the model ids the configuration names; an empty list accepts
 ///   any generation model.
+/// * `alive` — reports whether the process that starts the server still runs.
 ///
 /// # Returns
 ///
-/// [`WaitEnded::Answered`] once a generation model completes a request, or
+/// [`WaitEnded::Answered`] once a generation model completes a request,
+/// [`WaitEnded::StarterStopped`] when the starter stops, or
 /// [`WaitEnded::TimedOut`] when the wait runs out.
 ///
 /// # Errors
@@ -223,7 +231,8 @@ pub async fn wait_until_npu_answers(
     port: u16,
     api_key: &str,
     timeout: Duration,
-    wanted: &[String]
+    wanted: &[String],
+    mut alive: impl FnMut() -> bool
 ) -> AppResult<WaitEnded> {
     let client = client_with_timeout(PROBE_TIMEOUT)?;
     let generation = client_with_timeout(GENERATION_TIMEOUT)?;
@@ -233,6 +242,9 @@ pub async fn wait_until_npu_answers(
             && server_generates_with(&generation, port, api_key, &model).await
         {
             return Ok(WaitEnded::Answered);
+        }
+        if !alive() {
+            return Ok(WaitEnded::StarterStopped);
         }
         if started.elapsed() >= timeout {
             return Ok(WaitEnded::TimedOut);
@@ -352,7 +364,7 @@ mod tests {
         let listing = br#"{"data":[{"id":"qwen3.5-2b","task":"generate"}]}"#;
         let port = npu_listener(listing, "200 OK").await;
         let wanted = vec!["qwen3.5-2b".to_string()];
-        let outcome = wait_until_npu_answers(port, "", Duration::from_secs(30), &wanted)
+        let outcome = wait_until_npu_answers(port, "", Duration::from_secs(30), &wanted, || true)
             .await
             .unwrap();
         assert_eq!(outcome, WaitEnded::Answered);
@@ -362,10 +374,18 @@ mod tests {
     async fn an_npu_wait_times_out_without_a_generation_model() {
         let listing = br#"{"data":[{"id":"qwen3-embedding-0.6b","task":"embedding"}]}"#;
         let port = npu_listener(listing, "404 Not Found").await;
-        let outcome = wait_until_npu_answers(port, "", Duration::from_millis(50), &[])
+        let outcome = wait_until_npu_answers(port, "", Duration::from_millis(50), &[], || true)
             .await
             .unwrap();
         assert_eq!(outcome, WaitEnded::TimedOut);
+    }
+
+    #[tokio::test]
+    async fn an_npu_wait_ends_when_the_container_stops() {
+        let outcome = wait_until_npu_answers(1, "", Duration::from_secs(30), &[], || false)
+            .await
+            .unwrap();
+        assert_eq!(outcome, WaitEnded::StarterStopped);
     }
 
     #[tokio::test]
@@ -373,17 +393,26 @@ mod tests {
         let listing = br#"{"data":[{"id":"other-2b","task":"generate"}]}"#;
         let port = npu_listener(listing, "200 OK").await;
         let wanted = vec!["qwen3.5-2b".to_string()];
-        let outcome = wait_until_npu_answers(port, "", Duration::from_millis(50), &wanted)
+        let outcome =
+            wait_until_npu_answers(port, "", Duration::from_millis(50), &wanted, || true)
+                .await
+                .unwrap();
+        assert_eq!(outcome, WaitEnded::TimedOut);
+    }
+
+    #[tokio::test]
+    async fn a_serve_wait_times_out_when_nothing_listens() {
+        let outcome = wait_until_serves(1, "", Duration::from_millis(50), || true)
             .await
             .unwrap();
         assert_eq!(outcome, WaitEnded::TimedOut);
     }
 
     #[tokio::test]
-    async fn a_serve_wait_times_out_when_nothing_listens() {
-        let outcome = wait_until_serves(1, "", Duration::from_millis(50))
+    async fn a_serve_wait_ends_when_the_container_stops() {
+        let outcome = wait_until_serves(1, "", Duration::from_secs(30), || false)
             .await
             .unwrap();
-        assert_eq!(outcome, WaitEnded::TimedOut);
+        assert_eq!(outcome, WaitEnded::StarterStopped);
     }
 }

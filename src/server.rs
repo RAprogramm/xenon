@@ -44,7 +44,7 @@ use crate::podman::{model_stop_name, stop_search_service};
 pub use crate::{
     podman::{
         SEARCH_CONTAINER, container_exists, container_exists_async, container_running,
-        container_running_async, server_without_checkpoint
+        container_running_async, container_running_checked, server_without_checkpoint
     },
     registry::{
         running_model_key, running_model_key_async, running_model_name, running_model_name_async,

@@ -11,6 +11,8 @@
 //! fabric-clock unit, and the client settings.
 
 mod budget;
+mod context;
+mod weights;
 
 pub use budget::{Overrun, Resident, floor_gib, floor_overrun, resident_set};
 

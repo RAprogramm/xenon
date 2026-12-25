@@ -55,6 +55,7 @@ pub fn podman_stdout(args: &[&str]) -> AppResult<String> {
 pub async fn podman_output_async(args: &[&str]) -> AppResult<std::process::Output> {
     tokio::process::Command::new("podman")
         .args(args)
+        .kill_on_drop(true)
         .output()
         .await
         .map_err(|e| AppError::PodmanError {
@@ -95,6 +96,7 @@ pub async fn podman_stdout_async(args: &[&str]) -> AppResult<String> {
 pub async fn podman_status_async(args: &[&str]) -> AppResult<bool> {
     let status = tokio::process::Command::new("podman")
         .args(args)
+        .kill_on_drop(true)
         .status()
         .await
         .map_err(|e| AppError::PodmanError {

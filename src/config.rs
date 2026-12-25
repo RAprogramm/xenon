@@ -12,6 +12,7 @@ use std::{
     env::{current_dir, var_os},
     fs::{copy, create_dir_all, metadata, set_permissions}
 };
+pub mod context;
 pub mod fields;
 pub mod images;
 pub mod loader;

@@ -14,12 +14,12 @@ pub use invoke::{
     podman_command, podman_output, podman_output_async, podman_status_async, podman_stdout,
     podman_stdout_async, run_container_command, stderr_detail
 };
-#[cfg(test)]
-pub(super) use probe::names_hold;
 pub use probe::{
     container_env, container_exists, container_exists_async, container_mount_source,
-    container_running, container_running_async, container_states
+    container_running, container_running_async, container_running_checked, container_states
 };
+#[cfg(test)]
+pub(super) use probe::{names_hold, running_holds};
 pub use service::{
     SEARCH_CONTAINER, model_stop_name, running_engine_container, server_version,
     server_without_checkpoint, stop_search_service

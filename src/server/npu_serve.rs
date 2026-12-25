@@ -7,12 +7,12 @@
 use std::{
     path::{Path, PathBuf},
     process::{Command, Stdio},
-    time::Duration
+    time::{Duration, Instant}
 };
 
 use crate::{
     cli::output::{hint, info},
-    config::Config,
+    config::{Config, context::heal_context},
     error::{AppError, AppResult},
     notify::notify,
     npu::manifest::load_manifest_sync,
@@ -23,9 +23,9 @@ use crate::{
         npu::{host_memory_gib, npu_device_for_container, npu_dir, npu_models}
     },
     server::{
-        container_exists_async, container_running_async, log_dir, new_log_file, read_stderr_tail,
-        record_launcher_stderr, run::check_machine, search_down, server_without_checkpoint,
-        spawn_search_when_up, trim_run_logs
+        container_exists_async, container_running_async, container_running_checked, log_dir,
+        new_log_file, read_stderr_tail, record_launcher_stderr, run::check_machine, search_down,
+        server_without_checkpoint, spawn_search_when_up, trim_run_logs
     }
 };
 
@@ -101,6 +101,8 @@ fn prepare_npu(config: &Config, ids: &str) -> AppResult<NpuMount> {
 ///
 /// Returns an error when the operation fails.
 pub async fn serve(config: &Config, npu_ids: Option<String>) -> AppResult<()> {
+    let healed = heal_context(config).await?;
+    let config = &healed;
     let npu = match npu_ids.as_deref() {
         Some(ids) => Some(prepare_npu(config, ids)?),
         None => None
@@ -176,6 +178,11 @@ async fn finish_when_ready(
     let port = config.server_port();
     let api_key = config.api_key_or_empty();
     let timeout = super::ready_timeout();
+    let started = Instant::now();
+    let alive = || {
+        started.elapsed() < Duration::from_secs(3)
+            || container_running_checked(MAIN_CONTAINER).unwrap_or(true)
+    };
     let wait = if let Some(mount) = npu {
         let wanted: Vec<String> = mount
             .ids
@@ -183,9 +190,9 @@ async fn finish_when_ready(
             .map(str::trim)
             .map(str::to_string)
             .collect();
-        super::wait_until_npu_answers(port, &api_key, timeout, &wanted).await
+        super::wait_until_npu_answers(port, &api_key, timeout, &wanted, alive).await
     } else {
-        super::wait_until_serves(port, &api_key, timeout).await
+        super::wait_until_serves(port, &api_key, timeout, alive).await
     };
     match wait {
         Ok(super::WaitEnded::Answered) => {
@@ -200,7 +207,13 @@ async fn finish_when_ready(
             }
             Ok(())
         }
-        Ok(_) => {
+        Ok(super::WaitEnded::StarterStopped) => {
+            search.abort();
+            super::search_down();
+            wait_for_log_flush().await;
+            Err(stopped_error(&log_file))
+        }
+        Ok(super::WaitEnded::TimedOut) => {
             search.abort();
             super::search_down();
             Err(timeout_error(timeout, &log_file))
@@ -222,6 +235,52 @@ fn timeout_error(timeout: Duration, log_file: &Path) -> AppError {
             log_file.display()
         )
     }
+}
+
+/// Give podman time to flush the stopped container's log to disk.
+async fn wait_for_log_flush() {
+    for _ in 0..10 {
+        if !container_exists_async(MAIN_CONTAINER)
+            .await
+            .unwrap_or(false)
+        {
+            return;
+        }
+        tokio::time::sleep(Duration::from_millis(300)).await;
+    }
+}
+
+/// The refusal a start ends with when the server exits before answering.
+fn stopped_error(log_file: &Path) -> AppError {
+    AppError::Generic {
+        message: format!(
+            "The server stopped while starting.\n{}Look: {}",
+            failure_lines(log_file),
+            log_file.display()
+        )
+    }
+}
+
+/// The last meaningful lines the server wrote into its log.
+fn failure_lines(log_file: &Path) -> String {
+    let Ok(mut file) = std::fs::File::open(log_file) else {
+        return String::new();
+    };
+    let Ok(tail) = read_stderr_tail(&mut file) else {
+        return String::new();
+    };
+    tail.lines()
+        .rev()
+        .filter_map(|line| {
+            let body = line.split_once(" stderr F ").map_or(line, |(_, body)| body);
+            let body = body.trim();
+            (!body.is_empty()).then(|| format!("{}\n", body.chars().take(200).collect::<String>()))
+        })
+        .take(5)
+        .collect::<Vec<_>>()
+        .into_iter()
+        .rev()
+        .collect()
 }
 
 /// Serve the NPU models the configuration names — no big checkpoint.
@@ -252,5 +311,40 @@ pub async fn start_server_only(config: &Config) -> AppResult<()> {
     match npu_models(config) {
         Some(ids) => serve(config, Some(ids)).await,
         None => serve(config, None).await
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::{io::Write, path::Path};
+
+    use super::{failure_lines, stopped_error};
+
+    #[test]
+    fn the_failure_report_shows_the_last_server_words() {
+        let mut file = tempfile::NamedTempFile::new().unwrap();
+        writeln!(
+            file,
+            "2026-12-25T15:58:31.000+07:00 stderr F halogen: oom_score_adj 200 -> 500"
+        )
+        .unwrap();
+        writeln!(
+            file,
+            "2026-12-25T15:58:31.355+07:00 stderr F halogen: HALOGEN_CTX=1048576 is past the native 262144. Set HALOGEN_ROPE_YARN or lower HALOGEN_CTX."
+        )
+        .unwrap();
+        file.flush().unwrap();
+        let report = stopped_error(file.path()).to_string();
+        assert!(report.contains("The server stopped while starting."));
+        assert!(report.contains("HALOGEN_CTX=1048576"));
+        assert!(report.contains(&file.path().display().to_string()));
+        assert_eq!(failure_lines(file.path()).lines().count(), 2);
+    }
+
+    #[test]
+    fn an_empty_or_missing_log_leaves_no_detail() {
+        assert_eq!(failure_lines(Path::new("/nonexistent/xenon/log")), "");
+        let file = tempfile::NamedTempFile::new().unwrap();
+        assert_eq!(failure_lines(file.path()), "");
     }
 }

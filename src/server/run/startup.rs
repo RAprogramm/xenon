@@ -4,6 +4,7 @@
 
 //! Preflight the machine and weights, then start the container.
 
+use crate::config::context::heal_context;
 mod launch;
 
 use std::{
@@ -139,6 +140,8 @@ pub fn check_machine(config: &Config) -> AppResult<()> {
 ///
 /// Returns an error when the operation fails.
 pub async fn run_model(config: &Config, options: RunOptions) -> AppResult<()> {
+    let healed = heal_context(config).await?;
+    let config = &healed;
     config.validate_for_start()?;
     check_machine(config)?;
     check_start_preflight(options.model)?;
