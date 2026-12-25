@@ -7,6 +7,7 @@
 pub mod config;
 pub mod dev;
 pub mod doctor;
+pub mod find;
 pub mod integrations;
 pub mod knowledge;
 pub mod log;
@@ -16,6 +17,7 @@ pub mod models;
 pub mod npu;
 pub mod preset;
 pub mod pretty_log;
+pub mod schema;
 pub mod search;
 pub mod server;
 pub mod setup;

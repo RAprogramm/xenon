@@ -9,7 +9,7 @@
 //! layer reads the error, matches its name against the models and the
 //! settings this machine knows, and answers with the commands to try.
 
-mod near;
+pub mod near;
 
 use near::closest_word;
 
@@ -25,6 +25,9 @@ const LIST_MODELS: &str = "`xenon model list` shows the models on this machine";
 /// The line that answers a failure about a setting: the command that lists
 /// them.
 const LIST_SETTINGS: &str = "`xenon config list` shows the settings";
+
+/// The line that answers a failure about a command: the help that lists them.
+const LIST_COMMANDS: &str = "`xenon --help` lists every command";
 
 /// What to do after a failure: what to try, and the line that fixes it.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -92,6 +95,9 @@ pub fn advice(error: &AppError) -> Advice {
         AppError::ConfigInvalid {
             ..
         } => Advice::fix_line(LIST_SETTINGS),
+        AppError::CommandNotFound {
+            ..
+        } => Advice::fix_line(LIST_COMMANDS),
         _ => Advice::default()
     }
 }

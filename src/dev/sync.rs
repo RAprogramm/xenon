@@ -102,6 +102,16 @@ const SOURCES: &[Source] = &[
         fixed: None
     },
     Source {
+        file:  "find",
+        path:  &["find"],
+        fixed: None
+    },
+    Source {
+        file:  "schema",
+        path:  &["schema"],
+        fixed: None
+    },
+    Source {
         file:  "help",
         path:  &[],
         fixed: Some("List all Xenon commands with one line each")

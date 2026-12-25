@@ -107,7 +107,11 @@ pub enum AppError {
 
     /// The host checks a start depends on did not pass
     #[error("{failed} host checks failed, {warned} warned — run `xenon doctor` to see them")]
-    HostChecksFailed { failed: usize, warned: usize }
+    HostChecksFailed { failed: usize, warned: usize },
+
+    /// The command name the caller asked for is not one this tool has
+    #[error("unknown command: {command}")]
+    CommandNotFound { command: String }
 }
 
 impl AppError {
@@ -197,7 +201,10 @@ impl AppError {
             } => "setup_blocked",
             Self::HostChecksFailed {
                 ..
-            } => "host_checks_failed"
+            } => "host_checks_failed",
+            Self::CommandNotFound {
+                ..
+            } => "command_not_found"
         }
     }
 }
@@ -272,6 +279,9 @@ impl From<AppError> for masterror::AppError {
                 ..
             }
             | AppError::ModelNotInstalled {
+                ..
+            }
+            | AppError::CommandNotFound {
                 ..
             }
             | AppError::ServerNotRunning => AppErrorKind::NotFound,

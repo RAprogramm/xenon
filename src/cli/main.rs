@@ -97,6 +97,13 @@ pub async fn run(cli: Cli) -> AppResult<()> {
             }
             other => other.shell().map_or(Ok(()), print)
         },
+        Commands::Find {
+            word,
+            json
+        } => handlers::find::run(&word, json.json),
+        Commands::Schema {
+            command
+        } => handlers::schema::run(&command),
         Commands::Config(config_cmd) => run_config(&mut config, config_cmd).await,
         Commands::Integrations(integrations_cmd) => {
             handlers::integrations::run(&config, integrations_cmd)
@@ -177,8 +184,16 @@ const fn wants_registry_fetch(cmd: &Commands) -> bool {
 }
 
 /// Whether the command answers from this machine alone.
+///
+/// The disk report reads the settings and the files; the command search and
+/// the schema read the command tree the binary already holds.
 const fn reads_only_this_machine(cmd: &Commands) -> bool {
-    matches!(cmd, Commands::Model(ModelsCmd::Unused { .. }))
+    matches!(
+        cmd,
+        Commands::Model(ModelsCmd::Unused { .. })
+            | Commands::Find { .. }
+            | Commands::Schema { .. }
+    )
 }
 
 /// Whether the command may hold for the first registry fetch.
@@ -220,6 +235,8 @@ fn load_config_for_cmd(cmd: &Commands) -> AppResult<Config> {
             | Commands::Log { .. }
             | Commands::Widget { .. }
             | Commands::Completions(_)
+            | Commands::Find { .. }
+            | Commands::Schema { .. }
             | Commands::Config(ConfigCmd::List { .. } | ConfigCmd::Path | ConfigCmd::Get { .. })
             | Commands::Search(SearchCommand::Status(_))
             | Commands::Integrations(IntegrationsCmd::Status)

@@ -120,6 +120,9 @@ impl Failure {
             }
             | AppError::ModelNotInstalled {
                 ..
+            }
+            | AppError::CommandNotFound {
+                ..
             } => Self::NotFound,
             AppError::ServerNotRunning
             | AppError::PodmanError {

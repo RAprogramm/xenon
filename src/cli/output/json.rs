@@ -10,11 +10,13 @@
 //! keeps only the named keys of every item, and an unknown field is
 //! refused with the list of the valid ones.
 
+mod commands;
 mod machine;
 mod models;
 mod service;
 mod settings;
 
+pub use commands::find_document;
 pub use machine::{doctor_document, system_document};
 pub use models::{
     ModelDetail, model_detail_document, model_list_document, model_status_document,

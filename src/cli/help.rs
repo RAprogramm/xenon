@@ -34,11 +34,38 @@ const GROUPS: &[(&str, &[&str])] = &[
             "doctor", "system", "version", "update", "upgrade", "learn", "widget"
         ]
     ),
+    ("Discover", &["find", "schema"]),
     ("Agents", &["mcp", "voice", "dev"])
 ];
 
 /// The commands the root help lists outside every group.
 const UNGROUPED: &[&str] = &["help"];
+
+/// The group a root command sits under, when the help groups it.
+///
+/// The schema reads the table through this instead of holding a list of its
+/// own, so the two can never disagree about where a command sits.
+///
+/// # Arguments
+///
+/// * `name` — the name of the root command.
+#[must_use]
+pub fn group_of(name: &str) -> Option<&'static str> {
+    GROUPS
+        .iter()
+        .find(|&&(_, names)| names.contains(&name))
+        .map(|&(heading, _)| heading)
+}
+
+/// Every group the root help prints, in reading order.
+///
+/// # Returns
+///
+/// The headings, in the order the help lists them.
+#[must_use]
+pub fn groups() -> Vec<&'static str> {
+    GROUPS.iter().map(|&(heading, _)| heading).collect()
+}
 
 /// One command of the grouped list: its name and the line it prints.
 type Entry = (String, String);

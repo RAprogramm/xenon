@@ -222,6 +222,31 @@ pub enum Commands {
     #[command(subcommand)]
     Integrations(IntegrationsCmd),
 
+    /// Find the command a word means.
+    ///
+    /// The search reads the names, the aliases, and the purposes of every
+    /// command and answers with the path and the one line beside it. A
+    /// misspelling still answers, through the near miss the errors suggest.
+    /// `xenon search` is the web search service; this finds a command.
+    Find {
+        /// The word to look for: part of a name, an alias, or a purpose.
+        word: String,
+
+        /// Print one JSON document instead of the report.
+        #[command(flatten)]
+        json: JsonOut
+    },
+
+    /// Print the command tree as one JSON document.
+    ///
+    /// Every command and subcommand with its arguments, their types and their
+    /// defaults, its aliases, its group, and whether it deletes files or stops
+    /// something that runs. Name a command to get that one command alone.
+    Schema {
+        /// The command to describe, by path: `model list`.
+        command: Vec<String>
+    },
+
     /// Run the Claude Code prompt hook.
     #[command(hide = true)]
     Hook {
