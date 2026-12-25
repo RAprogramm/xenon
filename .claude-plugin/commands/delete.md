@@ -1,6 +1,6 @@
 ---
 category: Models
-description: Remove a model: delete the weights and clean up
+description: Remove a model: delete the model files and clean up
 argument-hint: <model> [confirm]
 order: 32
 ---

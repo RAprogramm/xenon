@@ -56,6 +56,7 @@ pub enum ModelsCmd {
     /// Install a model: download the model files and pull the version.
     Install {
         /// The model name from the list: a registry key or an added model.
+        #[arg(add = crate::completions::available_model_completer())]
         model: String,
 
         /// Skip the confirmation.

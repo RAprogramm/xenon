@@ -52,6 +52,8 @@ All notable changes are generated from the commit history by `xenon dev changelo
 
 
 ### Fixed
+- the completion suggests the models the machine holds now, with the task and the state beside the name
+- the nushell completion asks the binary on every TAB instead of printing the keys the code held
 - the model list names the stage it is on instead of a silent wait
 - the engine pull keeps one line on the screen instead of the podman layer stream
 - the upgrade prints one line per fact, and the folders it offers to sweep are named for what they hold

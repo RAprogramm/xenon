@@ -37,7 +37,7 @@ pub struct Ticker {
 impl Ticker {
     /// Put the line on the screen and keep it there until the guard drops.
     #[must_use]
-    pub fn start(message: &str) -> Ticker {
+    pub fn start(message: &str) -> Self {
         let screen = std::io::stderr().is_terminal();
         if !screen {
             eprintln!("{message}");
@@ -56,7 +56,7 @@ impl Ticker {
                 }
             })
         });
-        Ticker {
+        Self {
             screen,
             stop,
             worker

@@ -61,16 +61,16 @@ impl Task {
     #[must_use]
     pub const fn as_str(&self) -> &'static str {
         match self {
-            Task::Chat => "chat",
-            Task::Decide => "decision",
-            Task::Embed => "embedding",
-            Task::Rerank => "score",
-            Task::Moderate => "moderation",
-            Task::Guard => "guard",
-            Task::Image => "image",
-            Task::Transcribe => "transcribe",
-            Task::Speak => "speak",
-            Task::Generate => "generate"
+            Self::Chat => "chat",
+            Self::Decide => "decision",
+            Self::Embed => "embedding",
+            Self::Rerank => "score",
+            Self::Moderate => "moderation",
+            Self::Guard => "guard",
+            Self::Image => "image",
+            Self::Transcribe => "transcribe",
+            Self::Speak => "speak",
+            Self::Generate => "generate"
         }
     }
 }

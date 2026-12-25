@@ -27,6 +27,7 @@ clap = { version = "4", features = [
   "env",
   "wrap_help",
   "unstable-styles",
+  "unstable-ext",
 ] }
 comfy-table = "8"
 

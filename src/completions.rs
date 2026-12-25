@@ -9,6 +9,8 @@
 //! with the candidates that fit the command: the models that are installed for
 //! `model use`, the models that are missing for `model install`, and so on.
 
+mod nu;
+
 use std::{
     env::var,
     ffi::OsStr,
@@ -18,16 +20,16 @@ use std::{
 
 use clap_complete::{
     engine::{ArgValueCompleter, CompletionCandidate},
-    env::Shells,
-    generate
+    env::Shells
 };
-use clap_complete_nushell::Nushell;
+use xenon_models::catalog::Task;
 
 use crate::{
     cli::output::{hint, ok},
     config::{Config, source_path},
     error::{AppError, AppResult},
-    registry::model_state
+    model_catalog::info,
+    registry::{local::load, model_state}
 };
 
 /// The shells the completion script exists for, by name.
@@ -216,8 +218,7 @@ fn append_profile_line(path: &std::path::Path, marker: &str, lines: &str) -> App
 /// written.
 pub fn write_script<W: std::io::Write>(shell: &str, buf: &mut W) -> AppResult<()> {
     if shell == crate::cli::args::ShellKind::Nushell.as_str() {
-        let mut cmd = <crate::cli::args::Cli as clap::CommandFactory>::command();
-        generate(Nushell, &mut cmd, "xenon", buf);
+        buf.write_all(nu::script().as_bytes())?;
         return Ok(());
     }
     let shells = Shells::builtins();
@@ -260,6 +261,10 @@ pub fn available_model_completer() -> ArgValueCompleter {
 /// machine already holds, and "not complete" for the one that downloads: a
 /// partial model stays a candidate there, because installing it finishes
 /// the download instead of starting over.
+///
+/// Every candidate carries the line the shell shows beside it: the name of
+/// the model, the tasks it serves, and the state it is in — so a TAB answers
+/// what the model is, not only what it is called.
 fn model_candidates(current: &OsStr, installed: bool) -> Vec<CompletionCandidate> {
     let prefix = current.to_string_lossy();
     let config = loaded_config();
@@ -271,20 +276,19 @@ fn model_candidates(current: &OsStr, installed: bool) -> Vec<CompletionCandidate
             state != crate::registry::ModelState::Complete
         }
     });
-    let added = crate::registry::local::load()
+    let added = load()
         .unwrap_or_default()
         .into_iter()
         .filter(|entry| entry.is_downloaded(&config) == installed);
     stock
         .map(|key| {
             let state = if installed { "installed" } else { "available" };
-            CompletionCandidate::new(key.as_str())
-                .help(Some(format!("{} · {state}", key.label()).into()))
+            let tasks = info(key.as_str()).map_or(&[] as &[Task], |entry| entry.tasks);
+            candidate(key.label().to_string().as_str(), tasks, state)
         })
         .chain(added.map(|entry| {
             let state = if installed { "installed" } else { "available" };
-            CompletionCandidate::new(entry.model.key.as_str())
-                .help(Some(format!("{} · {state}", entry.model.label).into()))
+            candidate(entry.model.label.as_str(), &[entry.task], state)
         }))
         .filter(|candidate| {
             candidate
@@ -293,6 +297,21 @@ fn model_candidates(current: &OsStr, installed: bool) -> Vec<CompletionCandidate
                 .starts_with(prefix.as_ref())
         })
         .collect()
+}
+
+/// The completion candidate of one model, with the line the shell shows.
+fn candidate(name: &str, tasks: &[Task], state: &str) -> CompletionCandidate {
+    let served = tasks
+        .iter()
+        .map(Task::as_str)
+        .collect::<Vec<_>>()
+        .join(" · ");
+    let help = if served.is_empty() {
+        format!("{name} · {state}")
+    } else {
+        format!("{name} · {served} · {state}")
+    };
+    CompletionCandidate::new(name).help(Some(help.into()))
 }
 
 /// The configuration the candidates read the model folders from.
@@ -332,6 +351,23 @@ mod tests {
                 .map_or_else(String::new, std::string::ToString::to_string);
             assert!(help.contains("installed"));
         }
+    }
+
+    #[test]
+    fn the_candidate_line_names_the_model_the_tasks_and_the_state() {
+        let chat = candidate("Qwen4-35B-A3B", &[Task::Chat, Task::Image], "installed");
+        assert_eq!(chat.get_value(), "Qwen4-35B-A3B");
+        assert_eq!(
+            chat.get_help()
+                .map_or_else(String::new, ToString::to_string),
+            "Qwen4-35B-A3B · chat · image · installed"
+        );
+        let bare = candidate("flint", &[], "available");
+        assert_eq!(
+            bare.get_help()
+                .map_or_else(String::new, ToString::to_string),
+            "flint · available"
+        );
     }
 
     #[test]

@@ -112,7 +112,23 @@ pub fn run() -> AppResult<()> {
         dest.display()
     ));
     install_widget();
+    install_completions();
     Ok(())
+}
+
+/// Write the completion the shell of this install reads.
+///
+/// The completion is what the shell offers on TAB: the models by name, each
+/// with the task it serves and the state it is in. A shell xenon cannot name
+/// skips the step, the way the widget step does — the install never fails
+/// over a completion.
+fn install_completions() {
+    let Some(kind) = crate::cli::args::ShellKind::detect() else {
+        return;
+    };
+    if let Err(error) = crate::completions::install(kind) {
+        warn(&format!("The completion was not installed: {error}"));
+    }
 }
 
 /// The folder the Mandara development widgets are deployed into.

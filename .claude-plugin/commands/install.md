@@ -1,6 +1,6 @@
 ---
 category: Models
-description: Install a model: download the weights and pull the image
+description: Install a model: download the model files and pull the version
 argument-hint: <model>
 order: 22
 ---
