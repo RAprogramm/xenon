@@ -136,6 +136,7 @@ All notable changes are generated from the commit history by `xenon dev changelo
 
 
 ### Fixed
+- the help names what a command costs instead of claiming it cannot be undone
 - the model list names the stage it is on instead of a silent wait
 - the engine pull keeps one line on the screen instead of the podman stream
 - the upgrade says one fact per line and names the unread folders for what they hold
@@ -185,6 +186,10 @@ All notable changes are generated from the commit history by `xenon dev changelo
 
 This reverts commit 5bb74697fce2ad6a0372268922db9dffc5921d98.
 - apply the nightly rustfmt formatting to the voice module
+
+
+### Tests
+- the facts tests import what they call
 
 ## 1.6.0 - 2026-12-21
 
