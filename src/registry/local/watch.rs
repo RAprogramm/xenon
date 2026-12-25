@@ -72,7 +72,7 @@ pub async fn discover(config: &Config) -> AppResult<usize> {
     for author in watched(config) {
         let source = parse_source(&author)?;
         for model in scan(&source).await? {
-            let held = stock.iter().any(|repo| *repo == model.model.hf_repo)
+            let held = stock.contains(&model.model.hf_repo)
                 || catalog
                     .iter()
                     .any(|entry| entry.model.hf_repo == model.model.hf_repo);
