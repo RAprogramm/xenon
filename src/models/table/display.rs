@@ -293,7 +293,13 @@ fn local_model_displays(config: &Config) -> Vec<ModelDisplay> {
                 remote_url:  format!("https://huggingface.co/{}", entry.model.hf_repo),
                 image:       None,
                 context:     entry.model.context,
-                description: format!("added from {}", entry.publisher()),
+                description: format!(
+                    "task={} · {}",
+                    entry.task.as_str(),
+                    quant_tag_for_checkpoint(
+                        entry.model.checkpoint.as_deref().unwrap_or_default()
+                    )
+                ),
                 npu_info:    None
             }
         })
@@ -317,17 +323,22 @@ pub fn collect_model_displays(config: &Config) -> AppResult<Vec<ModelDisplay>> {
     Ok(displays)
 }
 
+/// The quantisation recipe a checkpoint names for itself.
+///
+/// A halogen checkpoint carries the recipe in the last dash-separated word of
+/// its own file name — `ht4`, `ht43`, `v2`, `ht5` — so the tag is read from
+/// the name instead of a list of the recipes known today. A name that carries
+/// no recipe gets `quant`.
+///
+/// # Arguments
+///
+/// * `checkpoint` — the checkpoint file name, a path or a bare name.
 fn quant_tag_for_checkpoint(checkpoint: &str) -> String {
-    if checkpoint.contains("v2") {
-        "v2".to_string()
-    } else if checkpoint.contains("ht43") {
-        "ht43".to_string()
-    } else if checkpoint.contains("w4b") {
-        "w4b".to_string()
-    } else if checkpoint.contains("ht4") {
-        "ht4".to_string()
-    } else {
-        "quant".to_string()
+    let name = checkpoint.rsplit('/').next().unwrap_or(checkpoint);
+    let stem = name.split('.').next().unwrap_or(name);
+    match stem.rsplit_once('-') {
+        Some((_, word)) if word.len() > 1 => word.to_string(),
+        _ => "quant".to_string()
     }
 }
 
@@ -368,5 +379,11 @@ mod tests {
             "ht43"
         );
         assert_eq!(quant_tag_for_checkpoint("qwen38-27b-ht4.hgn"), "ht4");
+        assert_eq!(quant_tag_for_checkpoint("qwen4-35b-a3b-ht5.hgn"), "ht5");
+        assert_eq!(
+            quant_tag_for_checkpoint("models/halogen/qwen4-35b-a3b-ht5.hgn"),
+            "ht5"
+        );
+        assert_eq!(quant_tag_for_checkpoint("plain.hgn"), "quant");
     }
 }
