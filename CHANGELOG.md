@@ -52,6 +52,7 @@ All notable changes are generated from the commit history by `xenon dev changelo
 
 
 ### Fixed
+- the model list names the stage it is on instead of a silent wait
 - the engine pull keeps one line on the screen instead of the podman layer stream
 - the upgrade prints one line per fact, and the folders it offers to sweep are named for what they hold
 - the added model row names the task and the quant recipe, not the account that re-uploaded it

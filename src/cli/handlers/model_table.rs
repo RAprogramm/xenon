@@ -10,7 +10,10 @@ use std::{
 use comfy_table::{Cell, Color};
 
 use crate::{
-    cli::output::{ColorScheme, header_cells, hint, styled_table, warn},
+    cli::{
+        output::{ColorScheme, header_cells, hint, styled_table, warn},
+        spinner::Spinner
+    },
     config::Config,
     error::{AppError, AppResult},
     models::table::{
@@ -44,20 +47,12 @@ pub async fn print_models_table(
     if filter == crate::cli::args::ModelFilter::Remote {
         return print_remote_catalog().await;
     }
-    if !names_only {
-        let _spin = crate::cli::spinner::Spinner::start("Collecting the model facts...");
-        refresh_registry().await;
-    }
-    let displays = collect_model_displays(config)?;
-    let filtered: Vec<_> = displays
-        .into_iter()
-        .filter(|m| matches_filter(m, &filter))
-        .collect();
-    if filtered.is_empty() {
+    let displays = gathered_rows(config, filter, names_only).await?;
+    if displays.is_empty() {
         let _ = stderr().lock().write_all(b"No model matches the filter.\n");
         return Ok(());
     }
-    let mut sorted = filtered;
+    let mut sorted = displays;
     sort_models(&mut sorted, sort_by, reverse);
     if names_only {
         let mut out = BufWriter::new(stdout().lock());
@@ -79,6 +74,36 @@ pub async fn print_models_table(
         "Next: install a model — `xenon model install <model>`, the report — `xenon model status`"
     );
     Ok(())
+}
+
+/// Read the rows the table prints, naming the work as it moves.
+///
+/// The registry is read first and the folders on the disk are measured next.
+/// The line turns from one to the other, so a machine that is busy says what
+/// it is doing instead of going quiet until the table is whole. `--names-only`
+/// skips the registry: the names carry no fact the registry answers.
+///
+/// # Errors
+///
+/// Returns an error when the running model cannot be determined or the NPU
+/// manifest cannot be read.
+async fn gathered_rows(
+    config: &Config,
+    filter: crate::cli::args::ModelFilter,
+    names_only: bool
+) -> AppResult<Vec<ModelDisplay>> {
+    if names_only {
+        return collect_model_displays(config);
+    }
+    let spinner = Spinner::start("Reading the upstream catalog...");
+    refresh_registry().await;
+    spinner.stage("Measuring the model folders...");
+    let displays = collect_model_displays(config)?
+        .into_iter()
+        .filter(|m| matches_filter(m, &filter))
+        .collect();
+    drop(spinner);
+    Ok(displays)
 }
 
 /// Refresh the upstream registry the table reads.
