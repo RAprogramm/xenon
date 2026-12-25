@@ -5,6 +5,7 @@ All notable changes are generated from the commit history by `xenon dev changelo
 ## Unreleased
 
 ### Added
+- the command tree answers as a schema and a search
 - every failure exits with the code of its class
 - a failure names the model or the setting it meant
 - the data commands answer with --json
