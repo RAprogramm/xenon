@@ -7,3 +7,9 @@
 - If in doubt about what the user wants or how to word things, ask the user instead of guessing
 
 - For any text the user sees in the terminal (messages, prompts, errors), follow [MESSAGE_STYLE.md](MESSAGE_STYLE.md)
+
+- No hardcoded facts about a model in the source. A model's architecture, parameter count, quantization, context length, and modalities come from the artifacts that state them: `conversion-manifest.json`, `config.json`, and `tokenizer/generation_config.json` in the weights folder, and the running server's `/v1/models` for the figures it is serving. A curated table in the code, a number scraped out of a prose card, and a constant per model are all wrong, because they disagree with the engine and go stale the moment an author ships a new quantization.
+
+- Every engine parameter carries its own description in the code, and the code never conflates two of them. `HALOGEN_CTX` bounds one request; `HALOGEN_KV_POOL_POSITIONS` is how many attention positions stay resident across all conversations and is the memory knob; `HALOGEN_KV_SLOTS` is how many conversations generate at once. Each gets its own doc comment stating what it bounds, and a value is read from the model the server runs, never assumed from another parameter or from a constant.
+
+- The version rises on every commit, by semver, inside `0.*.*` until this is production. `xenon dev release` owns the bump and `xenon dev hooks` links the hooks that run it, so the version history never waits for anyone to remember. Do not hand-edit `Cargo.toml` versions.
