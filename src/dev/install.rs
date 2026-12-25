@@ -13,6 +13,7 @@ use std::{
 
 use crate::{
     cli::output::{ok, warn},
+    completions::install,
     dev::{repo_root, run_command},
     error::{AppError, AppResult}
 };
@@ -126,7 +127,7 @@ fn install_completions() {
     let Some(kind) = crate::cli::args::ShellKind::detect() else {
         return;
     };
-    if let Err(error) = crate::completions::install(kind) {
+    if let Err(error) = install(kind) {
         warn(&format!("The completion was not installed: {error}"));
     }
 }

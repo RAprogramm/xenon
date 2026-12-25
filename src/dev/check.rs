@@ -65,11 +65,12 @@ const SLOW: &[(&str, &[&str])] = &[
     ("benchmarks", &["bench", "--no-fail-fast"])
 ];
 
-/// The non-cargo checks the full run adds.
-const TOOLS: &[(&str, &[&str])] = &[
-    ("licensing", &["reuse", "lint"]),
-    ("workflow", &["actionlint"]),
-    ("yaml", &["yamllint", ".github"])
+/// The non-cargo checks the full run adds: the name, the program, and its
+/// arguments.
+const TOOLS: &[(&str, &str, &[&str])] = &[
+    ("licensing", "reuse", &["lint"]),
+    ("workflow", "actionlint", &[]),
+    ("yaml", "yamllint", &[".github"])
 ];
 
 /// One check result.
@@ -124,10 +125,10 @@ pub fn run(options: CheckOptions) -> AppResult<CheckReport> {
                 detail: None
             });
         }
-        for (name, arguments) in TOOLS {
+        for (name, program, arguments) in TOOLS {
             results.push(CheckResult {
                 name:   (*name).to_string(),
-                passed: run_command(name, arguments)?,
+                passed: run_command(program, arguments)?,
                 detail: None
             });
         }

@@ -25,9 +25,13 @@ pub async fn container_status(name: &str) -> AppResult<String> {
     .map(|status| status.trim().to_string())
 }
 
+/// # Notes
+///
+/// - The probe spawns podman and python and waits on them; the runtime must not
+///   block on that, so the whole check runs on a blocking thread.
+/// - A panic never returns under `panic = "abort"`; the fallback keeps the
+///   probe total without pretending to know a state it did not read.
 pub async fn search_status(search_port: u16) -> SearchStatus {
-    // The probe spawns podman and python and waits on them; the runtime must
-    // not block on that, so the whole check runs on a blocking thread.
     tokio::task::spawn_blocking(move || {
         if !container_running(SEARCH_CONTAINER) {
             return if container_exists(SEARCH_CONTAINER) {
@@ -42,8 +46,6 @@ pub async fn search_status(search_port: u16) -> SearchStatus {
             SearchStatus::Unreachable
         }
     })
-    // A panic never returns under `panic = "abort"`; the fallback keeps the
-    // probe total without pretending to know a state it did not read.
     .await
     .unwrap_or(SearchStatus::Unreachable)
 }

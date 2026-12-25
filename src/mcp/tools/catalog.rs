@@ -12,7 +12,8 @@ use xenon_models::catalog::{MODELS, Task};
 
 use crate::{
     config::Config,
-    mcp::{RouteRequest, client::LocalServer, tool_error}
+    mcp::{RouteRequest, client::LocalServer, tool_error},
+    registry::{dir_size_human, local::load}
 };
 
 /// The models of this machine, by task, with the tool that serves each.
@@ -44,10 +45,10 @@ pub(super) fn models(local: &LocalServer, config: &Config) -> String {
             what = entry.description
         ));
     }
-    for entry in crate::registry::local::load().unwrap_or_default() {
+    for entry in load().unwrap_or_default() {
         let dir = entry.dir(config);
         let size = if entry.is_downloaded(config) {
-            crate::registry::dir_size_human(&dir)
+            dir_size_human(&dir)
         } else {
             format!(
                 "~{} GiB",

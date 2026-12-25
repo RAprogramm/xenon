@@ -41,10 +41,10 @@ fn library_code_does_not_print_directly() {
         for (line_no, line) in code.lines().enumerate() {
             if line.contains("println!") || line.contains("eprintln!") || line.contains("print!") {
                 hits.push(format!(
-                    "{}:{}: {}",
-                    rel.display(),
-                    line_no + 1,
-                    line.trim()
+                    "{file}:{line}: {text}",
+                    file = rel.display(),
+                    line = line_no + 1,
+                    text = line.trim()
                 ));
             }
         }

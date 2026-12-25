@@ -21,7 +21,12 @@
 //! dies: the binary aborts on a panic, so the buffered writer never gets the
 //! chance to flush, and `strip = true` leaves nothing else behind.
 
-use std::io::Write;
+use std::{
+    env::{args, var_os},
+    fs::create_dir_all,
+    io::{Write, sink, stderr},
+    panic::set_hook
+};
 
 use tracing_appender::{
     non_blocking,
@@ -42,17 +47,20 @@ const JOURNAL_FILES_KEPT: usize = 14;
 /// today's journal file: the panic message, its location, and the command
 /// that was running.
 pub fn install_panic_hook() {
-    std::panic::set_hook(Box::new(|info| {
+    set_hook(Box::new(|info| {
         let location = info.location().map_or_else(String::new, |loc| {
-            format!("{}:{}:{}", loc.file(), loc.line(), loc.column())
+            format!(
+                "{file}:{line}:{column}",
+                file = loc.file(),
+                line = loc.line(),
+                column = loc.column()
+            )
         });
         let payload = info.payload_as_str().map_or_else(
             || "panic without a payload".to_string(),
             ToString::to_string
         );
-        let command = std::env::args()
-            .nth(1)
-            .unwrap_or_else(|| "unknown".to_string());
+        let command = args().nth(1).unwrap_or_else(|| "unknown".to_string());
         let now = jiff::ZonedDateTime::now();
         let line = journal_line(&now, &command, &location, &payload);
         let path = log_dir().join(format!("xenon.jsonl.{}", now.strftime("%Y-%m-%d")));
@@ -74,11 +82,11 @@ fn journal_line(
     payload: &str
 ) -> String {
     format!(
-        "{{\"timestamp\":\"{}\",\"level\":\"ERROR\",\"message\":\"panic\",\"command\":{},\"location\":{},\"error\":{}}}",
-        now.strftime("%Y-%m-%dT%H:%M:%S%.6fZ"),
-        serde_json::to_string(command).unwrap_or_default(),
-        serde_json::to_string(location).unwrap_or_default(),
-        serde_json::to_string(payload).unwrap_or_default()
+        "{{\"timestamp\":\"{timestamp}\",\"level\":\"ERROR\",\"message\":\"panic\",\"command\":{command},\"location\":{location},\"error\":{error}}}",
+        timestamp = now.strftime("%Y-%m-%dT%H:%M:%S%.6fZ"),
+        command = serde_json::to_string(command).unwrap_or_default(),
+        location = serde_json::to_string(location).unwrap_or_default(),
+        error = serde_json::to_string(payload).unwrap_or_default()
     )
 }
 
@@ -95,13 +103,13 @@ fn journal_line(
 /// [`main`]: crate
 pub fn init() -> WorkerGuard {
     let dir = log_dir();
-    let _ = std::fs::create_dir_all(&dir);
+    let _ = create_dir_all(&dir);
     let writer = Builder::new()
         .rotation(Rotation::DAILY)
         .filename_prefix("xenon.jsonl")
         .max_log_files(JOURNAL_FILES_KEPT)
         .build(&dir);
-    let (journal, guard) = writer.map_or_else(|_| non_blocking(std::io::sink()), non_blocking);
+    let (journal, guard) = writer.map_or_else(|_| non_blocking(sink()), non_blocking);
     let filter =
         EnvFilter::try_from_default_env().unwrap_or_else(|_| EnvFilter::new("xenon=info"));
     let registry = tracing_subscriber::registry().with(
@@ -112,13 +120,9 @@ pub fn init() -> WorkerGuard {
             .with_writer(journal)
             .with_filter(filter.clone())
     );
-    if std::env::var_os("XENON_LOG").is_some() || std::env::var_os("RUST_LOG").is_some() {
+    if var_os("XENON_LOG").is_some() || var_os("RUST_LOG").is_some() {
         registry
-            .with(
-                fmt::layer()
-                    .with_writer(std::io::stderr)
-                    .with_filter(filter)
-            )
+            .with(fmt::layer().with_writer(stderr).with_filter(filter))
             .init();
     } else {
         registry.init();

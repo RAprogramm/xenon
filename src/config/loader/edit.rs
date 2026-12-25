@@ -146,6 +146,7 @@ mod tests {
     use tempfile::NamedTempFile;
 
     use super::{super::read::load_config, *};
+    use crate::config::loader::parse::{LinePolicy, parse_config_env};
 
     /// A config file with the bind host seeded, in a folder of its own.
     fn seeded_file() -> (tempfile::TempDir, NamedTempFile) {
@@ -295,8 +296,6 @@ mod tests {
     #[test]
     fn test_rewrite_preserves_crlf_and_collapses_duplicates() {
         use std::fs::{read_to_string as read, write};
-
-        use crate::config::loader::parse::{LinePolicy, parse_config_env};
         let (_dir, file) = seeded_file();
         write(
             file.path(),

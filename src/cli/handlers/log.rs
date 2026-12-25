@@ -85,11 +85,11 @@ async fn follow_live(pretty: bool, colors: &crate::cli::output::ColorScheme) -> 
         .stderr(std::process::Stdio::piped())
         .spawn()
         .map_err(AppError::from)?;
-    let Some(stdout) = child.stdout.take() else {
+    let Some(stream) = child.stdout.take() else {
         return Ok(());
     };
     let stderr = child.stderr.take();
-    let mut reader = BufReader::new(stdout);
+    let mut reader = BufReader::new(stream);
     let mut line = String::new();
     let mut stopped_by_user = false;
     loop {
@@ -120,7 +120,7 @@ async fn follow_live(pretty: bool, colors: &crate::cli::output::ColorScheme) -> 
         ));
     }
     {
-        let mut out = std::io::stdout().lock();
+        let mut out = stdout().lock();
         let _ = out.write_all("Log — stopped following.\n".as_bytes());
     }
     Ok(())

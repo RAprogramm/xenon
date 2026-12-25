@@ -15,12 +15,18 @@ jobs:
   checks:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      # v4.2.2
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           persist-credentials: false
           # The changelog gate rebuilds CHANGELOG.md from the whole history,
           # so the checkout must carry all of it, tags included.
           fetch-depth: 0
+
+      # The voice feature ships by default, and its ALSA bindings need the
+      # system headers the runner image does not carry.
+      - name: Install the ALSA headers
+        run: sudo apt-get update && sudo apt-get install -y libasound2-dev
 
       # The binary runs the checks itself, so it must be built first and not
       # started through `cargo run`, which would hold the build lock.
@@ -29,7 +35,8 @@ jobs:
 
       # The dependency policy gate needs its tool on the runner; the rest
       # of the checks ship inside the binary built above.
-      - uses: taiki-e/install-action@4fead11d320dd82fe0017341561c0da863a5896b # v2.91.7
+      # v2.91.7
+      - uses: taiki-e/install-action@4fead11d320dd82fe0017341561c0da863a5896b
         with:
           tool: cargo-deny
 
@@ -54,10 +61,16 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      # v4.2.2
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           persist-credentials: true
           fetch-depth: 0
+
+      # The voice feature ships by default, and its ALSA bindings need the
+      # system headers the runner image does not carry.
+      - name: Install the ALSA headers
+        run: sudo apt-get update && sudo apt-get install -y libasound2-dev
 
       - name: Build the binary
         run: cargo build --release

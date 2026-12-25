@@ -10,7 +10,8 @@ use rmcp::model::{CallToolResult, ContentBlock};
 
 use crate::{
     knowledge,
-    mcp::{DocsRequest, EventsRequest, LogsRequest, events_tool, logs_tool}
+    mcp::{DocsRequest, EventsRequest, LogsRequest, events_tool, logs_tool},
+    server::log_dir
 };
 
 /// Read the newest lines of the CLI journal: what `xenon` did, in order.
@@ -42,7 +43,7 @@ pub(super) fn events(request: &EventsRequest) -> CallToolResult {
 /// Describe this machine: the versions in play, where things live, and what
 /// the journal keeps.
 pub(super) fn about() -> CallToolResult {
-    let dir = crate::server::log_dir();
+    let dir = log_dir();
     let body = format!(
         concat!(
             "Xenon {version}\n",

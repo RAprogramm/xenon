@@ -14,9 +14,11 @@ use crate::{
     integrations::opencode::sync_opencode_config,
     models::commands::dry_run::describe_remove,
     registry::{
+        dir_size_human,
         local::{load, save},
         model_dir, model_size_human,
-        models::ModelKey
+        models::ModelKey,
+        running_added_model
     },
     server::container_running
 };
@@ -37,7 +39,7 @@ pub async fn remove_local_model(
     yes: bool,
     dry_run: bool
 ) -> AppResult<()> {
-    if crate::registry::running_added_model().is_some_and(|(key, _, _)| key == entry.model.key) {
+    if running_added_model().is_some_and(|(key, _, _)| key == entry.model.key) {
         return Err(AppError::Generic {
             message: format!(
                 "{} runs. Stop it first with `xenon stop`.",
@@ -47,7 +49,7 @@ pub async fn remove_local_model(
     }
     let dir = entry.dir(config);
     let size = if dir.exists() {
-        crate::registry::dir_size_human(&dir)
+        dir_size_human(&dir)
     } else {
         "—".to_string()
     };

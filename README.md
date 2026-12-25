@@ -125,7 +125,7 @@ The upstream [claudejaune/Qwen3.8-Halogen-Flash-Strix-Halo](https://github.com/c
 | **Desktop widget** | `xenon widget` writes the server status and the log as plain files a desktop widget reads: the log holds the whole startup block and the recent events; the bar shows the speed of the window that just ran; the widget shows the current speed and the lifetime average for both decode and prefill; `xenon widget --timer` keeps them fresh every 10 seconds |
 | **Machine report** | `xenon system` reads the hardware and the kernel at the moment of the call and checks them against what Halogen Flash needs; the same report opens `xenon status` and `xenon init`, and the start checks it before the server comes up |
 | **Quant migrations** | guided v2 / ht43 / legacy w4b handling in `xenon init` and `xenon upgrade --models` |
-| **Repo hygiene** | one `xenon dev check` (formatting, clippy, quality gate, nextest, docs, release build; `--full` adds the dependency policy (`cargo deny`), coverage report, benchmarks, licensing, CI lint), `pre-commit` + `pre-push` hooks linked to the binary, CI, changelog generated from history |
+| **Repo hygiene** | one `xenon dev check` (formatting, clippy, quality gate, nextest, docs, release build; `--full` adds the dependency policy (`cargo deny`), coverage report, benchmarks, licensing, CI lint), the `pre-commit` hook runs the full set and raises the version, CI, changelog generated from history |
 
 ---
 
@@ -161,12 +161,13 @@ The upstream [claudejaune/Qwen3.8-Halogen-Flash-Strix-Halo](https://github.com/c
 
 The git hooks live outside the repository: `xenon dev hooks install` links
 `pre-commit` and `pre-push` in the hooks folder git reads to this binary, and
-the binary runs the gate it was called for. The repository holds Rust only —
-no script, no interpreter.
+the binary runs the gate it was called for. The `pre-commit` gate raises the
+version and runs every check `xenon dev check --full` holds — the same set CI
+runs. The repository holds Rust only — no script, no interpreter.
 
 The generated files are rebuilt by `xenon dev ci` after a push to the main
 branch: the plugin version when the payload the marketplace serves changed,
-and the changelog from the history.
+and the changelog section of the current release from the history.
 
 ---
 

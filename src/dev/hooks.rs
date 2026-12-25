@@ -5,20 +5,26 @@
 //! The git hooks, served by this binary.
 //!
 //! A hook is a link to the binary that carries the hook's name. Git runs the
-//! link, the binary sees the name in its arguments, and the gate runs. Nothing
-//! in the repository is a script, and the gate that runs is the same one CI
-//! runs.
+//! link, the binary sees the name in its arguments, and the gate runs. The
+//! pre-commit gate raises the version, stages the generated files, and runs
+//! every check CI runs, so the version rises on every commit. Nothing in the
+//! repository is a script, and the gate that runs is the same one CI runs.
 
 use std::{
     env::{args_os, current_exe},
-    fs::{create_dir_all, read_link, remove_file},
+    fs::{create_dir_all, read_dir, read_link, remove_file},
     os::unix::fs::symlink,
     path::{Path, PathBuf}
 };
 
 use crate::{
     cli::output::{info, ok, warn},
-    dev::{check::run as check_run, git_output, repo_root},
+    dev::{
+        check::run as check_run,
+        git, git_output,
+        release::{Bump, run as release_run},
+        repo_root
+    },
     error::{AppError, AppResult}
 };
 
@@ -82,6 +88,29 @@ fn points_at_binary(path: &Path) -> bool {
     target == current || target.file_name() == current.file_name()
 }
 
+/// Drop the retired hooks path setting, so git reads the hooks from
+/// `.git/hooks`.
+///
+/// The old shell layout pointed git at `.githooks`. A checkout that still
+/// carries that setting never reaches the links in `.git/hooks`, so the gate
+/// would never run. Installing clears it.
+///
+/// # Errors
+///
+/// Returns an error when the setting cannot be read or unset.
+fn clear_retired_hooks_path() -> AppResult<()> {
+    let (_, configured) = git_output(&["config", "--get", "core.hooksPath"])?;
+    if configured.trim() == RETIRED_HOOKS_PATH {
+        if !git(&["config", "--unset", "core.hooksPath"])? {
+            return Err(AppError::Generic {
+                message: "the retired hooks path setting could not be cleared".to_string()
+            });
+        }
+        ok("Cleared the retired hooks path setting. Git reads the hooks from .git/hooks.");
+    }
+    Ok(())
+}
+
 /// Install the hooks as links to this binary.
 ///
 /// # Returns
@@ -97,6 +126,7 @@ pub fn install() -> AppResult<bool> {
         info("This is not a git repository, so there are no hooks to install.");
         return Ok(false);
     }
+    clear_retired_hooks_path()?;
     let directory = hooks_dir()?;
     create_dir_all(&directory)?;
     let target = binary()?;
@@ -206,9 +236,12 @@ pub fn status() -> AppResult<HookReport> {
 pub fn run(hook: &str) -> AppResult<bool> {
     match hook {
         "pre-commit" => {
+            release_run(&Bump::Patch, true)?;
+            stage_release_files()?;
             let report = check_run(crate::dev::check::CheckOptions {
-                full: false
+                full: true
             })?;
+            stage_release_files()?;
             if !report.passed() {
                 return Err(AppError::Generic {
                     message: "the checks failed — the commit was not made".to_string()
@@ -224,4 +257,43 @@ pub fn run(hook: &str) -> AppResult<bool> {
             message: format!("unknown hook: {other}")
         })
     }
+}
+
+/// Stage the files the release step writes.
+///
+/// The version bump touches the generated files: the plugin manifest, the
+/// crate manifests, the README, the changelog, and the lock file the checks
+/// refresh. Staging them puts the new version inside the commit, so the
+/// version rises on every commit without anyone remembering it.
+fn stage_release_files() -> AppResult<()> {
+    let root = repo_root();
+    let mut paths: Vec<String> = vec![
+        ".claude-plugin/plugin.json".to_string(),
+        "Cargo.toml".to_string(),
+        "Cargo.lock".to_string(),
+        "README.md".to_string(),
+        "CHANGELOG.md".to_string(),
+    ];
+    if let Ok(crates) = read_dir(root.join("crates")) {
+        for entry in crates.flatten() {
+            if entry.path().join("Cargo.toml").is_file() {
+                paths.push(format!(
+                    "crates/{}/Cargo.toml",
+                    entry.file_name().to_string_lossy()
+                ));
+            }
+        }
+    }
+    if root.join("mandara/Cargo.toml").is_file() {
+        paths.push("mandara/Cargo.toml".to_string());
+    }
+    paths.retain(|path| root.join(path).exists());
+    let mut add: Vec<&str> = vec!["add", "--"];
+    add.extend(paths.iter().map(String::as_str));
+    if !git(&add)? {
+        return Err(AppError::Generic {
+            message: "the release files could not be staged".to_string()
+        });
+    }
+    Ok(())
 }

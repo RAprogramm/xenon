@@ -12,7 +12,7 @@
 //! printed once and never rewritten.
 
 use std::{
-    io::{IsTerminal, Write},
+    io::{IsTerminal, Write, stderr},
     sync::{
         Arc,
         atomic::{AtomicBool, Ordering}
@@ -38,7 +38,7 @@ impl Ticker {
     /// Put the line on the screen and keep it there until the guard drops.
     #[must_use]
     pub fn start(message: &str) -> Self {
-        let screen = std::io::stderr().is_terminal();
+        let screen = stderr().is_terminal();
         if !screen {
             eprintln!("{message}");
         }
@@ -49,7 +49,7 @@ impl Ticker {
             thread::spawn(move || {
                 let started = Instant::now();
                 while !stop.load(Ordering::Relaxed) {
-                    let mut screen = std::io::stderr();
+                    let mut screen = stderr();
                     let _ = screen.write_all(line(&message, started.elapsed()).as_bytes());
                     let _ = screen.flush();
                     thread::sleep(TICK);
@@ -71,8 +71,8 @@ impl Drop for Ticker {
             let _ = worker.join();
         }
         if self.screen {
-            let _ = std::io::stderr().write_all(b"\r\x1b[2K");
-            let _ = std::io::stderr().flush();
+            let _ = stderr().write_all(b"\r\x1b[2K");
+            let _ = stderr().flush();
         }
     }
 }

@@ -12,6 +12,7 @@ use super::{
     info::{DiskInfo, KernelInfo, MachineInfo, RuntimeInfo},
     memory
 };
+use crate::podman::podman_output;
 
 /// The disk the weights live on.
 ///
@@ -90,7 +91,7 @@ pub fn kernel() -> KernelInfo {
 /// The runtime, when the machine has one.
 #[must_use]
 pub fn runtime() -> Option<RuntimeInfo> {
-    let output = crate::podman::podman_output(&["--version"]).ok()?;
+    let output = podman_output(&["--version"]).ok()?;
     if !output.status.success() {
         return None;
     }

@@ -4,18 +4,19 @@
 
 //! The changelog, rebuilt from the committed history with git-cliff.
 //!
-//! The file is built whole from the conventional-commit history, so it never
-//! drifts and nothing is maintained by hand.
+//! The file carries the section of the release the manifests name, rebuilt
+//! from the commits since the last tag. It stays the size of one release and
+//! nothing is maintained by hand.
 
 use std::fs::read_to_string;
 
 use crate::{
     cli::output::ok,
-    dev::{git, git_cliff::program, git_output, repo_root},
+    dev::{git, git_cliff::program, git_output, release::current_version, repo_root},
     error::AppResult
 };
 
-/// Rebuild CHANGELOG.md from the committed history.
+/// Rebuild CHANGELOG.md for the release the manifests name.
 ///
 /// # Returns
 ///
@@ -23,9 +24,10 @@ use crate::{
 ///
 /// # Errors
 ///
-/// Returns an error when the operation fails.
+/// Returns an error when the version cannot be read or git-cliff fails.
 pub fn run() -> AppResult<bool> {
-    run_tagged(None)
+    let current = current_version()?;
+    run_tagged(Some(&format!("v{current}")))
 }
 
 /// Rebuild CHANGELOG.md and mark the unreleased section with `tag`.
