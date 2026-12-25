@@ -5,6 +5,7 @@ All notable changes are generated from the commit history by `xenon dev changelo
 ## Unreleased
 
 ### Added
+- the watched accounts bring their new models into the catalog
 - the route tool — code mode over the fleet API
 - serve an added model with `model use`
 - install added models by name

@@ -25,8 +25,10 @@ use crate::{
 };
 
 mod scan;
+mod watch;
 
 pub use scan::scan;
+pub use watch::{DEFAULT_AUTHORS, discover, watched};
 
 /// The file the added models live in.
 const LOCAL_FILE_NAME: &str = "models.toml";
