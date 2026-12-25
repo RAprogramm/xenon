@@ -23,7 +23,7 @@ use crate::{
     config::Config,
     error::{AppError, AppResult},
     registry::{
-        MAIN_CONTAINER, model_dir,
+        MAIN_CONTAINER, held_context, model_dir,
         models::ModelKey,
         npu::{npu_device_for_container, npu_models},
         upstream::current
@@ -210,6 +210,9 @@ impl ContainerSpec {
                 path: model_dir.display().to_string()
             });
         }
+        let ctx = config
+            .halogen_ctx
+            .or_else(|| held_context(&registry, config));
         let image = match var(registry.key.env_image_override())
             .ok()
             .or(registry.image)
@@ -218,7 +221,6 @@ impl ContainerSpec {
             None => config.configured_image()?
         };
         let mut env = Vec::new();
-        let ctx = config.halogen_ctx.or(registry.context);
         if let Some(ctx) = ctx {
             env.push(("HALOGEN_CTX".to_string(), ctx.to_string()));
         }

@@ -143,7 +143,22 @@ fn after_marker(text: &str, marker: &str) -> Option<String> {
     }
 }
 
+/// The mark that precedes a length on a card.
+const CONTEXT_MARK: &str = "-token context";
+
+/// The word a card uses when it states the length one run happens to use.
+const RUN_LENGTH_MARK: &str = "defaults";
+
+/// The words that introduce a capacity rather than a configuration.
+const CAPACITY_MARK: &str = "up to ";
+
 /// Find the context length the upstream names.
+///
+/// The native length is the answer, and a line that states a length as what a
+/// run uses by default does not state it. A card opens with the configuration
+/// it measured, so the first number a reader meets is usually that
+/// configuration; the search passes such a line and keeps looking, and falls
+/// back to the largest length the text names as a capacity.
 ///
 /// # Arguments
 ///
@@ -153,31 +168,81 @@ fn after_marker(text: &str, marker: &str) -> Option<String> {
 ///
 /// The context length in tokens, or `None` when the text names none.
 pub fn find_context(text: &str) -> Option<u64> {
-    if let Some(position) = text.find("-token context") {
-        let before = &text[..position];
-        let digits: String = before
-            .chars()
-            .rev()
-            .take_while(|character| character.is_ascii_digit() || *character == ',')
-            .collect::<String>()
-            .chars()
-            .rev()
-            .collect();
-        if let Ok(value) = digits.replace(',', "").parse::<u64>() {
+    stated_length(text).or_else(|| capacity_length(text))
+}
+
+/// The length a line states next to the context mark, skipping the run lengths.
+fn stated_length(text: &str) -> Option<u64> {
+    let mut from = 0;
+    while let Some(offset) = text[from..].find(CONTEXT_MARK) {
+        let at = from + offset;
+        let line = &text[line_start(text, at)..at];
+        if !line.to_ascii_lowercase().contains(RUN_LENGTH_MARK)
+            && let Some(value) = digits_before(&text[..at])
+        {
             return Some(value);
         }
-    }
-    if let Some(position) = text.find("up to ") {
-        let rest = &text[position + "up to ".len()..];
-        let digits: String = rest
-            .chars()
-            .take_while(|character| character.is_ascii_digit() || *character == ',')
-            .collect();
-        if let Ok(value) = digits.replace(',', "").parse::<u64>() {
-            return Some(value);
-        }
+        from = at + CONTEXT_MARK.len();
     }
     None
+}
+
+/// The words that follow a number when the text names a context capacity.
+const LENGTH_WORDS: [&str; 3] = ["token", "position", "context"];
+
+/// The largest length the text names as a capacity.
+///
+/// A card says "up to" about many things — streams, sessions, a cache — so a
+/// number counts only when a length word follows it. The words open a sentence
+/// often enough to be capitalised, so the search reads a lower-case copy; the
+/// number itself comes from the original text, which the copy matches byte for
+/// byte.
+fn capacity_length(text: &str) -> Option<u64> {
+    let lower = text.to_ascii_lowercase();
+    let mut from = 0;
+    while let Some(offset) = lower[from..].find(CAPACITY_MARK) {
+        let at = from + offset + CAPACITY_MARK.len();
+        if let Some(value) = capacity_after(&text[at..]) {
+            return Some(value);
+        }
+        from = at;
+    }
+    None
+}
+
+/// The length `text` opens with, when a length word names it.
+fn capacity_after(text: &str) -> Option<u64> {
+    let digits: String = text
+        .chars()
+        .take_while(|character| character.is_ascii_digit() || *character == ',')
+        .collect();
+    if digits.is_empty() {
+        return None;
+    }
+    let value = digits.replace(',', "").parse::<u64>().ok()?;
+    let rest = text[digits.len()..].trim_start();
+    LENGTH_WORDS
+        .iter()
+        .any(|word| rest.starts_with(word))
+        .then_some(value)
+}
+
+/// The offset of the line `text` holds `at`.
+fn line_start(text: &str, at: usize) -> usize {
+    text[..at].rfind('\n').map_or(0, |newline| newline + 1)
+}
+
+/// The number the text ends with, commas and all.
+fn digits_before(text: &str) -> Option<u64> {
+    let digits: String = text
+        .chars()
+        .rev()
+        .take_while(|character| character.is_ascii_digit() || *character == ',')
+        .collect::<String>()
+        .chars()
+        .rev()
+        .collect();
+    digits.replace(',', "").parse::<u64>().ok()
 }
 
 /// Find the model name the engine serves when a model runs alone.
@@ -284,6 +349,27 @@ mod tests {
             Some(1_048_576)
         );
         assert_eq!(find_context("no context here"), None);
+    }
+
+    #[test]
+    fn test_find_context_passes_the_line_that_states_a_run_length() {
+        let card = "At the defaults (a 262,144-token context and eight slots) the server pins \
+                    about 17 GiB of weights.\nThe model holds a 1,048,576-token context.";
+        assert_eq!(find_context(card), Some(1_048_576));
+    }
+
+    #[test]
+    fn test_find_context_passes_a_capacity_that_names_something_else() {
+        let card = "Up to 64 streams draft with the draft head. Before, only up to 8 did.\n\
+                    Up to 1,048,576 tokens fit in one pool.";
+        assert_eq!(find_context(card), Some(1_048_576));
+    }
+
+    #[test]
+    fn test_find_context_names_nothing_when_only_a_run_length_is_stated() {
+        let card = "At the defaults (a 262,144-token context and eight slots) the server pins \
+                    about 17 GiB of weights.";
+        assert_eq!(find_context(card), None);
     }
 
     #[test]

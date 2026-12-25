@@ -8,7 +8,7 @@ use crate::{
     models::commands::estimate_download_size,
     npu::manifest::load_manifest_sync,
     registry::{
-        ModelState, dir_size_human,
+        ModelState, dir_size_human, held_context,
         local::load,
         model_dir, model_size_human, model_state,
         models::{ModelKey, ModelRegistry},
@@ -132,6 +132,7 @@ fn display_for_key(
     } else {
         estimate_download_size(key, config)
     };
+    let context = held_context(&registry, config);
     ModelDisplay {
         name: key.to_string(),
         group,
@@ -144,7 +145,7 @@ fn display_for_key(
             .source_repo()
             .map_or_default(|repo| format!("https://huggingface.co/{repo}")),
         image: registry.image,
-        context: registry.context,
+        context,
         description,
         npu_info: None
     }

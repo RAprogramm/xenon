@@ -101,15 +101,19 @@ impl ModelKey {
         }
     }
 
-    /// The context length the model is known to need.
+    /// The context length the model holds without a rescaling setting.
     ///
-    /// The upstream catalog is the first answer; this one stands in when the
-    /// catalog names no context for the model.
+    /// The weights folder is the first answer and the upstream catalog the
+    /// second; this one stands in when neither names a context. It is the
+    /// native length, not the length the server picks when nothing is set:
+    /// qwen4-35b holds a million positions and needs no rescaling to reach
+    /// them, while the Flash-Next models hold 262,144 and reach further only
+    /// with a rescaling factor.
     #[must_use]
     pub const fn default_context(&self) -> Option<u64> {
         match self {
-            Self::Inkling => Some(1_048_576),
-            Self::Qwen | Self::Flint | Self::Qwen27B | Self::Qwen4_35B => Some(262_144)
+            Self::Inkling | Self::Qwen4_35B => Some(1_048_576),
+            Self::Qwen | Self::Flint | Self::Qwen27B => Some(262_144)
         }
     }
 
@@ -265,13 +269,19 @@ pub struct ModelRegistry {
 
 /// The context the model runs with.
 ///
+/// The built-in table is the first answer and the catalog the second. A card
+/// states the configuration it measured before it states its limit, so a
+/// number scraped from one is a claim about a single run rather than about the
+/// model; the table is read from the author's own words and wins. The catalog
+/// answers for a model the table does not know.
+///
 /// # Arguments
 ///
 /// * `key` — the model the context is for.
 /// * `upstream` — the context the upstream catalog names, when it names one.
 #[must_use]
 pub fn context_for(key: ModelKey, upstream: Option<u64>) -> Option<u64> {
-    upstream.or_else(|| key.default_context())
+    key.default_context().or(upstream)
 }
 
 impl ModelRegistry {
@@ -298,10 +308,16 @@ mod tests {
     use crate::registry::upstream::embedded;
 
     #[test]
-    fn the_context_the_catalog_names_wins() {
-        assert_eq!(context_for(ModelKey::Qwen, Some(524_288)), Some(524_288));
+    fn the_table_answers_before_a_number_scraped_from_a_card() {
+        assert_eq!(context_for(ModelKey::Qwen, Some(524_288)), Some(262_144));
         assert_eq!(context_for(ModelKey::Qwen, None), Some(262_144));
         assert_eq!(context_for(ModelKey::Inkling, None), Some(1_048_576));
+    }
+
+    #[test]
+    fn qwen4_holds_a_million_positions_without_a_rescaling_setting() {
+        assert_eq!(context_for(ModelKey::Qwen4_35B, None), Some(1_048_576));
+        assert_eq!(context_for(ModelKey::Qwen27B, None), Some(262_144));
     }
 
     #[test]
