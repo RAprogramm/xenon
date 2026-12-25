@@ -25,6 +25,7 @@ pub mod model_catalog;
 pub mod models;
 pub mod notify;
 pub mod npu;
+pub mod observe;
 pub mod paths;
 pub mod podman;
 pub mod preset;

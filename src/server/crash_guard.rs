@@ -71,6 +71,7 @@ pub fn guard(model: &str) -> AppResult<()> {
 
 /// Record one failed start of the model.
 pub fn record_failure(model: &str) {
+    tracing::warn!(model, "a start failed and the crash guard recorded it");
     let path = guard_file();
     let now = now_secs();
     let _ = record_failure_at(&path, model, now);

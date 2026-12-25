@@ -56,6 +56,7 @@ pub async fn run_up(
     let colors = scheme();
     println!("{}", colors.colorize("bold", "Upgrade"));
     for scope in &scopes {
+        tracing::info!(scope = ?scope, "the upgrade scope begins");
         match scope {
             UpgradeScope::Engine => {
                 let image_override = options.image_override.clone();

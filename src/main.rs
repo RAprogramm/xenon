@@ -10,11 +10,13 @@ use std::{
 };
 
 use clap::{ArgMatches, CommandFactory, FromArgMatches};
+use tracing::Instrument;
 use xenon::cli::{args::Cli, help, main::run, report};
 
 #[tokio::main]
 async fn main() -> ExitCode {
     restore_sigpipe_default();
+    let _journal = xenon::observe::init();
     clap_complete::CompleteEnv::with_factory(Cli::command)
         .completer("xenon")
         .complete();
@@ -27,9 +29,12 @@ async fn main() -> ExitCode {
             Err(error) => report::fail(&error, false)
         };
     }
-    let (cli, json) = parse_cli();
+    let (cli, json, name) = parse_cli();
     let desktop = desktop_error_channel(&cli);
-    match run(cli).await {
+    let result = run(cli)
+        .instrument(tracing::info_span!("command", command = %name))
+        .await;
+    match result {
         Ok(()) => ExitCode::SUCCESS,
         Err(err) => {
             if desktop {
@@ -52,21 +57,25 @@ fn desktop_error_channel(cli: &Cli) -> bool {
 
 /// Parse the command line, with the root help printed under its groups.
 ///
-/// The pair carries the command and whether the invocation asked for a JSON
-/// document: a failure leaves through the channel the command answers with, so
-/// the answer has to travel with the parsed command.
-fn parse_cli() -> (Cli, bool) {
+/// The triple carries the command, whether the invocation asked for a JSON
+/// document, and the top-level command name the journal spans the run with:
+/// a failure leaves through the channel the command answers with, so the
+/// answer has to travel with the parsed command.
+fn parse_cli() -> (Cli, bool, String) {
     let command = help::grouped(Cli::command());
     let matches = match command.try_get_matches() {
         Ok(matches) => matches,
         Err(error) => error.exit()
     };
     let json = wants_json(&matches);
+    let name = matches
+        .subcommand()
+        .map_or(String::new(), |(name, _)| String::from(name));
     let cli = match Cli::from_arg_matches(&matches) {
         Ok(cli) => cli,
         Err(error) => error.exit()
     };
-    (cli, json)
+    (cli, json, name)
 }
 
 /// Whether the parsed command line carries the `--json` flag anywhere.

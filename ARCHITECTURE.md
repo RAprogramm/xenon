@@ -57,7 +57,10 @@ Cargo workspace: root package `xenon` (lib + bin), plus
 - `src/mcp.rs` — MCP stdio server over the models: dedicated task
   tools plus the `route` tool (any `/v1/...` path, any JSON body — the code
   mode), built on `src/mcp/client.rs`.
-- Top-level modules: `error.rs` (`AppError`/`AppResult`),
+- Top-level modules: `observe.rs` (the `tracing` layer: a JSON-lines journal
+  under the log directory, an `EnvFilter` from `XENON_LOG`/`RUST_LOG`, stderr
+  view when a filter is named),
+  `error.rs` (`AppError`/`AppResult`),
   `preset.rs`/`preset_check.rs` (serve presets, TOML), `control.rs`
   (serialized machine control), `completions.rs`, `paths.rs`,
   `http.rs`, `notify.rs`, `podman.rs`, `voice.rs`, `term.rs`
@@ -159,6 +162,9 @@ wait for endpoint) or attached flow (`ModelRegistry::from_key`,
   never change on a model switch.
 - Widget: `xenon widget --timer` writes `status.env`/`log.txt`; the
   Mandara WASM plugin parses them via `xenon_models::StatusDocument`.
+- Observability: every command spans a `command` run in the JSON journal
+  (`~/.local/state/xenon/logs/xenon.jsonl.*`); failures carry their stable
+  `code` field. `XENON_LOG=debug` adds a readable stderr view.
 - MCP: agents call `models` first for discovery, then task tools that
   post JSON to the local engine routes; control tools call into the
   crate's own modules. `--json` CLI output uses `schema_version`,

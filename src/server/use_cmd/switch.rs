@@ -47,6 +47,7 @@ pub async fn use_model(config: &Config, options: UseOptions) -> AppResult<()> {
     };
     let target = resolve_model(&spec)?;
     guard(&target.name())?;
+    tracing::info!(model = target.name(), "the switch to the model begins");
     start_target(config, target, &options).await
 }
 

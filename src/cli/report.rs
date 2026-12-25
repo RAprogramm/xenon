@@ -114,6 +114,7 @@ pub fn error_document(error: &AppError) -> Value {
 /// * `error` — the failure to report.
 /// * `json` — whether the command answers with a document.
 pub fn fail(error: &AppError, json: bool) -> ExitCode {
+    tracing::error!(code = error.code(), %error, "the command failed");
     if !error.already_reported() {
         if json {
             println!("{}", error_document(error));

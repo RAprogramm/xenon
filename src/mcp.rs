@@ -96,6 +96,7 @@ pub(super) fn tool_error(
 /// Returns an error when the standard output cannot be taken for the protocol,
 /// or when the stdio transport fails.
 pub async fn run(config: &Config) -> crate::error::AppResult<()> {
+    tracing::info!("the MCP server takes the standard input and answers on it");
     let reason = McpServer::new(config)
         .serve((tokio::io::stdin(), crate::protocol::ProtocolStream::take()?))
         .await

@@ -378,7 +378,7 @@ Need raw numbers anyway? Look at the [official stats](https://github.com/peonist
 
 - [Environment flags](https://github.com/peonist-ai/halogen-flash-server/blob/main/docs/FLAGS.md): for advanced users
 - [Performance, measured](https://github.com/peonist-ai/halogen-flash-server/blob/main/docs/performance.md): the engine's own numbers
-- [Troubleshooting](docs/troubleshooting.md): if you get stuck
+- [Troubleshooting](docs/troubleshooting.md): if you get stuck — including the JSON journal every command writes (`XENON_LOG=debug` for a live view)
 - [How it works](docs/how-it-works.md): the details, for the curious
 - `xenon model npu host-check`: the two host gates the NPU needs, and how to clear them
 

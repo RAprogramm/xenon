@@ -8,6 +8,10 @@ Quick fixes first:
 - **Kernel too old** — the engine needs kernel 7.0+. `xenon init` refuses to continue on an older running kernel; boot a newer one first.
 - **WSL2 is not a supported host.** The engine runs on the amdgpu/KFD stack; the GPU registration is refused there. Boot native Linux on the same hardware.
 
+## Watch what the CLI does
+
+Every command writes a structured journal to `~/.local/state/xenon/logs/xenon.jsonl.*` — one JSON object per line: the command, its spans with durations, and every failure with its stable `code`. Read the newest lines with `tail -n 20 ~/.local/state/xenon/logs/xenon.jsonl.* | jq .`. For a live, readable view of one run, prefix it: `XENON_LOG=debug xenon start`.
+
 ## The server will not start
 
 Run `xenon system`. It reads the machine at the moment of the call and lists
