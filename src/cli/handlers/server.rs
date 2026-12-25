@@ -11,7 +11,7 @@ use crate::{
         args::{ModelsCmd, StatusArgs, server::EngineKnobs},
         handlers::{machine::print_machine_flat, models::run, status_view::print_cli},
         output::{hint, info, scheme, warn},
-        report::{print_error_json, print_json, print_warnings}
+        report::{print_json, print_warnings}
     },
     config::Config,
     dev::install::staleness,
@@ -50,8 +50,8 @@ pub async fn status(config: &Config, args: StatusArgs) -> AppResult<()> {
 /// Print the status as one JSON document and exit.
 ///
 /// The document carries the schema version, the raw facts, and the warnings
-/// with their codes. A failure prints the error body on stdout, and the
-/// command still exits nonzero with its diagnostics on stderr.
+/// with their codes. A failure travels back to the caller, which prints the
+/// error document on stdout and exits with the code of its class.
 ///
 /// # Errors
 ///
@@ -63,10 +63,7 @@ async fn status_json(config: &Config) -> AppResult<()> {
     };
     match built {
         Ok(report) => print_json(&report),
-        Err(error) => {
-            print_error_json(&error);
-            Err(error)
-        }
+        Err(error) => Err(error)
     }
 }
 

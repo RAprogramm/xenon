@@ -25,7 +25,7 @@ pub use service::{VersionFacts, search_status_document, version_document};
 pub use settings::{config_list_document, preset_list_document};
 
 use crate::{
-    cli::report::{print_error_json, print_json},
+    cli::report::print_json,
     error::{AppError, AppResult}
 };
 
@@ -107,22 +107,20 @@ fn list_document(items: &[Value], total: usize) -> Value {
     json!({ "items": items, "total": total })
 }
 
-/// Print one JSON document on stdout, or the error body when the build fails.
+/// Print one JSON document on stdout, or hand the failure back.
 ///
-/// The failure keeps its exit code: the error body goes to stdout so the
-/// script reads it from the stream it reads the documents from, and the
-/// error itself returns for the terminal's own diagnostics on stderr.
+/// The failure travels to the caller instead of being printed here: one
+/// failure leaves through `cli::report::fail`, which prints the error document
+/// and returns the exit code of its class. A command therefore never prints
+/// two documents for one run.
 ///
 /// # Errors
 ///
-/// Returns the error itself so the command exits nonzero.
+/// Returns the error itself so the caller reports it and exits nonzero.
 pub fn print_json_result(result: AppResult<Value>) -> AppResult<()> {
     match result {
         Ok(document) => print_json(&document),
-        Err(error) => {
-            print_error_json(&error);
-            Err(error)
-        }
+        Err(error) => Err(error)
     }
 }
 

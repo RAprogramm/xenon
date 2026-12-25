@@ -210,7 +210,33 @@ Direct CLI beyond the commands above: `xenon init` (onboarding), `xenon version`
 
 ### JSON output
 
-`xenon status --json` prints one JSON document on stdout for scripts, with the diagnostics on stderr. The document carries a `schema_version` — an integer that adding fields keeps and renaming or removing a field bumps. The values are raw, with the unit in the field name (`memory_total_bytes`, `checked_minutes_ago`, `decode_tok_s`), and the missing ones are `null`. The `warnings` array holds `{code, message, hint}` objects with stable machine-readable codes such as `binary_outdated` and `kv_cache_high`. A failure prints `{"error": {"code", "message"}}` and exits nonzero. Watch mode does not apply to `--json`.
+`xenon status --json` prints one JSON document on stdout for scripts, with the diagnostics on stderr. The document carries a `schema_version` — an integer that adding fields keeps and renaming or removing a field bumps. The values are raw, with the unit in the field name (`memory_total_bytes`, `checked_minutes_ago`, `decode_tok_s`), and the missing ones are `null`. The `warnings` array holds `{code, message, hint}` objects with stable machine-readable codes such as `binary_outdated` and `kv_cache_high`. Watch mode does not apply to `--json`.
+
+A command that fails with `--json` prints one error document on stdout instead of its report, and exits with the code of the failure's class:
+
+```json
+{"error": {"code": "model_not_found", "message": "model not found in registry: qwen4-35", "suggest": ["`xenon model use qwen4-35b`"], "retryable": false}}
+```
+
+The `code` is the stable name of the failure, `message` the line the terminal reads, `suggest` the commands the reader could try — a model one letter off from an installed one, a setting one misspelling away from a real key — and `retryable` whether the same command may work when it runs again. The terminal keeps the same advice on stderr as a `Try:` and a `Fix:` line under the error.
+
+### Exit codes
+
+A failure exits with the code of its class, so a script can tell one failure from another without reading the message. clap owns `2` for a usage error; the rest are the classes this tool names.
+
+| Code | Class | What failed |
+|---|---|---|
+| 0 | — | the command worked |
+| 1 | `unexpected` | a failure no class covers |
+| 2 | — | a usage error |
+| 3 | `argument` | an argument, a setting, or a value does not fit |
+| 4 | `not_found` | the model, the file, the image, or the tool does not exist |
+| 5 | `server_down` | the server is not running, or it refused the command |
+| 6 | `cannot_run` | the machine cannot run what was asked for |
+| 7 | `network` | the network failed; the command may work when it runs again |
+| 8 | `permission` | the command has no permission to do what it asks |
+
+`xenon doctor` exits 6 when a host check failed, so a script can gate on it.
 
 ### Shell completion
 

@@ -4,26 +4,25 @@
 
 //! The doctor command: the host checks a start depends on.
 
-use std::{
-    io::{BufWriter, Write, stdout},
-    process::exit
-};
+use std::io::{BufWriter, Write, stdout};
 
 use crate::{
     cli::output::{doctor_document, ok, print_json_result, scheme, warn},
     config::load_machine_settings,
-    error::AppResult,
+    error::{AppError, AppResult},
     system::doctor::{self, Level}
 };
 
 /// Run the host checks and print them.
 ///
-/// The command is read-only: it touches no container, image, or file. The
-/// process exits non-zero when a check failed, so scripts can gate on it.
+/// The command is read-only: it touches no container, image, or file. A
+/// failed check is reported as a failure of the command itself, so the process
+/// exits with the code of the class it belongs to and scripts can gate on it.
 ///
 /// # Errors
 ///
-/// Returns an error only when the report cannot be printed.
+/// Returns an error when a check failed, and when the report cannot be
+/// printed.
 pub fn run(json: bool) -> AppResult<()> {
     let config = load_machine_settings();
     let checks = doctor::run(config.as_ref());
@@ -38,10 +37,7 @@ pub fn run(json: bool) -> AppResult<()> {
         .count();
     if json {
         print_json_result(Ok(doctor_document(&checks)))?;
-        if failed > 0 {
-            exit(1);
-        }
-        return Ok(());
+        return verdict(failed, warned);
     }
     let mut out = BufWriter::new(stdout().lock());
     for check in &checks {
@@ -58,8 +54,33 @@ pub fn run(json: bool) -> AppResult<()> {
         warn(&format!(
             "{failed} failed, {warned} warned — fix what is marked ✗ before starting."
         ));
-        exit(1);
+        return Err(AppError::HostChecksFailed {
+            failed,
+            warned
+        });
     }
+    clean(warned);
+    Ok(())
+}
+
+/// The verdict of the JSON report: the document went out, the exit code has
+/// to carry the failures.
+///
+/// # Errors
+///
+/// Returns a failure when a check failed.
+const fn verdict(failed: usize, warned: usize) -> AppResult<()> {
+    if failed == 0 {
+        return Ok(());
+    }
+    Err(AppError::HostChecksFailed {
+        failed,
+        warned
+    })
+}
+
+/// The closing line of a report with no failed check.
+fn clean(warned: usize) {
     if warned > 0 {
         warn(&format!(
             "No failures; {warned} warned — read the caveats above."
@@ -67,5 +88,28 @@ pub fn run(json: bool) -> AppResult<()> {
     } else {
         ok("All clear — the host is as a start expects it.");
     }
-    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::verdict;
+    use crate::{error::AppError, exit::Failure};
+
+    #[test]
+    fn a_failed_check_fails_the_command_with_the_code_of_its_class() {
+        let error = verdict(2, 1).expect_err("a check failed");
+        assert!(matches!(
+            error,
+            AppError::HostChecksFailed {
+                failed: 2,
+                warned: 1
+            }
+        ));
+        assert_eq!(Failure::of(&error).code(), 6);
+    }
+
+    #[test]
+    fn a_host_with_only_warnings_leaves_the_command_alone() {
+        assert!(verdict(0, 3).is_ok());
+    }
 }

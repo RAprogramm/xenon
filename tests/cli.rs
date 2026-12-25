@@ -585,16 +585,63 @@ fn model_list_json_refuses_an_unknown_field_with_the_valid_ones() {
         !output.status.success(),
         "the unknown field fails the command"
     );
-    let stdout = String::from_utf8_lossy(&output.stdout);
-    assert!(stdout.trim().is_empty(), "nothing reaches stdout: {stdout}");
-    let stderr = String::from_utf8_lossy(&output.stderr);
+    let document = json_doc(&output);
+    assert_eq!(
+        document["error"]["code"],
+        serde_json::json!("invalid_argument"),
+        "the failure carries its code: {document}"
+    );
+    let message = document["error"]["message"]
+        .as_str()
+        .expect("the message is a string");
     assert!(
-        stderr.contains("bogus"),
-        "the error names the field: {stderr}"
+        message.contains("bogus"),
+        "the error names the field: {message}"
     );
     assert!(
-        stderr.contains("name, group, status, last_used, size, location, details"),
-        "the error lists the valid fields: {stderr}"
+        message.contains("name, group, status, last_used, size, location, details"),
+        "the error lists the valid fields: {message}"
+    );
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(
+        !stderr.contains("schema_version"),
+        "the document belongs to stdout alone: {stderr}"
+    );
+}
+
+#[test]
+fn a_failure_exits_with_the_code_of_its_class() {
+    let sandbox = Sandbox::new("exit-codes");
+    let cases: [(&[&str], i32); 4] = [
+        (&["config", "get", "PORTT"], 3),
+        (&["model", "list", "--json", "--fields", "bogus"], 3),
+        (&["model", "use", "qwen4-355"], 4),
+        (&["search", "test"], 5)
+    ];
+    for (arguments, code) in cases {
+        let output = sandbox.run(arguments);
+        assert_eq!(
+            output.status.code(),
+            Some(code),
+            "{arguments:?} exits with the code of its class: {}",
+            text(&output)
+        );
+    }
+}
+
+#[test]
+fn a_misspelled_model_names_the_model_it_meant() {
+    let sandbox = Sandbox::new("near-miss");
+    let output = sandbox.run(&["model", "use", "qwen4-355"]);
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(
+        stderr.contains("Try: `xenon model use qwen4-35b`"),
+        "the failure names the near miss: {stderr}"
+    );
+    assert!(
+        output.stdout.is_empty(),
+        "a failure leaves nothing on stdout: {}",
+        String::from_utf8_lossy(&output.stdout)
     );
 }
 
@@ -781,12 +828,27 @@ fn model_unused_json_is_one_clean_document() {
     let sandbox = Sandbox::new("model-unused-json");
     let output = sandbox.run(&["model", "unused", "--json"]);
     let document = json_doc(&output);
-    let items = document["items"].as_array().expect("the items are an array");
-    assert_eq!(document["total"], items.len(), "the whole list, no limit: {document}");
+    let items = document["items"]
+        .as_array()
+        .expect("the items are an array");
+    assert_eq!(
+        document["total"],
+        items.len(),
+        "the whole list, no limit: {document}"
+    );
     for item in items {
-        assert!(item["path"].is_string(), "the artifact names its path: {item}");
-        assert!(item["bytes"].is_u64(), "the artifact carries its bytes: {item}");
-        assert!(item["gib"].is_u64(), "the artifact carries its gibibytes: {item}");
+        assert!(
+            item["path"].is_string(),
+            "the artifact names its path: {item}"
+        );
+        assert!(
+            item["bytes"].is_u64(),
+            "the artifact carries its bytes: {item}"
+        );
+        assert!(
+            item["gib"].is_u64(),
+            "the artifact carries its gibibytes: {item}"
+        );
         assert!(
             [
                 "another_size",

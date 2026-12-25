@@ -103,10 +103,24 @@ pub enum AppError {
 
     /// The setup preflight refuses to continue
     #[error("{message}")]
-    SetupBlocked { message: String }
+    SetupBlocked { message: String },
+
+    /// The host checks a start depends on did not pass
+    #[error("{failed} host checks failed, {warned} warned — run `xenon doctor` to see them")]
+    HostChecksFailed { failed: usize, warned: usize }
 }
 
 impl AppError {
+    /// Whether the command already reported this failure itself.
+    ///
+    /// A command whose report is its product prints the verdict and returns
+    /// the failure for its exit code alone, so the reader meets one statement
+    /// of the problem and not two.
+    #[must_use]
+    pub const fn already_reported(&self) -> bool {
+        matches!(self, Self::HostChecksFailed { .. })
+    }
+
     /// The stable machine-readable code of the error.
     ///
     /// The `--json` mode prints these codes so scripts never parse the
@@ -180,7 +194,10 @@ impl AppError {
             } => "model_not_installed",
             Self::SetupBlocked {
                 ..
-            } => "setup_blocked"
+            } => "setup_blocked",
+            Self::HostChecksFailed {
+                ..
+            } => "host_checks_failed"
         }
     }
 }
@@ -289,6 +306,9 @@ impl From<AppError> for masterror::AppError {
                 ..
             }
             | AppError::SetupBlocked {
+                ..
+            }
+            | AppError::HostChecksFailed {
                 ..
             } => AppErrorKind::BadRequest,
             AppError::Generic {

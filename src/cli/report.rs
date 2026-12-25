@@ -2,14 +2,28 @@
 //
 // SPDX-License-Identifier: MIT
 
-//! The machine-readable report layer: the JSON schema version, the warning
-//! codes every command shares, and the error body the `--json` mode prints.
+//! The report layer: the JSON schema version, the warning codes every
+//! command shares, and the one place a failure is reported on.
+//!
+//! Every failure of the binary leaves through [`fail`], which picks the
+//! channel from the command that ran and returns the exit code its class
+//! owns. The two producers of an error document — the `--json` mode and the
+//! terminal — read the same advice, so they never disagree.
 
-use std::io::{BufWriter, Write, stdout};
+use std::{
+    io::{BufWriter, Write, stderr, stdout},
+    process::ExitCode
+};
 
 use serde::Serialize;
+use serde_json::{Value, json};
 
-use crate::{cli::output::MARKER_WARN, error::AppError};
+use crate::{
+    advice::advice,
+    cli::output::{MARKER_WARN, scheme},
+    error::AppError,
+    exit::Failure
+};
 
 /// The version of the JSON contract every `--json` document carries.
 ///
@@ -64,23 +78,69 @@ impl Warning {
     }
 }
 
-/// Print one error as a single JSON document on stdout.
+/// The error body the `--json` mode prints on stdout.
 ///
-/// The `--json` mode routes its failures through here: scripts read the
-/// machine-readable body from stdout while the terminal keeps its plain
-/// diagnostics on stderr.
+/// The code and the message stay where they were; `suggest` and `retryable`
+/// are added beside them, so a script can branch on the class of the failure
+/// and read the commands the reader could try.
 ///
 /// # Arguments
 ///
-/// * `error` — the error to print.
-pub fn print_error_json(error: &AppError) {
-    let body = serde_json::json!({
+/// * `error` — the failure to describe.
+#[must_use]
+pub fn error_document(error: &AppError) -> Value {
+    let advice = advice(error);
+    json!({
         "error": {
             "code": error.code(),
-            "message": error.to_string()
+            "message": error.to_string(),
+            "suggest": advice.suggest,
+            "retryable": Failure::of(error).retryable()
         }
-    });
-    println!("{body}");
+    })
+}
+
+/// Report one failure and return the exit code its class owns.
+///
+/// The `--json` mode keeps stdout for the document alone, so the failure goes
+/// out as one JSON document there and nothing on stderr. The terminal reads
+/// the plain lines on stderr instead, and stdout stays empty for a failure.
+///
+/// A failure the command already reported prints nothing here: it exists to
+/// carry the exit code.
+///
+/// # Arguments
+///
+/// * `error` — the failure to report.
+/// * `json` — whether the command answers with a document.
+pub fn fail(error: &AppError, json: bool) -> ExitCode {
+    if !error.already_reported() {
+        if json {
+            println!("{}", error_document(error));
+        } else {
+            print_error_text(error);
+        }
+    }
+    ExitCode::from(Failure::of(error).code())
+}
+
+/// Print one error on stderr: what failed, what to try, and what fixes it.
+///
+/// # Arguments
+///
+/// * `error` — the failure to report.
+pub fn print_error_text(error: &AppError) {
+    let advice = advice(error);
+    let colors = scheme();
+    let mut err = stderr().lock();
+    let _ = writeln!(err, "Error: {error}");
+    for line in &advice.suggest {
+        let _ = writeln!(err, "{}", colors.colorize("dim", &format!("Try: {line}")));
+    }
+    if let Some(fix) = &advice.fix {
+        let _ = writeln!(err, "{}", colors.colorize("dim", &format!("Fix: {fix}")));
+    }
+    let _ = err.flush();
 }
 
 /// Print one JSON document on stdout, indented for the eye and the parser.
@@ -130,4 +190,44 @@ pub fn print_warnings(warnings: &[Warning], colors: &crate::cli::output::ColorSc
         let _ = writeln!(out, "  {} {line}", colors.colorize("yellow", MARKER_WARN));
     }
     let _ = out.flush();
+}
+
+#[cfg(test)]
+mod tests {
+    use std::process::ExitCode;
+
+    use serde_json::json;
+
+    use super::{error_document, fail};
+    use crate::{error::AppError, exit::Failure};
+
+    #[test]
+    fn the_error_document_keeps_the_fields_that_were_there() {
+        let error = AppError::ModelNotFound {
+            key: String::from("qwen4-35")
+        };
+        let body = error_document(&error);
+        let error_body = &body["error"];
+        assert_eq!(error_body["code"], json!("model_not_found"));
+        assert!(error_body["message"].is_string());
+        assert!(error_body["suggest"].is_array());
+        assert_eq!(error_body["retryable"], json!(false));
+    }
+
+    #[test]
+    fn a_network_failure_is_the_one_that_may_work_again() {
+        let error = AppError::NetworkError {
+            message: String::from("connection reset")
+        };
+        assert_eq!(error_document(&error)["error"]["retryable"], json!(true));
+    }
+
+    #[test]
+    fn the_failure_carries_the_code_of_its_class() {
+        let error = AppError::ServerNotRunning;
+        assert_eq!(
+            fail(&error, true),
+            ExitCode::from(Failure::ServerDown.code())
+        );
+    }
 }

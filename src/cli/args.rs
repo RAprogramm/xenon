@@ -26,7 +26,8 @@ pub use tools::{DevCmd, HooksAction, IntegrationsCmd, OpencodeAction, SearchComm
     styles = CLI_STYLES,
     version,
     about = "Xenon — manage Qwen3.8-Flash-Next server and models on AMD Strix Halo",
-    long_about = "Complete management for Halogen Flash and its models.\n\nValidated on AMD Ryzen AI Max+ 395 (128 GB) with Radeon 8060S GPU + Ryzen AI NPU.\n\nDefault command (no args) shows server status."
+    long_about = "Complete management for Halogen Flash and its models.\n\nValidated on AMD Ryzen AI Max+ 395 (128 GB) with Radeon 8060S GPU + Ryzen AI NPU.\n\nDefault command (no args) shows server status.",
+    after_help = "Exit codes: 0 the command worked, 2 a usage error, 3 an argument that does not fit, 4 a model, a file, or a tool that does not exist, 5 the server is not running, 6 the machine cannot run it, 7 the network failed, 8 no permission."
 )]
 pub struct Cli {
     /// The command to run. Without it, the status is shown.

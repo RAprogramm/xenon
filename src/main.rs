@@ -5,12 +5,12 @@
 //! CLI entry point for the `xenon` binary.
 
 use std::{
-    io::{IsTerminal, Write, stdout},
+    io::{IsTerminal, stdout},
     process::ExitCode
 };
 
-use clap::{CommandFactory, FromArgMatches};
-use xenon::cli::{args::Cli, help, main::run};
+use clap::{ArgMatches, CommandFactory, FromArgMatches};
+use xenon::cli::{args::Cli, help, main::run, report};
 
 #[tokio::main]
 async fn main() -> ExitCode {
@@ -24,10 +24,10 @@ async fn main() -> ExitCode {
     if let Some(hook) = xenon::dev::hooks::invoked_hook() {
         return match xenon::dev::hooks::run(&hook) {
             Ok(_) => ExitCode::SUCCESS,
-            Err(error) => fail(&error)
+            Err(error) => report::fail(&error, false)
         };
     }
-    let cli = parse_cli();
+    let (cli, json) = parse_cli();
     let desktop = desktop_error_channel(&cli);
     match run(cli).await {
         Ok(()) => ExitCode::SUCCESS,
@@ -35,7 +35,7 @@ async fn main() -> ExitCode {
             if desktop {
                 xenon::notify::notify_error(&err);
             }
-            fail(&err)
+            report::fail(&err, json)
         }
     }
 }
@@ -51,22 +51,37 @@ fn desktop_error_channel(cli: &Cli) -> bool {
 }
 
 /// Parse the command line, with the root help printed under its groups.
-fn parse_cli() -> Cli {
+///
+/// The pair carries the command and whether the invocation asked for a JSON
+/// document: a failure leaves through the channel the command answers with, so
+/// the answer has to travel with the parsed command.
+fn parse_cli() -> (Cli, bool) {
     let command = help::grouped(Cli::command());
     let matches = match command.try_get_matches() {
         Ok(matches) => matches,
         Err(error) => error.exit()
     };
-    match Cli::from_arg_matches(&matches) {
+    let json = wants_json(&matches);
+    let cli = match Cli::from_arg_matches(&matches) {
         Ok(cli) => cli,
         Err(error) => error.exit()
-    }
+    };
+    (cli, json)
 }
 
-/// Report the failure on stderr and return the failure code.
-fn fail(error: &dyn std::fmt::Display) -> ExitCode {
-    let _ = writeln!(std::io::stderr(), "Error: {error}");
-    ExitCode::FAILURE
+/// Whether the parsed command line carries the `--json` flag anywhere.
+///
+/// The flag is defined per command, so the answer is read from the matches
+/// instead of from the command tree: a command that gains the flag answers
+/// here without a change anywhere else.
+fn wants_json(matches: &ArgMatches) -> bool {
+    let asked = matches
+        .try_contains_id("json")
+        .is_ok_and(|present| present && matches.get_flag("json"));
+    asked
+        || matches
+            .subcommand()
+            .is_some_and(|(_, child)| wants_json(child))
 }
 
 /// Restore the platform default for SIGPIPE.
