@@ -52,6 +52,7 @@ All notable changes are generated from the commit history by `xenon dev changelo
 
 
 ### Fixed
+- the upgrade prints one line per fact, and the folders it offers to sweep are named for what they hold
 - the added model row names the task and the quant recipe, not the account that re-uploaded it
 - environment overrides apply even when the key is absent from config.env
 - editing an indented config key replaces it instead of creating a duplicate

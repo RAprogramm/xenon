@@ -32,17 +32,17 @@ use crate::{
 ///
 /// Returns an error when the operation fails.
 pub async fn recheck_weights(config: &Config, yes: bool) -> AppResult<()> {
-    use crate::cli::output::{ask_yes_no, info, ok, warn};
+    use crate::cli::output::{ask_yes_no, info, warn};
     let models_dir = config.configured_models_dir()?;
     let vision = config.resolved_bool("HALOGEN_VISION_TOWER", "HALOGEN_VISION_TOWER", false);
     let checkpoint = selected_checkpoint(config);
     info("Checking the model files again...");
-    if let Ok(Some(freshness)) = weights_fresh(&models_dir, vision, &checkpoint) {
-        match freshness.as_str() {
-            "current" => ok("The model files are the ones the catalog lists."),
-            "changed" => warn("The catalog lists other model files now. Download them again."),
-            _ => {}
-        }
+    let changed = matches!(
+        weights_fresh(&models_dir, vision, &checkpoint),
+        Ok(Some(fresh)) if fresh.as_str() == "changed"
+    );
+    if changed {
+        warn("The catalog lists other model files now. Download them again.");
     }
     let check = weights_check_auto(&models_dir, vision, &checkpoint)?;
     if check.has_errors {
@@ -56,8 +56,6 @@ pub async fn recheck_weights(config: &Config, yes: bool) -> AppResult<()> {
                 download_weights(&models_dir, image, vision, &checkpoint, progress).await?
             )?;
         }
-    } else {
-        ok("Every model file is in place.");
     }
     Ok(())
 }
@@ -73,7 +71,7 @@ pub async fn recheck_weights(config: &Config, yes: bool) -> AppResult<()> {
 ///
 /// Returns an error when the download fails.
 pub async fn recheck_installed_models(config: &Config, yes: bool) -> AppResult<()> {
-    use crate::cli::output::{ask_yes_no, info, ok, warn};
+    use crate::cli::output::{ask_yes_no, info, warn};
     let mut stale = Vec::new();
     for key in MODEL_KEYS {
         if *key == ModelKey::Qwen {
@@ -105,7 +103,6 @@ pub async fn recheck_installed_models(config: &Config, yes: bool) -> AppResult<(
     for key in stale {
         download_catalog_model(config, key).await?;
     }
-    ok("Every installed model matches the upstream.");
     Ok(())
 }
 

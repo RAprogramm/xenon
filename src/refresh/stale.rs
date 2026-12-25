@@ -2,14 +2,14 @@
 //
 // SPDX-License-Identifier: MIT
 
-//! Folders an earlier layout left inside the model folders.
+//! The folders inside the model folders that nothing reads.
 //!
-//! Upgrades move where things live: the NPU weights moved from a folder
-//! beside the checkpoint to `models/halogen/npu`, the engine's Hugging Face
-//! cache moved out of the model folder. An upgrade never deleted what the
-//! previous version left, so a machine that climbed through the versions
-//! carries gigabytes nothing reads. The sweep finds those folders by their
-//! place in the layout and hands them to the user with their sizes.
+//! The NPU weights live in `models/halogen/npu`, not beside a checkpoint, and
+//! the download keeps its Hugging Face cache outside the model folder. A model
+//! folder that carries either holds gigabytes nothing reads — a folder an
+//! older version left, or the cache of a model someone else published. The
+//! sweep finds them by their place in the layout and hands them to the user
+//! with their sizes, whoever published the model.
 
 use std::{
     fs::{read_dir, remove_dir_all},
@@ -20,23 +20,23 @@ use crate::{
     cli::output::{ask_yes_no, info, ok, warn},
     error::AppResult,
     registry::{npu::npu_dir, size::dir_size_recursive},
-    weights::gibibytes_f64
+    size::gib_of
 };
 
-/// One folder a previous layout left behind.
+/// One folder inside a model folder that nothing reads.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct StaleFolder {
     /// The folder on the disk.
     pub path: PathBuf,
-    /// What the folder held for the layout that is gone.
+    /// What the folder holds and why the machine reads nothing from it.
     pub kind: &'static str
 }
 
 /// What a folder of NPU weights inside a model folder is.
-const NPU_KIND: &str = "the NPU model files of the previous layout";
+const NPU_KIND: &str = "NPU weights beside a checkpoint; the live ones sit in models/halogen/npu";
 
 /// What a Hugging Face cache inside a model folder is.
-const CACHE_KIND: &str = "an old Hugging Face cache from the previous layout";
+const CACHE_KIND: &str = "a Hugging Face cache the download left inside the model folder";
 
 /// Find the folders the current layout reads nothing from.
 ///
@@ -97,15 +97,15 @@ pub fn prompt_prune_stale_folders(yes: bool) -> AppResult<()> {
     if found.is_empty() {
         return Ok(());
     }
-    info("Folders an earlier layout left on the disk:");
+    info("Folders the machine no longer reads:");
     let mut total = 0_u64;
     for folder in &found {
         let bytes = dir_size_recursive(&folder.path);
         total += bytes;
         info(&format!(
-            "  {path} — {gib} GiB ({kind})",
+            "  {path} — {size} ({kind})",
             path = folder.path.display(),
-            gib = gibibytes_f64(bytes),
+            size = gib_of(bytes),
             kind = folder.kind
         ));
     }
@@ -128,7 +128,7 @@ pub fn prompt_prune_stale_folders(yes: bool) -> AppResult<()> {
                 ))
             }
         }
-        ok(&format!("Freed {} GiB.", gibibytes_f64(total)));
+        ok(&format!("Freed {}.", gib_of(total)));
     }
     Ok(())
 }
