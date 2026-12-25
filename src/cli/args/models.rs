@@ -64,9 +64,10 @@ pub enum ModelsCmd {
         yes: bool
     },
 
-    /// Remove a model and delete its files. Cannot be undone.
+    /// Remove a model and delete its files.
     ///
     /// The model files leave this machine and the space they take is freed.
+    /// `xenon model install` downloads them again.
     #[command(alias = "delete", alias = "rm")]
     Remove {
         /// The model key or the name of an added model.

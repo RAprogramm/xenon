@@ -117,10 +117,10 @@ pub enum Commands {
     /// models the configuration names. Nothing is downloaded or replaced.
     Update,
 
-    /// Apply the updates the update command found. Cannot be undone.
+    /// Apply the updates the update command found.
     ///
     /// Without a scope flag every part comes up to date, the CLI binary
-    /// included.
+    /// included. Upgrading stops Halogen Flash while it works.
     #[command(alias = "refresh")]
     Upgrade {
         /// Update Halogen Flash only.
@@ -171,7 +171,7 @@ pub enum Commands {
         #[arg(long)]
         timer: bool,
 
-        /// Remove the timer that refreshes the files. Cannot be undone.
+        /// Remove the timer that refreshes the files.
         #[arg(long)]
         no_timer: bool
     },
@@ -283,7 +283,7 @@ pub enum PresetCmd {
         /// The preset to apply.
         name: String
     },
-    /// Clear the active preset. Cannot be undone.
+    /// Clear the active preset.
     ///
     /// The next start uses the settings file alone.
     Unset

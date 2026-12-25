@@ -196,7 +196,7 @@ The `/xenon` surface, generated from the plugin's command files (`xenon dev read
 | Models | `/xenon:use [model] [--force] [--log] [--lowvram]` | Switch to a model: stop the current one and wait for the new one |
 | Models | `/xenon:models [filter] [--group] [--sort] [--reverse] [--names-only]` | List the main and NPU models in a grouped table |
 | Models | `/xenon:installed` | List installed main and NPU models |
-| Models | `/xenon:delete <model> [confirm]` | Remove a model and delete its files. Cannot be undone |
+| Models | `/xenon:delete <model> [confirm]` | Remove a model and delete its files |
 | Setup | `/xenon:init` | Check this machine and set up Xenon when it is missing |
 | Help | `/xenon:help` | List all Xenon commands with one line each |
 
