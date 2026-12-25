@@ -16,6 +16,27 @@ fn home_relative(rel: impl AsRef<std::path::Path>) -> std::path::PathBuf {
         .join(rel)
 }
 
+/// The folder every model folder sits in.
+///
+/// `MODELS_DIR` names the folder of the main model, so the parent of the
+/// setting is the root the other models join. Without the setting, or with
+/// a setting that names no folder, the root is the home `models/halogen`
+/// folder.
+pub(super) fn models_root(config: &Config) -> PathBuf {
+    let named = config.resolved_string("MODELS_DIR", "MODELS_DIR", "");
+    if named.is_empty() {
+        return home_relative("models/halogen");
+    }
+    let named_path = PathBuf::from(&named);
+    if let Some(parent) = named_path
+        .parent()
+        .filter(|parent| !parent.as_os_str().is_empty())
+    {
+        return parent.to_path_buf();
+    }
+    home_relative("models/halogen")
+}
+
 /// Get the model directory for a given model key.
 ///
 /// `MODELS_DIR` names the folder of the main model, the one the container
@@ -25,21 +46,10 @@ fn home_relative(rel: impl AsRef<std::path::Path>) -> std::path::PathBuf {
 #[must_use]
 pub fn model_dir(key: ModelKey, config: &Config) -> PathBuf {
     let named = config.resolved_string("MODELS_DIR", "MODELS_DIR", "");
-    if key == ModelKey::Qwen {
-        return if named.is_empty() {
-            home_relative("models/halogen/qwen")
-        } else {
-            PathBuf::from(named)
-        };
+    if key == ModelKey::Qwen && !named.is_empty() {
+        return PathBuf::from(named);
     }
-    let named_path = PathBuf::from(&named);
-    if let Some(parent) = named_path
-        .parent()
-        .filter(|parent| !parent.as_os_str().is_empty())
-    {
-        return parent.join(key.as_str());
-    }
-    home_relative(format!("models/halogen/{}", key.as_str()))
+    models_root(config).join(key.as_str())
 }
 
 #[cfg(test)]

@@ -21,7 +21,7 @@ use xenon_models::catalog::Task;
 use crate::{
     config::{Config, base_config_dir},
     error::{AppError, AppResult},
-    registry::upstream::UpstreamModel
+    registry::{dir::models_root, upstream::UpstreamModel}
 };
 
 mod scan;
@@ -44,10 +44,11 @@ pub struct LocalModel {
 }
 
 impl LocalModel {
-    /// The folder the weights live in, following the stock model folders.
+    /// The folder the weights live in: the author's folder under the models
+    /// root, beside the stock model folders.
     #[must_use]
     pub fn dir(&self, config: &Config) -> PathBuf {
-        local_dir(&self.model.key, config)
+        local_dir(&self.model, config)
     }
 
     /// The account that published the weights this record points at: the
@@ -67,26 +68,17 @@ impl LocalModel {
 
 /// The folder an added model's weights live in.
 ///
-/// The folder is the sibling of the stock model folders, so one setting
-/// moves the added models with the others.
+/// The folder carries the author that published the weights, so the models
+/// of one account stay together, and it sits beside the stock model
+/// folders, so one setting moves the added models with the others. A
+/// repository that names no author keeps its folder at the root.
 #[must_use]
-pub fn local_dir(name: &str, config: &Config) -> PathBuf {
-    let named = config.resolved_string("MODELS_DIR", "MODELS_DIR", "");
-    let home_root = || {
-        dirs::home_dir()
-            .unwrap_or_else(|| PathBuf::from("/"))
-            .join("models/halogen")
-    };
-    let root = if named.is_empty() {
-        home_root()
-    } else {
-        let named_path = PathBuf::from(&named);
-        named_path
-            .parent()
-            .filter(|parent| !parent.as_os_str().is_empty())
-            .map_or_else(home_root, std::path::Path::to_path_buf)
-    };
-    root.join(name)
+pub fn local_dir(model: &UpstreamModel, config: &Config) -> PathBuf {
+    let root = models_root(config);
+    match model.hf_repo.split_once('/') {
+        Some((author, _)) => root.join(author).join(&model.key),
+        None => root.join(&model.key)
+    }
 }
 
 /// The file the added models live in.
@@ -302,10 +294,45 @@ mod tests {
         assert!(!is_sidecar("qwen4-ht4.hgn"));
     }
 
+    fn model_of(hf_repo: &str) -> UpstreamModel {
+        UpstreamModel {
+            key:         "swift".to_string(),
+            label:       "Swift".to_string(),
+            hf_repo:     hf_repo.to_string(),
+            image_tag:   None,
+            checkpoint:  None,
+            context:     None,
+            serve_model: None,
+            files:       Vec::new()
+        }
+    }
+
     #[test]
-    fn the_local_dir_sits_under_the_models_root() {
+    fn the_local_dir_groups_the_weights_by_author() {
         let config = Config::default();
-        let dir = local_dir("swift", &config);
+        let dir = local_dir(&model_of("peonist-ai/halogen-qwen4-35b-a3b-ht5"), &config);
+        assert!(
+            dir.to_string_lossy()
+                .ends_with("models/halogen/peonist-ai/swift"),
+            "{}",
+            dir.display()
+        );
+    }
+
+    #[test]
+    fn the_author_folder_follows_models_dir() {
+        let config = Config {
+            models_dir: Some("/big/disk/weights/qwen".into()),
+            ..Config::default()
+        };
+        let dir = local_dir(&model_of("swift/Swift"), &config);
+        assert_eq!(dir.display().to_string(), "/big/disk/weights/swift/swift");
+    }
+
+    #[test]
+    fn a_repository_without_an_author_keeps_its_folder_at_the_root() {
+        let config = Config::default();
+        let dir = local_dir(&model_of("Swift"), &config);
         assert!(
             dir.to_string_lossy().ends_with("models/halogen/swift"),
             "{}",

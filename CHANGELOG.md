@@ -17,6 +17,7 @@ All notable changes are generated from the commit history by `xenon dev changelo
 
 
 ### Changed
+- an added model keeps its weights in a folder of its author
 - the machine and NPU status commands print from the CLI layer, not the library
 - the metrics journal writes atomically with private permissions
 - the voice I/O lives in its own crate behind the voice feature
