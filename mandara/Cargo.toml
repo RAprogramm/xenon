@@ -1,6 +1,6 @@
 [package]
 name = "mandara-hfh"
-version = "0.7.2"
+version = "0.7.3"
 edition = "2024"
 rust-version = "1.100"
 description = "The Xenon server status and log as a Mandara bar item and desktop widget"

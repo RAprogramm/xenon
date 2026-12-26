@@ -116,6 +116,12 @@ pub async fn serve(config: &Config, npu_ids: Option<String>) -> AppResult<()> {
         && let Err(e) = container_rm(MAIN_CONTAINER)
     {
         crate::term_err!("warning: failed to remove container {MAIN_CONTAINER}: {e}");
+        tracing::warn!(
+            target: crate::cli::output::JOURNAL_TARGET,
+            container = MAIN_CONTAINER,
+            error = %e,
+            "the container could not be removed before the start"
+        );
     }
     let log_file = new_log_file(if npu.is_some() { "serve" } else { "start" })?;
     trim_run_logs(&log_dir())?;

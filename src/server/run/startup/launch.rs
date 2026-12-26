@@ -163,6 +163,12 @@ pub(super) fn run_registry_model(config: &Config, options: &RunOptions) -> AppRe
     stop_all_model_containers()?;
     if let Err(e) = container_rm(&container_name) {
         crate::term_err!("warning: failed to remove container {container_name}: {e}");
+        tracing::warn!(
+            target: crate::cli::output::JOURNAL_TARGET,
+            container = %container_name,
+            error = %e,
+            "the container could not be removed before the start"
+        );
     }
     if let Some(main) = stock_resident(options.model) {
         check_serve_floor(config, main)?;

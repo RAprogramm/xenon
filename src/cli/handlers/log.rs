@@ -73,6 +73,11 @@ pub async fn show(pretty: bool) -> AppResult<()> {
 /// Returns an error when the log stream cannot be started.
 async fn follow_live(pretty: bool, colors: &crate::cli::output::ColorScheme) -> AppResult<()> {
     println!("Log — following {MAIN_CONTAINER} live. Ctrl-C stops; the server keeps running.");
+    tracing::info!(
+        target: crate::cli::output::JOURNAL_TARGET,
+        container = MAIN_CONTAINER,
+        "the log follows the container live"
+    );
     let mut child = podman_command()
         .args([
             "logs",
