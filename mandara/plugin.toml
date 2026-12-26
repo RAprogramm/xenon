@@ -1,5 +1,5 @@
 id = "xenon-status"
-name = "Xenon status"
+name = "Xenon Status"
 description = "The Xenon server status and log, as a bar item and a desktop widget"
 author = "RAprogramm"
 version = "0.1.0"
@@ -37,7 +37,7 @@ height = 740
 # is 0: Mandara sizes the widget by its content, so it grows with the log.
 [[widgets]]
 id = "status"
-name = "Xenon server"
+name = "Xenon Server"
 description = "The server status and the log tail on the desktop"
 width = 340
 height = 0
