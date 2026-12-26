@@ -33,6 +33,16 @@
 //! per process. The root span in the entry point flattens it onto every
 //! event, and the panic hook writes it by hand, so all the lines of one run
 //! can be picked out of the shared journal with `jq 'select(.run_id)'`.
+//!
+//! Every span is recorded twice: a `new` line when the span begins and a
+//! `close` line when it ends, the close line carrying the time the
+//! operation spent busy and idle. The entry point opens the root `command`
+//! span around the whole run; inside it the long operations open spans of
+//! their own — a `download` span for the weights, a `start` span for the
+//! server, a `switch` span for a model switch, and the container teardown
+//! steps. Events nest under the span they ran in, and the `spans` list on
+//! every record names the spans it is inside, so the journal reads as one
+//! tree from the command down to the operation that made each line.
 
 use std::{
     env::{args, var_os},
@@ -148,6 +158,17 @@ fn journal_line(
     )
 }
 
+/// The span events the journal records: the start of every span and its end.
+///
+/// `NEW` writes one line when an operation begins, carrying the fields the
+/// span names; `CLOSE` writes one line when it ends, carrying the time the
+/// operation spent busy and idle. `ENTER` and `EXIT` stay out: inside an
+/// async operation they fire on every poll, and the journal would fill with
+/// lines a start and an end already say.
+fn journal_span_events() -> fmt::format::FmtSpan {
+    fmt::format::FmtSpan::NEW | fmt::format::FmtSpan::CLOSE
+}
+
 /// Install the subscriber: the JSON journal always, the stderr view when an
 /// env filter was asked for.
 ///
@@ -173,7 +194,7 @@ pub fn init() -> WorkerGuard {
         fmt::layer()
             .json()
             .flatten_event(true)
-            .with_span_events(fmt::format::FmtSpan::CLOSE)
+            .with_span_events(journal_span_events())
             .with_writer(journal)
             .with_filter(filter.clone())
     );
@@ -227,14 +248,67 @@ fn stderr_view(filter: &EnvFilter) -> EnvFilter {
 
 #[cfg(test)]
 mod tests {
-    use std::env::{remove_var, set_var};
+    use std::{
+        env::{remove_var, set_var},
+        io::Write,
+        sync::{Arc, Mutex}
+    };
 
-    use tracing_subscriber::filter::EnvFilter;
+    use tracing_subscriber::{
+        EnvFilter, Layer as _, fmt::MakeWriter, layer::SubscriberExt, registry
+    };
 
     use super::{
         RUN_ID, STDERR_VIEW_EXCLUSIONS, default_journal_filter, fresh_run_id, journal_filter,
-        journal_line, run_id, stderr_view
+        journal_line, journal_span_events, run_id, stderr_view
     };
+
+    /// A sink that keeps the JSON the journal layer writes, one object per
+    /// line.
+    #[derive(Clone)]
+    struct Capture(Arc<Mutex<Vec<u8>>>);
+
+    impl Write for Capture {
+        fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
+            self.0
+                .lock()
+                .expect("the capture lock")
+                .extend_from_slice(buf);
+            Ok(buf.len())
+        }
+
+        fn flush(&mut self) -> std::io::Result<()> {
+            Ok(())
+        }
+    }
+
+    impl<'a> MakeWriter<'a> for Capture {
+        type Writer = Self;
+
+        fn make_writer(&'a self) -> Self::Writer {
+            self.clone()
+        }
+    }
+
+    /// Run the closure under a journal-shaped layer and read the records it
+    /// wrote, one object per line.
+    fn journal_lines(run: impl FnOnce()) -> Vec<serde_json::Value> {
+        let bytes = Arc::new(Mutex::new(Vec::new()));
+        let subscriber = registry().with(
+            tracing_subscriber::fmt::layer()
+                .json()
+                .flatten_event(true)
+                .with_span_events(journal_span_events())
+                .with_writer(Capture(Arc::clone(&bytes)))
+                .with_filter(EnvFilter::new("trace"))
+        );
+        tracing::subscriber::with_default(subscriber, run);
+        let written = bytes.lock().expect("the capture lock");
+        String::from_utf8_lossy(&written)
+            .lines()
+            .map(|line| serde_json::from_str(line).expect("each line is one JSON object"))
+            .collect()
+    }
 
     #[test]
     fn the_panic_line_is_one_valid_json_object() {
@@ -330,5 +404,73 @@ mod tests {
     fn the_exclusion_names_the_helpers_target() {
         let expected = format!("{}=off", crate::cli::output::JOURNAL_TARGET);
         assert!(STDERR_VIEW_EXCLUSIONS.contains(&expected.as_str()));
+    }
+
+    #[test]
+    fn the_journal_pairs_the_start_and_the_end_of_every_span() {
+        let command = "status";
+        let run = "abcd1234";
+        let repo = "org/repo";
+        let lines = journal_lines(move || {
+            let _root =
+                tracing::info_span!("command", command = %command, run_id = %run).enter();
+            let _download = tracing::info_span!("download", repo = %repo).enter();
+            tracing::info!("the weights download begins");
+        });
+        assert_eq!(lines.len(), 5);
+        assert_eq!(lines[0]["message"], "new");
+        assert_eq!(lines[0]["span"]["name"], "command");
+        assert_eq!(lines[0]["span"]["command"], "status");
+        assert_eq!(lines[0]["span"]["run_id"], "abcd1234");
+        assert_eq!(lines[1]["message"], "new");
+        assert_eq!(lines[1]["span"]["name"], "download");
+        assert_eq!(lines[1]["span"]["repo"], "org/repo");
+        assert_eq!(lines[1]["spans"][0]["name"], "command");
+        assert_eq!(lines[1]["spans"][0]["command"], "status");
+        assert_eq!(lines[2]["message"], "the weights download begins");
+        assert_eq!(lines[2]["span"]["name"], "download");
+        assert!(
+            lines[2]["spans"]
+                .as_array()
+                .is_some_and(|spans| spans.len() == 2)
+        );
+        assert_eq!(lines[3]["message"], "close");
+        assert_eq!(lines[3]["span"]["name"], "download");
+        assert!(lines[3]["time.busy"].is_string());
+        assert_eq!(lines[3]["spans"][0]["name"], "command");
+        assert_eq!(lines[4]["message"], "close");
+        assert_eq!(lines[4]["span"]["name"], "command");
+        assert!(lines[4]["time.busy"].is_string());
+        assert!(
+            lines[4]["spans"]
+                .as_array()
+                .is_some_and(|spans| spans.is_empty())
+        );
+    }
+
+    #[test]
+    fn a_field_recorded_after_the_span_opens_reaches_the_close_line() {
+        let to = "qwen";
+        let from = "qwen27b";
+        let lines = journal_lines(move || {
+            let _switch =
+                tracing::info_span!("switch", to = %to, from = tracing::field::Empty).enter();
+            tracing::Span::current().record("from", tracing::field::display(from));
+        });
+        assert_eq!(lines.len(), 2);
+        assert_eq!(lines[0]["message"], "new");
+        assert_eq!(lines[1]["message"], "close");
+        assert_eq!(lines[1]["span"]["to"], "qwen");
+        assert_eq!(lines[1]["span"]["from"], "qwen27b");
+    }
+
+    #[test]
+    fn the_journal_span_events_name_a_start_and_an_end() {
+        let events = journal_span_events();
+        let shown = format!("{events:?}");
+        assert!(shown.contains("FmtSpan::NEW"));
+        assert!(shown.contains("FmtSpan::CLOSE"));
+        assert!(!shown.contains("ENTER"));
+        assert!(!shown.contains("EXIT"));
     }
 }

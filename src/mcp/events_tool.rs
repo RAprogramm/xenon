@@ -138,4 +138,25 @@ mod tests {
         assert_eq!(select(&lines(), Some("loud"), Some("nope")), "");
         assert_eq!(select(&[], None, None), "");
     }
+
+    /// The journal lines one span writes: its start and its end.
+    const SPAN_LINES: &str = concat!(
+        "{\"timestamp\":\"2026-12-25T10:00:00Z\",\"level\":\"INFO\",\"message\":\"new\",\"target\":\"xenon\",\"span\":{\"command\":\"start\",\"name\":\"command\"},\"spans\":[]}\n",
+        "{\"timestamp\":\"2026-12-25T10:00:01Z\",\"level\":\"INFO\",\"message\":\"close\",\"time.busy\":\"12ms\",\"target\":\"xenon\",\"span\":{\"command\":\"start\",\"name\":\"command\"},\"spans\":[]}\n"
+    );
+
+    fn span_lines() -> Vec<String> {
+        SPAN_LINES.lines().map(str::to_string).collect()
+    }
+
+    #[test]
+    fn the_span_start_and_end_lines_pass_the_command_filter() {
+        let body = select(&span_lines(), None, Some("start"));
+        assert_eq!(body.lines().count(), 2);
+    }
+
+    #[test]
+    fn the_span_start_and_end_lines_stay_out_of_the_error_filter() {
+        assert_eq!(select(&span_lines(), Some("error"), None), "");
+    }
 }
