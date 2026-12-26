@@ -12,7 +12,7 @@ use std::{
 };
 
 use super::{
-    cache::{fresh_cache, has_cache, load_cache, needs_refresh, save_cache, store},
+    cache::{current, fresh_cache, has_cache, load_cache, needs_refresh, save_cache, store},
     docs::{
         DOCS_ROOT, MODEL_PAGES, find_checkpoint, find_context, find_hf_repo, find_image_tag,
         find_preview_suffix, find_serve_model
@@ -116,6 +116,9 @@ pub async fn refresh() -> AppResult<UpstreamRegistry> {
     }
     let previous = load_cache();
     let failed_and_uncached = incomplete && previous.is_none();
+    if failed_and_uncached {
+        return Ok(current());
+    }
     if incomplete && let Some(cached) = &previous {
         for (key, model) in &cached.models {
             models.entry(key.clone()).or_insert_with(|| model.clone());
@@ -145,7 +148,7 @@ pub async fn refresh() -> AppResult<UpstreamRegistry> {
         models,
         npu
     };
-    if !failed_and_uncached && let Err(error) = save_cache(&registry) {
+    if let Err(error) = save_cache(&registry) {
         tracing::warn!("the fresh catalog could not be stored: {error}");
     }
     store(registry.clone());
