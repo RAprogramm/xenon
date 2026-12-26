@@ -7,7 +7,8 @@
 
 use std::{
     collections::HashSet,
-    fs::{create_dir_all, read_to_string},
+    fs::{File, OpenOptions, create_dir_all, read_to_string},
+    os::unix::io::AsRawFd,
     path::{Path, PathBuf}
 };
 
@@ -83,6 +84,37 @@ fn state_content(existing: Option<String>, key: &str, value: &str) -> String {
     content
 }
 
+/// Serializes the state writes of concurrent processes.
+///
+/// The file is rewritten whole for every key, so two processes writing
+/// different keys at once would silently drop one of the writes. The lock
+/// lives in a sidecar file next to the state file: the state file itself is
+/// replaced by rename, and a lock taken on it would not survive the write.
+///
+/// # Notes
+///
+/// - SAFETY: the descriptor belongs to the open file and stays valid for the
+///   call; the kernel drops the lock when the file closes.
+///
+/// # Errors
+///
+/// Returns an error when the lock file cannot be opened or locked.
+fn lock_state(path: &Path) -> AppResult<File> {
+    let mut lock_name = path.as_os_str().to_os_string();
+    lock_name.push(".lock");
+    let file = OpenOptions::new()
+        .create(true)
+        .write(true)
+        .truncate(false)
+        .open(path.with_file_name(lock_name))?;
+    let status = unsafe { libc::flock(file.as_raw_fd(), libc::LOCK_EX) };
+    if status == 0 {
+        Ok(file)
+    } else {
+        Err(std::io::Error::last_os_error().into())
+    }
+}
+
 /// Write a state setting (atomic write via rename).
 ///
 /// # Errors
@@ -121,6 +153,7 @@ fn write_state_at(path: &Path, key: &str, value: &str) -> AppResult<()> {
         .to_path_buf();
     create_dir_all(&dir)?;
     set_private_permissions(&dir)?;
+    let _lock = lock_state(path)?;
     let existing = if path.exists() {
         Some(read_to_string(path)?)
     } else {
