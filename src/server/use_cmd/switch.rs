@@ -17,7 +17,7 @@ use super::{
     selection::{Target, print_start_update_hints, resolve_model}
 };
 use crate::{
-    cli::output::{info, scheme},
+    cli::output::{info, scheme, warn},
     config::Config,
     error::{AppError, AppResult},
     integrations::claude::sync_claude_config,
@@ -167,7 +167,9 @@ async fn start_stock(config: &Config, target: ModelKey, options: &UseOptions) ->
     .await;
     if started.is_ok() {
         set_last_used_model(target)?;
-        let _ = sync_claude_config(config);
+        if let Err(error) = sync_claude_config(config) {
+            warn(&format!("The Claude Code settings were not updated: {error}"));
+        }
     }
     started
 }
@@ -263,7 +265,9 @@ async fn start_added(config: &Config, entry: &LocalModel, options: &UseOptions) 
     .await;
     if started.is_ok() {
         set_last_used_name(&name)?;
-        let _ = sync_claude_config(config);
+        if let Err(error) = sync_claude_config(config) {
+            warn(&format!("The Claude Code settings were not updated: {error}"));
+        }
     }
     started
 }

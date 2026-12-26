@@ -143,7 +143,11 @@ async fn sync_tools_when_answered(config: &Config, child: &mut std::process::Chi
     .await;
     if matches!(answered, Ok(crate::server::WaitEnded::Answered)) {
         tracing::info!(port = port, "the server answers on its port");
-        let _ = sync_claude_config(config);
+        if let Err(error) = sync_claude_config(config) {
+            crate::cli::output::warn(&format!(
+                "The Claude Code settings were not updated: {error}"
+            ));
+        }
     }
 }
 

@@ -141,11 +141,13 @@ pub async fn remove_model(
         }
     }
     remove_dir_all(&dir)?;
-    let _ = sync_opencode_config(
+    if let Err(error) = sync_opencode_config(
         config,
         crate::integrations::opencode::SyncAction::Remove,
         Some(&model.to_string())
-    );
+    ) {
+        warn(&format!("The OpenCode settings were not updated: {error}"));
+    }
     ok(&format!(
         "Deleted {label} ({size}) from {from}",
         label = registry.label,
