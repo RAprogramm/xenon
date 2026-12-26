@@ -49,8 +49,8 @@ pub fn position_cost(key: ModelKey) -> PositionCost {
     POSITIONS
         .iter()
         .find(|(name, _)| *name == key.as_str())
-        .map_or_else(
-            || PositionCost {
+        .map_or(
+            PositionCost {
                 normal: None,
                 kv8:    None
             },

@@ -1,8 +1,8 @@
 [package]
-name = "mandara-hfh"
-version = "0.7.3"
+name = "mandara-xenon-status"
+version = "0.7.6"
 edition = "2024"
-rust-version = "1.100"
+rust-version = "1.101"
 description = "The Xenon server status and log as a Mandara bar item and desktop widget"
 
 [lib]

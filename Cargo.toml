@@ -4,9 +4,9 @@
 [package]
 name = "xenon"
 description = "Xenon — manage Qwen3.8-Flash-Next server and models"
-version = "0.7.3"
+version = "0.7.6"
 edition = "2024"
-rust-version = "1.100"
+rust-version = "1.101"
 license = "MIT"
 repository = "https://github.com/RAprogramm/xenon"
 

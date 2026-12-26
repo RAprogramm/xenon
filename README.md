@@ -61,13 +61,13 @@ A preset is a named set of settings that applies on the next start: the model, i
 [model]
 key = "qwen4-35b"
 ctx = 1048576          # native 1M on this model; no YaRN needed
-kv_pool = 2097152
-kv_slots = 32
-kv8 = true
-
-[npu]
-models = ["decider-0.8b", "qwen3-embedding-0.6b", "qwen3-reranker-0.6b", "qwen3.5-2b"]
+kv_pool = 2097152      # the documented maximum: 8-bit KV doubles the pool
+kv_slots = 8           # the slot count the upstream documents for this shape
+max_tok = 16384        # the maximum pool needs this answer budget
+kv8 = true             # 8-bit KV: answers sit close to, not byte-identical with, 16-bit
 ```
+
+A preset may also name the NPU models served beside it; at this maximum shape little host memory is left, so the upstream runs it without any.
 
 ```bash
 xenon preset list              # what is written, what is active

@@ -4,9 +4,9 @@
 [package]
 name = "xenon-voice"
 description = "The voice I/O of Xenon: capture, echo cancellation, VAD, and playback"
-version = "0.7.3"
+version = "0.7.6"
 edition = "2024"
-rust-version = "1.100"
+rust-version = "1.101"
 license = "MIT"
 
 [lib]

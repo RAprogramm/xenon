@@ -51,8 +51,8 @@ struct MachineRow {
 
 /// The rows of the machine report, in the order they print.
 fn machine_rows(info: &MachineInfo) -> Vec<MachineRow> {
-    let graphics = info.gpu.as_ref().map_or_else(
-        || MachineRow {
+    let graphics = info.gpu.as_ref().map_or(
+        MachineRow {
             label:   "Graphics",
             content: RowContent::Missing("no card found", MissingStyle::Dim)
         },
@@ -66,8 +66,8 @@ fn machine_rows(info: &MachineInfo) -> Vec<MachineRow> {
             ))
         }
     );
-    let accelerator = info.npu.as_ref().map_or_else(
-        || MachineRow {
+    let accelerator = info.npu.as_ref().map_or(
+        MachineRow {
             label:   "Accelerator",
             content: RowContent::Missing("no XDNA device", MissingStyle::Yellow)
         },
@@ -76,8 +76,8 @@ fn machine_rows(info: &MachineInfo) -> Vec<MachineRow> {
             content: RowContent::Value(format!("{} · {}", npu.device, npu.driver))
         }
     );
-    let disk = info.disk.as_ref().map_or_else(
-        || MachineRow {
+    let disk = info.disk.as_ref().map_or(
+        MachineRow {
             label:   "Disk",
             content: RowContent::Missing("not readable", MissingStyle::Yellow)
         },
@@ -90,8 +90,8 @@ fn machine_rows(info: &MachineInfo) -> Vec<MachineRow> {
             ))
         }
     );
-    let runtime = info.runtime.as_ref().map_or_else(
-        || MachineRow {
+    let runtime = info.runtime.as_ref().map_or(
+        MachineRow {
             label:   "Runtime",
             content: RowContent::Missing("podman not found", MissingStyle::Yellow)
         },
