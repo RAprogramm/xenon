@@ -2,14 +2,15 @@
 //
 // SPDX-License-Identifier: MIT
 
-//! The control layer: one command vocabulary shared by the window, the
-//! MCP server, and the CLI, applied through a single serialized executor.
+//! The control layer: one command vocabulary, the serialized executor that
+//! applies it, and the queue that carries commands between processes.
 //!
-//! Every entry point translates its input into a [`Command`] and hands it to
-//! [`apply_report`]; the MCP side enqueues commands on the control queue that
-//! the window drains, so a voice or embedding client moves the same surface a
-//! click moves. The executor holds one command at a time, so concurrent
-//! clicks, MCP calls, and CLI invocations never interleave container work.
+//! The voice agent translates what it hears into a [`Command`] and hands it
+//! to [`apply_report`]; the executor holds one command at a time, so the
+//! commands of one process never interleave container work. [`enqueue_to`]
+//! and [`drain`] move the same vocabulary between processes under a file
+//! lock: appends and drains serialize against each other, so a drain never
+//! loses a concurrent append.
 
 use std::{
     env::var_os,
@@ -34,7 +35,7 @@ use crate::{
 /// One intent, as a click, an MCP call, or a CLI argument carries it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Command {
-    /// Serve the model under this key; none serves the default model.
+    /// Serve the model under this key; none serves the model served last.
     Serve(Option<String>),
     /// Stop every model container.
     Stop,
