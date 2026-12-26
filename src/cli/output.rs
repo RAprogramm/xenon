@@ -28,6 +28,7 @@ pub use progress::Ticker;
 pub use prompt::{ask, ask_number, ask_yes_no, can_ask, mask_secret, refuse_questions};
 pub use tables::{header_cells, styled_table};
 pub use text::{
-    JOURNAL_TARGET, MARKER_ERR, MARKER_OK, MARKER_WARN, ago_text, bold_field, field, field_w,
-    heading, hint, hint_stderr, info, ok, warn, warn_line
+    JOURNAL_TARGET, KIND_HINT, KIND_INFO, KIND_SUCCESS, KIND_WARN, MARKER_ERR, MARKER_OK,
+    MARKER_WARN, ago_text, bold_field, field, field_w, heading, hint, hint_stderr, info, ok, warn,
+    warn_line
 };

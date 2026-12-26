@@ -75,6 +75,7 @@ async fn follow_live(pretty: bool, colors: &crate::cli::output::ColorScheme) -> 
     println!("Log — following {MAIN_CONTAINER} live. Ctrl-C stops; the server keeps running.");
     tracing::info!(
         target: crate::cli::output::JOURNAL_TARGET,
+        kind = crate::cli::output::KIND_INFO,
         container = MAIN_CONTAINER,
         "the log follows the container live"
     );

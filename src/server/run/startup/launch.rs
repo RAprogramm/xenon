@@ -165,6 +165,7 @@ pub(super) fn run_registry_model(config: &Config, options: &RunOptions) -> AppRe
         crate::term_err!("warning: failed to remove container {container_name}: {e}");
         tracing::warn!(
             target: crate::cli::output::JOURNAL_TARGET,
+            kind = crate::cli::output::KIND_WARN,
             container = %container_name,
             error = %e,
             "the container could not be removed before the start"

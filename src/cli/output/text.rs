@@ -5,9 +5,13 @@
 //! The message levels and report lines the CLI prints.
 //!
 //! Every helper prints its line to the terminal and records the same line in
-//! the journal through `tracing`, under [`JOURNAL_TARGET`]. The stderr view
-//! of the journal leaves that target out (see [`crate::observe`]), so a line
-//! the terminal already printed never prints twice.
+//! the journal through `tracing`, under [`JOURNAL_TARGET`]. A mirrored record
+//! holds the printed text as its message and a `kind` field naming what the
+//! line is: [`KIND_HINT`], [`KIND_INFO`], [`KIND_SUCCESS`], or [`KIND_WARN`].
+//! A reader classifies the line from the field instead of parsing the prose.
+//!
+//! The stderr view leaves that target out, so a line the terminal already
+//! printed never prints twice (see [`crate::observe`]).
 
 use tracing::{debug, info, warn};
 
@@ -29,11 +33,21 @@ pub const MARKER_ERR: &str = "✖";
 /// view.
 pub const JOURNAL_TARGET: &str = "xenon::cli::output::text";
 
+/// The kind of a mirrored next-step hint.
+pub const KIND_HINT: &str = "hint";
+/// The kind of a mirrored line of plain information.
+pub const KIND_INFO: &str = "info";
+/// The kind of a mirrored line that reports something done.
+pub const KIND_SUCCESS: &str = "success";
+/// The kind of a mirrored line that reports something to look at.
+pub const KIND_WARN: &str = "warn";
+
 /// Print the next-step hint: dim italic, one line, with the example.
 ///
 /// Every command ends with one, so the user always knows what to do next.
-/// The journal takes the hint at `debug`: it is a suggestion, not an outcome,
-/// and the journal keeps the suggestions only when the filter asks for them.
+/// The journal takes the hint at `debug` under the kind [`KIND_HINT`]: it is a
+/// suggestion, not an outcome, and the journal keeps the suggestions only when
+/// the filter asks for them.
 ///
 /// # Arguments
 ///
@@ -41,13 +55,14 @@ pub const JOURNAL_TARGET: &str = "xenon::cli::output::text";
 pub fn hint(text: &str) {
     let colors = scheme();
     println!("{}", colors.colorize("dim italic", text));
-    debug!(target: JOURNAL_TARGET, "{text}");
+    debug!(target: JOURNAL_TARGET, kind = KIND_HINT, "{text}");
 }
 
 /// Print the next-step hint on stderr: the JSON mode keeps stdout for the
 /// document alone, and the hint travels with the report, not with it.
 ///
-/// The journal takes the hint at `debug`, like [`hint`].
+/// The journal takes the hint at `debug` under the kind [`KIND_HINT`], like
+/// [`hint`].
 ///
 /// # Arguments
 ///
@@ -55,22 +70,23 @@ pub fn hint(text: &str) {
 pub fn hint_stderr(text: &str) {
     let colors = scheme();
     eprintln!("{}", colors.colorize("dim italic", text));
-    debug!(target: JOURNAL_TARGET, "{text}");
+    debug!(target: JOURNAL_TARGET, kind = KIND_HINT, "{text}");
 }
 
 /// Print a line of plain information.
 ///
-/// The journal takes the line at `info`, the level the journal keeps by
-/// default.
+/// The journal takes the line at `info` under the kind [`KIND_INFO`], the
+/// level the journal keeps by default.
 pub fn info(msg: &str) {
     eprintln!("{msg}");
-    info!(target: JOURNAL_TARGET, "{msg}");
+    info!(target: JOURNAL_TARGET, kind = KIND_INFO, "{msg}");
 }
 
 /// Print a line that reports something done.
 ///
-/// The journal takes the line at `info`: the confirmations are the story of
-/// the run, and the journal is where the story is read after the fact.
+/// The journal takes the line at `info` under the kind [`KIND_SUCCESS`]: the
+/// confirmations are the story of the run, and the journal is where the story
+/// is read after the fact.
 ///
 /// # Arguments
 ///
@@ -78,19 +94,19 @@ pub fn info(msg: &str) {
 pub fn ok(msg: &str) {
     let colors = scheme();
     eprintln!("{} {msg}", colors.colorize("green", MARKER_OK));
-    info!(target: JOURNAL_TARGET, "{msg}");
+    info!(target: JOURNAL_TARGET, kind = KIND_SUCCESS, "{msg}");
 }
 
 /// Print a line that reports something the user should look at.
 ///
-/// The journal takes the line at `warn`.
+/// The journal takes the line at `warn` under the kind [`KIND_WARN`].
 ///
 /// # Arguments
 ///
 /// * `msg` — what to look at.
 pub fn warn(msg: &str) {
     warn_line(msg);
-    warn!(target: JOURNAL_TARGET, "{msg}");
+    warn!(target: JOURNAL_TARGET, kind = KIND_WARN, "{msg}");
 }
 
 /// Print a warning line on the terminal, without the journal record.
@@ -171,5 +187,120 @@ pub fn ago_text(minutes: u64) -> String {
         120..=1439 => format!("{} hours ago", minutes / 60),
         1440..=2879 => "1 day ago".to_string(),
         _ => format!("{} days ago", minutes / 1440)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::{
+        io::Write,
+        sync::{Arc, Mutex}
+    };
+
+    use serde_json::Value;
+    use tracing_subscriber::{
+        EnvFilter, Layer as _, fmt::MakeWriter, layer::SubscriberExt, registry
+    };
+
+    use super::{
+        JOURNAL_TARGET, KIND_HINT, KIND_INFO, KIND_SUCCESS, KIND_WARN, hint, hint_stderr, info,
+        ok, warn
+    };
+
+    /// A sink that keeps the JSON the journal layer writes, one object per
+    /// line.
+    #[derive(Clone)]
+    struct Capture(Arc<Mutex<Vec<u8>>>);
+
+    impl Write for Capture {
+        fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
+            self.0
+                .lock()
+                .expect("the capture lock")
+                .extend_from_slice(buf);
+            Ok(buf.len())
+        }
+
+        fn flush(&mut self) -> std::io::Result<()> {
+            Ok(())
+        }
+    }
+
+    impl<'a> MakeWriter<'a> for Capture {
+        type Writer = Self;
+
+        fn make_writer(&'a self) -> Self::Writer {
+            self.clone()
+        }
+    }
+
+    /// Run one helper under the journal layer and read the record it wrote.
+    fn mirrored(run: impl FnOnce()) -> Value {
+        let bytes = Arc::new(Mutex::new(Vec::new()));
+        let subscriber = registry().with(
+            tracing_subscriber::fmt::layer()
+                .json()
+                .flatten_event(true)
+                .with_writer(Capture(Arc::clone(&bytes)))
+                .with_filter(EnvFilter::new("debug"))
+        );
+        tracing::subscriber::with_default(subscriber, run);
+        let line = {
+            let written = bytes.lock().expect("the capture lock");
+            String::from_utf8_lossy(&written)
+                .lines()
+                .next()
+                .expect("the helper recorded one event")
+                .to_string()
+        };
+        serde_json::from_str(&line).expect("the record is one JSON object")
+    }
+
+    #[test]
+    fn the_hint_record_carries_the_kind_and_the_text() {
+        let record = mirrored(|| hint("load a model: `xenon model use <model>`"));
+        assert_eq!(record["kind"], KIND_HINT);
+        assert_eq!(record["message"], "load a model: `xenon model use <model>`");
+        assert_eq!(record["level"], "DEBUG");
+        assert_eq!(record["target"], JOURNAL_TARGET);
+    }
+
+    #[test]
+    fn the_stderr_hint_record_carries_the_kind_and_the_text() {
+        let record = mirrored(|| hint_stderr("check the status: `xenon status`"));
+        assert_eq!(record["kind"], KIND_HINT);
+        assert_eq!(record["message"], "check the status: `xenon status`");
+        assert_eq!(record["level"], "DEBUG");
+    }
+
+    #[test]
+    fn the_information_record_carries_the_kind_and_the_text() {
+        let record = mirrored(|| info("the server is starting"));
+        assert_eq!(record["kind"], KIND_INFO);
+        assert_eq!(record["message"], "the server is starting");
+        assert_eq!(record["level"], "INFO");
+    }
+
+    #[test]
+    fn the_success_record_carries_the_kind_and_the_text() {
+        let record = mirrored(|| ok("the server is up"));
+        assert_eq!(record["kind"], KIND_SUCCESS);
+        assert_eq!(record["message"], "the server is up");
+        assert_eq!(record["level"], "INFO");
+    }
+
+    #[test]
+    fn the_warning_record_carries_the_kind_and_the_text() {
+        let record = mirrored(|| warn("the disk is nearly full"));
+        assert_eq!(record["kind"], KIND_WARN);
+        assert_eq!(record["message"], "the disk is nearly full");
+        assert_eq!(record["level"], "WARN");
+    }
+
+    #[test]
+    fn the_kinds_name_four_distinct_records() {
+        let kinds = [KIND_HINT, KIND_INFO, KIND_SUCCESS, KIND_WARN];
+        let unique: std::collections::HashSet<&str> = kinds.iter().copied().collect();
+        assert_eq!(unique.len(), kinds.len());
     }
 }

@@ -118,6 +118,7 @@ pub async fn serve(config: &Config, npu_ids: Option<String>) -> AppResult<()> {
         crate::term_err!("warning: failed to remove container {MAIN_CONTAINER}: {e}");
         tracing::warn!(
             target: crate::cli::output::JOURNAL_TARGET,
+            kind = crate::cli::output::KIND_WARN,
             container = MAIN_CONTAINER,
             error = %e,
             "the container could not be removed before the start"
