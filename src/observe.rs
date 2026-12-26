@@ -12,10 +12,14 @@
 //! `RUST_LOG`) names a filter, and stay silent otherwise: the terminal keeps
 //! answering with the command's output alone.
 //!
-//! The filter follows the usual `EnvFilter` grammar: a bare level sets the
-//! default (`XENON_LOG=debug`), and per-module directives refine it
-//! (`XENON_LOG=xenon=trace,reqwest=warn`). The journal keeps the newest 14
-//! daily files and trims the rest itself.
+//! Two filters shape the two layers. An explicit `XENON_LOG` (or `RUST_LOG`)
+//! drives both exactly as written, in the usual `EnvFilter` grammar: a bare
+//! level sets the default (`XENON_LOG=debug`), and per-module directives
+//! refine it (`XENON_LOG=xenon=trace,reqwest=warn`). With no env filter set,
+//! the stderr view stays silent and the journal records wider than the human
+//! view: the `xenon` crate at `debug`, so a failed run's story keeps the
+//! detail it needs while every other target holds its level. The journal
+//! keeps the newest 14 daily files and trims the rest itself.
 //!
 //! The stderr view leaves out the targets that print their lines on the
 //! terminal themselves — the CLI's message helpers and the voice crate's
@@ -52,6 +56,14 @@ use crate::server::log_dir;
 
 /// The number of daily journal files the folder keeps.
 const JOURNAL_FILES_KEPT: usize = 14;
+
+/// The journal's default filter, used when no env filter names one.
+///
+/// The journal is the audit layer, so it records wider than the human view:
+/// the `xenon` crate at `debug` keeps the detail a failed run's story needs.
+/// Every other target stays at its default level, so no dependency floods the
+/// journal with debug lines.
+const DEFAULT_JOURNAL_FILTER: &str = "xenon=debug";
 
 /// The run id length in hex characters: four bytes, eight characters.
 const RUN_ID_HEX_LEN: usize = 8;
@@ -156,7 +168,7 @@ pub fn init() -> WorkerGuard {
         .max_log_files(JOURNAL_FILES_KEPT)
         .build(&dir);
     let (journal, guard) = writer.map_or_else(|_| non_blocking(sink()), non_blocking);
-    let filter = env_filter();
+    let filter = journal_filter();
     let registry = tracing_subscriber::registry().with(
         fmt::layer()
             .json()
@@ -179,14 +191,26 @@ pub fn init() -> WorkerGuard {
     guard
 }
 
-/// The filter the journal reads: `XENON_LOG` first, then `RUST_LOG`, and the
-/// `xenon` crate at `info` when neither names one.
-fn env_filter() -> EnvFilter {
+/// The filter the journal reads: the user's explicit filter when one names
+/// one, and the wider default when none does.
+fn journal_filter() -> EnvFilter {
+    explicit_env_filter().unwrap_or_else(default_journal_filter)
+}
+
+/// The user's explicit filter: `XENON_LOG` first, then `RUST_LOG`, and `None`
+/// when neither names one. An explicit filter drives the journal exactly as
+/// written — the user asked for it.
+fn explicit_env_filter() -> Option<EnvFilter> {
     var_os("XENON_LOG")
         .and_then(|value| value.into_string().ok())
         .and_then(|value| EnvFilter::try_new(value).ok())
         .or_else(|| EnvFilter::try_from_default_env().ok())
-        .unwrap_or_else(|| EnvFilter::new("xenon=info"))
+}
+
+/// The journal's default filter: the `xenon` crate at `debug`, wider than the
+/// human view's `xenon=info`.
+fn default_journal_filter() -> EnvFilter {
+    EnvFilter::new(DEFAULT_JOURNAL_FILTER)
 }
 
 /// The filter of the stderr view: the journal's filter with the targets that
@@ -203,9 +227,14 @@ fn stderr_view(filter: &EnvFilter) -> EnvFilter {
 
 #[cfg(test)]
 mod tests {
+    use std::env::{remove_var, set_var};
+
     use tracing_subscriber::filter::EnvFilter;
 
-    use super::{RUN_ID, STDERR_VIEW_EXCLUSIONS, fresh_run_id, journal_line, run_id, stderr_view};
+    use super::{
+        RUN_ID, STDERR_VIEW_EXCLUSIONS, default_journal_filter, fresh_run_id, journal_filter,
+        journal_line, run_id, stderr_view
+    };
 
     #[test]
     fn the_panic_line_is_one_valid_json_object() {
@@ -262,6 +291,39 @@ mod tests {
         for exclusion in STDERR_VIEW_EXCLUSIONS {
             assert!(text.contains(exclusion));
         }
+    }
+
+    #[test]
+    fn the_default_journal_filter_widens_the_xenon_crate() {
+        let text = default_journal_filter().to_string();
+        assert!(text.contains("xenon=debug"));
+        assert!(!text.contains("reqwest"));
+        assert!(!text.contains("hyper"));
+    }
+
+    #[test]
+    fn the_journal_stays_wide_when_no_env_filter_names_one() {
+        unsafe {
+            remove_var("XENON_LOG");
+            remove_var("RUST_LOG");
+        }
+        let text = journal_filter().to_string();
+        assert!(text.contains("xenon=debug"));
+        assert!(!text.contains("reqwest"));
+    }
+
+    #[test]
+    fn an_explicit_filter_drives_the_journal_and_the_stderr_view() {
+        unsafe { set_var("XENON_LOG", "xenon=trace") };
+        let filter = journal_filter();
+        let text = filter.to_string();
+        assert!(text.contains("xenon=trace"));
+        let view = stderr_view(&filter).to_string();
+        assert!(view.contains("xenon=trace"));
+        for exclusion in STDERR_VIEW_EXCLUSIONS {
+            assert!(view.contains(exclusion));
+        }
+        unsafe { remove_var("XENON_LOG") };
     }
 
     #[test]
