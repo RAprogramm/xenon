@@ -166,7 +166,7 @@ fn install_widget() {
             "--target",
             "wasm32-wasip2",
             "-p",
-            "mandara-hfh",
+            "mandara-xenon-status",
             "--quiet"
         ]
     ) else {
@@ -177,7 +177,7 @@ fn install_widget() {
         warn("The widget was not built: the wasm build failed.");
         return;
     }
-    let built = repo_root().join("target/wasm32-wasip2/release/mandara_hfh.wasm");
+    let built = repo_root().join("target/wasm32-wasip2/release/mandara_xenon_status.wasm");
     let temp = dest_dir.join("plugin.wasm.tmp");
     if copy(&built, &temp).is_err() {
         warn("The widget could not be copied into the plugins folder.");
