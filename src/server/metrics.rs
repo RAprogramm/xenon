@@ -56,9 +56,12 @@ pub struct Sample {
 /// Record a sample of the status into the journal.
 ///
 /// A status without a decode speed (the server is down) is not recorded:
-/// the journal is about serving.
+/// the journal is about serving. A write that fails warns and skips the
+/// sample: telemetry never fails the status it measures.
 pub fn record(output: &StatusOutput) {
-    let _ = record_at(&metrics_file(), output, now_secs());
+    if let Err(error) = record_at(&metrics_file(), output, now_secs()) {
+        tracing::warn!("the metrics journal could not record the sample: {error}");
+    }
 }
 
 /// The trend of the decode speed against the older samples, when there are
