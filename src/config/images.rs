@@ -84,14 +84,19 @@ pub fn image_version(image: &str) -> AppResult<String> {
     numeric_tag(image).map_or_else(|| image_version_local(image), |tag| Ok(tag.to_string()))
 }
 
-/// The tag of an image reference: the part after the last colon.
+/// The tag of an image reference: the part after the last colon in the
+/// repository name, so a registry port is never read as the tag.
 ///
 /// # Arguments
 ///
 /// * `image` — image reference, with or without a tag.
 #[must_use]
 pub fn tag_of(image: &str) -> &str {
-    image.split(':').next_back().unwrap_or("")
+    let name = image.rsplit('/').next().unwrap_or(image);
+    match name.find(':') {
+        Some(colon) => &name[colon + 1..],
+        None => ""
+    }
 }
 
 /// The tag of an image reference when it names a version.
@@ -274,6 +279,10 @@ mod tests {
         assert_eq!(numeric_tag("ghcr.io/test:latest"), None);
         assert_eq!(numeric_tag("ghcr.io/test:abc123"), None);
         assert_eq!(tag_of("ghcr.io/test:latest"), "latest");
+        assert_eq!(tag_of("localhost:5000/test"), "");
+        assert_eq!(numeric_tag("localhost:5000/test"), None);
+        assert_eq!(tag_of("localhost:5000/test:1.2.3"), "1.2.3");
+        assert_eq!(tag_of("test"), "");
     }
 
     #[test]
