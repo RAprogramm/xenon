@@ -247,4 +247,3 @@ pub fn run(hook: &str) -> AppResult<bool> {
         })
     }
 }
-
