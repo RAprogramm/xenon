@@ -5,26 +5,23 @@
 //! The git hooks, served by this binary.
 //!
 //! A hook is a link to the binary that carries the hook's name. Git runs the
-//! link, the binary sees the name in its arguments, and the gate runs. The
-//! pre-commit gate raises the version, stages the generated files, and runs
-//! every check CI runs, so the version rises on every commit. Nothing in the
-//! repository is a script, and the gate that runs is the same one CI runs.
+//! link, the binary sees the name in its arguments, and the work it stands
+//! for runs. The pre-commit hook passes every commit through: a commit is a
+//! commit, and the release — the version bump and the changelog section — is
+//! one step, `xenon dev release`, after a batch of them. The full gate runs
+//! at the end of the work and in CI, the same set either way. Nothing in the
+//! repository is a script.
 
 use std::{
     env::{args_os, current_exe},
-    fs::{create_dir_all, read_dir, read_link, remove_file},
+    fs::{create_dir_all, read_link, remove_file},
     os::unix::fs::symlink,
     path::{Path, PathBuf}
 };
 
 use crate::{
     cli::output::{info, ok, warn},
-    dev::{
-        check::run as check_run,
-        git, git_output,
-        release::{Bump, run as release_run},
-        repo_root
-    },
+    dev::{git, git_output, repo_root},
     error::{AppError, AppResult}
 };
 
@@ -220,7 +217,12 @@ pub fn status() -> AppResult<HookReport> {
     })
 }
 
-/// Run the gate the hook stands for.
+/// Run the work the hook stands for.
+///
+/// The pre-commit hook is a pass-through: a commit is a commit. The release
+/// and the full gate happen after a batch of commits, not inside one —
+/// `xenon dev release` raises the version for the whole batch, and the gate
+/// runs at the end of the work and in CI.
 ///
 /// # Arguments
 ///
@@ -228,27 +230,14 @@ pub fn status() -> AppResult<HookReport> {
 ///
 /// # Returns
 ///
-/// `Ok(true)` when the gate let the action through.
+/// `Ok(true)` when the hook let the action through.
 ///
 /// # Errors
 ///
-/// Returns an error when the gate stops the action.
+/// Returns an error when the hook stops the action.
 pub fn run(hook: &str) -> AppResult<bool> {
     match hook {
-        "pre-commit" => {
-            release_run(&Bump::Patch, true)?;
-            stage_release_files()?;
-            let report = check_run(crate::dev::check::CheckOptions {
-                full: true
-            })?;
-            stage_release_files()?;
-            if !report.passed() {
-                return Err(AppError::Generic {
-                    message: "the checks failed — the commit was not made".to_string()
-                });
-            }
-            Ok(true)
-        }
+        "pre-commit" => Ok(true),
         "pre-push" => {
             crate::dev::prepush::Gate::enforce_stdin()?;
             Ok(true)
@@ -259,41 +248,3 @@ pub fn run(hook: &str) -> AppResult<bool> {
     }
 }
 
-/// Stage the files the release step writes.
-///
-/// The version bump touches the generated files: the plugin manifest, the
-/// crate manifests, the README, the changelog, and the lock file the checks
-/// refresh. Staging them puts the new version inside the commit, so the
-/// version rises on every commit without anyone remembering it.
-fn stage_release_files() -> AppResult<()> {
-    let root = repo_root();
-    let mut paths: Vec<String> = vec![
-        ".claude-plugin/plugin.json".to_string(),
-        "Cargo.toml".to_string(),
-        "Cargo.lock".to_string(),
-        "README.md".to_string(),
-        "CHANGELOG.md".to_string(),
-    ];
-    if let Ok(crates) = read_dir(root.join("crates")) {
-        for entry in crates.flatten() {
-            if entry.path().join("Cargo.toml").is_file() {
-                paths.push(format!(
-                    "crates/{}/Cargo.toml",
-                    entry.file_name().to_string_lossy()
-                ));
-            }
-        }
-    }
-    if root.join("mandara/Cargo.toml").is_file() {
-        paths.push("mandara/Cargo.toml".to_string());
-    }
-    paths.retain(|path| root.join(path).exists());
-    let mut add: Vec<&str> = vec!["add", "--"];
-    add.extend(paths.iter().map(String::as_str));
-    if !git(&add)? {
-        return Err(AppError::Generic {
-            message: "the release files could not be staged".to_string()
-        });
-    }
-    Ok(())
-}

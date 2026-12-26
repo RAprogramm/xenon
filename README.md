@@ -160,10 +160,13 @@ The upstream [claudejaune/Qwen3.8-Halogen-Flash-Strix-Halo](https://github.com/c
 ```
 
 The git hooks live outside the repository: `xenon dev hooks install` links
-`pre-commit` and `pre-push` in the hooks folder git reads to this binary, and
-the binary runs the gate it was called for. The `pre-commit` gate raises the
-version and runs every check `xenon dev check --full` holds — the same set CI
-runs. The repository holds Rust only — no script, no interpreter.
+`pre-commit` and `pre-push` in the hooks folder git reads to this binary.
+The `pre-commit` hook passes every commit through — a commit is a commit —
+and the release is one step after a batch: `xenon dev release` derives the
+version from the commits since the last tag and stamps the changelog section.
+The full gate — `xenon dev check --full`, the same set CI runs — belongs to
+the end of the work and to CI, not to the commit. The repository holds Rust
+only — no script, no interpreter.
 
 The generated files are rebuilt by `xenon dev ci` after a push to the main
 branch: the plugin version when the payload the marketplace serves changed,
