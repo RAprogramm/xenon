@@ -96,8 +96,8 @@ pub fn clear_active() -> AppResult<()> {
 ///
 /// # Errors
 ///
-/// Returns an error when the active preset does not parse or names a field
-/// the configuration does not know.
+/// Returns an error when the active preset does not parse, cannot be read,
+/// or names a field the configuration does not know.
 pub fn overlay(config: &Config, model: &crate::registry::models::ModelKey) -> AppResult<Config> {
     overlay_named(config, model.as_str())
 }
@@ -107,8 +107,8 @@ pub fn overlay(config: &Config, model: &crate::registry::models::ModelKey) -> Ap
 ///
 /// # Errors
 ///
-/// Returns an error when the active preset does not parse or names a field
-/// the configuration does not know.
+/// Returns an error when the active preset does not parse, cannot be read,
+/// or names a field the configuration does not know.
 pub fn overlay_named(config: &Config, name: &str) -> AppResult<Config> {
     let Some(preset_name) = active() else {
         return Ok(config.clone());

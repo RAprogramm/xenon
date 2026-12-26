@@ -30,7 +30,7 @@ impl NameError {
 
 #[cfg(test)]
 mod tests {
-    use std::fs::remove_file;
+    use std::fs::{create_dir, remove_file};
 
     use super::*;
 
@@ -147,6 +147,17 @@ mod tests {
         );
         remove_file(&saved).unwrap_or_default();
         assert!(load_at(dir.path(), "test-roundtrip").is_err());
+    }
+
+    #[test]
+    fn an_unreadable_preset_file_is_not_reported_as_missing() {
+        let dir = tempfile::TempDir::new().expect("a directory of its own");
+        create_dir(dir.path().join("broken.toml")).expect("a directory entry");
+        let error = load_at(dir.path(), "broken").expect_err("an unreadable file fails the read");
+        assert!(
+            !matches!(error, crate::error::AppError::ConfigNotFound { .. }),
+            "only a missing file reads as missing"
+        );
     }
 }
 

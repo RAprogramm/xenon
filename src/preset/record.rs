@@ -37,11 +37,14 @@ pub struct Preset {
 ///
 /// # Errors
 ///
-/// Returns an error when the file is missing or does not parse.
+/// Returns an error when the file is missing, unreadable, or does not parse.
 pub fn load_at(dir: &std::path::Path, name: &str) -> AppResult<Preset> {
     let path = dir.join(format!("{name}.toml"));
-    let text = fs::read_to_string(&path).map_err(|_| AppError::ConfigNotFound {
-        path: path.display().to_string()
+    let text = fs::read_to_string(&path).map_err(|error| match error.kind() {
+        std::io::ErrorKind::NotFound => AppError::ConfigNotFound {
+            path: path.display().to_string()
+        },
+        _ => error.into()
     })?;
     toml::from_str(&text).map_err(|error| AppError::ConfigInvalid {
         path:   path.display().to_string(),
