@@ -32,14 +32,7 @@ pub fn write_search_settings() -> AppResult<()> {
         reclaim_search_dir(&dir)?;
         set_private_permissions(&dir)?;
     }
-    let secret = if secret_path.exists() {
-        read_to_string(&secret_path)?.trim().to_string()
-    } else {
-        let secret = generate_secret()?;
-        write(&secret_path, &secret)?;
-        set_private_permissions(&secret_path)?;
-        secret
-    };
+    let secret = secret_or_fresh(&secret_path)?;
     let settings = format!(
         r#"use_default_settings: true
 general:
@@ -61,6 +54,26 @@ search:
         set_private_permissions(parent)?;
     }
     Ok(())
+}
+
+/// The stored secret, or a fresh one written to the path.
+///
+/// An empty file counts as missing: a truncated or cleared secret would leave
+/// the search service running with a blank key.
+///
+/// # Errors
+///
+/// Returns an error when the secret cannot be read, generated, or written.
+fn secret_or_fresh(secret_path: &Path) -> AppResult<String> {
+    match read_to_string(secret_path).map(|s| s.trim().to_string()) {
+        Ok(secret) if !secret.is_empty() => Ok(secret),
+        _ => {
+            let secret = generate_secret()?;
+            write(secret_path, &secret)?;
+            set_private_permissions(secret_path)?;
+            Ok(secret)
+        }
+    }
 }
 
 /// Whether an error says the operating system refused the right change.
@@ -196,6 +209,24 @@ mod tests {
             let url = super::build_search_url(&config).unwrap();
             assert_eq!(url, "http://127.0.0.1:8732");
         }
+    }
+
+    #[test]
+    fn an_empty_secret_file_gets_a_fresh_secret() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("secret");
+        std::fs::write(&path, "   \n").unwrap();
+        let secret = super::secret_or_fresh(&path).unwrap();
+        assert!(!secret.is_empty());
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), secret);
+    }
+
+    #[test]
+    fn a_stored_secret_is_kept() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("secret");
+        std::fs::write(&path, "stored\n").unwrap();
+        assert_eq!(super::secret_or_fresh(&path).unwrap(), "stored");
     }
 
     #[test]
