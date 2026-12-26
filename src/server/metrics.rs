@@ -146,7 +146,7 @@ pub fn trend_at(path: &Path, output: &StatusOutput, now: u64) -> Option<String> 
         "on par with"
     };
     Some(format!(
-        "decode {direction} yesterday's pace ({current:.1} vs {baseline:.1} tok/s)"
+        "decode {direction} the previous days' pace ({current:.1} vs {baseline:.1} tok/s)"
     ))
 }
 
