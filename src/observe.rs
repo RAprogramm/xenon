@@ -412,9 +412,10 @@ mod tests {
         let run = "abcd1234";
         let repo = "org/repo";
         let lines = journal_lines(move || {
-            let _root =
-                tracing::info_span!("command", command = %command, run_id = %run).enter();
-            let _download = tracing::info_span!("download", repo = %repo).enter();
+            let root = tracing::info_span!("command", command = %command, run_id = %run);
+            let _root = root.enter();
+            let download = tracing::info_span!("download", repo = %repo);
+            let _download = download.enter();
             tracing::info!("the weights download begins");
         });
         assert_eq!(lines.len(), 5);
@@ -441,11 +442,7 @@ mod tests {
         assert_eq!(lines[4]["message"], "close");
         assert_eq!(lines[4]["span"]["name"], "command");
         assert!(lines[4]["time.busy"].is_string());
-        assert!(
-            lines[4]["spans"]
-                .as_array()
-                .is_some_and(|spans| spans.is_empty())
-        );
+        assert!(lines[4]["spans"].as_array().is_some_and(Vec::is_empty));
     }
 
     #[test]
@@ -453,8 +450,8 @@ mod tests {
         let to = "qwen";
         let from = "qwen27b";
         let lines = journal_lines(move || {
-            let _switch =
-                tracing::info_span!("switch", to = %to, from = tracing::field::Empty).enter();
+            let span = tracing::info_span!("switch", to = %to, from = tracing::field::Empty);
+            let _entered = span.enter();
             tracing::Span::current().record("from", tracing::field::display(from));
         });
         assert_eq!(lines.len(), 2);

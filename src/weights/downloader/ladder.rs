@@ -163,7 +163,7 @@ async fn run_rung(
 
 /// The repository the plan downloads from, and the checkpoint when the plan
 /// is the main model's.
-fn plan_identity<'a>(plan: &CurlPlan<'a>) -> (&'a str, Option<&'a str>) {
+const fn plan_identity<'a>(plan: &CurlPlan<'a>) -> (&'a str, Option<&'a str>) {
     match plan {
         CurlPlan::Main {
             checkpoint, ..
@@ -187,12 +187,10 @@ async fn download_with_ladder(
     progress: Option<ProgressCallback>
 ) -> AppResult<DownloadResult> {
     let (repo, checkpoint) = plan_identity(&plan);
-    let span = match checkpoint {
-        Some(checkpoint) => {
-            tracing::info_span!("download", repo = %repo, checkpoint = %checkpoint)
-        }
-        None => tracing::info_span!("download", repo = %repo)
-    };
+    let span = checkpoint.map_or_else(
+        || tracing::info_span!("download", repo = %repo),
+        |checkpoint| tracing::info_span!("download", repo = %repo, checkpoint = %checkpoint)
+    );
     run_ladder(dir, excludes, image, plan, progress)
         .instrument(span)
         .await
