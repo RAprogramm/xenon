@@ -102,14 +102,17 @@ async fn offer_weights_download(
         true
     )? {
         tracing::info!(gib = download_gib, "the weights download is accepted");
-        download_weights(
-            models_dir,
-            config.halogen_image.as_deref(),
-            vision,
-            checkpoint,
-            None
-        )
-        .await?;
+        crate::weights::report_download(
+            "model files",
+            download_weights(
+                models_dir,
+                config.halogen_image.as_deref(),
+                vision,
+                checkpoint,
+                None
+            )
+            .await?
+        )?;
     } else {
         warn("The start continues without the download.");
         warn("The server fetches a missing model file on start; a corrupt one will fail.");
