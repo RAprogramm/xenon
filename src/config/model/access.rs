@@ -20,14 +20,14 @@ impl Config {
     ///
     /// A machine may run the engine with environment variables and no file.
     /// Every key the file can hold has an environment twin, so the values are
-    /// read from the environment and the defaults fill the rest. The
+    /// read from the environment and the defaults fill the rest. An empty
+    /// variable reads as unset, the way the file loader reads it. The
     /// environment of the session that runs the command is the one that
     /// counts.
     ///
     /// # Returns
     ///
     /// The configuration the environment describes.
-    /// Load config from environment variables, returning the first parse error.
     ///
     /// # Errors
     ///
@@ -38,6 +38,9 @@ impl Config {
             let Ok(value) = var(key) else {
                 continue;
             };
+            if value.is_empty() {
+                continue;
+            }
             loader::set_config_field(&mut config, key, &value, "environment")?;
         }
         Ok(config)
