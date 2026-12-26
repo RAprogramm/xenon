@@ -24,12 +24,18 @@
 //! A panic writes its own line into the journal by hand before the process
 //! dies: the binary aborts on a panic, so the buffered writer never gets the
 //! chance to flush, and `strip = true` leaves nothing else behind.
+//!
+//! Every record carries a run id: a short random hex string generated once
+//! per process. The root span in the entry point flattens it onto every
+//! event, and the panic hook writes it by hand, so all the lines of one run
+//! can be picked out of the shared journal with `jq 'select(.run_id)'`.
 
 use std::{
     env::{args, var_os},
     fs::create_dir_all,
     io::{Write, sink, stderr},
-    panic::set_hook
+    panic::set_hook,
+    sync::OnceLock
 };
 
 use tracing_appender::{
@@ -40,11 +46,34 @@ use tracing_appender::{
 use tracing_subscriber::{
     EnvFilter, Layer, filter::Directive, fmt, layer::SubscriberExt, util::SubscriberInitExt
 };
+use uuid::Uuid;
 
 use crate::server::log_dir;
 
 /// The number of daily journal files the folder keeps.
 const JOURNAL_FILES_KEPT: usize = 14;
+
+/// The run id length in hex characters: four bytes, eight characters.
+const RUN_ID_HEX_LEN: usize = 8;
+
+/// The run id of this process, generated on first use.
+static RUN_ID: OnceLock<String> = OnceLock::new();
+
+/// The run id: a short random hex string, unique to one process.
+///
+/// Every journal record carries it — the root span flattens it onto every
+/// event, and the panic hook writes it by hand — so the lines of one run
+/// can be picked out of the shared journal. The id is generated on first
+/// use and stays the same for the whole run.
+pub fn run_id() -> &'static str {
+    RUN_ID.get_or_init(fresh_run_id)
+}
+
+/// Generate a fresh run id: the first four bytes of a random UUID, hex.
+fn fresh_run_id() -> String {
+    let id = Uuid::new_v4().as_simple().to_string();
+    id.chars().take(RUN_ID_HEX_LEN).collect()
+}
 
 /// The targets the stderr view leaves out.
 ///
@@ -59,8 +88,8 @@ const STDERR_VIEW_EXCLUSIONS: [&str; 2] = ["xenon::cli::output::text=off", "xeno
 ///
 /// The binary aborts on a panic, so the non-blocking writer never flushes
 /// the events of the dying run. The hook writes one JSON line straight to
-/// today's journal file: the panic message, its location, and the command
-/// that was running.
+/// today's journal file: the run id, the panic message, its location, and
+/// the command that was running.
 pub fn install_panic_hook() {
     set_hook(Box::new(|info| {
         let location = info.location().map_or_else(String::new, |loc| {
@@ -77,7 +106,7 @@ pub fn install_panic_hook() {
         );
         let command = args().nth(1).unwrap_or_else(|| "unknown".to_string());
         let now = jiff::ZonedDateTime::now();
-        let line = journal_line(&now, &command, &location, &payload);
+        let line = journal_line(&now, run_id(), &command, &location, &payload);
         let path = log_dir().join(format!("xenon.jsonl.{}", now.strftime("%Y-%m-%d")));
         if let Ok(mut file) = std::fs::OpenOptions::new()
             .create(true)
@@ -92,13 +121,15 @@ pub fn install_panic_hook() {
 /// The one JSON line the panic hook writes.
 fn journal_line(
     now: &jiff::ZonedDateTime,
+    run_id: &str,
     command: &str,
     location: &str,
     payload: &str
 ) -> String {
     format!(
-        "{{\"timestamp\":\"{timestamp}\",\"level\":\"ERROR\",\"message\":\"panic\",\"command\":{command},\"location\":{location},\"error\":{error}}}",
+        "{{\"timestamp\":\"{timestamp}\",\"run_id\":{run_id},\"level\":\"ERROR\",\"message\":\"panic\",\"command\":{command},\"location\":{location},\"error\":{error}}}",
         timestamp = now.strftime("%Y-%m-%dT%H:%M:%S%.6fZ"),
+        run_id = serde_json::to_string(run_id).unwrap_or_default(),
         command = serde_json::to_string(command).unwrap_or_default(),
         location = serde_json::to_string(location).unwrap_or_default(),
         error = serde_json::to_string(payload).unwrap_or_default()
@@ -174,16 +205,23 @@ fn stderr_view(filter: &EnvFilter) -> EnvFilter {
 mod tests {
     use tracing_subscriber::filter::EnvFilter;
 
-    use super::{STDERR_VIEW_EXCLUSIONS, journal_line, stderr_view};
+    use super::{RUN_ID, STDERR_VIEW_EXCLUSIONS, fresh_run_id, journal_line, run_id, stderr_view};
 
     #[test]
     fn the_panic_line_is_one_valid_json_object() {
         let now = jiff::ZonedDateTime::now();
-        let line = journal_line(&now, "model", "src/main.rs:10:5", "boom \"quoted\"");
+        let line = journal_line(
+            &now,
+            "a1b2c3d4",
+            "model",
+            "src/main.rs:10:5",
+            "boom \"quoted\""
+        );
         let value: serde_json::Value =
             serde_json::from_str(line.trim_end()).expect("the line parses");
         assert_eq!(value["level"], "ERROR");
         assert_eq!(value["message"], "panic");
+        assert_eq!(value["run_id"], "a1b2c3d4");
         assert_eq!(value["command"], "model");
         assert_eq!(value["error"], "boom \"quoted\"");
         assert!(
@@ -191,6 +229,29 @@ mod tests {
                 .as_str()
                 .is_some_and(|ts| ts.ends_with('Z'))
         );
+    }
+
+    #[test]
+    fn the_run_id_is_eight_lowercase_hex_characters() {
+        let id = fresh_run_id();
+        assert_eq!(id.len(), super::RUN_ID_HEX_LEN);
+        assert!(
+            id.chars()
+                .all(|c| c.is_ascii_hexdigit() && !c.is_ascii_uppercase())
+        );
+    }
+
+    #[test]
+    fn the_run_id_stays_the_same_across_calls() {
+        let first = run_id();
+        assert_eq!(first, run_id());
+        assert_eq!(Some(first), RUN_ID.get().map(String::as_str));
+    }
+
+    #[test]
+    fn fresh_run_ids_do_not_repeat() {
+        let ids: std::collections::HashSet<String> = (0..100).map(|_| fresh_run_id()).collect();
+        assert_eq!(ids.len(), 100);
     }
 
     #[test]

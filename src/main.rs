@@ -33,7 +33,11 @@ async fn main() -> ExitCode {
     let (cli, json, name) = parse_cli();
     let desktop = desktop_error_channel(&cli);
     let result = run(cli)
-        .instrument(tracing::info_span!("command", command = %name))
+        .instrument(tracing::info_span!(
+            "command",
+            command = %name,
+            run_id = %xenon::observe::run_id()
+        ))
         .await;
     match result {
         Ok(()) => ExitCode::SUCCESS,
