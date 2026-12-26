@@ -116,10 +116,13 @@ pub fn is_search_configured(config: &crate::config::Config) -> bool {
 /// # Returns
 ///
 /// The base address of the search service.
-#[must_use]
-pub fn build_search_url(config: &crate::config::Config) -> String {
-    let search_port = search_port_for(config.server_port());
-    format!("http://127.0.0.1:{search_port}")
+///
+/// # Errors
+///
+/// Returns an error when the engine port leaves no room for the search port.
+pub fn build_search_url(config: &crate::config::Config) -> AppResult<String> {
+    let search_port = search_port_for(config.server_port())?;
+    Ok(format!("http://127.0.0.1:{search_port}"))
 }
 
 /// The port the search service listens on, past the engine ports.
@@ -131,13 +134,25 @@ pub fn build_search_url(config: &crate::config::Config) -> String {
 /// # Returns
 ///
 /// The first port above `port` that is neither 8730 nor 8731.
-#[must_use]
-pub const fn search_port_for(port: u16) -> u16 {
-    let mut search_port = port.saturating_add(1);
+///
+/// # Errors
+///
+/// Returns an error when `port` is 65535: no port exists above it, and a
+/// saturating pick would make the search service collide with the engine.
+pub fn search_port_for(port: u16) -> AppResult<u16> {
+    let mut search_port = port.checked_add(1).ok_or_else(|| AppError::Generic {
+        message: format!(
+            "the engine port {port} leaves no port for the search service; pick a lower engine port"
+        )
+    })?;
     while search_port == 8730 || search_port == 8731 {
-        search_port = search_port.saturating_add(1);
+        search_port = search_port.checked_add(1).ok_or_else(|| AppError::Generic {
+            message: format!(
+                "the engine port {port} leaves no port for the search service; pick a lower engine port"
+            )
+        })?;
     }
-    search_port
+    Ok(search_port)
 }
 
 /// Update config.env to point to search service.
@@ -178,7 +193,7 @@ mod tests {
                 port: Some(port),
                 ..crate::config::Config::default()
             };
-            let url = super::build_search_url(&config);
+            let url = super::build_search_url(&config).unwrap();
             assert_eq!(url, "http://127.0.0.1:8732");
         }
     }

@@ -158,7 +158,7 @@ pub async fn server_status(config: &Config) -> AppResult<StatusOutput> {
     .await
     .ok()
     .flatten();
-    let search = search_status(search_port_for(port)).await;
+    let search = search_status(search_port_for(port)?).await;
     let Some(key) = running_model_key_async().await? else {
         let mut output = stopped_report(config, port, installed_version);
         output.search_status = search;

@@ -141,7 +141,7 @@ pub async fn cmd_install(config: &crate::config::Config) -> AppResult<()> {
         });
     }
     write_search_settings()?;
-    let search_url = build_search_url(config);
+    let search_url = build_search_url(config)?;
     enable_search_in_config(&path, &search_url)?;
     ok("The searches now go through the local service.");
     if ver.is_some() {

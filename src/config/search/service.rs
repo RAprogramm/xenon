@@ -100,7 +100,7 @@ pub async fn start_service(config: &crate::config::Config) -> AppResult<()> {
     if !image_exists_async(searxng_image()).await? {
         info("Downloading the search service (~100 MB)...");
     }
-    let port = search_port_for(config.server_port());
+    let port = search_port_for(config.server_port())?;
     let args = [
         "run",
         "-d",
