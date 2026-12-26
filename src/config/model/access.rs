@@ -12,6 +12,7 @@ use std::{
 
 use super::Config;
 use crate::{
+    cli::output::warn,
     config::{fields, loader},
     error::{AppError, AppResult}
 };
@@ -69,11 +70,23 @@ impl Config {
     }
 
     /// The value of a setting with precedence: env var > config file > default.
-    pub fn resolved_value<T: std::str::FromStr>(&self, key: &str, env_key: &str, default: T) -> T {
+    ///
+    /// An env var that holds no value this key takes warns and loses to the
+    /// file, the way the file loader reads a bad line.
+    pub fn resolved_value<T>(&self, key: &str, env_key: &str, default: T) -> T
+    where
+        T: std::str::FromStr,
+        T::Err: std::fmt::Display
+    {
         if let Ok(val) = var(env_key)
-            && let Ok(parsed) = val.parse()
+            && !val.is_empty()
         {
-            return parsed;
+            match val.parse() {
+                Ok(parsed) => return parsed,
+                Err(error) => warn(&format!(
+                    "Environment variable {env_key} holds a value this key does not take — it was left out: {error}"
+                ))
+            }
         }
         self.configured_value(key)
             .and_then(|v| v.parse().ok())
@@ -120,9 +133,14 @@ impl Config {
     }
 
     /// The value of a bool setting with precedence.
+    ///
+    /// An env var that holds no word this key takes warns and loses to the
+    /// file, the way the file loader reads a bad line.
     #[must_use]
     pub fn resolved_bool(&self, key: &str, env_key: &str, default: bool) -> bool {
-        if let Ok(val) = var(env_key) {
+        if let Ok(val) = var(env_key)
+            && !val.is_empty()
+        {
             let parsed = match val.as_str() {
                 "1" | "true" | "yes" | "on" => Some(true),
                 "0" | "false" | "no" | "off" => Some(false),
@@ -131,6 +149,9 @@ impl Config {
             if let Some(parsed) = parsed {
                 return parsed;
             }
+            warn(&format!(
+                "Environment variable {env_key} holds a value this key does not take — it was left out"
+            ));
         }
         self.configured_value(key)
             .and_then(|v| v.parse().ok())
