@@ -2,7 +2,7 @@
 
 All notable changes are generated from the commit history by `xenon dev changelog`.
 
-## 1.7.0 - 2026-12-26
+## 0.8.0 - 2026-12-26
 
 ### Added
 - the long operations record spans of their own
@@ -19,11 +19,14 @@ All notable changes are generated from the commit history by `xenon dev changelo
 
 
 ### Fixed
+- the release grows the nearest tag, not the highest one
 - the clippy lints accept the span tests and the download span
 - the version bump follows the release, not the commit
 - the container-removal warnings and the live-log confirmation reach the journal
 
 
 ### Maintenance
+- the hooks module ends with a single newline
+- the release steps the version to 1.7.0
 - the pre-commit gate runs every check CI runs and raises the version on every commit
 
