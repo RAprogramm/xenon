@@ -47,7 +47,9 @@ async fn refresh_npu(mut cached: UpstreamRegistry) -> AppResult<UpstreamRegistry
         && !list.is_empty()
     {
         cached.npu = list;
-        let _ = save_cache(&cached);
+        if let Err(error) = save_cache(&cached) {
+            tracing::warn!("the refreshed catalog could not be stored: {error}");
+        }
     }
     store(cached.clone());
     Ok(cached)
@@ -143,8 +145,10 @@ pub async fn refresh() -> AppResult<UpstreamRegistry> {
         models,
         npu
     };
-    if !failed_and_uncached {
-        let _ = save_cache(&registry);
+    if !failed_and_uncached
+        && let Err(error) = save_cache(&registry)
+    {
+        tracing::warn!("the fresh catalog could not be stored: {error}");
     }
     store(registry.clone());
     Ok(registry)

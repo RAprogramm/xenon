@@ -134,8 +134,10 @@ pub fn notify_engine_update_if_new() {
         return;
     }
     notify("Xenon", &format!("Engine update: {text}"));
-    if let Some(latest) = latest {
-        let _ = set_notified_engine(&latest);
+    if let Some(latest) = latest
+        && let Err(error) = set_notified_engine(&latest)
+    {
+        tracing::warn!("the engine update note could not be recorded: {error}");
     }
 }
 
