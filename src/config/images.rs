@@ -93,10 +93,7 @@ pub fn image_version(image: &str) -> AppResult<String> {
 #[must_use]
 pub fn tag_of(image: &str) -> &str {
     let name = image.rsplit('/').next().unwrap_or(image);
-    match name.find(':') {
-        Some(colon) => &name[colon + 1..],
-        None => ""
-    }
+    name.find(':').map_or("", |colon| &name[colon + 1..])
 }
 
 /// The tag of an image reference when it names a version.

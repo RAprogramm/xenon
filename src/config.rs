@@ -143,7 +143,36 @@ pub(crate) fn backup_config_file(path: &Path) -> AppResult<PathBuf> {
         uuid::Uuid::new_v4().simple()
     ));
     copy(path, &backup_path)?;
+    trim_backups(&backup_dir)?;
     Ok(backup_path)
+}
+
+/// How many backup generations to keep.
+const BACKUPS_KEPT: usize = 5;
+
+/// Delete the oldest backups beyond the newest generations.
+///
+/// Every backup carries an API key, so the folder must not grow without
+/// bound. The file names start with the moment of the copy, so sorting by
+/// name sorts by age.
+///
+/// # Errors
+///
+/// Returns an error when the folder cannot be read or a stale file removed.
+fn trim_backups(backup_dir: &Path) -> AppResult<()> {
+    let mut backups: Vec<PathBuf> = std::fs::read_dir(backup_dir)?
+        .flatten()
+        .map(|entry| entry.path())
+        .filter(|path| path.extension().is_some_and(|ext| ext == "bak"))
+        .collect();
+    if backups.len() <= BACKUPS_KEPT {
+        return Ok(());
+    }
+    backups.sort();
+    for stale in backups.iter().take(backups.len() - BACKUPS_KEPT) {
+        std::fs::remove_file(stale)?;
+    }
+    Ok(())
 }
 
 #[cfg(test)]
@@ -199,6 +228,34 @@ mod tests {
         let mode = |path: &Path| metadata(path).unwrap().permissions().mode() & 0o777;
         assert_eq!(mode(&file), 0o600);
         assert_eq!(mode(dir), 0o700);
+    }
+
+    #[test]
+    fn the_backup_folder_keeps_only_the_newest_generations() {
+        let dir = tempfile::TempDir::new().unwrap();
+        let source = dir.path().join("config.env");
+        write(&source, "PORT=8731\n").unwrap();
+        let backup_dir = dir.path().join("backups");
+        std::fs::create_dir(&backup_dir).unwrap();
+        for name in [
+            "config.env-2026-01-01-00-00-01-a.bak",
+            "config.env-2026-01-01-00-00-02-b.bak",
+            "config.env-2026-01-01-00-00-03-c.bak",
+            "config.env-2026-01-01-00-00-04-d.bak",
+            "config.env-2026-01-01-00-00-05-e.bak",
+            "config.env-2026-01-01-00-00-06-f.bak"
+        ] {
+            write(backup_dir.join(name), "old\n").unwrap();
+        }
+        trim_backups(&backup_dir).unwrap();
+        let kept: Vec<String> = std::fs::read_dir(&backup_dir)
+            .unwrap()
+            .flatten()
+            .map(|entry| entry.file_name().to_string_lossy().into_owned())
+            .collect();
+        assert_eq!(kept.len(), BACKUPS_KEPT);
+        assert!(!backup_dir.join("config.env-2026-01-01-00-00-01-a.bak").exists());
+        assert!(backup_dir.join("config.env-2026-01-01-00-00-06-f.bak").exists());
     }
 
     #[test]

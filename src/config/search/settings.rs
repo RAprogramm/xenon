@@ -217,7 +217,7 @@ mod tests {
         let path = dir.path().join("secret");
         std::fs::write(&path, "   \n").unwrap();
         let secret = super::secret_or_fresh(&path).unwrap();
-        assert!(!secret.is_empty());
+        assert_eq!(secret.len(), 64, "the fresh secret is 32 bytes of hex");
         assert_eq!(std::fs::read_to_string(&path).unwrap(), secret);
     }
 
