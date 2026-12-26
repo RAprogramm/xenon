@@ -38,6 +38,7 @@ All notable changes are generated from the commit history by `xenon dev changelo
 
 
 ### Maintenance
+- the tree formats clean under the nightly rustfmt
 - the dead apply and preset delete functions are gone
 - the widget display names read as titles
 - the lint msrv follows the toolchain
