@@ -41,9 +41,10 @@ pub async fn download_with_curl(
     }
     for file in all_files {
         let dest = dir.join(&file);
-        let expected_size = remote_table
+        let entry = remote_table
             .as_ref()
-            .and_then(|t| t.iter().find(|f| f.path == file).map(|f| f.size));
+            .and_then(|t| t.iter().find(|f| f.path == file));
+        let expected_size = entry.map(|f| f.size);
         if let Some(expected) = expected_size
             && dest.exists()
             && let Ok(meta) = dest.metadata()
@@ -69,6 +70,18 @@ pub async fn download_with_curl(
                 "Size mismatch for {file}: got {got}, expected {expected}",
                 got = meta.len()
             )));
+        }
+        if let Some(expected_sha) = entry.map(|f| f.sha256.as_str()) {
+            let actual = tokio::task::spawn_blocking(move || verify_file_sha256(&dest))
+                .await
+                .map_err(|_| AppError::Generic {
+                    message: "the checksum read was interrupted".to_string()
+                })??;
+            if actual != expected_sha {
+                return Ok(DownloadResult::Failed(format!(
+                    "Checksum mismatch for {file}"
+                )));
+            }
         }
         if let Some(cb) = &progress
             && let Some(expected) = expected_size

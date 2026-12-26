@@ -36,12 +36,6 @@ pub fn write_weights_section(content: &mut String, config: &Config) {
             .as_ref()
             .map(|p| p.to_string_lossy().to_string())
     );
-    write_if_some(
-        content,
-        "CHECKPOINT_SHA256",
-        config.checkpoint_sha256.as_deref()
-    );
-    write_if_some(content, "VISION_SHA256", config.vision_sha256.as_deref());
     write_if_some(content, "HF_TOKEN", config.hf_token.as_deref());
     content.push('\n');
 }

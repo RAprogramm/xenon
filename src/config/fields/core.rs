@@ -2,8 +2,8 @@
 //
 // SPDX-License-Identifier: MIT
 
-//! Core config fields — checkpoint integrity, engine config, model ID, API key,
-//! context, KV, vision, NPU, extra.
+//! Core config fields — engine config, model ID, API key, context, KV,
+//! vision, NPU, extra.
 
 use crate::config::{
     Config,
@@ -12,8 +12,6 @@ use crate::config::{
 
 config_group! {
     CoreFields {
-        "CHECKPOINT_SHA256" : string => checkpoint_sha256,
-        "VISION_SHA256" : string => vision_sha256,
         "HALOGEN_IMAGE" : string => halogen_image,
         "HALOGEN_MODEL_ID" : string => halogen_model_id,
         "HALOGEN_CHECKPOINT" : string => halogen_checkpoint,

@@ -24,10 +24,6 @@ pub struct Config {
     /// Weights directory
     pub models_dir: Option<PathBuf>,
 
-    /// Checkpoint integrity
-    pub checkpoint_sha256: Option<String>,
-    pub vision_sha256:     Option<String>,
-
     /// Engine configuration — core flags
     pub halogen_image:              Option<String>,
     pub halogen_model_id:           Option<String>,
