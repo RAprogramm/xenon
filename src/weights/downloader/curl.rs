@@ -85,11 +85,8 @@ pub async fn download_with_curl(
         if let Some(parent) = dest.parent() {
             create_dir_all(parent)?;
         }
-        let status = Command::new("curl")
-            .args(["-fL", "--retry", "3", "-o", &dest.to_string_lossy(), &url])
-            .status()
-            .await?;
-        if !status.success() {
+        if !curl_download(&dest, &url).await? {
+            let _ = std::fs::remove_file(&dest);
             return Ok(DownloadResult::Failed(format!(
                 "curl failed for tokenizer {file}"
             )));
