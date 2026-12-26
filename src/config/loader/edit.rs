@@ -42,9 +42,22 @@ pub fn set_config_field(config: &mut Config, key: &str, value: &str, path: &str)
 ///
 /// # Errors
 ///
-/// Returns an error when the operation fails.
+/// Returns an error when the key or the value carries characters the file
+/// format does not take, or when the write fails.
 pub fn rewrite_config_key(path: &Path, key: &str, value: &str) -> AppResult<PathBuf> {
     let key = key.to_ascii_uppercase();
+    if key.is_empty() || !key.chars().all(|c| c.is_ascii_alphanumeric() || c == '_') {
+        return Err(AppError::InvalidArgument {
+            details: format!("the settings key {key} takes letters, digits and underscores only")
+        });
+    }
+    if value.contains(['\n', '\r']) {
+        return Err(AppError::InvalidArgument {
+            details: format!(
+                "the value for {key} carries a line break; the settings file holds one setting per line"
+            )
+        });
+    }
     let content = super::read_env_file(path)?;
     let backup_path = backup_config_file(path)?;
     let eol = if content.contains("\r\n") {
