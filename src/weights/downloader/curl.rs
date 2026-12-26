@@ -113,8 +113,9 @@ pub async fn download_with_curl(
 
 /// Copy every catalog file of a repository with a resumable `curl`.
 ///
-/// A file already on disk at the catalog size is skipped. A file whose
-/// size or checksum disagrees with the catalog fails the download.
+/// A file already on disk at the catalog size is skipped without further
+/// checks. A file downloaded now fails the download when its size or
+/// checksum disagrees with the catalog.
 pub async fn download_repo_with_curl(
     dir: &Path,
     repo: &str,
