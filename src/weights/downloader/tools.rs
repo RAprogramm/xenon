@@ -184,7 +184,8 @@ pub async fn download_with_podman_hf(
         cmd.arg("-t");
     }
     if let Ok(token) = var("HF_TOKEN") {
-        cmd.args(["-e", &format!("HF_TOKEN={token}")]);
+        cmd.args(["-e", "HF_TOKEN"]);
+        cmd.env("HF_TOKEN", token);
     }
     cmd.args(["-v", &format!("{}:{}", dir.to_string_lossy(), "/models")]);
     cmd.arg(image);
