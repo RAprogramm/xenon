@@ -254,8 +254,16 @@ mod tests {
             .map(|entry| entry.file_name().to_string_lossy().into_owned())
             .collect();
         assert_eq!(kept.len(), BACKUPS_KEPT);
-        assert!(!backup_dir.join("config.env-2026-01-01-00-00-01-a.bak").exists());
-        assert!(backup_dir.join("config.env-2026-01-01-00-00-06-f.bak").exists());
+        assert!(
+            !backup_dir
+                .join("config.env-2026-01-01-00-00-01-a.bak")
+                .exists()
+        );
+        assert!(
+            backup_dir
+                .join("config.env-2026-01-01-00-00-06-f.bak")
+                .exists()
+        );
     }
 
     #[test]

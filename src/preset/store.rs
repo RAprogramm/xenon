@@ -114,7 +114,9 @@ pub fn overlay_named(config: &Config, name: &str) -> AppResult<Config> {
     };
     let preset = match load(&preset_name) {
         Ok(preset) => preset,
-        Err(AppError::ConfigNotFound { .. }) => {
+        Err(AppError::ConfigNotFound {
+            ..
+        }) => {
             crate::cli::output::warn(&format!(
                 "The active preset {preset_name} no longer exists; the start continues without it."
             ));

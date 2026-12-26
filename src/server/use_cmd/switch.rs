@@ -168,7 +168,9 @@ async fn start_stock(config: &Config, target: ModelKey, options: &UseOptions) ->
     if started.is_ok() {
         set_last_used_model(target)?;
         if let Err(error) = sync_claude_config(config) {
-            warn(&format!("The Claude Code settings were not updated: {error}"));
+            warn(&format!(
+                "The Claude Code settings were not updated: {error}"
+            ));
         }
     }
     started
@@ -266,7 +268,9 @@ async fn start_added(config: &Config, entry: &LocalModel, options: &UseOptions) 
     if started.is_ok() {
         set_last_used_name(&name)?;
         if let Err(error) = sync_claude_config(config) {
-            warn(&format!("The Claude Code settings were not updated: {error}"));
+            warn(&format!(
+                "The Claude Code settings were not updated: {error}"
+            ));
         }
     }
     started

@@ -19,6 +19,18 @@ All notable changes are generated from the commit history by `xenon dev changelo
 
 
 ### Fixed
+- the backups folder rotates to the five newest generations
+- a failed update-cache write reports instead of vanishing
+- a deleted active preset stops wedging every start
+- a registry port is no longer read as the image tag
+- an empty search secret file regenerates instead of running with a blank key
+- the search port errors instead of colliding with the engine at the port ceiling
+- a failed client-config sync warns instead of vanishing
+- the weights download verifies the catalog checksum and the dead integrity pins are gone
+- a failed tokenizer download leaves no partial file to skip forever
+- the download token rides the process environment, not the podman arguments
+- the start reports a failed weights download instead of booting on broken files
+- the installer builds the widget package the manifest names
 - the release grows the nearest tag, not the highest one
 - the clippy lints accept the span tests and the download span
 - the version bump follows the release, not the commit
@@ -26,6 +38,10 @@ All notable changes are generated from the commit history by `xenon dev changelo
 
 
 ### Maintenance
+- the dead apply and preset delete functions are gone
+- the widget display names read as titles
+- the lint msrv follows the toolchain
+- the release steps the version to 0.8.0
 - the hooks module ends with a single newline
 - the release steps the version to 1.7.0
 - the pre-commit gate runs every check CI runs and raises the version on every commit
