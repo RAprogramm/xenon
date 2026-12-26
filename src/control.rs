@@ -186,6 +186,17 @@ static BUSY: AtomicBool = AtomicBool::new(false);
 
 static LAST_ERROR: Mutex<Option<String>> = Mutex::new(None);
 
+/// Resets the busy flag however the executor call ends: a panic inside the
+/// operation must not leave the executor marked busy for the life of the
+/// process.
+struct BusyGuard;
+
+impl Drop for BusyGuard {
+    fn drop(&mut self) {
+        BUSY.store(false, Ordering::Release);
+    }
+}
+
 /// Whether an executor command runs right now.
 #[must_use]
 pub fn busy() -> bool {
@@ -210,9 +221,9 @@ pub fn run_serialized(
     op: impl Fn(&Command) -> Result<(), String>
 ) -> Result<(), String> {
     let _guard = APPLY_LOCK.lock().unwrap_or_else(PoisonError::into_inner);
+    let _busy = BusyGuard;
     BUSY.store(true, Ordering::Release);
     let result = op(command);
-    BUSY.store(false, Ordering::Release);
     *LAST_ERROR.lock().unwrap_or_else(PoisonError::into_inner) = result.as_ref().err().cloned();
     result
 }
@@ -267,6 +278,7 @@ pub fn apply_report(command: &Command) -> Result<(), String> {
 mod tests {
     use std::{
         fs,
+        panic::{AssertUnwindSafe, catch_unwind},
         sync::{
             Arc,
             atomic::{AtomicBool, AtomicUsize, Ordering}
@@ -415,5 +427,15 @@ mod tests {
             run_serialized(&Command::Stop, |_| Err("boom".to_string()));
         assert!(failed.is_err());
         assert_eq!(last_error(), Some("boom".to_string()));
+    }
+
+    #[test]
+    fn a_panicking_operation_releases_the_busy_flag() {
+        let panicked = catch_unwind(AssertUnwindSafe(|| {
+            let _: Result<(), String> =
+                run_serialized(&Command::Stop, |_| panic!("the operation fails"));
+        }));
+        assert!(panicked.is_err(), "the panic reaches the caller");
+        assert!(!busy(), "the executor is not marked busy after the panic");
     }
 }
