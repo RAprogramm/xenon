@@ -2,9 +2,14 @@
 //
 // SPDX-License-Identifier: MIT
 
-//! The download entry points and the ladder that tries the methods in order.
+//! The download entry points and the ladder that tries the methods in
+//! order. The ladder runs inside one `download` span, so the journal
+//! records the start and the end of every download with the repository
+//! and the checkpoint it names.
 
 use std::{fs::create_dir_all, path::Path, sync::Arc};
+
+use tracing::Instrument;
 
 use super::{
     curl::{download_repo_with_curl, download_with_curl},
@@ -156,7 +161,44 @@ async fn run_rung(
     Ok(matches!(failure, DownloadResult::Success))
 }
 
+/// The repository the plan downloads from, and the checkpoint when the plan
+/// is the main model's.
+fn plan_identity<'a>(plan: &CurlPlan<'a>) -> (&'a str, Option<&'a str>) {
+    match plan {
+        CurlPlan::Main {
+            checkpoint, ..
+        } => (HF_REPO_ID, Some(checkpoint)),
+        CurlPlan::Catalog {
+            repo, ..
+        } => (*repo, None)
+    }
+}
+
 /// Try the download methods in order until one succeeds.
+///
+/// The whole ladder runs inside one `download` span, so the journal records
+/// the start and the end of every download with the repository and the
+/// checkpoint it names.
+async fn download_with_ladder(
+    dir: &Path,
+    excludes: &[String],
+    image: Option<&str>,
+    plan: CurlPlan<'_>,
+    progress: Option<ProgressCallback>
+) -> AppResult<DownloadResult> {
+    let (repo, checkpoint) = plan_identity(&plan);
+    let span = match checkpoint {
+        Some(checkpoint) => {
+            tracing::info_span!("download", repo = %repo, checkpoint = %checkpoint)
+        }
+        None => tracing::info_span!("download", repo = %repo)
+    };
+    run_ladder(dir, excludes, image, plan, progress)
+        .instrument(span)
+        .await
+}
+
+/// The ladder itself: the room check, then the methods in order.
 ///
 /// The room check runs before any method starts: a download the weights
 /// filesystem cannot hold is refused there, and nothing downloads. The
@@ -166,7 +208,7 @@ async fn run_rung(
 /// A method that fails or goes silent hands the work to the next one, so a
 /// dead connection cannot strand the download. When no method succeeds the
 /// answer carries the failure of the last one that ran.
-async fn download_with_ladder(
+async fn run_ladder(
     dir: &Path,
     excludes: &[String],
     image: Option<&str>,
@@ -176,14 +218,7 @@ async fn download_with_ladder(
     let needed = check_room(dir, &plan)?;
     create_dir_all(dir)?;
     let mut failure = DownloadResult::NoTool;
-    let repo = match &plan {
-        CurlPlan::Main {
-            ..
-        } => HF_REPO_ID,
-        CurlPlan::Catalog {
-            repo, ..
-        } => repo
-    };
+    let (repo, _) = plan_identity(&plan);
     tracing::info!(repo = %repo, bytes = needed, "the weights download begins");
     if have("hf")
         && run_rung(
@@ -338,5 +373,23 @@ mod tests {
     fn missing_tool_is_an_error() {
         let result = report_download("model files", DownloadResult::NoTool);
         assert!(matches!(result, Err(AppError::ToolNotFound { .. })));
+    }
+
+    #[test]
+    fn the_main_plan_names_the_repository_and_the_checkpoint() {
+        let plan = CurlPlan::Main {
+            vision:     false,
+            checkpoint: "ht43"
+        };
+        assert_eq!(plan_identity(&plan), (HF_REPO_ID, Some("ht43")));
+    }
+
+    #[test]
+    fn the_catalog_plan_names_the_repository_only() {
+        let plan = CurlPlan::Catalog {
+            repo:  "org/model",
+            files: &[]
+        };
+        assert_eq!(plan_identity(&plan), ("org/model", None));
     }
 }

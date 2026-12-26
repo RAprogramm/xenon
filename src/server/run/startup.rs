@@ -2,7 +2,9 @@
 //
 // SPDX-License-Identifier: MIT
 
-//! Preflight the machine and weights, then start the container.
+//! Preflight the machine and weights, then start the container. The start
+//! runs inside one `start` span carrying the model, so the journal records
+//! the start and the end of every server start with the model it names.
 
 use crate::config::context::heal_context;
 mod launch;
@@ -140,6 +142,11 @@ pub fn check_machine(config: &Config) -> AppResult<()> {
 /// # Errors
 ///
 /// Returns an error when the operation fails.
+#[tracing::instrument(
+    name = "start",
+    skip(config, options),
+    fields(model = %options.model.as_str())
+)]
 pub async fn run_model(config: &Config, options: RunOptions) -> AppResult<()> {
     tracing::info!(model = options.model.as_str(), "the server start begins");
     let healed = heal_context(config).await?;

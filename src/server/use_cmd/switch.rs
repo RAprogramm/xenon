@@ -2,9 +2,14 @@
 //
 // SPDX-License-Identifier: MIT
 
-//! The use flow: pick the target, stop what runs, start the model.
+//! The use flow: pick the target, stop what runs, start the model. The
+//! switch runs inside one `switch` span carrying the model it switches to
+//! and the model it switches from, so the journal records the start and the
+//! end of every switch with both ends of the change.
 
 use std::str::FromStr;
+
+use tracing::Instrument;
 
 use super::{
     launch::{spawn_start, wait_for_answer},
@@ -47,8 +52,14 @@ pub async fn use_model(config: &Config, options: UseOptions) -> AppResult<()> {
     };
     let target = resolve_model(&spec)?;
     guard(&target.name())?;
-    tracing::info!(model = target.name(), "the switch to the model begins");
-    start_target(config, target, &options).await
+    let to = target.name();
+    let span = tracing::info_span!("switch", to = %to, from = tracing::field::Empty);
+    async {
+        tracing::info!(model = %to, "the switch to the model begins");
+        start_target(config, target, &options).await
+    }
+    .instrument(span)
+    .await
 }
 
 /// The models that are available to use, with the current choice marked.
@@ -203,6 +214,9 @@ async fn start_added(config: &Config, entry: &LocalModel, options: &UseOptions) 
     let port = server_port(config)?;
     let api_key = config.api_key_or_empty();
     let running = running_model_name_async().await?;
+    if let Some(running_name) = running.as_deref() {
+        tracing::Span::current().record("from", tracing::field::display(running_name));
+    }
     if container_running(crate::registry::MAIN_CONTAINER) {
         if !options.force
             && running.as_deref() == Some(name.as_str())
@@ -369,6 +383,7 @@ async fn prepare_switch(
         } else if force {
             info(&format!("Restarting {}...", registry.label));
         } else if let Some(key) = running {
+            tracing::Span::current().record("from", tracing::field::display(key.as_str()));
             info(&format!(
                 "Stopping {} — {} needs its port...",
                 model_stop_name(&container, &key.label().to_string()),
@@ -381,6 +396,7 @@ async fn prepare_switch(
     {
         let running_container = running.container_name();
         let running_label = running.label().to_string();
+        tracing::Span::current().record("from", tracing::field::display(running.as_str()));
         info(&format!(
             "Stopping {} — {} needs its port...",
             model_stop_name(running_container, &running_label),

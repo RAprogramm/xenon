@@ -3,7 +3,9 @@
 // SPDX-License-Identifier: MIT
 
 //! Taking containers down: stop them, remove them, and clear the containers
-//! that borrow a network before the one that holds it.
+//! that borrow a network before the one that holds it. Every stop and
+//! removal runs inside a span carrying the container it works on, so the
+//! journal records the start and the end of each teardown step.
 
 use super::invoke::{podman_output, podman_stdout};
 use crate::error::{AppError, AppResult};
@@ -13,6 +15,7 @@ use crate::error::{AppError, AppResult};
 /// # Errors
 ///
 /// Returns an error when the operation fails.
+#[tracing::instrument(skip_all, fields(container = name, grace = timeout))]
 pub fn container_stop(name: &str, timeout: u32) -> AppResult<()> {
     let output = podman_output(&["stop", "-t", &timeout.to_string(), name])?;
     if !output.status.success() {
@@ -47,6 +50,7 @@ pub fn container_stop_and_rm(name: &str, timeout: u32) -> AppResult<()> {
 ///
 /// Returns an error when the removal fails even after the borrowers are
 /// gone.
+#[tracing::instrument(skip_all, fields(container = name))]
 pub fn container_rm(name: &str) -> AppResult<()> {
     let refused = podman_output(&["rm", "-f", name])?;
     if refused.status.success() {
