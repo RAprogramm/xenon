@@ -53,6 +53,10 @@ pub fn split(text: &str) -> Vec<Chunk> {
             flush(&mut buffer, &mut chunks);
         }
         for piece in hard_split(trimmed, HARD_CAP) {
+            if !buffer.is_empty() && buffer.chars().count() + 1 + piece.chars().count() > HARD_CAP
+            {
+                flush(&mut buffer, &mut chunks);
+            }
             if !buffer.is_empty() {
                 buffer.push('\n');
             }
@@ -175,6 +179,25 @@ mod tests {
             assert_ne!(chunk.text, "");
         }
         assert_keeps_every_character(&page, &chunks);
+    }
+
+    #[test]
+    fn a_short_word_before_an_oversized_token_never_exceeds_the_cap() {
+        let page = format!("See {}\n", "x".repeat(4900));
+        let chunks = split(&page);
+        for chunk in &chunks {
+            assert!(chunk.text.chars().count() <= HARD_CAP);
+        }
+        let squeeze = |text: &str| {
+            text.chars()
+                .filter(|c| !c.is_whitespace())
+                .collect::<String>()
+        };
+        let joined = chunks
+            .iter()
+            .map(|chunk| chunk.text.as_str())
+            .collect::<String>();
+        assert_eq!(squeeze(&joined), squeeze(&page));
     }
 
     #[test]
