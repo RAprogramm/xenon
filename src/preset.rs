@@ -155,7 +155,7 @@ mod record;
 mod sections;
 mod store;
 
-pub use disk::{NameError, delete, load, save, set_active, valid_name};
+pub use disk::{NameError, load, save, set_active, valid_name};
 pub use record::{Preset, display, load_at, pairs, preset_for_name, save_at};
 pub use sections::{ModelSection, NpuSection};
 pub use store::{

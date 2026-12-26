@@ -250,11 +250,6 @@ fn domain(command: &Command) -> Result<(), String> {
     }
 }
 
-/// Applies one command through the real domain operations.
-pub fn apply(command: &Command) {
-    let _ = run_serialized(command, domain);
-}
-
 /// Applies one command and reports the executor's verdict.
 ///
 /// The caller speaks the outcome, so a failed action must never read as a

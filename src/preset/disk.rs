@@ -2,14 +2,14 @@
 //
 // SPDX-License-Identifier: MIT
 
-//! The preset files on disk: the name they answer to, and the read, write,
-//! delete and mark that touch them.
+//! The preset files on disk: the name they answer to, and the read, write
+//! and mark that touch them.
 
-use std::{fs, path::PathBuf};
+use std::path::PathBuf;
 
 use super::{
     record::{Preset, load_at, save_at},
-    store::{ACTIVE_PRESET_KEY, preset_path, presets_dir}
+    store::{ACTIVE_PRESET_KEY, presets_dir}
 };
 use crate::{
     config::state::write_state,
@@ -71,23 +71,6 @@ pub fn save(name: &str, preset: &Preset) -> AppResult<PathBuf> {
         details: error.text().to_string()
     })?;
     save_at(&presets_dir(), name, preset)
-}
-
-/// Delete one preset by name.
-///
-/// # Errors
-///
-/// Returns an error when the name is invalid or the file cannot be removed.
-pub fn delete(name: &str) -> AppResult<()> {
-    valid_name(name).map_err(|error| AppError::InvalidArgument {
-        details: error.text().to_string()
-    })?;
-    let path = preset_path(name);
-    match fs::remove_file(&path) {
-        Ok(()) => Ok(()),
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(()),
-        Err(error) => Err(error.into())
-    }
 }
 
 /// Point the next start at a preset.
