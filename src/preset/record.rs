@@ -31,8 +31,8 @@ pub struct Preset {
 
 /// Read one preset from one directory.
 ///
-/// Split from [`load`] so the resolution of the presets directory stays out
-/// of the read logic, and tests can target a directory directly instead of
+/// Split from [`super::load`] so the resolution of the presets directory stays
+/// out of the read logic, and tests can target a directory directly instead of
 /// moving the process environment.
 ///
 /// # Errors
@@ -51,7 +51,7 @@ pub fn load_at(dir: &std::path::Path, name: &str) -> AppResult<Preset> {
 
 /// Write one preset into one directory.
 ///
-/// Split from [`save`] for the same reason as [`load_at`].
+/// Split from [`super::save`] for the same reason as [`load_at`].
 ///
 /// # Errors
 ///

@@ -150,8 +150,8 @@ pub fn new_log_file(prefix: &str) -> AppResult<std::path::PathBuf> {
 /// The bytes of the launcher's error output the failure report reads.
 ///
 /// A container that ran for hours can leave a stderr file of gigabytes; the
-/// report names the last words, so the tail bound keeps the read from
-/// eating the memory of the machine that just failed.
+/// report names the last words, so [`read_stderr_tail`] bounds the read with
+/// this tail and never eats the memory of the machine that just failed.
 pub const STDERR_TAIL: usize = 64 * 1024;
 
 /// The last [`STDERR_TAIL`] bytes of an open file, as a lossy string.

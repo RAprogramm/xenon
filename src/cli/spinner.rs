@@ -16,7 +16,7 @@ use std::{
 use indicatif::{ProgressBar, ProgressDrawTarget, ProgressStyle};
 
 /// The wait a spinner earns: a collection shorter than this shows nothing.
-const SHOW_AFTER: Duration = Duration::from_millis(300);
+pub const SHOW_AFTER: Duration = Duration::from_millis(300);
 /// The pace at which the guard watches for the collection ending.
 const POLL: Duration = Duration::from_millis(20);
 

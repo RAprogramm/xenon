@@ -29,7 +29,7 @@ mod npu;
 mod site;
 
 pub use cache::{current, current_model, embedded, fresh_cache, load_cache, save_cache};
-pub use catalog::{ensure_fresh, fetch_catalog, refresh, refresh_in_background};
+pub use catalog::{FIRST_FETCH_WAIT, ensure_fresh, fetch_catalog, refresh, refresh_in_background};
 pub use engine::{
     EngineUpdate, engine_update, newer_stable_version, notify_due, notify_engine_update_if_new
 };

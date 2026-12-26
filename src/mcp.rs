@@ -7,7 +7,7 @@
 //! `xenon mcp` serves every specialized model of the machine as a tool an
 //! agent can call by task: images, speech in and out, embeddings, rerank,
 //! decisions, moderation. The tools carry the descriptions of
-//! [`catalog`], so the agent picks the right model on its own, and the
+//! `catalog`, so the agent picks the right model on its own, and the
 //! calls land on the local Halogen Flash server, which runs the models.
 
 pub mod client;

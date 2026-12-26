@@ -12,6 +12,7 @@ use super::{
     record::{Preset, pairs, preset_for_name}
 };
 use crate::{
+    cli::output::warn,
     config::{
         Config, base_config_dir,
         fields::try_set_all,
@@ -117,7 +118,7 @@ pub fn overlay_named(config: &Config, name: &str) -> AppResult<Config> {
         Err(AppError::ConfigNotFound {
             ..
         }) => {
-            crate::cli::output::warn(&format!(
+            warn(&format!(
                 "The active preset {preset_name} no longer exists; the start continues without it."
             ));
             clear_active()?;

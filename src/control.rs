@@ -6,8 +6,8 @@
 //! MCP server, and the CLI, applied through a single serialized executor.
 //!
 //! Every entry point translates its input into a [`Command`] and hands it to
-//! [`apply`]; the MCP side enqueues commands on the control queue that the
-//! window drains, so a voice or embedding client moves the same surface a
+//! [`apply_report`]; the MCP side enqueues commands on the control queue that
+//! the window drains, so a voice or embedding client moves the same surface a
 //! click moves. The executor holds one command at a time, so concurrent
 //! clicks, MCP calls, and CLI invocations never interleave container work.
 

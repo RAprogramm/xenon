@@ -4,7 +4,10 @@
 
 //! The `curl` fallback: the resumable walks of the weights and the catalog.
 
-use std::{fs::create_dir_all, path::Path};
+use std::{
+    fs::{create_dir_all, remove_file},
+    path::Path
+};
 
 use tokio::process::Command;
 
@@ -99,7 +102,7 @@ pub async fn download_with_curl(
             create_dir_all(parent)?;
         }
         if !curl_download(&dest, &url).await? {
-            let _ = std::fs::remove_file(&dest);
+            let _ = remove_file(&dest);
             return Ok(DownloadResult::Failed(format!(
                 "curl failed for tokenizer {file}"
             )));

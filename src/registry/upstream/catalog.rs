@@ -32,7 +32,7 @@ use crate::{
 const HF_API: &str = "https://huggingface.co/api/models";
 
 /// How long a command without a cache holds for the first fetch.
-const FIRST_FETCH_WAIT: Duration = Duration::from_secs(5);
+pub const FIRST_FETCH_WAIT: Duration = Duration::from_secs(5);
 
 /// Whether a background refresh runs in this process.
 static REFRESH_IN_FLIGHT: AtomicBool = AtomicBool::new(false);

@@ -4,7 +4,7 @@
 
 //! Unified config field handling — each field group provides static methods.
 //!
-//! A group is declared from one table by the [`config_group!`] macro: the
+//! A group is declared from one table by the `config_group!` macro: the
 //! key, the value kind, and the field it maps to. A group whose arms need
 //! logic beyond the standard helpers stays hand-written beside the generated
 //! ones.

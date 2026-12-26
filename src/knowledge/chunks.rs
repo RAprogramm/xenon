@@ -12,11 +12,11 @@
 
 /// The target size of one chunk, in characters. A chunk flushes once the
 /// next paragraph would push the accumulated text past this mark.
-const TARGET_SIZE: usize = 1200;
+pub const TARGET_SIZE: usize = 1200;
 
 /// The hard cap of one chunk, in characters. No chunk ever grows past it:
 /// an oversized line is split at a boundary before it accumulates.
-const HARD_CAP: usize = 4000;
+pub const HARD_CAP: usize = 4000;
 
 /// How many chunks one page contributes to a search result, so a single
 /// page cannot flood the answer.

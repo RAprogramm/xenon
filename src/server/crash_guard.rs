@@ -24,10 +24,10 @@ use crate::{
 };
 
 /// The failures within the window that trip the guard.
-const MAX_FAILURES: usize = 3;
+pub const MAX_FAILURES: usize = 3;
 
 /// The window the failures count inside, in seconds.
-const WINDOW_SECS: u64 = 600;
+pub const WINDOW_SECS: u64 = 600;
 
 /// The file the failed starts are recorded in.
 fn guard_file() -> PathBuf {

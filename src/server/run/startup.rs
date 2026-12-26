@@ -6,7 +6,7 @@
 //! runs inside one `start` span carrying the model, so the journal records
 //! the start and the end of every server start with the model it names.
 
-use crate::config::context::heal_context;
+use crate::{config::context::heal_context, weights::report_download};
 mod launch;
 
 use std::{
@@ -102,7 +102,7 @@ async fn offer_weights_download(
         true
     )? {
         tracing::info!(gib = download_gib, "the weights download is accepted");
-        crate::weights::report_download(
+        report_download(
             "model files",
             download_weights(
                 models_dir,

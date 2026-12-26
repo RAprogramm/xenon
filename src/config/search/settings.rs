@@ -199,6 +199,7 @@ fn generate_secret() -> AppResult<String> {
 #[cfg(test)]
 mod tests {
 
+    use std::fs::write;
     #[test]
     fn test_build_search_url() {
         for port in [8731_u16, 8729, 8730] {
@@ -215,7 +216,7 @@ mod tests {
     fn an_empty_secret_file_gets_a_fresh_secret() {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("secret");
-        std::fs::write(&path, "   \n").unwrap();
+        write(&path, "   \n").unwrap();
         let secret = super::secret_or_fresh(&path).unwrap();
         assert_eq!(secret.len(), 64, "the fresh secret is 32 bytes of hex");
         assert_eq!(std::fs::read_to_string(&path).unwrap(), secret);
@@ -225,7 +226,7 @@ mod tests {
     fn a_stored_secret_is_kept() {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("secret");
-        std::fs::write(&path, "stored\n").unwrap();
+        write(&path, "stored\n").unwrap();
         assert_eq!(super::secret_or_fresh(&path).unwrap(), "stored");
     }
 
