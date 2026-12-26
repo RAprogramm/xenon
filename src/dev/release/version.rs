@@ -79,19 +79,23 @@ pub fn classify_bump(subjects: &[&str]) -> Bump {
     }
 }
 
-/// The version the last `v*` tag holds, `None` when the repo has none.
+/// The version the nearest `v*` tag reachable from HEAD holds, `None` when
+/// no tag is reachable.
+///
+/// The release grows the tag the current commits grew from — the one
+/// `git describe` reports — never the highest tag the whole history ever
+/// held: an older version line can leave higher tags behind, and growing
+/// from those would jump the version across lines.
 ///
 /// # Errors
 ///
 /// Returns an error when git cannot be run.
 pub fn tagged_version() -> AppResult<Option<String>> {
-    let (listed, tags) = git_output(&["tag", "-l", "v*", "--sort=-v:refname"])?;
-    if !listed {
-        return Err(AppError::Generic {
-            message: "git could not list the tags".to_string()
-        });
+    let (described, tag) = git_output(&["describe", "--tags", "--abbrev=0"])?;
+    if !described {
+        return Ok(None);
     }
-    let tag = tags.lines().next().unwrap_or("").trim();
+    let tag = tag.trim();
     if tag.is_empty() {
         return Ok(None);
     }
