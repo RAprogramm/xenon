@@ -112,7 +112,17 @@ pub fn overlay_named(config: &Config, name: &str) -> AppResult<Config> {
     let Some(preset_name) = active() else {
         return Ok(config.clone());
     };
-    let preset = load(&preset_name)?;
+    let preset = match load(&preset_name) {
+        Ok(preset) => preset,
+        Err(AppError::ConfigNotFound { .. }) => {
+            crate::cli::output::warn(&format!(
+                "The active preset {preset_name} no longer exists; the start continues without it."
+            ));
+            clear_active()?;
+            return Ok(config.clone());
+        }
+        Err(error) => return Err(error)
+    };
     let owned = preset_for_name(&preset, name);
     let mut effective = config.clone();
     for (key, value) in pairs(&owned) {
