@@ -2,7 +2,7 @@
 
 All notable changes are generated from the commit history by `xenon dev changelog`.
 
-## 0.8.0 - 2026-12-26
+## 0.8.1 - 2026-12-26
 
 ### Added
 - the long operations record spans of their own
