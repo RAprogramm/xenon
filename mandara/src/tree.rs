@@ -4,6 +4,12 @@
 // SPDX-License-Identifier: MIT
 
 //! The view arena builder: nodes in a flat list, children as indices.
+//!
+//! Mandara draws a focus ring around a node whose `id` is set once that
+//! node takes focus, and a hover tint on any node with an `action`. Both
+//! belong to the host, not to this markup: a node left without an `id`
+//! stays clickable and stays bare, so the views name an `id` only where a
+//! ring reads as the state of a control — a button or the active tab.
 
 use crate::mandara::plugin::{
     types::Tone,

@@ -17,17 +17,16 @@ use crate::{
     tree::Tree
 };
 
-/// The width the bar label keeps even while it is empty, so the bar does
-/// not collapse between states.
-const BAR_TEXT_MIN_WIDTH: f32 = 96.0;
+/// The icon every bar state carries, and the label beside it.
+const IDLE_ICON: &str = "zap";
 
 /// The bar item.
 pub fn bar(s: &State) -> ui::View {
     let mut t = Tree::default();
-    let (text, tone, icon) = s
-        .status
-        .as_ref()
-        .map_or_else(|| ("no data".to_string(), Tone::Muted, ""), bar_label);
+    let (text, tone, icon) = s.status.as_ref().map_or_else(
+        || ("no data".to_string(), Tone::Muted, IDLE_ICON),
+        bar_label
+    );
     let hint = s.status.as_ref().map_or_else(
         || "Xenon — waiting for the status files".to_string(),
         |status| {
@@ -43,15 +42,9 @@ pub fn bar(s: &State) -> ui::View {
     let label = t.text(&text, 0.0);
     t.tone(label, tone);
     t.node(label).hint = hint;
-    t.node(label).style.min_width = BAR_TEXT_MIN_WIDTH;
-    let mut kids = Vec::new();
-    if !icon.is_empty() {
-        let glyph = t.icon(icon, ICON_PX);
-        t.tone(glyph, tone);
-        kids.push(glyph);
-    }
-    kids.push(label);
-    let root = t.row(TIGHT_GAP, &kids);
+    let glyph = t.icon(icon, ICON_PX);
+    t.tone(glyph, tone);
+    let root = t.row(TIGHT_GAP, &[glyph, label]);
     t.view(root, "")
 }
 
@@ -64,14 +57,18 @@ fn bar_label(status: &Status) -> (String, Tone, &'static str) {
         return (String::new(), Tone::Error, "server");
     }
     if !active(status) {
-        return (String::new(), Tone::Muted, "zap");
+        return (String::new(), Tone::Muted, IDLE_ICON);
     }
     let decode = status.number("DECODE_TOK_S");
     if decode > 0.0 {
         let chats = status.number("IN_FLIGHT").to_u32().unwrap_or(0);
-        return (format!("{decode:.0} t/s · {chats}"), Tone::Success, "");
+        return (
+            format!("{decode:.0} t/s · {chats}"),
+            Tone::Success,
+            IDLE_ICON
+        );
     }
-    ("working".to_string(), Tone::Success, "")
+    ("working".to_string(), Tone::Success, IDLE_ICON)
 }
 
 #[cfg(test)]
@@ -96,7 +93,7 @@ mod tests {
         ]);
         assert_eq!(
             bar_label(&status),
-            ("86 t/s · 2".to_string(), Tone::Success, "")
+            ("86 t/s · 2".to_string(), Tone::Success, "zap")
         );
     }
 
@@ -105,7 +102,7 @@ mod tests {
         let status = status_with(&[("RUNNING", "1"), ("IN_FLIGHT", "1"), ("DECODE_TOK_S", "0")]);
         assert_eq!(
             bar_label(&status),
-            ("working".to_string(), Tone::Success, "")
+            ("working".to_string(), Tone::Success, "zap")
         );
     }
 
@@ -123,5 +120,18 @@ mod tests {
     fn the_bar_shows_an_error_icon_while_the_server_is_down() {
         let status = status_with(&[("RUNNING", "0")]);
         assert_eq!(bar_label(&status), (String::new(), Tone::Error, "server"));
+    }
+
+    #[test]
+    fn every_bar_state_carries_an_icon() {
+        for pairs in [
+            vec![("RUNNING", "1"), ("IN_FLIGHT", "1"), ("DECODE_TOK_S", "1")],
+            vec![("RUNNING", "1"), ("IN_FLIGHT", "0")],
+            vec![("RUNNING", "0")],
+            vec![]
+        ] {
+            let status = status_with(&pairs);
+            assert_ne!(bar_label(&status).2, "");
+        }
     }
 }
