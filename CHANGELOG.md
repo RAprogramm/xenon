@@ -2,9 +2,26 @@
 
 All notable changes are generated from the commit history by `xenon dev changelog`.
 
-## 0.8.1 - 2026-12-26
+## 0.8.0 - 2026-12-27
 
 ### Added
+- the widget and panel carry the package kind and its served id
+- the cache settings are documented and status names what the folder holds
+- the weight surfaces hold their hands off a loom package
+- status and doctor name what a loom package refuses
+- the loom knobs are settings and doctor warns on a one-row serve
+- the package kind rides status, the catalog, and the tool routing
+- status tells a loom program from a checkpoint without false engine facts
+- a loom program package serves through the main-model start path
+- the panel and bar follow the accepted layout
+- the formatted log keeps the podman stamp on every line
+- the widget document names the served models and their facts
+- the panel body scrolls and the npu row takes focus
+- the log tail folds a run of identical lines
+- the panel model tab leads with the model and its meters
+- the bar reads the window speed beside the chats and the footer offers Refresh
+- the status tab leads with the speed cards and the model as its subtitle
+- the update table names the version each component carries and the newest one
 - the long operations record spans of their own
 - the journal records the start of every span
 - every mirrored terminal record carries its kind
@@ -15,10 +32,43 @@ All notable changes are generated from the commit history by `xenon dev changelo
 
 
 ### Changed
+- the panel body fills the window the host opens
 - map_or replaces map_or_else where the fallback needs no closure
 
 
+### Documentation
+- readme and troubleshooting carry the loom package behavior
+- the readme names the bar speed with its chats and the panel averages
+- the readme describes the status and the update reports as they print
+- the control layer describes what it does
+- the repo download doc limits the checksum claim to fresh files
+
+
 ### Fixed
+- a blank model id override counts as absent on package starts
+- the panel opens at the height its content fills
+- the machine line names its format arguments
+- dev install deploys the widget manifest beside the wasm
+- the log tones every level its prefixes mark
+- the widget names the model the way the status table does
+- the bar item carries its icon in every state and no static width
+- the status retries the memory read and marks n/a when it still fails
+- the widget shows a short offline block with retry when the server is down
+- the engine row reads ahead of stable when the local image is newer
+- the update check line prints the age once
+- the status header is one line and the models table drops the path row
+- the machine report collapses to one line in the status
+- the server block leads with one line carrying the state, the version and the port
+- the trend sentence names the previous days, not yesterday
+- the metrics journal write reports instead of vanishing
+- the executor resets its busy flag through a panic
+- the unparseable environment variable warns instead of vanishing
+- the empty environment variable reads as unset
+- the settings write refuses what the file format cannot hold
+- concurrent state writes no longer lose a key
+- the unreadable preset no longer reads as missing
+- the failed catalog fetch keeps the previous answer
+- the knowledge chunks never grow past the hard cap
 - the backups folder rotates to the five newest generations
 - a failed update-cache write reports instead of vanishing
 - a deleted active preset stops wedging every start
@@ -38,6 +88,8 @@ All notable changes are generated from the commit history by `xenon dev changelo
 
 
 ### Maintenance
+- the release steps the version to 0.8.1
+- the doc links resolve and the quality gate passes
 - the tree formats clean under the nightly rustfmt
 - the dead apply and preset delete functions are gone
 - the widget display names read as titles
@@ -46,4 +98,8 @@ All notable changes are generated from the commit history by `xenon dev changelo
 - the hooks module ends with a single newline
 - the release steps the version to 1.7.0
 - the pre-commit gate runs every check CI runs and raises the version on every commit
+
+
+### Tests
+- the executor tests hold one guard so they stop reading each other's busy flag
 
