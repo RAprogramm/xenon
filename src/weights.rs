@@ -40,8 +40,8 @@ pub use facts::{Facts, Sampling};
 pub use freshness::freshness_for;
 pub use hf_api::{HfApi, RemoteFileInfo, resolve_url};
 pub use loom::{
-    PACKAGE_MOUNT, configured_model_id, loom_package_dir, loom_package_id, loom_package_name,
-    refuse_package_without_id
+    PACKAGE_MOUNT, PackageKind, configured_model_id, loom_package_dir, loom_package_id,
+    loom_package_kind, loom_package_name, refuse_embedding_package, refuse_package_without_id
 };
 pub use quant::hf_download_excludes;
 pub(crate) use quant::quant_files_for_checkpoint;

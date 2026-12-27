@@ -5,6 +5,7 @@
 //! The Loom program package a checkpoint names.
 
 use std::{
+    collections::BTreeSet,
     fs::read_to_string,
     path::{Path, PathBuf}
 };
@@ -51,6 +52,100 @@ pub fn loom_package_id(package: &Path) -> Option<String> {
         .and_then(serde_json::Value::as_str)?
         .trim();
     (!id.is_empty()).then(|| id.to_string())
+}
+
+/// The kind of program a Loom package serves, as its manifest names it.
+///
+/// The kind decides which routes the server answers: a text package
+/// answers the chat routes, a speech package the speech route, a
+/// recognition package the transcription route, an image package the
+/// image routes, and a mesh package the 3D route. The text routes answer
+/// a package of another kind with a 400 that names the route it serves.
+/// Halogen Flash does not serve embedding packages.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub enum PackageKind {
+    /// A text program: chat, tool calls, and structured output.
+    Text,
+    /// A speech program: text in, audio out.
+    Speech,
+    /// A recognition program: audio in, text out.
+    Recognition,
+    /// An image program: a prompt in, a picture out.
+    Image,
+    /// A mesh program: a prompt and a picture in, a 3D model out.
+    Mesh,
+    /// An embedding program: texts as vectors. Halogen Flash does not
+    /// serve these.
+    Embedding
+}
+
+impl PackageKind {
+    /// The kind as the manifest and the routes name it.
+    #[must_use]
+    pub const fn as_str(&self) -> &'static str {
+        match self {
+            Self::Text => "text",
+            Self::Speech => "speech",
+            Self::Recognition => "recognition",
+            Self::Image => "image",
+            Self::Mesh => "mesh",
+            Self::Embedding => "embedding"
+        }
+    }
+
+    /// The kind a manifest string names, trimmed and case-folded the way
+    /// the start script reads it. A string no kind matches is no kind.
+    fn parse(value: &str) -> Option<Self> {
+        let value = value.trim().to_ascii_lowercase();
+        match value.as_str() {
+            "text" => Some(Self::Text),
+            "speech" => Some(Self::Speech),
+            "recognition" => Some(Self::Recognition),
+            "image" => Some(Self::Image),
+            "mesh" => Some(Self::Mesh),
+            "embedding" => Some(Self::Embedding),
+            _ => None
+        }
+    }
+}
+
+/// The kind of program the package serves, as its manifest names it.
+///
+/// The manifest holds `services`, each carrying a `kind`, and `presets`
+/// that pick a service. The kind the server runs is the kind of the
+/// service the default preset names; with no preset, a package whose
+/// services all carry one kind serves that kind, and a package that mixes
+/// kinds serves `text` when one of them is text. The answer is `None`
+/// when the manifest is missing, unreadable, or names no kind.
+#[must_use]
+pub fn loom_package_kind(package: &Path) -> Option<PackageKind> {
+    let text = read_to_string(package.join(PACKAGE_MANIFEST)).ok()?;
+    let manifest: serde_json::Value = serde_json::from_str(&text).ok()?;
+    let services = manifest.get("services")?.as_object()?;
+    let kind_of = |name: &str| {
+        services
+            .get(name)
+            .and_then(|service| service.get("kind"))
+            .and_then(serde_json::Value::as_str)
+            .and_then(PackageKind::parse)
+    };
+    if let Some(service) = manifest
+        .pointer("/presets/default/service")
+        .and_then(serde_json::Value::as_str)
+        && let Some(kind) = kind_of(service)
+    {
+        return Some(kind);
+    }
+    let kinds: BTreeSet<PackageKind> = services
+        .values()
+        .filter_map(|service| service.get("kind")?.as_str())
+        .filter_map(PackageKind::parse)
+        .collect();
+    match kinds.len() {
+        1 => kinds.into_iter().next(),
+        _ if kinds.contains(&PackageKind::Text) => Some(PackageKind::Text),
+        _ => None
+    }
 }
 
 /// The `HALOGEN_MODEL_ID` override when it carries a usable id.
@@ -106,6 +201,30 @@ pub fn refuse_package_without_id(config: &Config, package: &Path) -> AppResult<(
             package.display()
         )
     })
+}
+
+/// Refuse a package Halogen Flash does not serve.
+///
+/// Embedding packages are not served: the server refuses them, so the
+/// refusal prints here, before the container runs, with the setting that
+/// answers it. A package whose manifest names no kind is not refused
+/// here: the server is the one that reads it at start.
+///
+/// # Errors
+///
+/// Returns the refusal when the package serves the embedding kind.
+pub fn refuse_embedding_package(package: &Path) -> AppResult<()> {
+    if loom_package_kind(package) == Some(PackageKind::Embedding) {
+        return Err(AppError::Generic {
+            message: format!(
+                "The Loom package {} is an embedding package, and Halogen Flash does not \
+                 serve it. Name a text, speech, recognition, image, or mesh package \
+                 instead: `xenon config set HALOGEN_CHECKPOINT <path>`.",
+                package.display()
+            )
+        });
+    }
+    Ok(())
 }
 
 #[cfg(test)]
@@ -240,5 +359,146 @@ mod tests {
             ..Config::default()
         };
         assert_eq!(loom_package_name(&config, dir.path()), "named-id");
+    }
+
+    /// A package folder whose single service carries the kind given.
+    fn package_of_kind(kind: &str) -> tempfile::TempDir {
+        package_with(&format!(
+            r#"{{"model": {{"id": "pkg"}}, "services": {{"main": {{"kind": "{kind}"}}}}}}"#
+        ))
+    }
+
+    #[test]
+    fn every_kind_parses_from_its_manifest() {
+        for (kind, expected) in [
+            ("text", PackageKind::Text),
+            ("speech", PackageKind::Speech),
+            ("recognition", PackageKind::Recognition),
+            ("image", PackageKind::Image),
+            ("mesh", PackageKind::Mesh),
+            ("embedding", PackageKind::Embedding)
+        ] {
+            let dir = package_of_kind(kind);
+            assert_eq!(
+                loom_package_kind(dir.path()),
+                Some(expected),
+                "the {kind} package"
+            );
+        }
+    }
+
+    #[test]
+    fn the_kind_trims_and_folds_case() {
+        let dir = package_of_kind("  Speech  ");
+        assert_eq!(loom_package_kind(dir.path()), Some(PackageKind::Speech));
+        let folded = package_of_kind("RECOGNITION");
+        assert_eq!(
+            loom_package_kind(folded.path()),
+            Some(PackageKind::Recognition)
+        );
+    }
+
+    #[test]
+    fn the_default_preset_names_the_service_the_package_serves() {
+        let dir = package_with(
+            r#"{
+                "services": {
+                    "writer": {"kind": "text"},
+                    "reader": {"kind": "recognition"}
+                },
+                "presets": {"default": {"service": "reader"}}
+            }"#
+        );
+        assert_eq!(
+            loom_package_kind(dir.path()),
+            Some(PackageKind::Recognition)
+        );
+    }
+
+    #[test]
+    fn a_preset_service_without_a_kind_falls_back_to_the_services() {
+        let dir = package_with(
+            r#"{
+                "services": {"main": {"kind": "image"}},
+                "presets": {"default": {"service": "other"}}
+            }"#
+        );
+        assert_eq!(loom_package_kind(dir.path()), Some(PackageKind::Image));
+    }
+
+    #[test]
+    fn mixed_kinds_serve_text_when_one_service_is_text() {
+        let dir = package_with(
+            r#"{"services": {"talk": {"kind": "speech"}, "write": {"kind": "text"}}}"#
+        );
+        assert_eq!(loom_package_kind(dir.path()), Some(PackageKind::Text));
+    }
+
+    #[test]
+    fn mixed_kinds_without_text_name_no_kind() {
+        let dir = package_with(
+            r#"{"services": {"talk": {"kind": "speech"}, "draw": {"kind": "image"}}}"#
+        );
+        assert_eq!(loom_package_kind(dir.path()), None);
+    }
+
+    #[test]
+    fn a_manifest_without_services_names_no_kind() {
+        let empty = package_with("{}");
+        assert_eq!(loom_package_kind(empty.path()), None);
+        let no_services = package_with(r#"{"model": {"id": "x"}, "presets": {}}"#);
+        assert_eq!(loom_package_kind(no_services.path()), None);
+        let broken = package_with("not json");
+        assert_eq!(loom_package_kind(broken.path()), None);
+        let missing = package_with("");
+        assert_eq!(loom_package_kind(missing.path()), None);
+    }
+
+    #[test]
+    fn an_unknown_kind_string_is_no_kind() {
+        let dir = package_of_kind("audio");
+        assert_eq!(loom_package_kind(dir.path()), None);
+    }
+
+    #[test]
+    fn the_kind_names_itself_as_the_manifest_and_the_routes_do() {
+        assert_eq!(PackageKind::Text.as_str(), "text");
+        assert_eq!(PackageKind::Speech.as_str(), "speech");
+        assert_eq!(PackageKind::Recognition.as_str(), "recognition");
+        assert_eq!(PackageKind::Image.as_str(), "image");
+        assert_eq!(PackageKind::Mesh.as_str(), "mesh");
+        assert_eq!(PackageKind::Embedding.as_str(), "embedding");
+    }
+
+    #[test]
+    fn an_embedding_package_is_refused_with_the_kinds_it_does_serve() {
+        let dir = package_of_kind("embedding");
+        let error =
+            refuse_embedding_package(dir.path()).expect_err("an embedding package is not served");
+        let message = error.to_string();
+        assert!(message.contains("embedding package"), "{message}");
+        assert!(message.contains("does not serve"), "{message}");
+        assert!(
+            message.contains("HALOGEN_CHECKPOINT"),
+            "{message} names the setting that answers"
+        );
+        assert!(
+            message.contains(&dir.path().display().to_string()),
+            "{message}"
+        );
+    }
+
+    #[test]
+    fn a_served_kind_package_is_not_refused() {
+        for kind in ["text", "speech", "recognition", "image", "mesh"] {
+            let dir = package_of_kind(kind);
+            refuse_embedding_package(dir.path()).expect("the kind is served");
+        }
+    }
+
+    #[test]
+    fn a_package_whose_manifest_names_no_kind_is_not_refused_here() {
+        let dir = package_with("{}");
+        refuse_embedding_package(dir.path()).expect("the server reads the manifest at start");
     }
 }

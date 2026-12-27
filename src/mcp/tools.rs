@@ -20,7 +20,8 @@ use crate::{
         ConfigRequest, DecideRequest, DocsRequest, EmbedRequest, EventsRequest, ImageRequest,
         LogsRequest, ModerateRequest, Nothing, RerankRequest, RouteRequest, SpeakRequest,
         TranscribeRequest
-    }
+    },
+    weights::{PackageKind, loom_package_dir, loom_package_kind, loom_package_name}
 };
 
 mod catalog;
@@ -29,6 +30,20 @@ mod control;
 mod judgement;
 mod reference;
 mod speech;
+
+/// The model id a tool sends for the route it calls.
+///
+/// When the checkpoint names a Loom program package of the kind the route
+/// serves, the package is what answers, and the request must name the id
+/// the package serves under — a sidecar id would pull the request to the
+/// NPU model instead. Any other package, or no package at all, leaves the
+/// sidecar id standing.
+pub(super) fn served_model_id(config: &Config, kind: PackageKind, sidecar: &str) -> String {
+    match loom_package_dir(config) {
+        Some(dir) if loom_package_kind(&dir) == Some(kind) => loom_package_name(config, &dir),
+        _ => sidecar.to_string()
+    }
+}
 
 #[tool_router(router = tool_router)]
 impl McpServer {
@@ -74,7 +89,7 @@ impl McpServer {
         &self,
         Parameters(request): Parameters<ImageRequest>
     ) -> Result<CallToolResult, rmcp::ErrorData> {
-        compute::generate_image(&self.local, request).await
+        compute::generate_image(&self.local, &self.config, request).await
     }
 
     /// Speak a text out loud.
@@ -85,7 +100,7 @@ impl McpServer {
         &self,
         Parameters(request): Parameters<SpeakRequest>
     ) -> Result<CallToolResult, rmcp::ErrorData> {
-        speech::speak(&self.local, request).await
+        speech::speak(&self.local, &self.config, request).await
     }
 
     /// Transcribe a WAV recording.
@@ -96,7 +111,7 @@ impl McpServer {
         &self,
         Parameters(request): Parameters<TranscribeRequest>
     ) -> Result<CallToolResult, rmcp::ErrorData> {
-        speech::transcribe(&self.local, request).await
+        speech::transcribe(&self.local, &self.config, request).await
     }
 
     /// Embed texts into vectors.
@@ -228,6 +243,11 @@ impl McpServer {
 
 #[cfg(test)]
 mod tests {
+    use std::fs::write;
+
+    use super::served_model_id;
+    use crate::{config::Config, weights::PackageKind};
+
     #[test]
     fn the_control_tools_are_named_by_the_door() {
         let tools = crate::mcp::tools::McpServer::tool_router().list_all();
@@ -238,5 +258,59 @@ mod tests {
                 "the door names {expected}: {names:?}"
             );
         }
+    }
+
+    /// A configuration whose checkpoint names a package of one kind.
+    fn config_with_kind(kind: &str) -> (tempfile::TempDir, Config) {
+        let dir = tempfile::TempDir::new().expect("a folder of its own");
+        write(
+            dir.path().join("model.json"),
+            format!(
+                r#"{{"model": {{"id": "pkg-{kind}"}}, "services": {{"main": {{"kind": "{kind}"}}}}}}"#
+            ),
+        )
+        .expect("the manifest");
+        let config = Config {
+            halogen_checkpoint: Some(dir.path().display().to_string()),
+            ..Config::default()
+        };
+        (dir, config)
+    }
+
+    #[test]
+    fn the_package_of_the_tool_kind_names_the_request() {
+        let (_dir, config) = config_with_kind("speech");
+        assert_eq!(
+            served_model_id(&config, PackageKind::Speech, "sidecar"),
+            "pkg-speech"
+        );
+        let (_dir, config) = config_with_kind("recognition");
+        assert_eq!(
+            served_model_id(&config, PackageKind::Recognition, "sidecar"),
+            "pkg-recognition"
+        );
+        let (_dir, config) = config_with_kind("image");
+        assert_eq!(
+            served_model_id(&config, PackageKind::Image, "sidecar"),
+            "pkg-image"
+        );
+    }
+
+    #[test]
+    fn a_package_of_another_kind_leaves_the_sidecar_id_standing() {
+        let (_dir, config) = config_with_kind("text");
+        assert_eq!(
+            served_model_id(&config, PackageKind::Speech, "sidecar"),
+            "sidecar"
+        );
+    }
+
+    #[test]
+    fn no_package_leaves_the_sidecar_id_standing() {
+        let config = Config::default();
+        assert_eq!(
+            served_model_id(&config, PackageKind::Image, "sidecar"),
+            "sidecar"
+        );
     }
 }

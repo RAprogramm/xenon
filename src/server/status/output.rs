@@ -321,6 +321,7 @@ impl StatusOutput {
             kv_cache_type: None,
             kv_pool_positions: None,
             version_match: None,
+            loom_kind: None,
             npu_sidecars: Vec::new(),
             npu_served: Vec::new(),
             weights_freshness: None,

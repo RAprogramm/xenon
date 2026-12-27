@@ -9,18 +9,27 @@ use std::{env::temp_dir, fs::write};
 
 use rmcp::model::{CallToolResult, ContentBlock};
 
-use crate::mcp::{SpeakRequest, TranscribeRequest, client::LocalServer, tool_error};
+use super::served_model_id;
+use crate::{
+    config::Config,
+    mcp::{SpeakRequest, TranscribeRequest, client::LocalServer, tool_error},
+    weights::PackageKind
+};
 
 /// Speak a text out loud and answer with the path of the WAV file.
+///
+/// The request names the id the speech route answers as: the Loom speech
+/// package when the checkpoint names one, the NPU sidecar otherwise.
 ///
 /// The audio bytes never ride the context: they are written to the temp
 /// directory and the answer names where they landed.
 pub(super) async fn speak(
     local: &LocalServer,
+    config: &Config,
     request: SpeakRequest
 ) -> Result<CallToolResult, rmcp::ErrorData> {
     let body = serde_json::json!({
-        "model": "qwen3-tts-0.6b-customvoice",
+        "model": served_model_id(config, PackageKind::Speech, "qwen3-tts-0.6b-customvoice"),
         "input": request.text,
         "voice": request.voice.unwrap_or_else(|| "serena".to_string()),
         "response_format": "wav"
@@ -48,15 +57,20 @@ pub(super) async fn speak(
 }
 
 /// Transcribe a WAV recording and answer with the payload of the route.
+///
+/// The request names the id the transcription route answers as: the Loom
+/// recognition package when the checkpoint names one, the NPU sidecar
+/// otherwise.
 pub(super) async fn transcribe(
     local: &LocalServer,
+    config: &Config,
     request: TranscribeRequest
 ) -> Result<CallToolResult, rmcp::ErrorData> {
     let request_body = serde_json::json!({"path": request.path});
     let payload = local
         .post_wav(
             "/v1/audio/transcriptions",
-            "qwen3-asr-0.6b",
+            &served_model_id(config, PackageKind::Recognition, "qwen3-asr-0.6b"),
             std::path::Path::new(&request.path),
             request.language.as_deref()
         )

@@ -20,7 +20,7 @@ use crate::{
             query_slot_state, search_status
         }
     },
-    weights::freshness_for
+    weights::{PackageKind, freshness_for, loom_package_dir, loom_package_kind}
 };
 
 /// Status output structure.
@@ -44,6 +44,10 @@ pub struct StatusOutput {
     /// Whether the engine version matches the API version, as `/health`
     /// states it; `None` when the health answers no version block.
     pub version_match:          Option<bool>,
+    /// The kind of the Loom program package the checkpoint names, read
+    /// from the package's own manifest; `None` when the checkpoint names
+    /// no package.
+    pub loom_kind:              Option<PackageKind>,
     pub npu_sidecars:           Vec<String>,
     /// Every id the engine serves on the NPU, as `/health` names them.
     pub npu_served:             Vec<String>,
@@ -145,6 +149,17 @@ pub fn bare_server_status(port: u16, status: &str) -> StatusOutput {
     output
 }
 
+/// The kind of the Loom program package the checkpoint names, when it
+/// names one.
+///
+/// The kind is the package's own, read from its manifest: the server runs
+/// the program the manifest names, so the manifest names the kind the
+/// routes answer.
+#[must_use]
+fn configured_package_kind(config: &Config) -> Option<PackageKind> {
+    loom_package_dir(config).and_then(|dir| loom_package_kind(&dir))
+}
+
 /// Get server status.
 ///
 /// # Errors
@@ -163,9 +178,11 @@ pub async fn server_status(config: &Config) -> AppResult<StatusOutput> {
     .ok()
     .flatten();
     let search = search_status(search_port_for(port)?).await;
+    let loom_kind = configured_package_kind(config);
     let Some(key) = running_model_key_async().await? else {
         let mut output = stopped_report(config, port, installed_version);
         output.search_status = search;
+        output.loom_kind = loom_kind;
         return Ok(output);
     };
     let container = key.container_name();
@@ -173,6 +190,7 @@ pub async fn server_status(config: &Config) -> AppResult<StatusOutput> {
     if status.is_empty() {
         let mut output = stopped_report(config, port, installed_version);
         output.search_status = search;
+        output.loom_kind = loom_kind;
         return Ok(output);
     }
     let alone = tokio::task::spawn_blocking(move || server_without_checkpoint(container))
@@ -193,12 +211,14 @@ pub async fn server_status(config: &Config) -> AppResult<StatusOutput> {
         output.version = installed_version;
         output.update_hint = image_update_hint(config);
         output.search_status = search;
+        output.loom_kind = loom_kind;
         record(&output);
         return Ok(output);
     }
     let mut output = running_status(config, key, status, port, &api_key).await?;
     output.update_hint = image_update_hint(config);
     output.search_status = search;
+    output.loom_kind = loom_kind;
     record(&output);
     Ok(output)
 }

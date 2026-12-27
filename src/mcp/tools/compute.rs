@@ -7,18 +7,27 @@
 
 use rmcp::model::{CallToolResult, ContentBlock};
 
-use crate::mcp::{EmbedRequest, ImageRequest, RerankRequest, client::LocalServer, tool_error};
+use super::served_model_id;
+use crate::{
+    config::Config,
+    mcp::{EmbedRequest, ImageRequest, RerankRequest, client::LocalServer, tool_error},
+    weights::PackageKind
+};
 
 /// Render an image from a text prompt and answer with the image block.
+///
+/// The request names the id the image route answers as: the Loom image
+/// package when the checkpoint names one, the NPU sidecar otherwise.
 ///
 /// The base64 never rides the context: the picture goes out as an image
 /// block and nothing else.
 pub(super) async fn generate_image(
     local: &LocalServer,
+    config: &Config,
     request: ImageRequest
 ) -> Result<CallToolResult, rmcp::ErrorData> {
     let mut body = serde_json::json!({
-        "model": "flux2-klein-4b",
+        "model": served_model_id(config, PackageKind::Image, "flux2-klein-4b"),
         "prompt": request.prompt
     });
     if let Some(size) = request.size {

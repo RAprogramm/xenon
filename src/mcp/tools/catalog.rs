@@ -13,12 +13,16 @@ use xenon_models::catalog::{MODELS, Task};
 use crate::{
     config::Config,
     mcp::{RouteRequest, client::LocalServer, tool_error},
-    registry::{dir_size_human, local::load}
+    registry::{dir_size_human, local::load},
+    weights::{PackageKind, loom_package_dir, loom_package_kind, loom_package_name}
 };
 
 /// The models of this machine, by task, with the tool that serves each.
 pub(super) fn models(local: &LocalServer, config: &Config) -> String {
     let mut lines = vec!["MODEL | TASK | TOOL | STATUS | SIZE | WHAT IT DOES".to_string()];
+    if let Some(row) = package_row(config) {
+        lines.push(row);
+    }
     for entry in MODELS {
         let tool = match entry.task {
             Task::Chat => "the chat model itself",
@@ -77,6 +81,69 @@ pub(super) fn models(local: &LocalServer, config: &Config) -> String {
         local.base_url()
     ));
     lines.join("\n")
+}
+
+/// The catalog row of the Loom program package the checkpoint names, when
+/// it names one.
+///
+/// The row carries the kind the package's own manifest names and the tool
+/// that serves it, so the package reads like every other model of the
+/// table. An embedding package carries `not served`: Halogen Flash does
+/// not serve embedding packages.
+#[must_use]
+fn package_row(config: &Config) -> Option<String> {
+    let dir = loom_package_dir(config)?;
+    let name = loom_package_name(config, &dir);
+    let (task, tool, status, what) = match loom_package_kind(&dir) {
+        Some(PackageKind::Text) => (
+            "text",
+            "the chat model itself",
+            "served",
+            "a text program — the chat routes answer it"
+        ),
+        Some(PackageKind::Speech) => (
+            "speech",
+            "speak",
+            "served",
+            "a speech program — the speak tool and POST /v1/audio/speech answer it"
+        ),
+        Some(PackageKind::Recognition) => (
+            "recognition",
+            "transcribe",
+            "served",
+            "a recognition program — the transcribe tool and \
+             POST /v1/audio/transcriptions answer it"
+        ),
+        Some(PackageKind::Image) => (
+            "image",
+            "generate_image",
+            "served",
+            "an image program — the generate_image tool and \
+             POST /v1/images/generations answer it"
+        ),
+        Some(PackageKind::Mesh) => (
+            "mesh",
+            "the route tool",
+            "served",
+            "a mesh program — POST /v1/3d/generations answers it"
+        ),
+        Some(PackageKind::Embedding) => (
+            "embedding",
+            "none",
+            "not served",
+            "an embedding program — Halogen Flash does not serve it"
+        ),
+        None => (
+            "unknown",
+            "the route tool",
+            "served",
+            "a program package whose manifest names no kind"
+        )
+    };
+    Some(format!(
+        "{name} | {task} | {tool} | {status} | — | Loom package at {} — {what}.",
+        dir.display()
+    ))
 }
 
 /// Call any route of the API with any JSON body, the way code calls it.
@@ -140,4 +207,79 @@ pub(super) async fn route(
     Ok(CallToolResult::success(vec![ContentBlock::text(format!(
         "{head}\n{body_text}"
     ))]))
+}
+
+#[cfg(test)]
+mod tests {
+    use std::fs::write;
+
+    use super::package_row;
+    use crate::config::Config;
+
+    /// A configuration whose checkpoint names a package of one kind.
+    fn config_with_kind(kind: &str) -> (tempfile::TempDir, Config) {
+        let dir = tempfile::TempDir::new().expect("a folder of its own");
+        write(
+            dir.path().join("model.json"),
+            format!(
+                r#"{{"model": {{"id": "pkg-{kind}"}}, "services": {{"main": {{"kind": "{kind}"}}}}}}"#
+            ),
+        )
+        .expect("the manifest");
+        let config = Config {
+            halogen_checkpoint: Some(dir.path().display().to_string()),
+            ..Config::default()
+        };
+        (dir, config)
+    }
+
+    #[test]
+    fn the_package_row_names_the_kind_the_tool_and_the_served_name() {
+        for (kind, tool) in [
+            ("text", "the chat model itself"),
+            ("speech", "speak"),
+            ("recognition", "transcribe"),
+            ("image", "generate_image"),
+            ("mesh", "the route tool")
+        ] {
+            let (_dir, config) = config_with_kind(kind);
+            let row = package_row(&config).expect("the row");
+            assert!(
+                row.starts_with(&format!("pkg-{kind} | {kind} | {tool} | served |")),
+                "{row}"
+            );
+            assert!(row.contains("Loom package at"), "{row}");
+        }
+    }
+
+    #[test]
+    fn the_embedding_package_row_says_it_is_not_served() {
+        let (_dir, config) = config_with_kind("embedding");
+        let row = package_row(&config).expect("the row");
+        assert!(
+            row.starts_with("pkg-embedding | embedding | none | not served |"),
+            "{row}"
+        );
+        assert!(row.contains("does not serve"), "{row}");
+    }
+
+    #[test]
+    fn a_package_whose_manifest_names_no_kind_still_rows() {
+        let dir = tempfile::TempDir::new().expect("a folder of its own");
+        write(dir.path().join("model.json"), r#"{"model": {"id": "pkg"}}"#).expect("the manifest");
+        let config = Config {
+            halogen_checkpoint: Some(dir.path().display().to_string()),
+            ..Config::default()
+        };
+        let row = package_row(&config).expect("the row");
+        assert!(
+            row.starts_with("pkg | unknown | the route tool | served |"),
+            "{row}"
+        );
+    }
+
+    #[test]
+    fn no_package_names_no_row() {
+        assert!(package_row(&Config::default()).is_none());
+    }
 }

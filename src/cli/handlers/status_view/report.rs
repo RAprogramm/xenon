@@ -67,7 +67,17 @@ impl StatusOutput {
             }
             field("Web search", &self.search_line(colors));
         }
+        if let Some(text) = self.program_line() {
+            field("Program", &text);
+        }
         field("Update", &self.update_line(colors));
+    }
+
+    /// The Loom program the checkpoint names: the kind the package's own
+    /// manifest carries, which is also the kind the routes answer.
+    fn program_line(&self) -> Option<String> {
+        self.loom_kind
+            .map(|kind| format!("Loom {} program", kind.as_str()))
     }
 
     /// The state of the server itself, with its status symbol.
@@ -173,7 +183,8 @@ mod tests {
     use crate::{
         cli::output::{ColorScheme, MARKER_OK, MARKER_WARN},
         registry::models::ModelKey,
-        server::status::output::StatusOutput
+        server::status::output::StatusOutput,
+        weights::PackageKind
     };
 
     #[test]
@@ -238,5 +249,26 @@ mod tests {
         assert!(state.contains("NPU-only"));
         assert!(state.contains(MARKER_OK));
         assert!(!state.contains(MARKER_WARN));
+    }
+
+    #[test]
+    fn the_program_line_names_the_kind_of_the_configured_package() {
+        let mut output = StatusOutput::idle(8731);
+        output.loom_kind = Some(PackageKind::Speech);
+        assert_eq!(
+            output.program_line().as_deref(),
+            Some("Loom speech program")
+        );
+        output.loom_kind = Some(PackageKind::Recognition);
+        assert_eq!(
+            output.program_line().as_deref(),
+            Some("Loom recognition program")
+        );
+    }
+
+    #[test]
+    fn a_checkpoint_without_a_package_names_no_program() {
+        let output = StatusOutput::idle(8731);
+        assert_eq!(output.program_line(), None);
     }
 }

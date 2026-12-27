@@ -32,7 +32,8 @@ use crate::{
     system::{check::enforce, machine::detect},
     weights::{
         CHECKPOINT_FILE_HT43, downloader::download_weights, loom_package_dir, quant_download_gib,
-        refuse_package_without_id, selected_checkpoint, weights_check_auto, weights_remaining_gib
+        refuse_embedding_package, refuse_package_without_id, selected_checkpoint,
+        weights_check_auto, weights_remaining_gib
     }
 };
 
@@ -146,8 +147,10 @@ pub fn check_machine(config: &Config) -> AppResult<()> {
 /// serves the package instead of the stock weights: the context heal stays
 /// out (the package brings its own context and the catalog facts of the
 /// model slot do not bound it), the weights checks, download offers, and
-/// the stock serve floor are skipped, and a package that names no model id
-/// stops the start before anything spawns.
+/// the stock serve floor are skipped, a package that names no model id
+/// stops the start before anything spawns, and an embedding package —
+/// which Halogen Flash does not serve — is refused with the setting that
+/// answers it.
 ///
 /// # Errors
 ///
@@ -177,6 +180,7 @@ pub async fn run_model(config: &Config, options: RunOptions) -> AppResult<()> {
     let package = loom_package_dir(config);
     if let Some(dir) = &package {
         refuse_package_without_id(config, dir)?;
+        refuse_embedding_package(dir)?;
     }
     let kv8_on = package.is_none()
         && (config.resolved_bool("HALOGEN_KV8", "HALOGEN_KV8", false)

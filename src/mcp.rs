@@ -118,7 +118,8 @@ pub async fn run(config: &Config) -> crate::error::AppResult<()> {
 mod tests {
     use std::{
         env::{remove_var, set_var},
-        fs::{read_to_string, remove_file, write}
+        fs::{read_to_string, remove_file, write},
+        sync::{Arc, Mutex}
     };
 
     use base64::Engine;
@@ -166,6 +167,60 @@ mod tests {
             port: Some(port),
             ..Config::default()
         })
+    }
+
+    /// A package of one kind and a config that names it at the mock port.
+    fn package_config(kind: &str, port: u16) -> (tempfile::TempDir, Config) {
+        let dir = tempfile::TempDir::new().expect("a folder of its own");
+        write(
+            dir.path().join("model.json"),
+            format!(
+                r#"{{"model": {{"id": "pkg-{kind}"}}, "services": {{"main": {{"kind": "{kind}"}}}}}}"#
+            ),
+        )
+        .expect("the manifest");
+        let config = Config {
+            port: Some(port),
+            halogen_checkpoint: Some(dir.path().display().to_string()),
+            ..Config::default()
+        };
+        (dir, config)
+    }
+
+    /// A mock server that records the body of every request it receives.
+    fn capturing_server() -> (MockServer, Arc<Mutex<Vec<Vec<u8>>>>) {
+        let seen = Arc::new(Mutex::new(Vec::new()));
+        let capture = Arc::clone(&seen);
+        let server = MockServer::start(move |route, body| {
+            capture.lock().expect("the capture").push(body.to_vec());
+            tools_responder(route, body)
+        });
+        (server, seen)
+    }
+
+    /// The body the tools sent on their first request.
+    fn first_body(seen: &Mutex<Vec<Vec<u8>>>) -> String {
+        String::from_utf8_lossy(&seen.lock().expect("the capture")[0]).into_owned()
+    }
+
+    /// Remove the WAV file a speak answer wrote, so the test leaves nothing.
+    fn drop_the_wav(reply: &rmcp::model::CallToolResult) {
+        let Some(path) = reply
+            .content
+            .iter()
+            .filter_map(|block| block.as_text())
+            .map(|text| text.text.clone())
+            .find_map(|text| {
+                text.split_whitespace()
+                    .find(|word| {
+                        word.starts_with('/') && word.to_ascii_lowercase().ends_with(".wav")
+                    })
+                    .map(str::to_string)
+            })
+        else {
+            return;
+        };
+        let _ = remove_file(&path);
     }
 
     #[tokio::test]
@@ -225,6 +280,141 @@ mod tests {
             "no audio bytes ride the context: {text}"
         );
         let _ = remove_file(&path);
+    }
+
+    #[tokio::test]
+    async fn the_speech_tool_names_the_package_it_serves_under() {
+        let (server, seen) = capturing_server();
+        let (_dir, config) = package_config("speech", server.port);
+        let reply = McpServer::new(&config)
+            .speak(Parameters(SpeakRequest {
+                text:  "hello".to_string(),
+                voice: None
+            }))
+            .await
+            .expect("the speech tool answers");
+        drop_the_wav(&reply);
+        assert!(
+            first_body(&seen).contains("pkg-speech"),
+            "the request names the package: {}",
+            first_body(&seen)
+        );
+    }
+
+    #[tokio::test]
+    async fn a_package_of_another_kind_leaves_the_sidecar_id_on_the_route() {
+        let (server, seen) = capturing_server();
+        let (_dir, config) = package_config("text", server.port);
+        let reply = McpServer::new(&config)
+            .speak(Parameters(SpeakRequest {
+                text:  "hello".to_string(),
+                voice: None
+            }))
+            .await
+            .expect("the speech tool answers");
+        drop_the_wav(&reply);
+        assert!(
+            first_body(&seen).contains("qwen3-tts-0.6b-customvoice"),
+            "the sidecar id stands for another kind: {}",
+            first_body(&seen)
+        );
+    }
+
+    #[tokio::test]
+    async fn the_transcription_tool_names_the_recognition_package() {
+        let (server, seen) = capturing_server();
+        let (_dir, config) = package_config("recognition", server.port);
+        let dir = tempfile::TempDir::new().expect("the work dir");
+        let recording = dir.path().join("test.wav");
+        write(&recording, b"RIFFmock").expect("the recording");
+        McpServer::new(&config)
+            .transcribe(Parameters(TranscribeRequest {
+                path:     recording.to_string_lossy().to_string(),
+                language: None
+            }))
+            .await
+            .expect("the transcription tool answers");
+        assert!(
+            first_body(&seen).contains("pkg-recognition"),
+            "the request names the package: {}",
+            first_body(&seen)
+        );
+    }
+
+    #[tokio::test]
+    async fn the_image_tool_names_the_image_package() {
+        let (server, seen) = capturing_server();
+        let (_dir, config) = package_config("image", server.port);
+        McpServer::new(&config)
+            .generate_image(Parameters(ImageRequest {
+                prompt: "a cat in a helmet".to_string(),
+                size:   None
+            }))
+            .await
+            .expect("the image tool answers");
+        assert!(
+            first_body(&seen).contains("pkg-image"),
+            "the request names the package: {}",
+            first_body(&seen)
+        );
+    }
+
+    #[tokio::test]
+    async fn a_refusal_from_the_server_travels_back_with_its_words() {
+        let server = MockServer::start_status(|route, body| {
+            if route.contains("/v1/audio/speech") {
+                (
+                    400,
+                    br#"{"error":{"message":"'pkg' makes audio: use POST /v1/audio/speech","type":"invalid_request_error","param":null,"code":null}}"#
+                        .to_vec()
+                )
+            } else {
+                (200, tools_responder(route, body))
+            }
+        });
+        let (_dir, config) = package_config("text", server.port);
+        let error = McpServer::new(&config)
+            .speak(Parameters(SpeakRequest {
+                text:  "hello".to_string(),
+                voice: None
+            }))
+            .await
+            .expect_err("the refusal travels back");
+        let message = format!("{error:?}");
+        assert!(
+            message.contains("use POST /v1/audio/speech"),
+            "the refusal names the route: {message}"
+        );
+    }
+
+    #[tokio::test]
+    async fn a_transcription_refusal_travels_back_with_its_words() {
+        let server = MockServer::start_status(|route, body| {
+            if route.contains("/v1/audio/transcriptions") {
+                (
+                    400,
+                    br#"{"error":{"message":"no audio recognition/transcription model is loaded on this server","type":"invalid_request_error","param":null,"code":null}}"#
+                        .to_vec()
+                )
+            } else {
+                (200, tools_responder(route, body))
+            }
+        });
+        let dir = tempfile::TempDir::new().expect("the work dir");
+        let recording = dir.path().join("test.wav");
+        write(&recording, b"RIFFmock").expect("the recording");
+        let error = server_at(server.port)
+            .transcribe(Parameters(TranscribeRequest {
+                path:     recording.to_string_lossy().to_string(),
+                language: None
+            }))
+            .await
+            .expect_err("the refusal travels back");
+        let message = format!("{error:?}");
+        assert!(
+            message.contains("no audio recognition/transcription model is loaded"),
+            "{message}"
+        );
     }
 
     #[test]

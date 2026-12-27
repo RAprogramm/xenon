@@ -14,7 +14,7 @@ use serde_json::Value;
 
 use crate::{
     config::Config,
-    error::AppResult,
+    error::{AppError, AppResult},
     http::{MULTIPART_BOUNDARY, client_with_timeout, get, multipart, multipart_post}
 };
 
@@ -71,7 +71,11 @@ impl LocalServer {
             request = request.header("Authorization", format!("Bearer {}", self.api_key));
         }
         let response = request.send().await?;
-        Ok(response.error_for_status()?)
+        if response.status().is_success() {
+            Ok(response)
+        } else {
+            Err(refusal(response).await)
+        }
     }
 
     /// POST a WAV file to a route and return the parsed answer.
@@ -103,8 +107,11 @@ impl LocalServer {
         let client = client_with_timeout(SERVER_TIMEOUT)?;
         let request = multipart_post(&client, &self.address(route), body, &self.api_key);
         let response = request.send().await?;
-        let response = response.error_for_status()?;
-        Ok(response.json().await?)
+        if response.status().is_success() {
+            Ok(response.json().await?)
+        } else {
+            Err(refusal(response).await)
+        }
     }
 
     /// GET the model ids the server lists.
@@ -184,5 +191,52 @@ impl LocalServer {
     /// The address of one route on the local server.
     fn address(&self, route: &str) -> String {
         format!("{}{route}", self.base_url())
+    }
+}
+
+/// The refusal the server wrote, as an error that carries its own words.
+///
+/// A 400 from a route that meets a package of another kind names the
+/// route the package serves, and those words are what the caller needs:
+/// the body travels into the error instead of being dropped. A body that
+/// names nothing travels truncated, so a large error page never floods
+/// the context.
+async fn refusal(response: reqwest::Response) -> AppError {
+    let status = response.status().as_u16();
+    let body = match response.text().await {
+        Ok(body) => body,
+        Err(error) => {
+            return AppError::Generic {
+                message: format!(
+                    "the server answered HTTP {status}, and the answer could not be read: \
+                     {error}"
+                )
+            };
+        }
+    };
+    let named = serde_json::from_str::<Value>(&body)
+        .ok()
+        .and_then(|payload| {
+            payload
+                .pointer("/error/message")
+                .and_then(Value::as_str)
+                .map(str::trim)
+                .filter(|message| !message.is_empty())
+                .map(str::to_string)
+        });
+    let detail = named.unwrap_or_else(|| {
+        let body = body.trim();
+        if body.is_empty() {
+            "the answer carried no body".to_string()
+        } else {
+            let mut head: String = body.chars().take(300).collect();
+            if body.chars().count() > 300 {
+                head.push('…');
+            }
+            head
+        }
+    });
+    AppError::Generic {
+        message: format!("the server answered HTTP {status}: {detail}")
     }
 }

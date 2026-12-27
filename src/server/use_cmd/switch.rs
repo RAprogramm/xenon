@@ -31,7 +31,9 @@ use crate::{
         server_without_checkpoint, set_last_used_model, set_last_used_name, spawn_search_when_up,
         stop_model, trim_run_logs
     },
-    weights::{loom_package_dir, loom_package_name, refuse_package_without_id}
+    weights::{
+        loom_package_dir, loom_package_name, refuse_embedding_package, refuse_package_without_id
+    }
 };
 
 /// Use a model: choose it and load it into the server.
@@ -126,7 +128,8 @@ async fn start_target(config: &Config, target: Target, options: &UseOptions) -> 
 /// When the configured checkpoint names a Loom program package, the package
 /// starts instead of the stock weights: no install check, the package name
 /// shows, and the wait allows for the compile the first start runs. A package
-/// that names no model id stops the start here, before the runner spawns.
+/// that names no model id, and one Halogen Flash does not serve, stop the
+/// start here, before the runner spawns.
 ///
 /// # Errors
 ///
@@ -135,6 +138,7 @@ async fn start_stock(config: &Config, target: ModelKey, options: &UseOptions) ->
     let package = loom_package_dir(config);
     if let Some(dir) = &package {
         refuse_package_without_id(config, dir)?;
+        refuse_embedding_package(dir)?;
     }
     if options.detach {
         let started = run_model(

@@ -100,6 +100,11 @@ pub struct ServerReport {
     /// The engine version, `null` when a Loom program runs on the package's
     /// own runtime, which the image version never names.
     pub(crate) version:                Option<String>,
+    /// The kind of the Loom program package the checkpoint names — `text`,
+    /// `speech`, `recognition`, `image`, `mesh`, or `embedding` — read
+    /// from the package's own manifest; `null` when the checkpoint names
+    /// no package or the manifest names no kind.
+    pub(crate) loom_kind:              Option<&'static str>,
     /// The port the server answers on.
     pub(crate) port:                   u16,
     /// The last model the server served.

@@ -70,6 +70,7 @@ impl StatusOutput {
                 .version
                 .clone()
                 .filter(|_| self.version_names_the_engine()),
+            loom_kind:              self.loom_kind.map(|kind| kind.as_str()),
             port:                   self.port,
             last_used_model:        self.last_used.map(|key| key.to_string()),
             context_tokens:         self.context,
@@ -120,7 +121,7 @@ impl StatusOutput {
 #[cfg(test)]
 mod tests {
     use super::{StatusOutput, collect_warnings};
-    use crate::{registry::models::ModelKey, system::check::MachineCheck};
+    use crate::{registry::models::ModelKey, system::check::MachineCheck, weights::PackageKind};
 
     #[test]
     fn a_server_that_runs_another_model_warns() {
@@ -193,6 +194,20 @@ mod tests {
         status.version_match = Some(true);
         let report = status.to_server_report();
         assert_eq!(report.version.as_deref(), Some("0.25.0"));
+    }
+
+    #[test]
+    fn a_report_carries_the_kind_of_the_package_the_checkpoint_names() {
+        let mut status = StatusOutput::idle(8731);
+        status.loom_kind = Some(PackageKind::Speech);
+        let report = status.to_server_report();
+        assert_eq!(report.loom_kind, Some("speech"));
+    }
+
+    #[test]
+    fn a_report_without_a_package_names_no_kind() {
+        let status = StatusOutput::idle(8731);
+        assert_eq!(status.to_server_report().loom_kind, None);
     }
 }
 
