@@ -360,15 +360,21 @@ fn drafter_tile(t: &mut Tree, status: &Status) -> u32 {
     t.grid(2, ROW_GAP, &[tile])
 }
 
-/// The model's own caption under the name: the facts the weights folder
-/// declares and the vision tower, as one muted line.
+/// The model's own caption under the name: the kind when the checkpoint
+/// names a Loom program, the facts the weights folder declares, and the
+/// vision tower, as one muted line.
 fn model_caption(t: &mut Tree, status: &Status) -> u32 {
-    let mut text = model_facts_text(status);
-    if !text.is_empty() {
-        text.push_str(" · ");
+    let mut parts = Vec::new();
+    let kind = status.get("MODEL_KIND");
+    if !kind.is_empty() {
+        parts.push(format!("Loom {kind} program"));
     }
-    text.push_str(&format!("vision {}", vision_text(status)));
-    let caption = t.text(&text, CAPTION_PX);
+    let facts = model_facts_text(status);
+    if !facts.is_empty() {
+        parts.push(facts);
+    }
+    parts.push(format!("vision {}", vision_text(status)));
+    let caption = t.text(&parts.join(" · "), CAPTION_PX);
     t.tone(caption, Tone::Muted);
     caption
 }
@@ -549,6 +555,49 @@ mod tests {
         ]);
         let view = panel_with(status, Tab::Model);
         assert!(texts_of(&view).contains(&"ht5 · qwen4_moe · 35B · vision in use"));
+    }
+
+    #[test]
+    fn the_model_tab_names_the_package_kind_under_the_served_id() {
+        let status = status_with(&[
+            ("RUNNING", "1"),
+            ("MODEL", "my-program"),
+            ("MODEL_KIND", "speech"),
+            ("MODELS", "my-program|my-program|chat|gpu|262144|text")
+        ]);
+        let view = panel_with(status, Tab::Model);
+        let texts = texts_of(&view);
+        assert!(
+            texts.contains(&"my-program"),
+            "the card names the id the server answers as"
+        );
+        assert!(
+            texts.contains(&"Loom speech program · vision not in use"),
+            "the caption names the kind the manifest states"
+        );
+    }
+
+    #[test]
+    fn the_package_kind_stays_off_the_status_tab() {
+        let status = status_with(&[
+            ("RUNNING", "1"),
+            ("MODEL", "my-program"),
+            ("MODEL_KIND", "speech")
+        ]);
+        let status_tab = panel_with(status.clone(), Tab::Status);
+        assert!(
+            !texts_of(&status_tab)
+                .iter()
+                .any(|text| text.contains("Loom speech program")),
+            "the kind is a model fact and lives on the Model tab"
+        );
+        let model_tab = panel_with(status, Tab::Model);
+        assert!(
+            texts_of(&model_tab)
+                .iter()
+                .any(|text| text.contains("Loom speech program")),
+            "the Model tab carries the kind"
+        );
     }
 
     #[test]

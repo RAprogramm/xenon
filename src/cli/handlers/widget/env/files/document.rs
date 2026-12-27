@@ -13,7 +13,8 @@ use crate::{
     config::Config,
     registry::{model_dir, running_added_model},
     server::{self, status::SearchStatus},
-    size::gibibytes_f64
+    size::gibibytes_f64,
+    weights::loom_package_dir
 };
 
 /// The hardware telemetry of the machine, as extra `KEY=value` lines.
@@ -75,10 +76,17 @@ pub fn append_telemetry(document: &mut String, telemetry: &xenon_models::telemet
 /// The facts the running model's weights folder declares: the recipe, the
 /// architecture and the parameter count a surface reads as the model's own
 /// line, never from a table in the code.
+///
+/// A Loom package folder carries none of them: the package's own facts are
+/// its kind and the id it serves under, which the document carries beside
+/// the model name, never the figures another weights folder declares.
 pub fn model_facts(
     status: &server::status::StatusOutput,
     config: &Config
 ) -> crate::weights::Facts {
+    if loom_package_dir(config).is_some() {
+        return crate::weights::Facts::default();
+    }
     let Some(key) = status.model else {
         return crate::weights::Facts::default();
     };
@@ -97,6 +105,20 @@ fn parameters_text(parameters: u64) -> String {
     } else {
         format!("{}M", (parameters + 500_000) / 1_000_000)
     }
+}
+
+/// The name the document carries in `MODEL=`: the id the Loom package
+/// serves under when the checkpoint names one — the configured override,
+/// the manifest's own `model.id`, the folder's name, in that order — and
+/// the registry label otherwise. Empty while the server does not run.
+fn model_line(status: &server::status::StatusOutput, running: bool) -> String {
+    if !running {
+        return String::new();
+    }
+    status
+        .loom_name
+        .as_deref()
+        .map_or_else(|| status.model_label(), ToString::to_string)
 }
 
 /// The flat `KEY=value` document the widget reads.
@@ -120,11 +142,14 @@ pub fn status_env(
     put(&mut out, "SCHEMA", "1");
     put(&mut out, "UPDATED_MS", &now_ms().to_string());
     put(&mut out, "RUNNING", if running { "1" } else { "0" });
-    put(&mut out, "MODEL", &status.model_label());
+    put(&mut out, "MODEL", &model_line(status, running));
     put(&mut out, "MODEL_RECIPE", &show(facts.recipe.as_ref()));
     put(&mut out, "MODEL_ARCH", &show(facts.architecture.as_ref()));
     if let Some(parameters) = facts.parameters {
         put(&mut out, "MODEL_PARAMS", &parameters_text(parameters));
+    }
+    if let Some(kind) = status.loom_kind {
+        put(&mut out, "MODEL_KIND", kind.as_str());
     }
     put(&mut out, "MODELS", models);
     let version = if status.version_names_the_engine() {
@@ -288,8 +313,15 @@ pub fn yes_no(value: Option<bool>) -> &'static str {
 
 #[cfg(test)]
 mod tests {
+    use std::fs::write;
+
     use super::status_env;
-    use crate::{registry::models::ModelKey, server::status::StatusOutput, weights::Facts};
+    use crate::{
+        config::Config,
+        registry::models::ModelKey,
+        server::status::StatusOutput,
+        weights::{Facts, PackageKind}
+    };
 
     #[test]
     fn the_document_names_the_running_model_the_way_the_table_does() {
@@ -364,6 +396,65 @@ mod tests {
         );
         assert!(document.contains("KV_TYPE=loom\n"), "{document}");
         assert!(document.contains("KV_TOTAL=262144\n"), "{document}");
+    }
+
+    #[test]
+    fn the_document_carries_the_package_kind_and_the_id_it_serves_under() {
+        let mut status = StatusOutput::idle(8731);
+        status.container_status = "Up 3 hours".to_string();
+        status.model = Some(ModelKey::Qwen4_35B);
+        status.loom_kind = Some(PackageKind::Speech);
+        status.loom_name = Some("my-program".to_string());
+        let document = status_env(&status, "log.txt", "", "", "", &Facts::default(), "");
+        assert!(
+            document.contains("MODEL=my-program\n"),
+            "the document names the id the server answers as: {document}"
+        );
+        assert!(document.contains("MODEL_KIND=speech\n"), "{document}");
+    }
+
+    #[test]
+    fn a_stopped_package_document_names_no_model_but_keeps_the_kind() {
+        let mut status = StatusOutput::idle(8731);
+        status.loom_kind = Some(PackageKind::Recognition);
+        status.loom_name = Some("my-program".to_string());
+        let document = status_env(&status, "log.txt", "", "", "", &Facts::default(), "");
+        assert!(document.contains("MODEL=\n"), "{document}");
+        assert!(
+            document.contains("MODEL_KIND=recognition\n"),
+            "the kind is the package's own, not the server's: {document}"
+        );
+    }
+
+    #[test]
+    fn a_checkpoint_document_names_no_package_kind() {
+        let mut status = StatusOutput::idle(8731);
+        status.container_status = "Up 3 hours".to_string();
+        status.model = Some(ModelKey::Qwen4_35B);
+        let document = status_env(&status, "log.txt", "", "", "", &Facts::default(), "");
+        assert!(
+            !document.contains("MODEL_KIND"),
+            "a checkpoint carries no package kind: {document}"
+        );
+        assert!(document.contains("MODEL="), "{document}");
+    }
+
+    #[test]
+    fn the_facts_stay_off_a_loom_package() {
+        let dir = tempfile::TempDir::new().expect("a folder of its own");
+        write(dir.path().join("model.json"), r#"{"model": {"id": "pkg"}}"#).expect("the manifest");
+        let config = Config {
+            halogen_checkpoint: Some(dir.path().display().to_string()),
+            ..Config::default()
+        };
+        let mut status = StatusOutput::idle(8731);
+        status.model = Some(ModelKey::Qwen4_35B);
+        let facts = super::model_facts(&status, &config);
+        assert_eq!(
+            facts,
+            Facts::default(),
+            "a package folder declares no halogen weights facts"
+        );
     }
 
     #[test]

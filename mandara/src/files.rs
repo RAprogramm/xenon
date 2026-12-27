@@ -242,6 +242,18 @@ mod tests {
     }
 
     #[test]
+    fn a_package_document_parses_its_kind_and_served_id() {
+        let status = Status::parse(
+            "RUNNING=1\nMODEL=my-program\nMODEL_KIND=speech\n\
+             MODELS=my-program|my-program|chat|gpu|262144|text"
+        );
+        assert!(status.running());
+        assert_eq!(status.get("MODEL"), "my-program");
+        assert_eq!(status.get("MODEL_KIND"), "speech");
+        assert_eq!(status.get("MODEL_RECIPE"), "");
+    }
+
+    #[test]
     fn decodes_base64_bodies() {
         assert_eq!(base64_decode("aGVsbG8=").as_deref(), Some(&b"hello"[..]));
         assert_eq!(base64_decode("YWJj").as_deref(), Some(&b"abc"[..]));

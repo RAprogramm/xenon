@@ -22,7 +22,7 @@ use crate::{
     },
     weights::{
         PackageKind, RefusedField, freshness_for, loom_package_dir, loom_package_kind,
-        package_refusals
+        loom_package_name, package_refusals
     }
 };
 
@@ -51,6 +51,11 @@ pub struct StatusOutput {
     /// from the package's own manifest; `None` when the checkpoint names
     /// no package.
     pub loom_kind:              Option<PackageKind>,
+    /// The id the Loom package serves under: the configured
+    /// `HALOGEN_MODEL_ID` override first, the manifest's own `model.id`
+    /// next, the folder's name last — the order the server's start script
+    /// reads; `None` when the checkpoint names no package.
+    pub loom_name:              Option<String>,
     /// The request fields the Loom program package refuses, derived from
     /// the package's own artifacts; `None` for no package, a package of
     /// another kind, or token mode.
@@ -167,6 +172,14 @@ fn configured_package_kind(config: &Config) -> Option<PackageKind> {
     loom_package_dir(config).and_then(|dir| loom_package_kind(&dir))
 }
 
+/// The id the configured package serves under, in the order the server's
+/// start script reads: the configured override first, the manifest's own
+/// `model.id` next, the folder's name last.
+#[must_use]
+fn configured_package_name(config: &Config) -> Option<String> {
+    loom_package_dir(config).map(|dir| loom_package_name(config, &dir))
+}
+
 /// The request fields the configured package refuses, when it names a text
 /// program outside token mode.
 ///
@@ -201,11 +214,13 @@ pub async fn server_status(config: &Config) -> AppResult<StatusOutput> {
     .flatten();
     let search = search_status(search_port_for(port)?).await;
     let loom_kind = configured_package_kind(config);
+    let loom_name = configured_package_name(config);
     let loom_refusals = configured_package_refusals(config);
     let Some(key) = running_model_key_async().await? else {
         let mut output = stopped_report(config, port, installed_version);
         output.search_status = search;
         output.loom_kind = loom_kind;
+        output.loom_name = loom_name;
         output.loom_refusals = loom_refusals;
         return Ok(output);
     };
@@ -215,6 +230,7 @@ pub async fn server_status(config: &Config) -> AppResult<StatusOutput> {
         let mut output = stopped_report(config, port, installed_version);
         output.search_status = search;
         output.loom_kind = loom_kind;
+        output.loom_name = loom_name;
         output.loom_refusals = loom_refusals;
         return Ok(output);
     }
@@ -237,6 +253,7 @@ pub async fn server_status(config: &Config) -> AppResult<StatusOutput> {
         output.update_hint = image_update_hint(config);
         output.search_status = search;
         output.loom_kind = loom_kind;
+        output.loom_name = loom_name;
         output.loom_refusals = loom_refusals;
         record(&output);
         return Ok(output);
@@ -245,6 +262,7 @@ pub async fn server_status(config: &Config) -> AppResult<StatusOutput> {
     output.update_hint = image_update_hint(config);
     output.search_status = search;
     output.loom_kind = loom_kind;
+    output.loom_name = loom_name;
     output.loom_refusals = loom_refusals;
     record(&output);
     Ok(output)
