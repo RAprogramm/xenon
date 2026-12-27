@@ -8,14 +8,16 @@ use crate::{
     registry::{npu::model_size_bytes, running_added_model},
     server::{
         last_used_model,
-        status::query::{MetricsResponse, container_memory}
+        status::query::{MetricsResponse, ServiceMemory, container_memory}
     }
 };
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::{
-        http::client, registry::models::ModelKey, server::status::query::query_npu_served,
+        http::client,
+        registry::models::ModelKey,
+        server::status::query::{ServiceMemory, query_npu_served},
         testing::mock_server::MockServer
     };
 
@@ -178,6 +180,30 @@ mod tests {
             Some(dir.to_str().expect("the path"))
         );
     }
+
+    #[test]
+    fn a_failed_container_read_marks_the_main_row_unreadable() {
+        let memory = ServiceMemory {
+            failed: true,
+            ..ServiceMemory::default()
+        };
+        assert_eq!(main_row_memory(&memory), RowMemory::Unreadable);
+    }
+
+    #[test]
+    fn engine_kibibytes_become_main_row_bytes() {
+        let memory = ServiceMemory {
+            engine: Some(1024),
+            ..ServiceMemory::default()
+        };
+        assert_eq!(main_row_memory(&memory), RowMemory::Bytes(1_048_576));
+    }
+
+    #[test]
+    fn a_read_without_the_engine_process_stays_unknown() {
+        let memory = ServiceMemory::default();
+        assert_eq!(main_row_memory(&memory), RowMemory::Unknown);
+    }
 }
 
 impl StatusOutput {
@@ -248,8 +274,8 @@ impl StatusOutput {
             return rows;
         };
         let npu_only = self.container_status.contains("NPU-only");
-        let memory = container_memory(key.container_name());
         if !npu_only {
+            let memory = container_memory(key.container_name());
             let (id, label, source) = match added {
                 Some((added_key, added_label, dir)) => {
                     (added_key, added_label, Some(dir.display().to_string()))
@@ -260,7 +286,7 @@ impl StatusOutput {
                 id,
                 label,
                 state: ModelRowState::Ready,
-                memory_bytes: memory.engine.map(|kib| kib.saturating_mul(1024)),
+                memory: main_row_memory(&memory),
                 stop_command: "xenon stop".to_string(),
                 source
             });
@@ -270,7 +296,7 @@ impl StatusOutput {
                 id:           id.clone(),
                 label:        id.clone(),
                 state:        ModelRowState::Resident,
-                memory_bytes: model_size_bytes(id),
+                memory:       model_size_bytes(id).map_or(RowMemory::Unknown, RowMemory::Bytes),
                 stop_command: "—".to_string(),
                 source:       None
             });
@@ -283,7 +309,7 @@ impl StatusOutput {
                 id:           id.clone(),
                 label:        id.clone(),
                 state:        ModelRowState::OnRequest,
-                memory_bytes: model_size_bytes(id),
+                memory:       model_size_bytes(id).map_or(RowMemory::Unknown, RowMemory::Bytes),
                 stop_command: "—".to_string(),
                 source:       None
             });
@@ -292,8 +318,20 @@ impl StatusOutput {
     }
 }
 
+/// The memory the main-model row carries: a failed read is marked, the
+/// engine memory becomes bytes, and a read without the engine process
+/// stays unknown.
+fn main_row_memory(memory: &ServiceMemory) -> RowMemory {
+    if memory.failed {
+        return RowMemory::Unreadable;
+    }
+    memory.engine.map_or(RowMemory::Unknown, |kib| {
+        RowMemory::Bytes(kib.saturating_mul(1024))
+    })
+}
+
 mod answer;
 mod row;
 
 pub use answer::{StatusOutput, server_status};
-pub use row::{ModelRow, ModelRowState, SearchStatus};
+pub use row::{ModelRow, ModelRowState, RowMemory, SearchStatus};

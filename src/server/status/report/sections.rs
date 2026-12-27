@@ -9,7 +9,10 @@ use serde::Serialize;
 
 use crate::{
     cli::report::Warning,
-    server::status::{StatusOutput, output::ModelRowState}
+    server::status::{
+        StatusOutput,
+        output::{ModelRowState, RowMemory}
+    }
 };
 
 /// The JSON report of the status: the CLI, the machine, the server, the
@@ -187,7 +190,10 @@ pub fn model_reports(status: &StatusOutput) -> Vec<ModelReport> {
                 ModelRowState::Resident => "resident",
                 ModelRowState::OnRequest => "on_request"
             },
-            memory_bytes: row.memory_bytes,
+            memory_bytes: match row.memory {
+                RowMemory::Bytes(bytes) => Some(bytes),
+                RowMemory::Unknown | RowMemory::Unreadable => None
+            },
             stop_command: row.stop_command,
             source:       row.source
         })

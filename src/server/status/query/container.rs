@@ -78,18 +78,30 @@ fn search_answers(search_port: u16) -> bool {
 #[derive(Debug, Default, PartialEq, Eq)]
 pub struct ServiceMemory {
     pub engine: Option<u64>,
-    pub npu:    Option<u64>
+    pub npu:    Option<u64>,
+    /// Whether the container read failed; the options are then unknown,
+    /// not absent.
+    pub failed: bool
 }
 
 /// The memory each service of a container takes right now.
+///
+/// One retry covers a transient podman failure; a read that fails both
+/// times marks `failed` instead of reading as no memory.
 pub fn container_memory(container: &str) -> ServiceMemory {
-    let Ok(output) = podman_output(&["top", container, "-o", "rss,comm"]) else {
-        return ServiceMemory::default();
+    let args = ["top", container, "-o", "rss,comm"];
+    let attempt = || {
+        podman_output(&args)
+            .ok()
+            .filter(|output| output.status.success())
     };
-    if !output.status.success() {
-        return ServiceMemory::default();
+    match attempt().or_else(attempt) {
+        Some(output) => parse_container_top(&String::from_utf8_lossy(&output.stdout)),
+        None => ServiceMemory {
+            failed: true,
+            ..ServiceMemory::default()
+        }
     }
-    parse_container_top(&String::from_utf8_lossy(&output.stdout))
 }
 
 /// Split the `podman top` lines into the engine and the NPU service memory.
@@ -114,7 +126,7 @@ fn parse_container_top(text: &str) -> ServiceMemory {
 
 #[cfg(test)]
 mod tests {
-    use super::{parse_container_top, search_probe_args};
+    use super::{container_memory, parse_container_top, search_probe_args};
     use crate::server::SEARCH_CONTAINER;
 
     #[test]
@@ -148,5 +160,13 @@ mod tests {
             parse_container_top("not-a-number flash_serve-qwe\n123\n\n999 halogen-npu --flag\n");
         assert_eq!(memory.engine, None);
         assert_eq!(memory.npu, Some(999));
+    }
+
+    #[test]
+    fn a_read_that_fails_is_marked_failed_not_absent() {
+        let memory = container_memory("xenon-status-test-missing-container");
+        assert!(memory.failed);
+        assert_eq!(memory.engine, None);
+        assert_eq!(memory.npu, None);
     }
 }

@@ -11,22 +11,24 @@ use crate::{
     cli::output::{ColorScheme, MARKER_OK, MARKER_WARN, field},
     registry::upstream::EngineUpdate,
     server::status::{
-        output::{ModelRow, ModelRowState, SearchStatus, StatusOutput},
+        output::{ModelRow, ModelRowState, RowMemory, SearchStatus, StatusOutput},
         text::update_checked_text
     },
     weights::gibibytes_f64
 };
 
 /// The main model line: its label, the state it is in, and the memory it
-/// takes.
+/// takes — `n/a` when the read of the memory failed.
 ///
 /// The ready row is the model the server answers with; a server that serves
 /// the NPU models alone carries no ready row, and no line comes back.
 fn model_field(rows: &[ModelRow]) -> Option<String> {
     let row = rows.iter().find(|row| row.state == ModelRowState::Ready)?;
-    let memory = row.memory_bytes.map_or_else(String::new, |bytes| {
-        format!(" · {:.1} GiB", gibibytes_f64(bytes))
-    });
+    let memory = match row.memory {
+        RowMemory::Bytes(bytes) => format!(" · {:.1} GiB", gibibytes_f64(bytes)),
+        RowMemory::Unreadable => " · n/a".to_string(),
+        RowMemory::Unknown => String::new()
+    };
     Some(format!("{} · ready{memory}", row.label))
 }
 

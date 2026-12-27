@@ -21,6 +21,17 @@ pub enum ModelRowState {
     OnRequest
 }
 
+/// The memory a row reports.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum RowMemory {
+    /// The memory read, in bytes.
+    Bytes(u64),
+    /// No reading exists: no weights size and no live read.
+    Unknown,
+    /// The live read failed; the memory is unknown, not absent.
+    Unreadable
+}
+
 /// One loaded model row, built once and rendered by both status printers.
 #[derive(Debug, Clone)]
 pub struct ModelRow {
@@ -30,8 +41,8 @@ pub struct ModelRow {
     pub label:        String,
     /// The state of the row.
     pub state:        ModelRowState,
-    /// The memory the model takes, in bytes.
-    pub memory_bytes: Option<u64>,
+    /// The memory the model takes.
+    pub memory:       RowMemory,
     /// The command that stops the model, or an em dash when there is
     /// nothing to stop.
     pub stop_command: String,

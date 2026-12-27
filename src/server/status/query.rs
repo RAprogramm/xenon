@@ -8,6 +8,6 @@ mod container;
 mod metrics;
 mod probe;
 
-pub use container::{container_memory, container_status, search_status};
+pub use container::{ServiceMemory, container_memory, container_status, search_status};
 pub use metrics::{MetricsResponse, query_metrics};
 pub use probe::{query_health, query_npu_served, query_slot_state};
