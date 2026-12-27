@@ -31,8 +31,8 @@ use crate::{
     },
     system::{check::enforce, machine::detect},
     weights::{
-        CHECKPOINT_FILE_HT43, downloader::download_weights, quant_download_gib,
-        selected_checkpoint, weights_check_auto, weights_remaining_gib
+        CHECKPOINT_FILE_HT43, downloader::download_weights, loom_package_dir, quant_download_gib,
+        refuse_package_without_id, selected_checkpoint, weights_check_auto, weights_remaining_gib
     }
 };
 
@@ -142,6 +142,13 @@ pub fn check_machine(config: &Config) -> AppResult<()> {
 
 /// Run a model (main entry point).
 ///
+/// When the configured checkpoint names a Loom program package, the start
+/// serves the package instead of the stock weights: the context heal stays
+/// out (the package brings its own context and the catalog facts of the
+/// model slot do not bound it), the weights checks, download offers, and
+/// the stock serve floor are skipped, and a package that names no model id
+/// stops the start before anything spawns.
+///
 /// # Errors
 ///
 /// Returns an error when the operation fails.
@@ -152,8 +159,13 @@ pub fn check_machine(config: &Config) -> AppResult<()> {
 )]
 pub async fn run_model(config: &Config, options: RunOptions) -> AppResult<()> {
     tracing::info!(model = options.model.as_str(), "the server start begins");
-    let healed = heal_context(config).await?;
-    let config = &healed;
+    let package_hint = loom_package_dir(config);
+    let healed = if package_hint.is_some() {
+        None
+    } else {
+        Some(heal_context(config).await?)
+    };
+    let config = healed.as_ref().unwrap_or(config);
     config.validate_for_start()?;
     check_machine(config)?;
     check_start_preflight(options.model)?;
@@ -162,28 +174,38 @@ pub async fn run_model(config: &Config, options: RunOptions) -> AppResult<()> {
     if options.model != ModelKey::Qwen {
         return run_registry_model(config, &options);
     }
-    let models_dir = config.configured_models_dir()?;
-    if !models_dir.exists() {
-        return Err(AppError::WeightsDirMissing {
-            path: models_dir.display().to_string()
-        });
+    let package = loom_package_dir(config);
+    if let Some(dir) = &package {
+        refuse_package_without_id(config, dir)?;
     }
-    let kv8_on = config.resolved_bool("HALOGEN_KV8", "HALOGEN_KV8", false)
-        || selected_checkpoint(config) == CHECKPOINT_FILE_HT43
-        || options.engine.lowvram;
-    let vision = config.resolved_bool("HALOGEN_VISION_TOWER", "HALOGEN_VISION_TOWER", false);
-    let checkpoint = selected_checkpoint(config);
-    let download_gib = quant_download_gib(&checkpoint);
-    let weights_status = weights_check_auto(&models_dir, vision, &checkpoint)?;
-    let download_gib = offer_weights_download(
-        config,
-        &models_dir,
-        vision,
-        &checkpoint,
-        &weights_status,
-        download_gib
-    )
-    .await?;
+    let kv8_on = package.is_none()
+        && (config.resolved_bool("HALOGEN_KV8", "HALOGEN_KV8", false)
+            || selected_checkpoint(config) == CHECKPOINT_FILE_HT43
+            || options.engine.lowvram);
+    let weights = if package.is_none() {
+        let models_dir = config.configured_models_dir()?;
+        if !models_dir.exists() {
+            return Err(AppError::WeightsDirMissing {
+                path: models_dir.display().to_string()
+            });
+        }
+        let vision = config.resolved_bool("HALOGEN_VISION_TOWER", "HALOGEN_VISION_TOWER", false);
+        let checkpoint = selected_checkpoint(config);
+        let download_gib = quant_download_gib(&checkpoint);
+        let weights_status = weights_check_auto(&models_dir, vision, &checkpoint)?;
+        let download_gib = offer_weights_download(
+            config,
+            &models_dir,
+            vision,
+            &checkpoint,
+            &weights_status,
+            download_gib
+        )
+        .await?;
+        Some((weights_status, download_gib))
+    } else {
+        None
+    };
     take_port_from_running_server(config).await?;
     if container_exists_async(MAIN_CONTAINER).await? {
         return Err(AppError::Generic {
@@ -192,7 +214,9 @@ pub async fn run_model(config: &Config, options: RunOptions) -> AppResult<()> {
             )
         });
     }
-    if let Some(main) = stock_resident(options.model) {
+    if package.is_none()
+        && let Some(main) = stock_resident(options.model)
+    {
         check_serve_floor(config, main)?;
     }
     let npu_models = npu_models(config);
@@ -206,8 +230,8 @@ pub async fn run_model(config: &Config, options: RunOptions) -> AppResult<()> {
         &spec,
         kv8_on,
         npu_models.as_deref(),
-        &weights_status,
-        download_gib
+        package.as_deref(),
+        weights.as_ref()
     );
     info(&format!("The log is in {}", log_file.display()));
     let search_handle = spawn_search_when_up(config, &spec.name);

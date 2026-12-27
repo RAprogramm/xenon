@@ -30,7 +30,8 @@ use crate::{
         running_model_key, running_model_name_async, search_down, server_answers,
         server_without_checkpoint, set_last_used_model, set_last_used_name, spawn_search_when_up,
         stop_model, trim_run_logs
-    }
+    },
+    weights::{loom_package_dir, loom_package_name, refuse_package_without_id}
 };
 
 /// Use a model: choose it and load it into the server.
@@ -122,10 +123,19 @@ async fn start_target(config: &Config, target: Target, options: &UseOptions) -> 
 
 /// Start a stock registry model.
 ///
+/// When the configured checkpoint names a Loom program package, the package
+/// starts instead of the stock weights: no install check, the package name
+/// shows, and the wait allows for the compile the first start runs. A package
+/// that names no model id stops the start here, before the runner spawns.
+///
 /// # Errors
 ///
 /// Returns an error when the start fails.
 async fn start_stock(config: &Config, target: ModelKey, options: &UseOptions) -> AppResult<()> {
+    let package = loom_package_dir(config);
+    if let Some(dir) = &package {
+        refuse_package_without_id(config, dir)?;
+    }
     if options.detach {
         let started = run_model(
             config,
@@ -141,7 +151,9 @@ async fn start_stock(config: &Config, target: ModelKey, options: &UseOptions) ->
         return started;
     }
     let registry = crate::registry::models::ModelRegistry::from_key(target);
-    ensure_installed(&registry, target, config)?;
+    if package.is_none() {
+        ensure_installed(&registry, target, config)?;
+    }
     let port = server_port(config)?;
     let api_key = config.api_key_or_empty();
     if prepare_switch(&registry, target, port, &api_key, options.force).await? {
@@ -149,20 +161,31 @@ async fn start_stock(config: &Config, target: ModelKey, options: &UseOptions) ->
         return Ok(());
     }
     print_start_update_hints(config, target);
-    info(&format!(
-        "Starting {target}... waiting for it to answer (a cold start may take a few minutes)."
-    ));
+    if package.is_some() {
+        info(
+            "Starting the Loom program — the first start compiles it and takes longer than a later one."
+        );
+    } else {
+        info(&format!(
+            "Starting {target}... waiting for it to answer (a cold start may take a few minutes)."
+        ));
+    }
     let log_file = new_log_file(&format!("start-{target}"))?;
     trim_run_logs(&log_dir())?;
     let name = target.to_string();
+    let label = match &package {
+        Some(dir) => loom_package_name(config, dir),
+        None => registry.label.to_string()
+    };
     let mut child = spawn_start(&name, options.engine, &log_file)?;
     let started = wait_for_answer(
         &name,
-        &registry.label.to_string(),
+        &label,
         port,
         &api_key,
         &mut child,
-        &log_file
+        &log_file,
+        package.is_some()
     )
     .await;
     if started.is_ok() {
@@ -262,7 +285,8 @@ async fn start_added(config: &Config, entry: &LocalModel, options: &UseOptions) 
         port,
         &api_key,
         &mut child,
-        &log_file
+        &log_file,
+        false
     )
     .await;
     if started.is_ok() {

@@ -22,7 +22,8 @@ use crate::{
         status::{build_status_report, collect_warnings},
         stop_server
     },
-    system::report::detect_and_check
+    system::report::detect_and_check,
+    weights::loom_package_dir
 };
 
 /// Show the server status.
@@ -135,7 +136,9 @@ pub async fn start(config: &Config) -> AppResult<()> {
 /// The last used model autoloads by default; `HALOGEN_AUTOLOAD_MODEL=0`
 /// turns it off. Nothing loads while a model already runs or while no model
 /// was used yet. A last used model that is not installed starts the server
-/// alone and names the model to install.
+/// alone and names the model to install. The install state does not gate
+/// the load when the configured checkpoint names a Loom program package:
+/// the package carries its own program, and the weights folder plays no part.
 ///
 /// # Errors
 ///
@@ -146,23 +149,25 @@ async fn start_autoload_model(config: &Config) -> AppResult<Option<crate::regist
     let Some(key) = autoload_selected(config.halogen_autoload_model, running, last_used) else {
         return Ok(None);
     };
-    let state = model_state(key, config);
-    if state == crate::registry::ModelState::Missing {
-        warn(&format!(
-            "The last used model ({}) is not installed, so the server starts without it.",
-            key.label()
-        ));
-        hint(&format!("Install it: `xenon model install {key}`"));
-        return Ok(None);
-    }
-    if state == crate::registry::ModelState::Partial {
-        warn(&format!(
-            "The last used model ({}) misses a file the upstream lists; it starts with what is on disk.",
-            key.label()
-        ));
-        hint(&format!(
-            "`xenon model install {key}` finishes the set when you want it complete."
-        ));
+    if loom_package_dir(config).is_none() {
+        let state = model_state(key, config);
+        if state == crate::registry::ModelState::Missing {
+            warn(&format!(
+                "The last used model ({}) is not installed, so the server starts without it.",
+                key.label()
+            ));
+            hint(&format!("Install it: `xenon model install {key}`"));
+            return Ok(None);
+        }
+        if state == crate::registry::ModelState::Partial {
+            warn(&format!(
+                "The last used model ({}) misses a file the upstream lists; it starts with what is on disk.",
+                key.label()
+            ));
+            hint(&format!(
+                "`xenon model install {key}` finishes the set when you want it complete."
+            ));
+        }
     }
     Ok(Some(key))
 }

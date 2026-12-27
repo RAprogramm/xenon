@@ -107,6 +107,23 @@ pub fn ready_timeout() -> Duration {
         .map_or(Duration::from_secs(300), Duration::from_secs)
 }
 
+/// The compile budget a Loom program package start waits with.
+///
+/// The first start of a package compiles the program, which takes longer
+/// than a checkpoint load, so the package wait never drops below this even
+/// when `READY_TIMEOUT` names less. Regular checkpoints keep [`ready_timeout`]
+/// as it is.
+pub const PACKAGE_READY_FLOOR: Duration = Duration::from_secs(60);
+
+/// How long a start of a Loom program package waits for the server.
+///
+/// The wait covers the program compile of the first start plus the load of
+/// the package, and never drops below [`PACKAGE_READY_FLOOR`].
+#[must_use]
+pub fn package_ready_timeout() -> Duration {
+    ready_timeout().max(PACKAGE_READY_FLOOR)
+}
+
 /// Why the wait for the server ended.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum WaitEnded {
@@ -280,8 +297,22 @@ pub fn setup_running() -> bool {
 #[cfg(test)]
 mod tests {
     use super::{
-        Duration, WaitEnded, wait_until_answers, wait_until_npu_answers, wait_until_serves
+        Duration, PACKAGE_READY_FLOOR, WaitEnded, package_ready_timeout, ready_timeout,
+        wait_until_answers, wait_until_npu_answers, wait_until_serves
     };
+
+    #[test]
+    fn the_package_wait_never_drops_below_the_compile_floor() {
+        assert!(package_ready_timeout() >= PACKAGE_READY_FLOOR);
+    }
+
+    #[test]
+    fn the_package_wait_raises_the_ready_timeout_and_nothing_below() {
+        assert_eq!(
+            package_ready_timeout(),
+            ready_timeout().max(PACKAGE_READY_FLOOR)
+        );
+    }
 
     #[tokio::test]
     async fn a_wait_gives_up_when_the_time_runs_out() {

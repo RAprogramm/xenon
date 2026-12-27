@@ -29,8 +29,8 @@ pub use preflight::{
     added_resident, check_npu_weights, check_serve_floor, check_start_preflight, stock_resident
 };
 pub use probe::{
-    WaitEnded, ready_timeout, server_answers, setup_running, wait_until_answers,
-    wait_until_npu_answers, wait_until_serves
+    PACKAGE_READY_FLOOR, WaitEnded, package_ready_timeout, ready_timeout, server_answers,
+    setup_running, wait_until_answers, wait_until_npu_answers, wait_until_serves
 };
 pub use run::{RunOptions, check_machine, run_model};
 pub use search::search_down;

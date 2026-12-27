@@ -19,10 +19,12 @@ use crate::{
     podman::{container_rm, pull_image_if_missing, run_container_command, stderr_detail},
     registry::{ContainerSpec, npu::npu_device_for_container},
     server::{
-        check_serve_floor, log_dir, new_log_file, read_stderr_tail, ready_timeout,
-        record_launcher_stderr, run::signals::setup_signal_handlers, spawn_search_when_up,
-        stock_resident, stop_all_model_containers, trim_run_logs, wait_until_answers
-    }
+        check_serve_floor, log_dir, new_log_file, package_ready_timeout, read_stderr_tail,
+        ready_timeout, record_launcher_stderr, run::signals::setup_signal_handlers,
+        spawn_search_when_up, stock_resident, stop_all_model_containers, trim_run_logs,
+        wait_until_answers, wait_until_serves
+    },
+    weights::loom_package_dir
 };
 
 /// Build the container spec and the log file for a start.
@@ -131,6 +133,11 @@ pub(super) async fn run_prepared_container(
 /// terminal leaves the Claude Code settings naming the model that answers.
 /// A start that dies before answering syncs nothing.
 ///
+/// A Loom program package answers as its own id, so the package wait asks
+/// the port only and never drops below the compile floor of the first
+/// start; a regular checkpoint keeps the completion probe and the plain
+/// ready timeout.
+///
 /// # Arguments
 ///
 /// * `config` — the loaded configuration the port and the key come from.
@@ -138,10 +145,12 @@ pub(super) async fn run_prepared_container(
 async fn sync_tools_when_answered(config: &Config, child: &mut std::process::Child) {
     let port = config.server_port();
     let api_key = config.api_key_or_empty();
-    let answered = wait_until_answers(port, &api_key, ready_timeout(), || {
-        matches!(child.try_wait(), Ok(None))
-    })
-    .await;
+    let alive = || matches!(child.try_wait(), Ok(None));
+    let answered = if loom_package_dir(config).is_some() {
+        wait_until_serves(port, &api_key, package_ready_timeout(), alive).await
+    } else {
+        wait_until_answers(port, &api_key, ready_timeout(), alive).await
+    };
     if matches!(answered, Ok(crate::server::WaitEnded::Answered)) {
         tracing::info!(port = port, "the server answers on its port");
         if let Err(error) = sync_claude_config(config) {

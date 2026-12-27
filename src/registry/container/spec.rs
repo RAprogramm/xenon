@@ -224,6 +224,77 @@ mod cache_mount_tests {
 }
 
 #[cfg(test)]
+mod loom_package_tests {
+    use std::{fs::write, path::Path};
+
+    use super::ContainerSpec;
+    use crate::{config::Config, weights::PACKAGE_MOUNT};
+
+    /// A configuration serving the Loom program package folder.
+    fn package_config(dir: &Path) -> Config {
+        Config {
+            halogen_image: Some(crate::config::images::HALOGEN_RECOMMENDED_IMAGE.to_string()),
+            halogen_checkpoint: Some(dir.display().to_string()),
+            ..Config::default()
+        }
+    }
+
+    #[test]
+    fn the_package_folder_mounts_read_only_where_the_engine_reads_it() {
+        let root = tempfile::TempDir::new().unwrap();
+        write(root.path().join("model.json"), b"{}").unwrap();
+        let spec = ContainerSpec::for_main_model(&package_config(root.path()), false, None, None)
+            .expect("the package spec builds");
+        assert_eq!(spec.volumes.len(), 1, "only the package mounts");
+        let volume = &spec.volumes[0];
+        assert_eq!(volume.source, root.path());
+        assert_eq!(volume.target, PACKAGE_MOUNT);
+        assert!(volume.readonly, "the package folder never takes writes");
+        assert!(
+            spec.env
+                .iter()
+                .any(|(k, v)| k == "HALOGEN_CHECKPOINT" && v == PACKAGE_MOUNT)
+        );
+        let host = root.path().display().to_string();
+        assert!(
+            !spec.env.iter().any(|(_, v)| v.contains(&host)),
+            "the host path never leaks into the container env"
+        );
+    }
+
+    #[test]
+    fn the_package_carries_the_shaped_settings_only() {
+        let root = tempfile::TempDir::new().unwrap();
+        write(root.path().join("model.json"), b"{}").unwrap();
+        let config = Config {
+            halogen_model_id: Some("loom-demo".to_string()),
+            halogen_ctx: Some(16_384),
+            halogen_kv_slots: Some(2),
+            ..package_config(root.path())
+        };
+        let spec = ContainerSpec::for_main_model(&config, false, None, None).unwrap();
+        let env = &spec.env;
+        assert!(
+            env.iter()
+                .any(|(k, v)| k == "HALOGEN_MODEL_ID" && v == "loom-demo")
+        );
+        assert!(env.iter().any(|(k, v)| k == "HALOGEN_CTX" && v == "16384"));
+        assert!(env.iter().any(|(k, v)| k == "HALOGEN_KV_SLOTS" && v == "2"));
+        assert!(
+            !env.iter()
+                .any(|(k, _)| k == "HALOGEN_DOWNLOAD" || k == "HALOGEN_KV8"),
+            "nothing is downloaded or measured for the package"
+        );
+        let plain = ContainerSpec::for_main_model(&package_config(root.path()), false, None, None)
+            .unwrap();
+        assert!(
+            !plain.env.iter().any(|(k, _)| k == "HALOGEN_KV_SLOTS"),
+            "without a shaped setting the package preset bounds the rows"
+        );
+    }
+}
+
+#[cfg(test)]
 mod api_key_delivery_tests {
     use std::{fs::write, path::PathBuf};
 

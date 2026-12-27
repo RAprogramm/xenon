@@ -5,7 +5,10 @@
 //! The builders of the specification: the entry points that assemble it
 //! for each model.
 
-use std::{env::var, path::PathBuf};
+use std::{
+    env::var,
+    path::{Path, PathBuf}
+};
 
 use super::{
     super::{
@@ -27,7 +30,8 @@ use crate::{
         models::ModelKey,
         npu::{npu_device_for_container, npu_models},
         upstream::current
-    }
+    },
+    weights::{PACKAGE_MOUNT, loom_package_dir}
 };
 
 impl ContainerSpec {
@@ -143,6 +147,10 @@ impl ContainerSpec {
 
     /// Build the specification of the main model.
     ///
+    /// When the checkpoint names a Loom program package — a folder holding
+    /// `model.json` — the package specification takes over: the folder
+    /// mounts read-only and the checkpoint names that folder.
+    ///
     /// # Arguments
     ///
     /// * `config` — the loaded configuration.
@@ -164,6 +172,9 @@ impl ContainerSpec {
         npu_models: Option<&str>,
         npu_device: Option<&str>
     ) -> AppResult<Self> {
+        if let Some(package) = loom_package_dir(config) {
+            return Self::for_loom_package(config, &package, npu_models, npu_device);
+        }
         let publish = PublishArgs::from_config(config)?;
         let models_dir = config.configured_models_dir()?;
         let mut env = main_model_env(config, kv8);
@@ -173,6 +184,74 @@ impl ContainerSpec {
         push_mounts(&mut volumes, models_dir, false, npu_dir.as_deref());
         push_host_path_mounts(config, &mut env, &mut volumes);
         Self::check_kv8_composable_conflict(&env, kv8)?;
+        let mut secrets = Vec::new();
+        Self::apply_api_key_delivery(config, &mut env, &mut volumes, &mut secrets)?;
+        Ok(Self::assemble(
+            MAIN_CONTAINER.to_string(),
+            config.configured_image()?,
+            publish,
+            env,
+            volumes,
+            secrets,
+            devices
+        ))
+    }
+
+    /// Build the specification that serves a Loom program package.
+    ///
+    /// The package folder mounts read-only where the server runs the
+    /// program from, and the checkpoint names that folder. The package
+    /// brings its own weights, context length, and tokenizer: nothing is
+    /// downloaded, converted, or measured for it, so the environment
+    /// carries only what bounds the program itself — the folder it runs
+    /// from, the id it answers as, and the settings the user shaped: the
+    /// context length, the requests served at once, the NPU sidecars, the
+    /// host paths, and the API key.
+    ///
+    /// # Arguments
+    ///
+    /// * `config` — the loaded configuration.
+    /// * `package` — the Loom program package folder on the host.
+    /// * `npu_models` — the NPU models the configuration names.
+    /// * `npu_device` — the NPU device the container uses.
+    ///
+    /// # Returns
+    ///
+    /// The specification of the container.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the configuration lacks a value the container
+    /// needs.
+    fn for_loom_package(
+        config: &Config,
+        package: &Path,
+        npu_models: Option<&str>,
+        npu_device: Option<&str>
+    ) -> AppResult<Self> {
+        let publish = PublishArgs::from_config(config)?;
+        let mut env = vec![("HALOGEN_CHECKPOINT".to_string(), PACKAGE_MOUNT.to_string())];
+        if let Some(id) = &config.halogen_model_id {
+            env.push(("HALOGEN_MODEL_ID".to_string(), id.clone()));
+        }
+        if let Some(ctx) = config.halogen_ctx {
+            env.push(("HALOGEN_CTX".to_string(), ctx.to_string()));
+        }
+        if let Some(slots) = config.halogen_kv_slots {
+            env.push(("HALOGEN_KV_SLOTS".to_string(), slots.to_string()));
+        }
+        let (devices, npu_dir) = npu_side(&mut env, npu_models, npu_device, config);
+        push_configured_env(&mut env, config);
+        push_common_env(&mut env, config);
+        let mut volumes = vec![VolumeSpec {
+            source:   package.to_path_buf(),
+            target:   PACKAGE_MOUNT.to_string(),
+            readonly: true
+        }];
+        if let Some(dir) = npu_dir.as_deref() {
+            push_npu_mount(&mut volumes, dir);
+        }
+        push_host_path_mounts(config, &mut env, &mut volumes);
         let mut secrets = Vec::new();
         Self::apply_api_key_delivery(config, &mut env, &mut volumes, &mut secrets)?;
         Ok(Self::assemble(

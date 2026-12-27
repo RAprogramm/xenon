@@ -13,7 +13,7 @@ use crate::{
     server::{
         WaitEnded,
         crash_guard::{clear, record_failure},
-        ready_timeout, wait_until_answers
+        package_ready_timeout, ready_timeout, wait_until_answers, wait_until_serves
     }
 };
 
@@ -71,9 +71,15 @@ pub fn spawn_start(
 /// The liveness of the starter comes from `try_wait`, which costs no process
 /// spawn and reaps the child when it exits.
 ///
+/// A Loom program package answers as its own id, so the `package` wait asks
+/// the port only and never drops below the compile floor of the first
+/// start; a regular model keeps the completion probe and the plain ready
+/// timeout.
+///
 /// # Arguments
 ///
 /// * `child` — the process the start runs in.
+/// * `package` — whether the start serves a Loom program package.
 ///
 /// # Errors
 ///
@@ -84,14 +90,21 @@ pub async fn wait_for_answer(
     port: u16,
     api_key: &str,
     child: &mut std::process::Child,
-    log_file: &Path
+    log_file: &Path,
+    package: bool
 ) -> AppResult<()> {
-    let timeout = ready_timeout();
-    match wait_until_answers(port, api_key, timeout, || {
-        matches!(child.try_wait(), Ok(None))
-    })
-    .await?
-    {
+    let timeout = if package {
+        package_ready_timeout()
+    } else {
+        ready_timeout()
+    };
+    let alive = || matches!(child.try_wait(), Ok(None));
+    let ended = if package {
+        wait_until_serves(port, api_key, timeout, alive).await?
+    } else {
+        wait_until_answers(port, api_key, timeout, alive).await?
+    };
+    match ended {
         WaitEnded::Answered => {
             clear(target);
             let answer = first_model_id(port, api_key).await?;

@@ -7,6 +7,7 @@
 //!
 //! The layer splits by job: the constants module names the files and
 //! endpoints, the checkpoint module picks the checkpoint a deployment runs,
+//! the loom module reads the checkpoint that is a Loom program package,
 //! the quant module decides which files a quant needs, the sizes module
 //! does the size maths, and the freshness module compares a folder against
 //! the listing it should match. The checking and downloading halves live in
@@ -22,6 +23,7 @@ mod checkpoint;
 mod constants;
 mod facts;
 mod freshness;
+mod loom;
 mod quant;
 mod sizes;
 mod space;
@@ -37,6 +39,9 @@ pub use downloader::{DownloadResult, download_repo, download_weights, report_dow
 pub use facts::{Facts, Sampling};
 pub use freshness::freshness_for;
 pub use hf_api::{HfApi, RemoteFileInfo, resolve_url};
+pub use loom::{
+    PACKAGE_MOUNT, loom_package_dir, loom_package_id, loom_package_name, refuse_package_without_id
+};
 pub use quant::hf_download_excludes;
 pub(crate) use quant::quant_files_for_checkpoint;
 pub use sizes::{gibibytes_f64, quant_download_gib, quant_floor_gib, weights_remaining_gib};
