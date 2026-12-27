@@ -181,10 +181,10 @@ pub fn print_machine_flat(info: &MachineInfo, colors: &ColorScheme) {
     field(
         "Machine",
         &format!(
-            "{} RAM · {} free · {disk} disk free · {}",
-            gibibytes_text(info.memory.total),
-            gibibytes_text(info.memory.available),
-            runtime_text(info)
+            "{total} RAM · {available} free · {disk} disk free · {runtime}",
+            total = gibibytes_text(info.memory.total),
+            available = gibibytes_text(info.memory.available),
+            runtime = runtime_text(info)
         )
     );
 }
