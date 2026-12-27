@@ -38,7 +38,7 @@ This repo is a single Rust binary, `xenon`, for running the **Halogen Flash** mo
 | `podman`, a Rust toolchain | `xenon init` checks both and says what is missing |
 | Kernel 6.18.4+ with KFD SVM | `xenon doctor` verifies the kernel, the firmware, and the host before a start |
 
-`xenon system` reads the machine at the moment of the call: the processor, the memory, the graphics, the accelerator, the disk, the kernel and the runtime — then says whether the machine meets what Halogen Flash needs, and how to fix it when it does not. The same report opens `xenon status` and `xenon init`, and the start checks the machine before the server comes up.
+`xenon system` reads the machine at the moment of the call: the processor, the memory, the graphics, the accelerator, the disk, the kernel and the runtime — then says whether the machine meets what Halogen Flash needs, and how to fix it when it does not. The full report opens `xenon init`; `xenon status` carries one line of it — the memory, the free memory, the free disk and the runtime. The start checks the machine before the server comes up.
 
 ### Set up and run
 
@@ -96,12 +96,12 @@ xenon checks the upstream by itself: every command refreshes the cached facts (i
 ```bash
 git pull
 xenon version                # versions and the last update dates
-xenon update                 # what is new: Halogen Flash, the installed models, the named NPU models with their disk state
+xenon update                 # what is new, with the version each component carries and the newest one: the CLI, Halogen Flash, the installed models, the named NPU models with their disk state
 xenon upgrade                # apply it: download what changed
 xenon upgrade --engine --image 0.22.4 --yes   # one scope, exact version, no questions
 ```
 
-A model the static catalog does not know shows in `xenon update` with the note `xenon learn` wrote for it — the category and the purpose the strong model classified from the official sources. The full research with timestamps lives in the knowledge base (`xenon learn`, then ask the `docs` MCP tool, or read `~/.cache/xenon/knowledge/upstream.md`).
+The NPU catalog row of `xenon update` counts the models the live read found and names the ones the static catalog does not know. What those models are — the category and the purpose the strong model classified from the official sources — lives in the knowledge base (`xenon learn`, then ask the `docs` MCP tool, or read `~/.cache/xenon/knowledge/upstream.md`), where the research keeps its timestamps.
 
 ---
 
@@ -121,9 +121,9 @@ The upstream [claudejaune/Qwen3.8-Halogen-Flash-Strix-Halo](https://github.com/c
 | **Plugin + integrations** | `/xenon` commands for Claude Code and OpenCode run the local binary (no model request needed), with setup-time integration checks/config sync |
 | **Web search** | a local SearXNG service your Claude Code searches go through; settings survive plugin updates (machine-level folder) |
 | **Settings that outlive updates** | the configuration and the search settings live in a machine-level folder, so a plugin update never loses them; the first run writes the file there |
-| **Diagnostics** | `xenon status` with live metrics (tok/s, KV cache, slots) and a decode trend against the journal of the past week (`~/.local/state/xenon/metrics.jsonl`), `xenon log` to follow the server log live (Ctrl-C to stop), start logs pruned to the newest ten |
+| **Diagnostics** | `xenon status` with the model, the NPU models, the context, the chats, the KV cache and the search state; `--detailed` adds the live metrics (tok/s, KV cache, slots) and the decode trend against the journal of the past week (`~/.local/state/xenon/metrics.jsonl`); `xenon log` to follow the server log live (Ctrl-C to stop), start logs pruned to the newest ten |
 | **Desktop widget** | `xenon widget` writes the server status and the log as plain files a desktop widget reads: the log holds the whole startup block and the recent events; the bar shows the speed of the window that just ran; the widget shows the current speed and the lifetime average for both decode and prefill; `xenon widget --timer` keeps them fresh every 10 seconds |
-| **Machine report** | `xenon system` reads the hardware and the kernel at the moment of the call and checks them against what Halogen Flash needs; the same report opens `xenon status` and `xenon init`, and the start checks it before the server comes up |
+| **Machine report** | `xenon system` reads the hardware and the kernel at the moment of the call and checks them against what Halogen Flash needs; `xenon init` opens the full report, `xenon status` one line of it, and the start checks it before the server comes up |
 | **Quant migrations** | guided v2 / ht43 / legacy w4b handling in `xenon init` and `xenon upgrade --models` |
 | **Repo hygiene** | one `xenon dev check` (formatting, clippy, quality gate, nextest, docs, release build; `--full` adds the dependency policy (`cargo deny`), coverage report, benchmarks, licensing, CI lint), the `pre-commit` hook runs the full set and raises the version, CI, changelog generated from history |
 
