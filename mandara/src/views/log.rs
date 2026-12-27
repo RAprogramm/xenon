@@ -16,20 +16,20 @@ use crate::{mandara::plugin::types::Tone, state::State, tree::Tree};
 
 /// The panel's log tab: the newest entries that fit the panel's budget,
 /// each toned by its level and cut to one clean line, so the tail reads
-/// as a list and never wraps into noise.
+/// as a list and never wraps into noise. A run of identical lines folds
+/// into one entry carrying its count.
 pub fn log_panel(t: &mut Tree, s: &State) -> u32 {
     let budget = PANEL_HEIGHT_PX - LOG_PANEL_CHROME_PX;
+    let entries = fold_tail(&s.log);
     let mut used = 0.0;
     let mut rows: Vec<u32> = Vec::new();
-    for line in s.log.lines().rev() {
-        let entry = level_prefix(line);
+    for entry in entries.iter().rev() {
         let height = LOG_PANEL_LINE_PX + TIGHT_GAP;
         if !rows.is_empty() && used + height > budget {
             break;
         }
         used += height;
-        let text = truncate(&entry.text, LOG_PANEL_CHARS);
-        let node = t.text(&text, CAPTION_PX);
+        let node = t.text(&folded_text(entry, LOG_PANEL_CHARS), CAPTION_PX);
         t.tone(node, entry.tone);
         rows.push(node);
     }
@@ -42,12 +42,13 @@ pub fn log_panel(t: &mut Tree, s: &State) -> u32 {
     t.column(TIGHT_GAP, &rows)
 }
 
-/// The log half of the widget: the newest lines, each toned by its level.
-/// The count adapts to the widget height; 0 means the host sizes the
-/// widget by its content.
+/// The log half of the widget: the newest entries, each toned by its
+/// level. The count adapts to the widget height; 0 means the host sizes
+/// the widget by its content. A run of identical lines folds into one
+/// entry carrying its count.
 pub fn log_body(t: &mut Tree, log: &str, height: f32) -> u32 {
-    let lines: Vec<&str> = log.lines().collect();
-    if lines.is_empty() {
+    let entries = fold_tail(log);
+    if entries.is_empty() {
         let hint = t.text("No log yet", CAPTION_PX);
         t.tone(hint, Tone::Muted);
         return t.column(TIGHT_GAP, &[hint]);
@@ -62,21 +63,66 @@ pub fn log_body(t: &mut Tree, log: &str, height: f32) -> u32 {
             .unwrap_or(0)
             .clamp(3, LOG_LINES_MAX)
     }
-    .min(lines.len());
-    let rows = lines
+    .min(entries.len());
+    let rows = entries
         .iter()
         .rev()
         .take(shown)
         .rev()
-        .map(|line| {
-            let entry = level_prefix(line);
-            let text = truncate(&entry.text, WIDGET_LOG_CHARS);
-            let node = t.text(&text, CAPTION_PX);
+        .map(|entry| {
+            let node = t.text(&folded_text(entry, WIDGET_LOG_CHARS), CAPTION_PX);
             t.tone(node, entry.tone);
             node
         })
         .collect::<Vec<u32>>();
     t.column(TIGHT_GAP, &rows)
+}
+
+/// One entry of the folded tail: the line's text, its level tone, and how
+/// many identical lines ran together.
+struct FoldedEntry {
+    /// The text without the level prefix.
+    text:  String,
+    /// The Mandara tone for the line.
+    tone:  Tone,
+    /// How many identical lines the entry stands for.
+    count: usize
+}
+
+/// Fold a log tail into entries: a run of identical lines becomes one
+/// entry carrying the run's length, so the tail reads as a list instead
+/// of a wall of repetitions. Identical lines carry one prefix, so the
+/// tone of the run is the tone of its first line.
+fn fold_tail(log: &str) -> Vec<FoldedEntry> {
+    let mut out: Vec<FoldedEntry> = Vec::new();
+    let mut last = "";
+    for line in log.lines() {
+        if line == last {
+            if let Some(entry) = out.last_mut() {
+                entry.count += 1;
+            }
+            continue;
+        }
+        last = line;
+        let entry = level_prefix(line);
+        out.push(FoldedEntry {
+            text:  entry.text,
+            tone:  entry.tone,
+            count: 1
+        });
+    }
+    out
+}
+
+/// One folded entry as a line: its text cut to `max`, with the run count
+/// when the tail repeated it.
+fn folded_text(entry: &FoldedEntry, max: usize) -> String {
+    let text = truncate(&entry.text, max);
+    if entry.count > 1 {
+        format!("{text} ×{}", entry.count)
+    } else {
+        text
+    }
 }
 
 /// One log line split into its text and its level tone.
@@ -118,7 +164,7 @@ fn truncate(value: &str, max: usize) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::{level_prefix, truncate};
+    use super::{fold_tail, folded_text, level_prefix, truncate};
     use crate::mandara::plugin::types::Tone;
 
     #[test]
@@ -135,5 +181,32 @@ mod tests {
     fn a_long_line_ends_on_an_ellipsis() {
         assert_eq!(truncate("abcdef", 6), "abcdef");
         assert_eq!(truncate("abcdefg", 4), "abc…");
+    }
+
+    #[test]
+    fn a_run_of_identical_lines_folds_into_one_entry_with_its_count() {
+        let entries =
+            fold_tail("• serve_api: dflash2\n• serve_api: dflash2\n• serve_api: dflash2\n● up");
+        assert_eq!(entries.len(), 2);
+        assert_eq!(entries[0].text, "serve_api: dflash2");
+        assert_eq!(entries[0].count, 3);
+        assert_eq!(entries[0].tone, Tone::Normal);
+        assert_eq!(entries[1].count, 1);
+        assert_eq!(entries[1].tone, Tone::Success);
+    }
+
+    #[test]
+    fn lines_that_differ_keep_their_own_tones_and_counts() {
+        let entries = fold_tail("✖ boom\n▲ boom");
+        assert_eq!(entries.len(), 2);
+        assert_eq!(entries[0].tone, Tone::Error);
+        assert_eq!(entries[1].tone, Tone::Warning);
+        assert_eq!(folded_text(&entries[1], 50), "boom");
+    }
+
+    #[test]
+    fn the_folded_line_carries_the_run_count() {
+        let entries = fold_tail("• x\n• x");
+        assert_eq!(folded_text(&entries[0], 50), "x ×2");
     }
 }
