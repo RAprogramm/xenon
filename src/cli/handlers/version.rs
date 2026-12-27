@@ -116,7 +116,7 @@ fn print_human(facts: &VersionFacts) {
         }
     }
     match facts.checked_minutes_ago {
-        Some(minutes) => field("Update check", &format!("{} ago", ago_text(minutes))),
+        Some(minutes) => field("Update check", &ago_text(minutes)),
         None => field("Update check", "never — run `xenon update`")
     }
     match &facts.last_upgrade {
