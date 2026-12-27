@@ -6,15 +6,17 @@
 //! The floating panel: the header, the segmented tabs, the status and model
 //! groups, the log tab and the footer.
 
+use num_traits::ToPrimitive;
+
 use super::{
-    ICON_PX, INDENT_PX, ROW_GAP, SECTION_GAP, TIGHT_GAP, footer, header, line, log::log_panel,
-    offline, tab_choice
+    CAPTION_PX, ICON_PX, INDENT_PX, ROW_GAP, SECTION_GAP, TIGHT_GAP, TILE_ICON_PX, VALUE_PX,
+    footer, header, line, log::log_panel, offline, tab_choice
 };
 use crate::{
     files::Status,
     format::{
         busy_text, compactions_text, context_used, counter_grouped, drafter_text, generated,
-        kv_share, or_dash, or_zero, rate_avg, rate_now, vision_text
+        grouped, kv_share, or_dash, or_zero, rate_avg, rate_now, vision_text
     },
     mandara::plugin::{
         types::Tone,
@@ -51,41 +53,132 @@ pub fn panel(s: &State) -> ui::View {
     t.view(root, "")
 }
 
-/// The status rows of the server in one group: what runs, the speed of the
-/// window that just ran beside the lifetime average, and the load its KV
-/// pool carries. The NPU row is last, and the sidecar list sits under it
-/// when the chevron opens it.
+/// The status half of the server in one group: the model as the group's
+/// subtitle, the two speed cards with the window figure large, the chats
+/// scale, the queue only while it holds a request, the load the KV pool
+/// carries, and the NPU row last with its sidecar list under it when the
+/// chevron opens it.
 fn status_group(t: &mut Tree, status: &Status, npu_open: bool) -> u32 {
-    let mut rows = vec![
-        line(t, "package", "Model", or_dash(status.get("MODEL"))),
-        line(t, "info", "Version", or_dash(status.get("VERSION"))),
-        line(t, "workflow", "In flight", or_zero(status.get("IN_FLIGHT"))),
-        line(t, "hourglass", "Queued", or_zero(status.get("QUEUED"))),
-        line(t, "clock", "Busy for", &busy_text(status)),
-        line(t, "messages", "Chats at once", or_zero(status.get("SLOTS"))),
-        line(t, "zap", "Decode", &rate_now(status, "DECODE_TOK_S")),
-        line(
+    let mut rows = vec![model_subtitle(t, status), speed_cards(t, status)];
+    rows.push(line(t, "messages", "Chats", &chats_of(status)));
+    if status.number("QUEUED") > 0.0 {
+        rows.push(line(
             t,
-            "zap",
-            "Decode avg",
-            &rate_avg(status, "DECODE_AVG_TOK_S")
-        ),
-        line(t, "gauge", "Prefill", &rate_now(status, "PROMPT_TOK_S")),
-        line(
-            t,
-            "gauge",
-            "Prefill avg",
-            &rate_avg(status, "PROMPT_AVG_TOK_S")
-        ),
-        line(t, "list", "Requests", &counter_grouped(status, "REQUESTS")),
-        line(t, "memory", "KV cache", &kv_share(status)),
-        line(t, "search", "Search", or_dash(status.get("SEARCH"))),
-        npu_row(t, status, npu_open),
-    ];
+            "hourglass",
+            "Queued",
+            or_zero(status.get("QUEUED"))
+        ));
+    }
+    rows.push(line(t, "clock", "Busy for", &busy_text(status)));
+    rows.push(kv_row(t, status));
+    rows.push(line(t, "search", "Search", or_dash(status.get("SEARCH"))));
+    rows.push(npu_row(t, status, npu_open));
     if npu_open {
         rows.push(sidecar_grid(t, status));
     }
     t.group(&rows)
+}
+
+/// The model the server runs as the group's subtitle: a muted label over
+/// the name, not a row of the list.
+fn model_subtitle(t: &mut Tree, status: &Status) -> u32 {
+    let label = t.text("Model", CAPTION_PX);
+    t.tone(label, Tone::Muted);
+    let name = t.text(or_dash(status.get("MODEL")), VALUE_PX);
+    t.bold(name);
+    t.column(TIGHT_GAP, &[label, name])
+}
+
+/// The chats as the scale it is: how many run of the slots the engine
+/// holds.
+fn chats_of(status: &Status) -> String {
+    format!(
+        "{} of {}",
+        or_zero(status.get("IN_FLIGHT")),
+        or_dash(status.get("SLOTS"))
+    )
+}
+
+/// The two speed cards side by side: Decode and Prefill.
+fn speed_cards(t: &mut Tree, status: &Status) -> u32 {
+    let decode = speed_card(
+        t,
+        "zap",
+        "Decode",
+        status,
+        "DECODE_TOK_S",
+        "DECODE_AVG_TOK_S"
+    );
+    let prefill = speed_card(
+        t,
+        "gauge",
+        "Prefill",
+        status,
+        "PROMPT_TOK_S",
+        "PROMPT_AVG_TOK_S"
+    );
+    t.grid(2, ROW_GAP, &[decode, prefill])
+}
+
+/// One speed card: the figure of the window that just ran, large and bold,
+/// with the lifetime average as a muted caption under it.
+fn speed_card(
+    t: &mut Tree,
+    icon: &str,
+    label: &str,
+    status: &Status,
+    now: &str,
+    avg: &str
+) -> u32 {
+    let glyph = t.icon(icon, TILE_ICON_PX);
+    t.tone(glyph, Tone::Muted);
+    let label = t.text(label, CAPTION_PX);
+    t.tone(label, Tone::Muted);
+    let head = t.row(TIGHT_GAP, &[glyph, label]);
+    let value = t.text(&rate_now(status, now), VALUE_PX);
+    t.bold(value);
+    let caption = t.text(&format!("avg {}", rate_avg(status, avg)), CAPTION_PX);
+    t.tone(caption, Tone::Muted);
+    t.card(&[head, value, caption])
+}
+
+/// The KV cache as a meter of the pool's share, warning-toned once the
+/// pool passes seven tenths of its positions.
+fn kv_row(t: &mut Tree, status: &Status) -> u32 {
+    let used = status.number("KV_USED");
+    let total = status.number("KV_TOTAL");
+    let share = if total > 0.0 {
+        (used / total).clamp(0.0, 1.0).to_f32().unwrap_or(0.0)
+    } else {
+        0.0
+    };
+    let percent = if total > 0.0 {
+        used / total * 100.0
+    } else {
+        0.0
+    };
+    let tone = if percent >= 70.0 {
+        Tone::Warning
+    } else {
+        Tone::Normal
+    };
+    let label = t.text("KV cache", 0.0);
+    t.tone(label, Tone::Muted);
+    let meter = t.add(K::Meter, "");
+    let node = t.node(meter);
+    node.value = share;
+    node.style.tone = tone;
+    node.hint = format!(
+        "KV cache: {} of {} positions",
+        grouped(&used.to_string()),
+        grouped(&total.to_string())
+    );
+    t.grow(meter);
+    let value = t.text(&kv_share(status), 0.0);
+    t.tone(value, tone);
+    let row = t.row(ROW_GAP, &[label, meter, value]);
+    t.grow(row);
+    row
 }
 
 /// The NPU sidecar row: the count with a chevron, and the names of the
@@ -128,11 +221,13 @@ fn sidecar_grid(t: &mut Tree, status: &Status) -> u32 {
 }
 
 /// The model tab: what the loaded model is and what it carries — its
-/// context occupancy, its drafter, and the compactions its KV pool went
-/// through.
+/// version and the requests it served, its context occupancy, its drafter,
+/// and the compactions its KV pool went through.
 pub fn model_group(t: &mut Tree, status: &Status) -> u32 {
     let rows = vec![
         line(t, "package", "Model", or_dash(status.get("MODEL"))),
+        line(t, "info", "Version", or_dash(status.get("VERSION"))),
+        line(t, "list", "Requests", &counter_grouped(status, "REQUESTS")),
         line(t, "layers", "Context", &context_used(status)),
         line(t, "memory", "KV dtype", or_dash(status.get("KV_TYPE"))),
         line(t, "eye", "Vision", &vision_text(status)),
