@@ -6,8 +6,8 @@
 //! whole table reads and writes one key.
 
 use super::{
-    alias, behavior, cache, context, core, disk, image, model, network, npu, policy, session,
-    speed, stability, thinking, voice, widget
+    alias, behavior, cache, context, core, disk, image, loom, model, network, npu, policy,
+    session, speed, stability, thinking, voice, widget
 };
 use crate::{config::Config, error::AppResult};
 
@@ -24,7 +24,7 @@ pub struct Group {
 /// Every group of settings, in the order the settings are read.
 ///
 /// A key belongs to exactly one group; the test over the groups keeps it so.
-pub const GROUPS: [Group; 17] = [
+pub const GROUPS: [Group; 18] = [
     Group {
         keys: core::CoreFields::keys,
         set:  core::CoreFields::set,
@@ -64,6 +64,11 @@ pub const GROUPS: [Group; 17] = [
         keys: image::ImageFields::keys,
         set:  image::ImageFields::set,
         get:  image::ImageFields::get
+    },
+    Group {
+        keys: loom::LoomFields::keys,
+        set:  loom::LoomFields::set,
+        get:  loom::LoomFields::get
     },
     Group {
         keys: context::ContextFields::keys,

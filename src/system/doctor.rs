@@ -12,6 +12,7 @@
 
 mod budget;
 mod context;
+mod loom;
 mod weights;
 
 pub use budget::{Overrun, Resident, floor_gib, floor_overrun, resident_set};

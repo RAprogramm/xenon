@@ -138,6 +138,7 @@ pub mod context;
 pub mod core;
 pub mod disk;
 pub mod image;
+pub mod loom;
 pub mod model;
 pub mod network;
 pub mod npu;
@@ -320,7 +321,10 @@ mod tests {
             ("HALOGEN_FORK_HANDLES", "16", "16"),
             ("HALOGEN_FORK_TTL_S", "300", "300"),
             ("HALOGEN_FORK_GIB", "4", "4"),
-            ("HALOGEN_FORK_MAP", "claude-code", "claude-code")
+            ("HALOGEN_FORK_MAP", "claude-code", "claude-code"),
+            ("HALOGEN_LOOM_PRESET", "fast", "fast"),
+            ("HALOGEN_LOOM_MODE", "native", "native"),
+            ("HALOGEN_LOOM_SAMPLER", "0", "0")
         ];
         for (key, raw, expected) in cases {
             let mut config = Config::default();

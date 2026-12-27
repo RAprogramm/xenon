@@ -29,8 +29,21 @@ pub struct Config {
     pub halogen_model_id:           Option<String>,
     pub halogen_checkpoint:         Option<String>,
     pub halogen_api_key:            Option<String>,
+    /// `HALOGEN_CTX` — the context length one request may run at. Unset, the
+    /// engine picks the model's native context. On a Loom program package
+    /// the setting rides into the container only when the user shaped it:
+    /// unset, the package's preset sets the length, and the image's
+    /// native-engine default never rides into a Loom program.
     pub halogen_ctx:                Option<u64>,
+    /// `HALOGEN_KV_SLOTS` — the most requests the server serves at once,
+    /// the rows conversations occupy; it is not the context length. On a
+    /// Loom program package the setting rides only when shaped: unset, the
+    /// package's preset sets the rows.
     pub halogen_kv_slots:           Option<u32>,
+    /// `HALOGEN_KV_POOL_POSITIONS` — how many attention positions stay
+    /// resident across all conversations; the memory knob. Distinct from
+    /// `HALOGEN_KV_SLOTS` (the requests served at once) and `HALOGEN_CTX`
+    /// (the length one request runs at).
     pub halogen_kv_pool_positions:  Option<u64>,
     pub halogen_kv8:                Option<bool>,
     pub halogen_vision_tower:       Option<bool>,
@@ -42,6 +55,20 @@ pub struct Config {
     pub halogen_inkling_image:      Option<String>,
     pub halogen_flint_image:        Option<String>,
     pub halogen_qwen_hf_url:        Option<String>,
+
+    /// Loom program knobs — how a compiled Loom program package serves.
+    ///
+    /// `HALOGEN_LOOM_PRESET` names one of the package's presets; unset
+    /// takes the card's default.
+    pub halogen_loom_preset:  Option<String>,
+    /// `HALOGEN_LOOM_MODE` picks how the conversation is handled: `native`
+    /// sends it through the package's own chat path, `token` keeps
+    /// halogen's template and tokenizer; unset picks per the package.
+    pub halogen_loom_mode:    Option<String>,
+    /// `HALOGEN_LOOM_SAMPLER` is the sampler overlay for penalties,
+    /// `logit_bias`, `min_p`, and JSON-schema output; on by default, `0`
+    /// serves the package as shipped and refuses those controls by name.
+    pub halogen_loom_sampler: Option<bool>,
 
     /// Machine behaviour — autoload the model at start (on by default),
     /// start at boot, desktop notices

@@ -102,6 +102,17 @@ pub fn write_engine_section(content: &mut String, config: &Config) {
     );
     write_if_some(
         content,
+        "HALOGEN_LOOM_PRESET",
+        config.halogen_loom_preset.as_deref()
+    );
+    write_if_some(
+        content,
+        "HALOGEN_LOOM_MODE",
+        config.halogen_loom_mode.as_deref()
+    );
+    write_bool(content, "HALOGEN_LOOM_SAMPLER", config.halogen_loom_sampler);
+    write_if_some(
+        content,
         "HALOGEN_NPU_MODELS",
         config.halogen_npu_models.as_deref()
     );

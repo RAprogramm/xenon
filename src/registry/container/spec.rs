@@ -291,6 +291,10 @@ mod loom_package_tests {
             !plain.env.iter().any(|(k, _)| k == "HALOGEN_KV_SLOTS"),
             "without a shaped setting the package preset bounds the rows"
         );
+        assert!(
+            !plain.env.iter().any(|(k, _)| k == "HALOGEN_CTX"),
+            "the image's native-engine default never rides into a Loom program"
+        );
     }
 
     #[test]
