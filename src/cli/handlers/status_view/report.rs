@@ -2,52 +2,73 @@
 //
 // SPDX-License-Identifier: MIT
 
-//! The server report: the flat list of fields — the state, the version, the
-//! context, the chats, the decode, the served, the KV cache, the update and
-//! the search rows.
+//! The server report: the headline that carries the state, the version and
+//! the port, then the flat list of fields — the model, the NPU models, the
+//! context, the chats, the KV cache, the update and the search rows.
 
 use crate::{
     cli::output::{ColorScheme, MARKER_OK, MARKER_WARN, field, fmt_count, fmt_num},
     server::{
         metrics::trend,
         status::{
-            output::{SearchStatus, StatusOutput},
+            output::{ModelRow, ModelRowState, SearchStatus, StatusOutput},
             text::update_checked_text
         }
-    }
+    },
+    weights::gibibytes_f64
 };
 
+/// The main model line: its label, the state it is in, and the memory it
+/// takes.
+///
+/// The ready row is the model the server answers with; a server that serves
+/// the NPU models alone carries no ready row, and no line comes back.
+fn model_field(rows: &[ModelRow]) -> Option<String> {
+    let row = rows
+        .iter()
+        .find(|row| row.state == ModelRowState::Ready)?;
+    let memory = row
+        .memory_bytes
+        .map_or_else(String::new, |bytes| format!(" · {:.1} GiB", gibibytes_f64(bytes)));
+    Some(format!("{} · ready{memory}", row.label))
+}
+
 impl StatusOutput {
-    /// Print the server report as a flat list of fields.
-    pub(super) fn print_table(&self, colors: &ColorScheme, detailed: bool) {
+    /// Print the server report: the headline, then the flat list of fields.
+    pub(super) fn print_table(&self, colors: &ColorScheme, detailed: bool, rows: &[ModelRow]) {
         println!(
             "{}  {}",
-            colors.colorize("bold", "Server"),
-            self.server_state(colors)
+            colors.colorize("bold", "Halogen"),
+            self.headline(colors)
         );
-        field("Version", &self.version_line(colors));
         if self.is_running() {
+            if let Some(text) = model_field(rows) {
+                field("Model", &text);
+            }
+            if let Some(text) = self.npu_line() {
+                field("NPU", &text);
+            }
             if let Some(text) = self.context_line() {
                 field("Context", &text);
             }
             if let Some(text) = self.chats_line(colors) {
                 field("Chats", &text);
             }
-            if let Some(text) = self.decode_line(colors) {
-                field("Decode", &text);
-            }
-            if let Some(text) = self.served_line(colors) {
-                field("Served", &text);
-            }
             if let Some(text) = self.kv_cache_line(colors) {
                 field("KV cache", &text);
             }
             if detailed {
+                if let Some(text) = self.decode_line(colors) {
+                    field("Decode", &text);
+                }
+                if let Some(text) = self.served_line(colors) {
+                    field("Served", &text);
+                }
                 self.push_detailed_fields();
             }
+            field("Web search", &self.search_line(colors));
         }
         field("Update", &self.update_line(colors));
-        field("Web search", &self.search_line(colors));
     }
 
     /// The state of the server itself, with its status symbol.
@@ -75,18 +96,35 @@ impl StatusOutput {
         colors.colorize("yellow", &format!("{MARKER_WARN} not running"))
     }
 
-    /// The engine version and the port it answers on.
-    fn version_line(&self, colors: &ColorScheme) -> String {
+    /// The headline of the block: the state, the version the image carries,
+    /// and the port the server answers on — one line.
+    fn headline(&self, colors: &ColorScheme) -> String {
+        let state = self.server_state(colors);
+        if self.version.is_none() && !self.is_running() {
+            return state;
+        }
         let version = self
             .version
             .as_deref()
-            .map_or_else(String::new, |version| format!("v{version} · "));
-        let text = format!("{version}port {}", self.port);
-        if self.is_running() {
-            colors.colorize("green", &text)
-        } else {
-            colors.colorize("dim", &text)
+            .map_or_else(String::new, |version| format!(" — v{version}"));
+        let tail = format!("{version} · port {}", self.port);
+        let shade = if self.is_running() { "green" } else { "dim" };
+        format!("{state}{}", colors.colorize(shade, &tail))
+    }
+
+    /// The NPU models the engine serves: how many it holds in memory and how
+    /// many it loads on the first request.
+    fn npu_line(&self) -> Option<String> {
+        if self.npu_sidecars.is_empty() && self.npu_served.is_empty() {
+            return None;
         }
+        let resident = self.npu_sidecars.len();
+        let on_request = self
+            .npu_served
+            .iter()
+            .filter(|id| !self.npu_sidecars.contains(id))
+            .count();
+        Some(format!("{resident} resident · {on_request} on request"))
     }
 
     /// The context the engine was started with.

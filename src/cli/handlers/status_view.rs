@@ -43,8 +43,9 @@ impl StatusOutput {
     /// * `colors` — the colour scheme the terminal uses.
     /// * `detailed` — whether to include the raw token and sidecar counters.
     pub fn print(&self, colors: &ColorScheme, detailed: bool) {
-        self.print_table(colors, detailed);
-        self.print_models(colors);
+        let rows = self.model_rows();
+        self.print_table(colors, detailed, &rows);
+        models::print_models(colors, &rows);
         self.print_next_step();
     }
 }
