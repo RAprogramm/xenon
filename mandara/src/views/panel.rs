@@ -9,8 +9,8 @@
 use num_traits::ToPrimitive;
 
 use super::{
-    CAPTION_PX, ICON_PX, INDENT_PX, ROW_GAP, SECTION_GAP, TIGHT_GAP, TILE_ICON_PX, VALUE_PX,
-    footer, header, line, log::log_panel, offline, tab_choice, tile
+    CAPTION_PX, ICON_PX, INDENT_PX, PANEL_BODY_PX, ROW_GAP, SECTION_GAP, TIGHT_GAP, TILE_ICON_PX,
+    VALUE_PX, footer, header, line, log::log_panel, no_data, offline, tab_choice, tile
 };
 use crate::{
     files::Status,
@@ -26,28 +26,28 @@ use crate::{
     tree::Tree
 };
 
-/// The panel: the header, the segmented tabs, the active tab's body and the
-/// footer.
+/// The panel: the header, the segmented tabs, the active tab's body in a
+/// scroll area, and the footer.
+///
+/// The body scrolls: the host fixes the panel's size and clips its body,
+/// so a tab that grows past the panel — the NPU sidecar list opened, a long
+/// tail — scrolls instead of being cut.
 pub fn panel(s: &State) -> ui::View {
     let mut t = Tree::default();
     let choice = tab_choice(&mut t, s.panel_tab, "panel");
     let mut rows = vec![header(&mut t, s), choice];
-    match s.panel_tab {
+    let body = match s.panel_tab {
         Tab::Status => match &s.status {
-            Some(status) if status.running() => {
-                rows.push(status_group(&mut t, status, s.npu_open));
-            }
-            _ => {
-                rows.push(offline(&mut t, s));
-            }
+            Some(status) if status.running() => status_group(&mut t, status, s.npu_open),
+            _ => offline(&mut t, s)
         },
-        Tab::Model => {
-            if let Some(status) = &s.status {
-                rows.push(model_group(&mut t, status));
-            }
-        }
-        Tab::Log => rows.push(log_panel(&mut t, s))
-    }
+        Tab::Model => match &s.status {
+            Some(status) => model_group(&mut t, status),
+            None => no_data(&mut t)
+        },
+        Tab::Log => log_panel(&mut t, s)
+    };
+    rows.push(t.scroll(PANEL_BODY_PX, &[body]));
     rows.push(footer(&mut t, s));
     let root = t.column(SECTION_GAP, &rows);
     t.view(root, "")
@@ -74,7 +74,7 @@ fn status_group(t: &mut Tree, status: &Status, npu_open: bool) -> u32 {
     rows.push(line(t, "search", "Search", or_dash(status.get("SEARCH"))));
     rows.push(npu_row(t, status, npu_open));
     if npu_open {
-        rows.push(sidecar_grid(t, status));
+        rows.push(sidecar_list(t, status));
     }
     t.group(&rows)
 }
@@ -196,6 +196,10 @@ fn context_row(t: &mut Tree, status: &Status) -> u32 {
 
 /// The NPU sidecar row: the count with a chevron, and the names of the
 /// sidecars when the chevron opens the list.
+///
+/// The label carries the `npu` id: the host draws the focus ring and takes
+/// the keyboard only on nodes whose `id` names them, so the row is the one
+/// node that opens the list from the keyboard.
 fn npu_row(t: &mut Tree, status: &Status, open: bool) -> u32 {
     let sidecars = status.get("NPU");
     let count = if sidecars.is_empty() {
@@ -207,7 +211,9 @@ fn npu_row(t: &mut Tree, status: &Status, open: bool) -> u32 {
     t.tone(glyph, Tone::Muted);
     let label = t.text("NPU sidecars", 0.0);
     t.tone(label, Tone::Muted);
-    t.node(label).action = "npu".into();
+    let n = t.node(label);
+    n.id = "npu".into();
+    n.action = "npu".into();
     let spacer = t.add(K::Spacer, "");
     let count = t.text(&count, 0.0);
     t.node(count).action = "npu".into();
@@ -219,18 +225,23 @@ fn npu_row(t: &mut Tree, status: &Status, open: bool) -> u32 {
     row
 }
 
-/// The sidecar names under an opened NPU row: an indented grid, two
-/// names to a line, so the whole list stays inside the panel.
-fn sidecar_grid(t: &mut Tree, status: &Status) -> u32 {
+/// The sidecar names under an opened NPU row: one name to a line, each
+/// carrying its full name as the hint, so a long name stays whole and the
+/// list never breaks a word across two columns.
+fn sidecar_list(t: &mut Tree, status: &Status) -> u32 {
     let names: Vec<u32> = status
         .get("NPU")
         .split(',')
         .filter(|name| !name.is_empty())
-        .map(|name| t.text(name, super::SIDECAR_PX))
+        .map(|name| {
+            let node = t.text(name, super::SIDECAR_PX);
+            t.node(node).hint = name.to_string();
+            node
+        })
         .collect();
-    let grid = t.grid(2, TIGHT_GAP, &names);
+    let list = t.column(TIGHT_GAP, &names);
     let step = t.indent(INDENT_PX);
-    t.row(ROW_GAP, &[step, grid])
+    t.row(ROW_GAP, &[step, list])
 }
 
 /// The model tab, on the status group's hierarchy: the model as the
@@ -272,4 +283,109 @@ fn counter_tiles(t: &mut Tree, status: &Status) -> u32 {
         tile(t, "bolt", "Drafter", &drafter_text(status))
     ];
     t.grid(2, ROW_GAP, &tiles)
+}
+
+#[cfg(test)]
+mod tests {
+    use core::ptr::NonNull;
+
+    use super::*;
+    use crate::files::Status;
+
+    fn status_with_npu(names: &str) -> Status {
+        Status::parse(&format!("RUNNING=1\nNPU={names}"))
+    }
+
+    /// Runs `f` with a fixed host clock, so `panel` can build its footer
+    /// off the wasm target.
+    fn with_host_clock(f: impl FnOnce()) {
+        unsafe extern "C" fn host_now() -> u64 {
+            1_700_000_000_000
+        }
+        unsafe {
+            wit_bindgen::rt::register_import_resolver(|_module, name| {
+                if name == "now-unix-ms" {
+                    NonNull::new(host_now as *mut ())
+                } else {
+                    None
+                }
+            });
+        }
+        f();
+    }
+
+    #[test]
+    fn the_npu_row_names_its_node_so_the_host_can_focus_it() {
+        let status = status_with_npu("dflash2,dflash3");
+        let mut t = Tree::default();
+        let row = npu_row(&mut t, &status, false);
+        let label = t.node(row).children[1];
+        let node = t.node(label);
+        assert_eq!(node.id, "npu");
+        assert_eq!(node.action, "npu");
+    }
+
+    #[test]
+    fn the_sidecar_names_sit_one_to_a_line_with_the_full_name_as_hint() {
+        let status = status_with_npu("dflash2,dflash3");
+        let mut t = Tree::default();
+        let row = sidecar_list(&mut t, &status);
+        let list = t.node(row).children[1];
+        assert!(matches!(t.node(list).kind, K::Column));
+        let children = t.node(list).children.clone();
+        let names: Vec<(String, String)> = children
+            .iter()
+            .map(|child| {
+                let node = t.node(*child);
+                (node.text.clone(), node.hint.clone())
+            })
+            .collect();
+        assert_eq!(
+            names,
+            vec![
+                ("dflash2".to_string(), "dflash2".to_string()),
+                ("dflash3".to_string(), "dflash3".to_string())
+            ]
+        );
+    }
+
+    #[test]
+    fn the_panel_body_sits_in_a_scroll_at_the_body_budget() {
+        with_host_clock(|| {
+            let status = status_with_npu("dflash2,dflash3");
+            let s = State {
+                status: Some(status),
+                panel_tab: Tab::Status,
+                ..Default::default()
+            };
+            let view = panel(&s);
+            let scroll = view
+                .nodes
+                .iter()
+                .find(|n| matches!(n.kind, K::Scroll))
+                .expect("the body sits in a scroll");
+            assert_eq!(scroll.style.height, PANEL_BODY_PX);
+            let body = &view.nodes[scroll.children[0] as usize];
+            assert!(matches!(body.kind, K::Group));
+        });
+    }
+
+    #[test]
+    fn the_model_tab_with_no_status_shows_a_designed_hint() {
+        with_host_clock(|| {
+            let s = State {
+                panel_tab: Tab::Model,
+                ..Default::default()
+            };
+            let view = panel(&s);
+            let scroll = view
+                .nodes
+                .iter()
+                .find(|n| matches!(n.kind, K::Scroll))
+                .expect("the body sits in a scroll");
+            let hint = &view.nodes[scroll.children[0] as usize];
+            assert!(matches!(hint.kind, K::Text));
+            assert_eq!(hint.text, "No data yet");
+        });
+    }
 }

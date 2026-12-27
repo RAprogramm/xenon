@@ -27,8 +27,10 @@ max = 60
 step = 1
 unit = " s"
 
-# The panel's size in logical px. Both tabs are tuned to this height: the
-# status rows and the log tail each fill it exactly.
+# The panel's size in logical px. The host fixes this size and clips the
+# panel body, so the body sits in a scroll area sized to the panel less its
+# chrome: a tab that grows past the panel (the NPU sidecar list opened, a
+# long tail) scrolls instead of being cut.
 [panel]
 width = 380
 height = 740

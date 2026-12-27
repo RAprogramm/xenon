@@ -39,7 +39,7 @@ pub const ICON_PX: f32 = 16.0;
 /// icon sits under the label of the row above it.
 pub const INDENT_PX: f32 = ICON_PX + ROW_GAP;
 /// The sidecar names: one step smaller than the captions, so the longest
-/// name stays on one line in a two-column grid.
+/// name stays on one line of the list.
 pub const SIDECAR_PX: f32 = 12.0;
 /// The header icon, beside the title, in px.
 pub const HEADER_ICON_PX: f32 = 22.0;
@@ -64,6 +64,11 @@ pub const PANEL_HEIGHT_PX: f32 = 740.0;
 /// The panel chrome around the log lines, in px: header, tabs, footer,
 /// padding and the plugin line the host draws.
 pub const LOG_PANEL_CHROME_PX: f32 = 224.0;
+/// The height of the scrollable panel body, in px: the panel less its
+/// chrome. Content shorter than this sits at the top of the body; content
+/// taller than it (the NPU list opened, a long tail) scrolls instead of
+/// being cut, because the host fixes the panel size and clips its body.
+pub const PANEL_BODY_PX: f32 = PANEL_HEIGHT_PX - LOG_PANEL_CHROME_PX;
 /// The height one wrapped log line of the panel takes, in px.
 pub const LOG_PANEL_LINE_PX: f32 = 21.0;
 /// The most characters one log line of the panel may keep.

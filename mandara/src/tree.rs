@@ -105,6 +105,16 @@ impl Tree {
         node
     }
 
+    /// A vertical scroll area `height` tall: content shorter than `height`
+    /// sits at the top, content taller than it scrolls.
+    pub fn scroll(&mut self, height: f32, kids: &[u32]) -> u32 {
+        let node = self.add(Kind::Scroll, "");
+        let n = self.node(node);
+        n.style.height = height;
+        self.children(node, kids);
+        node
+    }
+
     /// A fixed-width blank: the indent step that nests a row under the one
     /// above it.
     pub fn indent(&mut self, px: f32) -> u32 {
