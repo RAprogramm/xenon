@@ -89,7 +89,7 @@ pub fn status_env(
     put(&mut out, "SCHEMA", "1");
     put(&mut out, "UPDATED_MS", &now_ms().to_string());
     put(&mut out, "RUNNING", if running { "1" } else { "0" });
-    put(&mut out, "MODEL", &show(status.model.as_ref()));
+    put(&mut out, "MODEL", &status.model_label());
     put(&mut out, "VERSION", &show(status.version.as_ref()));
     put(&mut out, "PORT", &status.port.to_string());
     put(&mut out, "CONTAINER", &status.container_status);
@@ -187,4 +187,31 @@ pub fn decimal(value: Option<f64>) -> String {
 /// `1` or `0` for an optional flag.
 pub fn yes_no(value: Option<bool>) -> &'static str {
     if value == Some(true) { "1" } else { "0" }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::status_env;
+    use crate::{registry::models::ModelKey, server::status::StatusOutput};
+
+    #[test]
+    fn the_document_names_the_running_model_the_way_the_table_does() {
+        let mut status = StatusOutput::idle(8731);
+        status.container_status = "Up 3 hours".to_string();
+        status.model = Some(ModelKey::Qwen4_35B);
+        let document = status_env(&status, "log.txt", "", "", "");
+        let model = document
+            .lines()
+            .find_map(|line| line.strip_prefix("MODEL="))
+            .expect("the MODEL line");
+        assert_eq!(model, status.model_label());
+        assert_ne!(model, "");
+    }
+
+    #[test]
+    fn a_status_that_does_not_run_names_no_model() {
+        let status = StatusOutput::idle(8731);
+        let document = status_env(&status, "log.txt", "", "", "");
+        assert!(document.contains("MODEL=\n"));
+    }
 }

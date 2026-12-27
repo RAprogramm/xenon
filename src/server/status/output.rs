@@ -5,7 +5,7 @@
 //! The status answer the CLI builds and prints.
 
 use crate::{
-    registry::{npu::model_size_bytes, running_added_model},
+    registry::{models::ModelKey, npu::model_size_bytes, running_added_model},
     server::{
         last_used_model,
         status::query::{MetricsResponse, ServiceMemory, container_memory}
@@ -182,6 +182,31 @@ mod tests {
     }
 
     #[test]
+    fn the_added_model_names_the_running_model() {
+        let dir = std::path::PathBuf::from("/home/ra/models/added/thing");
+        let added = ("added-thing".to_string(), "Added Thing".to_string(), dir);
+        assert_eq!(
+            main_model_names(ModelKey::Qwen4_35B, Some(&added)),
+            ("added-thing".to_string(), "Added Thing".to_string())
+        );
+    }
+
+    #[test]
+    fn the_key_names_the_running_model_when_none_was_added() {
+        assert_eq!(
+            main_model_names(ModelKey::Qwen4_35B, None),
+            ("qwen4-35b".to_string(), "Qwen4-35B-A3B".to_string())
+        );
+    }
+
+    #[test]
+    fn a_status_without_a_model_carries_no_label() {
+        let mut status = StatusOutput::idle(8731);
+        status.container_status = "Up 3 hours".to_string();
+        assert_eq!(status.model_label(), "");
+    }
+
+    #[test]
     fn a_failed_container_read_marks_the_main_row_unreadable() {
         let memory = ServiceMemory {
             failed: true,
@@ -250,6 +275,19 @@ impl StatusOutput {
         }
     }
 
+    /// The name the terminal shows for the model that runs, read the same
+    /// way the models table reads its first row. Empty when no model runs.
+    ///
+    /// The widget document writes it, so the bar item and the panel name
+    /// the model exactly as `xenon status` does.
+    #[must_use]
+    pub fn model_label(&self) -> String {
+        let Some(key) = self.model.filter(|_| self.is_running()) else {
+            return String::new();
+        };
+        main_model_names(key, running_added_model().as_ref()).1
+    }
+
     /// The model rows: the main model and every model the server serves.
     ///
     /// The rows stay empty when the server does not run or names no model.
@@ -276,12 +314,8 @@ impl StatusOutput {
         let npu_only = self.container_status.contains("NPU-only");
         if !npu_only {
             let memory = container_memory(key.container_name());
-            let (id, label, source) = match added {
-                Some((added_key, added_label, dir)) => {
-                    (added_key, added_label, Some(dir.display().to_string()))
-                }
-                None => (key.to_string(), key.label().to_string(), None)
-            };
+            let (id, label) = main_model_names(key, added.as_ref());
+            let source = added.map(|(_, _, dir)| dir.display().to_string());
             rows.push(ModelRow {
                 id,
                 label,
@@ -315,6 +349,18 @@ impl StatusOutput {
             });
         }
         rows
+    }
+}
+
+/// The id and the label of the model that runs: the added model's own when
+/// the machine runs one it was handed, the key's otherwise.
+fn main_model_names(
+    key: ModelKey,
+    added: Option<&(String, String, std::path::PathBuf)>
+) -> (String, String) {
+    match added {
+        Some((id, label, _)) => (id.clone(), label.clone()),
+        None => (key.to_string(), key.label().to_string())
     }
 }
 
