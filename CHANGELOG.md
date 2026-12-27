@@ -45,6 +45,7 @@ All notable changes are generated from the commit history by `xenon dev changelo
 
 
 ### Fixed
+- the mandara views pass the clippy gates
 - a blank model id override counts as absent on package starts
 - the panel opens at the height its content fills
 - the machine line names its format arguments
@@ -88,6 +89,9 @@ All notable changes are generated from the commit history by `xenon dev changelo
 
 
 ### Maintenance
+- refresh the lockfile to the newest patch versions
+- the runner installs the pinned toolchain the crates need
+- up ver
 - the release steps the version to 0.8.1
 - the doc links resolve and the quality gate passes
 - the tree formats clean under the nightly rustfmt
