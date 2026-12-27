@@ -10,6 +10,8 @@ use xenon_models::rates::average;
 
 use super::now_ms;
 use crate::{
+    config::Config,
+    registry::{model_dir, running_added_model},
     server::{self, status::SearchStatus},
     size::gibibytes_f64
 };
@@ -70,13 +72,42 @@ pub fn append_telemetry(document: &mut String, telemetry: &xenon_models::telemet
     );
 }
 
+/// The facts the running model's weights folder declares: the recipe, the
+/// architecture and the parameter count a surface reads as the model's own
+/// line, never from a table in the code.
+pub fn model_facts(
+    status: &server::status::StatusOutput,
+    config: &Config
+) -> crate::weights::Facts {
+    let Some(key) = status.model else {
+        return crate::weights::Facts::default();
+    };
+    let dir = match running_added_model() {
+        Some((_, _, dir)) => dir,
+        None => model_dir(key, config)
+    };
+    crate::weights::Facts::read(&dir, config.halogen_checkpoint.as_deref())
+}
+
+/// The parameter count as the short form the weights folders name it in,
+/// such as `35B`.
+fn parameters_text(parameters: u64) -> String {
+    if parameters >= 1_000_000_000 {
+        format!("{}B", (parameters + 500_000_000) / 1_000_000_000)
+    } else {
+        format!("{}M", (parameters + 500_000) / 1_000_000)
+    }
+}
+
 /// The flat `KEY=value` document the widget reads.
 pub fn status_env(
     status: &server::status::StatusOutput,
     log_name: &str,
     decode_now: &str,
     prompt_now: &str,
-    compact_ms: &str
+    compact_ms: &str,
+    facts: &crate::weights::Facts,
+    models: &str
 ) -> String {
     let running = status.is_running();
     let search = match status.search_status {
@@ -90,6 +121,12 @@ pub fn status_env(
     put(&mut out, "UPDATED_MS", &now_ms().to_string());
     put(&mut out, "RUNNING", if running { "1" } else { "0" });
     put(&mut out, "MODEL", &status.model_label());
+    put(&mut out, "MODEL_RECIPE", &show(facts.recipe.as_ref()));
+    put(&mut out, "MODEL_ARCH", &show(facts.architecture.as_ref()));
+    if let Some(parameters) = facts.parameters {
+        put(&mut out, "MODEL_PARAMS", &parameters_text(parameters));
+    }
+    put(&mut out, "MODELS", models);
     put(&mut out, "VERSION", &show(status.version.as_ref()));
     put(&mut out, "PORT", &status.port.to_string());
     put(&mut out, "CONTAINER", &status.container_status);
@@ -185,6 +222,61 @@ pub fn decimal(value: Option<f64>) -> String {
 }
 
 /// `1` or `0` for an optional flag.
+/// The models the server serves as one document line: a row per model of
+/// `|`-joined fields — id, display name, task, backend, context window and
+/// input modalities — and the rows joined by a unit separator, so the
+/// `KEY=value` document keeps one key per line. The fields are the ones the
+/// server's own artifacts state; nothing here invents a figure.
+///
+/// # Arguments
+///
+/// * `body` — the `/v1/models` JSON body the running server answers with.
+#[must_use]
+pub fn models_rows(body: &str) -> String {
+    let Ok(value) = serde_json::from_str::<serde_json::Value>(body) else {
+        return String::new();
+    };
+    let Some(rows) = value.get("data").and_then(serde_json::Value::as_array) else {
+        return String::new();
+    };
+    rows.iter()
+        .filter_map(|entry| {
+            let id = entry.get("id").and_then(serde_json::Value::as_str)?;
+            let name = entry
+                .get("display_name")
+                .and_then(serde_json::Value::as_str)
+                .unwrap_or(id);
+            let task = entry
+                .get("task")
+                .and_then(serde_json::Value::as_str)
+                .unwrap_or("chat");
+            let backend = entry
+                .get("backend")
+                .and_then(serde_json::Value::as_str)
+                .unwrap_or("gpu");
+            let context = entry
+                .get("context_length")
+                .or_else(|| entry.get("max_model_len"))
+                .and_then(serde_json::Value::as_i64)
+                .map_or_else(String::new, |value| value.to_string());
+            let modalities = entry
+                .get("architecture")
+                .and_then(|arch| arch.get("input_modalities"))
+                .and_then(serde_json::Value::as_array)
+                .map_or_else(String::new, |list| {
+                    list.iter()
+                        .filter_map(serde_json::Value::as_str)
+                        .collect::<Vec<_>>()
+                        .join("+")
+                });
+            Some(format!(
+                "{id}|{name}|{task}|{backend}|{context}|{modalities}"
+            ))
+        })
+        .collect::<Vec<_>>()
+        .join("\u{1F}")
+}
+
 pub fn yes_no(value: Option<bool>) -> &'static str {
     if value == Some(true) { "1" } else { "0" }
 }
@@ -192,14 +284,14 @@ pub fn yes_no(value: Option<bool>) -> &'static str {
 #[cfg(test)]
 mod tests {
     use super::status_env;
-    use crate::{registry::models::ModelKey, server::status::StatusOutput};
+    use crate::{registry::models::ModelKey, server::status::StatusOutput, weights::Facts};
 
     #[test]
     fn the_document_names_the_running_model_the_way_the_table_does() {
         let mut status = StatusOutput::idle(8731);
         status.container_status = "Up 3 hours".to_string();
         status.model = Some(ModelKey::Qwen4_35B);
-        let document = status_env(&status, "log.txt", "", "", "");
+        let document = status_env(&status, "log.txt", "", "", "", &Facts::default(), "");
         let model = document
             .lines()
             .find_map(|line| line.strip_prefix("MODEL="))
@@ -211,7 +303,44 @@ mod tests {
     #[test]
     fn a_status_that_does_not_run_names_no_model() {
         let status = StatusOutput::idle(8731);
-        let document = status_env(&status, "log.txt", "", "", "");
+        let document = status_env(&status, "log.txt", "", "", "", &Facts::default(), "");
         assert!(document.contains("MODEL=\n"));
+    }
+
+    #[test]
+    fn the_document_carries_the_facts_the_weights_folder_declares() {
+        let mut status = StatusOutput::idle(8731);
+        status.model = Some(ModelKey::Qwen4_35B);
+        let facts = Facts {
+            recipe: Some("ht5".to_string()),
+            architecture: Some("qwen4_moe".to_string()),
+            parameters: Some(35_000_000_000),
+            ..Facts::default()
+        };
+        let document = status_env(&status, "log.txt", "", "", "", &facts, "");
+        assert!(document.contains("MODEL_RECIPE=ht5\n"));
+        assert!(document.contains("MODEL_ARCH=qwen4_moe\n"));
+        assert!(document.contains("MODEL_PARAMS=35B\n"));
+    }
+
+    #[test]
+    fn the_document_carries_the_models_the_server_answers_with() {
+        let mut status = StatusOutput::idle(8731);
+        status.model = Some(ModelKey::Qwen4_35B);
+        let body = r#"{"data":[
+            {"id":"main","display_name":"Main","context_length":262144,
+             "architecture":{"input_modalities":["text","image"],"output":["text"]}},
+            {"id":"decider-0.8b","task":"decision","backend":"npu"}
+        ]}"#;
+        let models = super::models_rows(body);
+        let document = status_env(&status, "log.txt", "", "", "", &Facts::default(), &models);
+        assert!(document.contains("MODELS=main|Main|chat|gpu|262144|text+image"));
+        assert!(document.contains("decider-0.8b|decider-0.8b|decision|npu||"));
+    }
+
+    #[test]
+    fn a_body_that_is_not_json_carries_no_models() {
+        assert_eq!(super::models_rows("not json"), "");
+        assert_eq!(super::models_rows(r#"{"data":[]}"#), "");
     }
 }

@@ -11,7 +11,7 @@ use xenon_models::rates;
 
 use super::{
     super::cadence::{Cadence, cadence},
-    document::{append_telemetry, decimal, put, show, status_env},
+    document::{append_telemetry, decimal, model_facts, models_rows, put, show, status_env},
     now_ms,
     rates::current_rates
 };
@@ -70,10 +70,42 @@ pub async fn full_write(config: &Config, dir: &std::path::Path) -> AppResult<()>
         .map_or_else(xenon_models::telemetry::Telemetry::default, |device| {
             xenon_models::telemetry::read(&device)
         });
-    let mut document = status_env(&status, &log_name, &decode_now, &prompt_now, &compact_ms);
+    let facts = model_facts(&status, config);
+    let models = fetch_models(config).await?;
+    let mut document = status_env(
+        &status,
+        &log_name,
+        &decode_now,
+        &prompt_now,
+        &compact_ms,
+        &facts,
+        &models
+    );
     append_telemetry(&mut document, &telemetry);
     write_atomic(&dir.join("status.env"), &document)?;
     write_atomic(&dir.join("log.txt"), &format_for_widget(&log_text))
+}
+
+/// The models the server serves, as the document's model rows.
+///
+/// # Errors
+///
+/// Returns an error when the server does not answer or the body cannot be
+/// read, the same way the status itself does.
+async fn fetch_models(config: &Config) -> AppResult<String> {
+    let port = config.server_port();
+    let api_key = config.api_key_or_empty();
+    let client = client_with_timeout(std::time::Duration::from_secs(3))?;
+    let body = get(
+        &client,
+        &format!("http://127.0.0.1:{port}/v1/models"),
+        &api_key
+    )
+    .await?
+    .error_for_status()?
+    .text()
+    .await?;
+    Ok(models_rows(&body))
 }
 
 /// The bar refresh: one light round of `/metrics` and `/health`, and the
