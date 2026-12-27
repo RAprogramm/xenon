@@ -290,6 +290,21 @@ mod tests {
 
     use super::{Command, busy, drain_from, enqueue_to, last_error, parse, run_serialized};
 
+    /// The guard that keeps the executor tests from reading each other.
+    ///
+    /// `busy()` and `last_error()` read state the whole process shares, and
+    /// `run_serialized` serializes the commands but not the reading of that
+    /// state: a command of another test is still busy while this one checks
+    /// the flag. The tests that assert on it take this guard first.
+    static EXECUTOR_TESTS: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+    /// Take the guard the executor tests hold while they run.
+    fn executor_test() -> std::sync::MutexGuard<'static, ()> {
+        EXECUTOR_TESTS
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+    }
+
     #[test]
     fn the_grammar_reads_every_command_form() {
         assert_eq!(parse("stop"), Some(Command::Stop));
@@ -390,6 +405,7 @@ mod tests {
 
     #[test]
     fn the_executor_never_overlaps_two_commands() {
+        let _serial = executor_test();
         let inside = Arc::new(AtomicUsize::new(0));
         let peak = Arc::new(AtomicUsize::new(0));
         let handles: Vec<_> = (0..4)
@@ -415,6 +431,7 @@ mod tests {
 
     #[test]
     fn the_executor_marks_busy_and_remembers_the_last_error() {
+        let _serial = executor_test();
         let running: Result<(), String> = run_serialized(&Command::Stop, |_| {
             assert!(busy(), "the executor reports busy while the command runs");
             Ok(())
@@ -432,6 +449,7 @@ mod tests {
 
     #[test]
     fn a_panicking_operation_releases_the_busy_flag() {
+        let _serial = executor_test();
         let panicked = catch_unwind(AssertUnwindSafe(|| {
             let _: Result<(), String> =
                 run_serialized(&Command::Stop, |_| panic!("the operation fails"));
