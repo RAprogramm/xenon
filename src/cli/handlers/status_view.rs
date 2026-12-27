@@ -6,7 +6,7 @@
 //! and the next step.
 
 use crate::{
-    cli::output::{ColorScheme, MARKER_OK, MARKER_WARN, field},
+    cli::output::{ColorScheme, MARKER_WARN},
     dev::install::{installed_path, staleness},
     server::status::output::StatusOutput
 };
@@ -15,24 +15,18 @@ mod models;
 mod next_step;
 mod report;
 
-/// Print the section about the CLI itself: the version and the install.
+/// Print the line about the CLI itself: the version, whether it is current,
+/// and where the binary lives.
 pub fn print_cli(colors: &ColorScheme) {
-    println!(
-        "{}",
-        colors.colorize("bold", &format!("xenon {}", env!("CARGO_PKG_VERSION")))
-    );
+    let head = colors.colorize("bold", &format!("xenon {}", env!("CARGO_PKG_VERSION")));
     let install = installed_path().display().to_string();
-    let stale = staleness();
-    let mark = if stale.is_none() {
-        colors.colorize("green", MARKER_OK)
-    } else {
-        colors.colorize("yellow", MARKER_WARN)
-    };
-    let value = stale.map_or_else(
-        || format!("{install} · up to date"),
-        |reason| format!("{install} · {reason}")
-    );
-    field("Install", &format!("{mark} {value}"));
+    match staleness() {
+        None => println!("{head} · up to date · {install}"),
+        Some(reason) => println!(
+            "{} {head} · {reason} · {install}",
+            colors.colorize("yellow", MARKER_WARN)
+        )
+    }
 }
 
 impl StatusOutput {

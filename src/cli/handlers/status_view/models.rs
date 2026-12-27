@@ -21,10 +21,8 @@ fn size_cell(gib: Option<f64>) -> Cell {
     )
 }
 
-/// Print every model the server serves: the state each is in — the main
-/// model answers, a resident model sits in memory, the rest load on their
-/// first request — the memory each takes, and the command that stops the
-/// ones that are up.
+/// Print every model the server serves: the state each is in, the memory it
+/// takes, and the command that stops the ones that are up.
 ///
 /// # Arguments
 ///
@@ -38,16 +36,12 @@ pub(super) fn print_models(colors: &ColorScheme, rows: &[ModelRow]) {
     table.set_header(header_cells(&["MODEL", "STATE", "MEMORY", "STOP"]));
     for row in rows {
         let (state, color) = match row.state {
-            ModelRowState::Ready => ("ready · answers", Color::Green),
+            ModelRowState::Ready => ("ready", Color::Green),
             ModelRowState::Resident => ("resident", Color::Green),
-            ModelRowState::OnRequest => ("loads on request", Color::DarkGrey)
+            ModelRowState::OnRequest => ("on request", Color::DarkGrey)
         };
-        let model_cell = row.source.as_ref().map_or_else(
-            || row.label.clone(),
-            |source| format!("{}\n{}", row.label, source)
-        );
         table.add_row(vec![
-            Cell::new(model_cell).fg(Color::White),
+            Cell::new(&row.label).fg(Color::White),
             Cell::new(state).fg(color),
             size_cell(row.memory_bytes.map(gibibytes_f64)),
             Cell::new(&row.stop_command).fg(Color::DarkGrey),
