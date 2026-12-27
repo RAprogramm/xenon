@@ -47,6 +47,41 @@ pub fn busy_text(status: &Status) -> String {
     }
 }
 
+/// The model's own line: the recipe, the architecture and the parameter
+/// count the weights folder declares, joined while it carries them.
+pub fn model_facts_text(status: &Status) -> String {
+    let mut parts = Vec::new();
+    for key in ["MODEL_RECIPE", "MODEL_ARCH", "MODEL_PARAMS"] {
+        let value = status.get(key);
+        if !value.is_empty() {
+            parts.push(value.to_string());
+        }
+    }
+    parts.join(" · ")
+}
+
+/// The address the server listens on, or empty when the port is unknown.
+pub fn address_of(status: &Status) -> String {
+    let port = status.get("PORT");
+    if port.is_empty() {
+        String::new()
+    } else {
+        format!("localhost:{port}")
+    }
+}
+
+/// The uptime the container reports, or empty when it reports none: the
+/// state string of podman carries it, sometimes wrapped in a reason.
+pub fn uptime_of(status: &Status) -> String {
+    let state = status.get("CONTAINER");
+    let Some(start) = state.find("Up ") else {
+        return String::new();
+    };
+    let tail = &state[start..];
+    let end = tail.find(['(', ')']).unwrap_or(tail.len());
+    tail[..end].trim().to_string()
+}
+
 /// Whether the vision tower carries the model.
 pub fn vision_text(status: &Status) -> String {
     if status.get("VISION") == "1" {
@@ -135,11 +170,6 @@ pub fn share(used: f64, total: f64) -> String {
         return "—".to_string();
     }
     format!("{:.0}%", used / total * 100.0)
-}
-
-/// The KV share as a percent.
-pub fn kv_share(status: &Status) -> String {
-    share(status.number("KV_USED"), status.number("KV_TOTAL"))
 }
 
 /// An empty value reads as a dash.
@@ -308,6 +338,38 @@ mod tests {
     fn the_share_reads_a_percent_and_dashes_an_unknown_total() {
         assert_eq!(share(65_536.0, 262_144.0), "25%");
         assert_eq!(share(1.0, 0.0), "—");
+    }
+
+    #[test]
+    fn the_model_line_joins_the_facts_the_weights_folder_carries() {
+        let status = status_with(&[
+            ("MODEL_RECIPE", "ht5"),
+            ("MODEL_ARCH", "qwen4_moe"),
+            ("MODEL_PARAMS", "35B")
+        ]);
+        assert_eq!(model_facts_text(&status), "ht5 · qwen4_moe · 35B");
+        let status = status_with(&[]);
+        assert_eq!(model_facts_text(&status), "");
+    }
+
+    #[test]
+    fn the_uptime_keeps_the_up_part_of_a_wrapped_state() {
+        let status = status_with(&[("CONTAINER", "NPU-only (Up 2 hours)")]);
+        assert_eq!(uptime_of(&status), "Up 2 hours");
+        let status = status_with(&[("CONTAINER", "Up 3 hours")]);
+        assert_eq!(uptime_of(&status), "Up 3 hours");
+        let status = status_with(&[("CONTAINER", "Up 3 hours (healthy)")]);
+        assert_eq!(uptime_of(&status), "Up 3 hours");
+        let status = status_with(&[("CONTAINER", "not running")]);
+        assert_eq!(uptime_of(&status), "");
+    }
+
+    #[test]
+    fn the_address_names_the_port_and_dashes_nothing() {
+        let status = status_with(&[("PORT", "8731")]);
+        assert_eq!(address_of(&status), "localhost:8731");
+        let status = status_with(&[]);
+        assert_eq!(address_of(&status), "");
     }
 
     #[test]

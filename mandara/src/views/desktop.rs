@@ -13,7 +13,7 @@ use super::{
 };
 use crate::{
     files::Status,
-    format::{active, chats, generated, grouped, kv_share, or_dash, or_zero},
+    format::{active, chats, counter_grouped, generated, grouped, or_zero, uptime_of},
     mandara::plugin::{
         types::Tone,
         ui::{self, Kind as K}
@@ -41,7 +41,8 @@ pub fn desktop(s: &State, context: &ui::Context) -> ui::View {
 
 /// The status half of the widget: the engine card with the glanceable
 /// number, the tiles grid, and the hardware telemetry group while the
-/// server runs; the short offline block otherwise.
+/// server runs; the short offline block otherwise. The model lives in the
+/// model tab, not here.
 fn status_body(t: &mut Tree, s: &State, context: &ui::Context) -> u32 {
     let Some(status) = s.status.as_ref().filter(|status| status.running()) else {
         return offline(t, s);
@@ -65,14 +66,7 @@ fn status_body(t: &mut Tree, s: &State, context: &ui::Context) -> u32 {
         hero_row.push(unit);
     }
     let hero_row = t.row(TIGHT_GAP, &hero_row);
-    let caption = t.text(
-        &format!(
-            "{} · v{}",
-            or_dash(status.get("MODEL")),
-            or_dash(status.get("VERSION"))
-        ),
-        CAPTION_PX
-    );
+    let caption = t.text(&server_caption(status), CAPTION_PX);
     t.tone(caption, Tone::Muted);
     let meter_card_rows = vec![hero_row, caption, meter_row(t, status, context.width)];
     rows.push(t.card(&meter_card_rows));
@@ -81,11 +75,11 @@ fn status_body(t: &mut Tree, s: &State, context: &ui::Context) -> u32 {
     } else {
         1
     };
-    let kv = tile(t, "memory", "KV cache", &kv_share(status));
+    let requests = tile(t, "list", "Requests", &counter_grouped(status, "REQUESTS"));
     let chats = tile(t, "messages", "Chats", &chats(status));
     let queued = tile(t, "hourglass", "Queued", or_zero(status.get("QUEUED")));
     let generated = tile(t, "sparkles", "Generated", &generated(status));
-    let tiles = t.grid(cols, ROW_GAP, &[kv, chats, queued, generated]);
+    let tiles = t.grid(cols, ROW_GAP, &[requests, chats, queued, generated]);
     rows.push(tiles);
     let temperature = line(
         t,
@@ -95,15 +89,27 @@ fn status_body(t: &mut Tree, s: &State, context: &ui::Context) -> u32 {
     );
     let power = line(t, "bolt", "Power", &watts(status.get("GPU_POWER_W")));
     let busy = line(t, "sparkles", "GPU busy", &percent(status.get("GPU_BUSY")));
-    let gtt = line(
-        t,
-        "memory",
-        "Unified memory",
-        &gib_both(status.get("GTT_USED_GIB"), status.get("GTT_TOTAL_GIB"))
-    );
-    let telemetry = t.group(&[temperature, power, busy, gtt]);
+    let telemetry = t.group(&[temperature, power, busy]);
     rows.push(telemetry);
     t.column(ROW_GAP, &rows)
+}
+
+/// The server's own caption: the engine version and the uptime the
+/// container reports, as one muted line under the glanceable number.
+fn server_caption(status: &Status) -> String {
+    let mut parts = Vec::new();
+    let version = status.get("VERSION");
+    if !version.is_empty() {
+        parts.push(format!("v{version}"));
+    }
+    let uptime = uptime_of(status);
+    if !uptime.is_empty() {
+        parts.push(uptime);
+    }
+    if parts.is_empty() {
+        return "—".to_string();
+    }
+    parts.join(" · ")
 }
 
 /// The degrees a Celsius reading turns into, empty when missing.
@@ -125,14 +131,6 @@ fn percent(value: &str) -> String {
     value
         .parse::<f64>()
         .map_or_else(|_| String::new(), |value| format!("{value:.0} %"))
-}
-
-/// The used and total GiB as one readable pair, empty when either misses.
-fn gib_both(used: &str, total: &str) -> String {
-    match (used.parse::<f64>(), total.parse::<f64>()) {
-        (Ok(used), Ok(total)) => format!("{used:.1} of {total:.0} GiB"),
-        _ => String::new()
-    }
 }
 
 /// The KV meter under the tiles, as wide as the widget leaves.
@@ -160,4 +158,78 @@ fn meter_row(t: &mut Tree, status: &Status, width: f32) -> u32 {
     let row = t.row(0.0, &[node]);
     t.grow(row);
     row
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{desktop, server_caption};
+    use crate::{
+        files::Status,
+        mandara::plugin::{
+            types::Tone,
+            ui::{self, Kind, Surface}
+        },
+        state::State,
+        with_host_clock
+    };
+
+    fn desktop_context() -> ui::Context {
+        ui::Context {
+            surface:  Surface::Desktop,
+            outlet:   "status".to_string(),
+            instance: String::new(),
+            width:    340.0,
+            height:   0.0,
+            numerals: String::new(),
+            calendar: String::new(),
+            language: String::new()
+        }
+    }
+
+    #[test]
+    fn the_widget_hero_carries_the_window_speed_and_the_down_server_names_it() {
+        let context = desktop_context();
+        with_host_clock(|| {
+            let running = State {
+                status: Some(Status::parse("RUNNING=1\nIN_FLIGHT=1\nDECODE_TOK_S=86.3")),
+                ..Default::default()
+            };
+            let view = desktop(&running, &context);
+            let hero = view
+                .nodes
+                .iter()
+                .find(|n| matches!(n.kind, Kind::Text) && n.text == "86")
+                .expect("the hero carries the window speed");
+            assert!(hero.style.bold, "the hero reads from across the room");
+            assert_eq!(hero.style.tone, Tone::Success);
+            let down = State {
+                status: Some(Status::parse("RUNNING=0")),
+                ..Default::default()
+            };
+            let view = desktop(&down, &context);
+            let texts = view
+                .nodes
+                .iter()
+                .filter(|n| matches!(n.kind, Kind::Text))
+                .map(|n| n.text.as_str())
+                .collect::<Vec<_>>();
+            assert!(
+                texts.contains(&"Server not running"),
+                "the offline block names the reason"
+            );
+            assert!(
+                view.nodes.iter().any(|n| matches!(n.kind, Kind::Button)),
+                "the offline block offers the Retry"
+            );
+        });
+    }
+
+    #[test]
+    fn the_widget_caption_names_the_version_and_the_uptime_and_no_model() {
+        let status =
+            Status::parse("RUNNING=1\nVERSION=0.8.1\nCONTAINER=Up 3 hours\nMODEL=qwen4-35b");
+        assert_eq!(server_caption(&status), "v0.8.1 · Up 3 hours");
+        let status = Status::parse("RUNNING=1");
+        assert_eq!(server_caption(&status), "—");
+    }
 }

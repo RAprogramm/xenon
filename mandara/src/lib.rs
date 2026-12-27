@@ -30,7 +30,7 @@ use mandara::plugin::{
 };
 use pipeline::{choose_folder, fail, handle_reply, kick, refresh_now};
 use state::{STATE, interval_ms, tab_name, tab_of, with};
-use views::{bar::bar, desktop::desktop, panel::panel};
+use views::{PANEL_BODY_PX, bar::bar, desktop::desktop, panel::panel};
 
 /// The features this plugin uses (`negotiate`).
 const FEATURES: &[&str] = &["ui.layout", "ui.choice", "ui.grid", "broker", "files.read"];
@@ -72,7 +72,7 @@ impl Guest for Plugin {
             let s = state.borrow();
             match context.surface {
                 Surface::Bar => Some(bar(&s)),
-                Surface::Panel => Some(panel(&s)),
+                Surface::Panel => Some(panel(&s, PANEL_BODY_PX)),
                 Surface::Desktop if context.outlet == "status" => Some(desktop(&s, &context)),
                 _ => None
             }
@@ -109,9 +109,6 @@ impl Guest for Plugin {
                 let tab = tab_of(&choice);
                 with(|s| s.panel_tab = tab);
             }
-            ("npu", Value::Activate) => {
-                with(|s| s.npu_open = !s.npu_open);
-            }
             ("refresh", Value::Activate) => refresh_now(),
             (_, Value::Command(words)) => {
                 if words.first().map(String::as_str) == Some("choose-folder")
@@ -134,3 +131,23 @@ impl Guest for Plugin {
 }
 
 export!(Plugin);
+
+/// Runs `f` with a fixed host clock, so a view that builds the footer can
+/// call the host's clock import off the wasm target.
+#[cfg(test)]
+pub(crate) fn with_host_clock<R>(f: impl FnOnce() -> R) -> R {
+    use core::ptr::NonNull;
+    unsafe extern "C" fn host_now() -> u64 {
+        1_700_000_000_000
+    }
+    unsafe {
+        wit_bindgen::rt::register_import_resolver(|_module, name| {
+            if name == "now-unix-ms" {
+                NonNull::new(host_now as *mut ())
+            } else {
+                None
+            }
+        });
+    }
+    f()
+}

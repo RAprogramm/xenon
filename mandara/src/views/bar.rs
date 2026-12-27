@@ -6,8 +6,6 @@
 //! The bar item: the decode speed of the window that just ran beside the
 //! chats it serves while the server serves, its icon otherwise.
 
-use num_traits::ToPrimitive;
-
 use super::{ICON_PX, TIGHT_GAP};
 use crate::{
     files::Status,
@@ -41,7 +39,8 @@ pub fn bar(s: &State) -> ui::View {
     );
     let label = t.text(&text, 0.0);
     t.tone(label, tone);
-    t.node(label).hint = hint;
+    let node = t.node(label);
+    node.hint = hint;
     let glyph = t.icon(icon, ICON_PX);
     t.tone(glyph, tone);
     let root = t.row(TIGHT_GAP, &[glyph, label]);
@@ -61,12 +60,7 @@ fn bar_label(status: &Status) -> (String, Tone, &'static str) {
     }
     let decode = status.number("DECODE_TOK_S");
     if decode > 0.0 {
-        let chats = status.number("IN_FLIGHT").to_u32().unwrap_or(0);
-        return (
-            format!("{decode:.0} t/s · {chats}"),
-            Tone::Success,
-            IDLE_ICON
-        );
+        return (format!("{decode:.0} t/s"), Tone::Success, IDLE_ICON);
     }
     ("working".to_string(), Tone::Success, IDLE_ICON)
 }
@@ -85,7 +79,7 @@ mod tests {
     }
 
     #[test]
-    fn the_bar_shows_the_window_speed_beside_the_chats() {
+    fn the_bar_shows_the_window_speed_alone() {
         let status = status_with(&[
             ("RUNNING", "1"),
             ("IN_FLIGHT", "2"),
@@ -93,7 +87,7 @@ mod tests {
         ]);
         assert_eq!(
             bar_label(&status),
-            ("86 t/s · 2".to_string(), Tone::Success, "zap")
+            ("86 t/s".to_string(), Tone::Success, "zap")
         );
     }
 

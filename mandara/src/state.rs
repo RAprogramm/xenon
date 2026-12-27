@@ -82,9 +82,7 @@ pub struct State {
     /// The open desktop widget tab.
     pub tab:        Tab,
     /// The open panel tab.
-    pub panel_tab:  Tab,
-    /// Whether the NPU sidecar list is expanded.
-    pub npu_open:   bool
+    pub panel_tab:  Tab
 }
 
 thread_local! {

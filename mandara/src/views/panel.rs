@@ -3,20 +3,31 @@
 //
 // SPDX-License-Identifier: MIT
 
-//! The floating panel: the header, the segmented tabs, the status and model
-//! groups, the log tab and the footer.
+//! The floating panel: the header, the segmented tabs, the tab bodies and
+//! the footer. What each tab carries, and only there:
+//!
+//! * **Status** — the server: its address and uptime, the two speed rows, the
+//!   chats and queue scales, the busy time, the KV pool meter, the engine facts
+//!   and the served counters.
+//! * **Model** — the model: its name and the facts the weights folder declares,
+//!   the context it fills, the drafter, and the other models the server serves.
+//! * **Log** — the folded log tail.
+//!
+//! No field lives on two tabs: a field joins the tab of the thing it
+//! describes, the server's on Status and the model's on Model.
 
 use num_traits::ToPrimitive;
 
 use super::{
-    CAPTION_PX, ICON_PX, INDENT_PX, ROW_GAP, SECTION_GAP, TIGHT_GAP, TILE_ICON_PX, VALUE_PX,
-    footer, header, line, log::log_panel, no_data, offline, tab_choice, tile
+    CAPTION_PX, ICON_PX, ROW_GAP, SECTION_GAP, TIGHT_GAP, TILE_ICON_PX, VALUE_PX, footer, header,
+    line, log::log_panel, no_data, offline, tab_choice, tile
 };
 use crate::{
     files::Status,
     format::{
-        busy_text, compactions_text, context_used, counter_grouped, drafter_text, generated,
-        grouped, or_dash, or_zero, rate_avg, rate_now, share, vision_text
+        address_of, busy_text, compactions_text, context_used, counter_grouped, drafter_text,
+        generated, grouped, model_facts_text, or_dash, or_zero, rate_avg, rate_now, share,
+        uptime_of, vision_text
     },
     mandara::plugin::{
         types::Tone,
@@ -27,18 +38,18 @@ use crate::{
 };
 
 /// The panel: the header, the segmented tabs, the active tab's body in a
-/// scroll area, and the footer.
+/// scroll area of `body` px, and the footer.
 ///
-/// The body scrolls: the host fixes the panel's size and clips its body,
-/// so a tab that grows past the panel — the NPU sidecar list opened, a long
-/// tail — scrolls instead of being cut.
-pub fn panel(s: &State) -> ui::View {
+/// The body scrolls: the host opens the panel at the height the manifest
+/// declares and gives no more, so a tab that grows past its body — the model
+/// list opened, a long tail — scrolls instead of being cut.
+pub fn panel(s: &State, body: f32) -> ui::View {
     let mut t = Tree::default();
     let choice = tab_choice(&mut t, s.panel_tab, "panel");
     let mut rows = vec![header(&mut t, s), choice];
-    let body = match s.panel_tab {
+    let content = match s.panel_tab {
         Tab::Status => match &s.status {
-            Some(status) if status.running() => status_group(&mut t, status, s.npu_open),
+            Some(status) if status.running() => status_group(&mut t, status),
             _ => offline(&mut t, s)
         },
         Tab::Model => match &s.status {
@@ -47,20 +58,21 @@ pub fn panel(s: &State) -> ui::View {
         },
         Tab::Log => log_panel(&mut t, s)
     };
-    rows.push(t.scroll(&[body]));
+    let scroll = t.scroll(&[content]);
+    t.node(scroll).style.height = body;
+    rows.push(scroll);
     rows.push(footer(&mut t, s));
     let root = t.column(SECTION_GAP, &rows);
-    t.node(root).style.grow = true;
     t.view(root, "")
 }
 
-/// The status half of the server in one group: the model as the group's
-/// subtitle, the two speed cards with the window figure large, the chats
-/// scale, the queue only while it holds a request, the load the KV pool
-/// carries, and the NPU row last with its sidecar list under it when the
-/// chevron opens it.
-fn status_group(t: &mut Tree, status: &Status, npu_open: bool) -> u32 {
-    let mut rows = vec![model_subtitle(t, status), speed_cards(t, status)];
+/// The server half of the plugin in one group, in this order: the address
+/// and the uptime, the two speed rows with the window figure large and the
+/// lifetime average under it, the chats scale, the queue only while it
+/// holds a request, the busy time, the KV pool meter, the engine facts and
+/// the counters it has served. The model lives in its own tab, not here.
+fn status_group(t: &mut Tree, status: &Status) -> u32 {
+    let mut rows = vec![server_line(t, status), speed_cards(t, status)];
     rows.push(line(t, "messages", "Chats", &chats_of(status)));
     if status.number("QUEUED") > 0.0 {
         rows.push(line(
@@ -72,22 +84,31 @@ fn status_group(t: &mut Tree, status: &Status, npu_open: bool) -> u32 {
     }
     rows.push(line(t, "clock", "Busy for", &busy_text(status)));
     rows.push(kv_row(t, status));
-    rows.push(line(t, "search", "Search", or_dash(status.get("SEARCH"))));
-    rows.push(npu_row(t, status, npu_open));
-    if npu_open {
-        rows.push(sidecar_list(t, status));
-    }
+    rows.push(facts_caption(t, status));
+    rows.push(counter_rows(t, status));
     t.group(&rows)
 }
 
-/// The model the server runs as the group's subtitle: a muted label over
-/// the name, not a row of the list.
-fn model_subtitle(t: &mut Tree, status: &Status) -> u32 {
-    let label = t.text("Model", CAPTION_PX);
-    t.tone(label, Tone::Muted);
-    let name = t.text(or_dash(status.get("MODEL")), VALUE_PX);
-    t.bold(name);
-    t.column(TIGHT_GAP, &[label, name])
+/// The server's own line: the address it listens on and the uptime the
+/// container reports, as one muted caption.
+fn server_line(t: &mut Tree, status: &Status) -> u32 {
+    let mut parts = Vec::new();
+    let address = address_of(status);
+    if !address.is_empty() {
+        parts.push(address);
+    }
+    let uptime = uptime_of(status);
+    if !uptime.is_empty() {
+        parts.push(uptime);
+    }
+    let text = if parts.is_empty() {
+        "—".to_string()
+    } else {
+        parts.join(" · ")
+    };
+    let line = t.text(&text, CAPTION_PX);
+    t.tone(line, Tone::Muted);
+    line
 }
 
 /// The chats as the scale it is: how many run of the slots the engine
@@ -100,7 +121,8 @@ fn chats_of(status: &Status) -> String {
     )
 }
 
-/// The two speed cards side by side: Decode and Prefill.
+/// The two speeds one under the other, each a full-width row: Decode and
+/// Prefill.
 fn speed_cards(t: &mut Tree, status: &Status) -> u32 {
     let decode = speed_card(
         t,
@@ -118,15 +140,15 @@ fn speed_cards(t: &mut Tree, status: &Status) -> u32 {
         "PROMPT_TOK_S",
         "PROMPT_AVG_TOK_S"
     );
-    t.grid(2, ROW_GAP, &[decode, prefill])
+    t.column(ROW_GAP, &[decode, prefill])
 }
 
 /// One speed card: the figure of the window that just ran, large and bold,
 /// with the lifetime average as a muted caption under it.
 ///
 /// A plain column, not a `card` node: Mandara draws the person's Components
-/// card outline around every card, and the pair reads as a pair inside the
-/// group without one.
+/// card outline around every card, and the two speeds read as two rows
+/// inside the group without one.
 fn speed_card(
     t: &mut Tree,
     icon: &str,
@@ -148,14 +170,14 @@ fn speed_card(
 }
 
 /// One meter row: a muted label, the share as a bar, and its figure at the
-/// trailing edge. Warning-toned once the share passes seven tenths.
+/// trailing edge. Warning-toned once the share passes nine tenths.
 fn meter_row(t: &mut Tree, label: &str, used: f64, total: f64, hint: String) -> u32 {
     let fill = if total > 0.0 {
         (used / total).clamp(0.0, 1.0).to_f32().unwrap_or(0.0)
     } else {
         0.0
     };
-    let tone = if total > 0.0 && used / total >= 0.7 {
+    let tone = if total > 0.0 && used / total >= 0.9 {
         Tone::Warning
     } else {
         Tone::Normal
@@ -195,79 +217,13 @@ fn context_row(t: &mut Tree, status: &Status) -> u32 {
     meter_row(t, "Context", used, total, hint)
 }
 
-/// The NPU sidecar row: the count with a chevron, and the names of the
-/// sidecars when the chevron opens the list.
-///
-/// The label carries the `npu` id: the host draws the focus ring and takes
-/// the keyboard only on nodes whose `id` names them, so the row is the one
-/// node that opens the list from the keyboard.
-fn npu_row(t: &mut Tree, status: &Status, open: bool) -> u32 {
-    let sidecars = status.get("NPU");
-    let count = if sidecars.is_empty() {
-        "0".to_string()
-    } else {
-        (sidecars.split(',').count()).to_string()
-    };
-    let glyph = t.icon("cpu", ICON_PX);
-    t.tone(glyph, Tone::Muted);
-    let label = t.text("NPU sidecars", 0.0);
-    t.tone(label, Tone::Muted);
-    let n = t.node(label);
-    n.id = "npu".into();
-    n.action = "npu".into();
-    let spacer = t.add(K::Spacer, "");
-    let count = t.text(&count, 0.0);
-    t.node(count).action = "npu".into();
-    let chevron = t.icon(if open { "chevron-up" } else { "chevron-down" }, ICON_PX);
-    t.tone(chevron, Tone::Muted);
-    t.node(chevron).action = "npu".into();
-    let row = t.row(ROW_GAP, &[glyph, label, spacer, count, chevron]);
-    t.grow(row);
-    row
-}
-
-/// The sidecar names under an opened NPU row: one name to a line, each
-/// carrying its full name as the hint, so a long name stays whole and the
-/// list never breaks a word across two columns.
-fn sidecar_list(t: &mut Tree, status: &Status) -> u32 {
-    let names: Vec<u32> = status
-        .get("NPU")
-        .split(',')
-        .filter(|name| !name.is_empty())
-        .map(|name| {
-            let node = t.text(name, super::SIDECAR_PX);
-            t.node(node).hint = name.to_string();
-            node
-        })
-        .collect();
-    let list = t.column(TIGHT_GAP, &names);
-    let step = t.indent(INDENT_PX);
-    t.row(ROW_GAP, &[step, list])
-}
-
-/// The model tab, on the status group's hierarchy: the model as the
-/// group's subtitle, the two windows it fills as meters, the facts that
-/// fit one caption, and the counters it has served as tiles.
-pub fn model_group(t: &mut Tree, status: &Status) -> u32 {
-    let rows = vec![
-        model_subtitle(t, status),
-        context_row(t, status),
-        kv_row(t, status),
-        facts_caption(t, status),
-        counter_tiles(t, status),
-    ];
-    t.group(&rows)
-}
-
-/// The version, the KV dtype and the vision tower as one muted caption:
-/// three facts that read as a line, not as three rows.
+/// The engine facts as one muted caption: the version and the KV dtype.
 fn facts_caption(t: &mut Tree, status: &Status) -> u32 {
     let caption = t.text(
         &format!(
-            "v{version} · KV {dtype} · vision {vision}",
-            version = or_dash(status.get("VERSION")),
-            dtype = or_dash(status.get("KV_TYPE")),
-            vision = vision_text(status)
+            "v{} · KV {}",
+            or_dash(status.get("VERSION")),
+            or_dash(status.get("KV_TYPE"))
         ),
         CAPTION_PX
     );
@@ -275,101 +231,369 @@ fn facts_caption(t: &mut Tree, status: &Status) -> u32 {
     caption
 }
 
-/// The counters the model has served: two tiles to a line.
-fn counter_tiles(t: &mut Tree, status: &Status) -> u32 {
-    let tiles = [
-        tile(t, "sparkles", "Generated", &generated(status)),
-        tile(t, "list", "Requests", &counter_grouped(status, "REQUESTS")),
-        tile(t, "tiles", "Compactions", &compactions_text(status)),
-        tile(t, "bolt", "Drafter", &drafter_text(status))
+/// The counters the server has served: one full-width row each, the label
+/// at the leading edge and the bold figure at the trailing edge.
+fn counter_rows(t: &mut Tree, status: &Status) -> u32 {
+    let rows = [
+        counter_row(t, "list", "Requests", &counter_grouped(status, "REQUESTS")),
+        counter_row(t, "sparkles", "Generated", &generated(status)),
+        counter_row(t, "tiles", "Compactions", &compactions_text(status))
     ];
-    t.grid(2, ROW_GAP, &tiles)
+    t.column(ROW_GAP, &rows)
+}
+
+/// One counter row: the icon and the muted label at the leading edge, the
+/// bold figure at the trailing edge, the row spanning the full width.
+fn counter_row(t: &mut Tree, icon: &str, label: &str, value: &str) -> u32 {
+    let glyph = t.icon(icon, ICON_PX);
+    t.tone(glyph, Tone::Muted);
+    let label = t.text(label, 0.0);
+    t.tone(label, Tone::Muted);
+    let spacer = t.add(K::Spacer, "");
+    let value = t.text(value, 0.0);
+    t.bold(value);
+    let row = t.row(ROW_GAP, &[glyph, label, spacer, value]);
+    t.grow(row);
+    row
+}
+
+/// The model half of the plugin, on the status hierarchy: the model it
+/// serves as a card — its heading with the facts under it, the context it
+/// fills as a meter and the drafter as a tile inside the card's rim — and
+/// every other model the server serves in a list under it. The model name
+/// lives here and only here; the KV pool is server info and lives on the
+/// status tab.
+pub fn model_group(t: &mut Tree, status: &Status) -> u32 {
+    let rows = model_rows(status);
+    let served = served_of(&rows, status);
+    let served_rows = vec![
+        model_heading(t, status),
+        model_caption(t, status),
+        context_row(t, status),
+        drafter_tile(t, status),
+    ];
+    let others = rows
+        .iter()
+        .filter(|row| !served.is_some_and(|own| own.id == row.id))
+        .collect::<Vec<_>>();
+    let mut groups = vec![t.card(&served_rows)];
+    if !others.is_empty() {
+        groups.push(models_list(t, &others));
+    }
+    t.column(SECTION_GAP, &groups)
+}
+
+/// One model row of the document: the fields the server's own artifacts
+/// state, joined by `|` in `MODELS`.
+struct ModelRow<'a> {
+    id:         &'a str,
+    name:       &'a str,
+    task:       &'a str,
+    backend:    &'a str,
+    context:    &'a str,
+    modalities: &'a str
+}
+
+/// The model rows of the document, in the order the server listed them.
+fn model_rows(status: &Status) -> Vec<ModelRow<'_>> {
+    status
+        .get("MODELS")
+        .split('\u{1F}')
+        .filter_map(|row| {
+            let fields = row.split('|').collect::<Vec<_>>();
+            let [id, name, task, backend, context, modalities] = fields.as_slice() else {
+                return None;
+            };
+            if id.is_empty() {
+                return None;
+            }
+            Some(ModelRow {
+                id,
+                name,
+                task,
+                backend,
+                context,
+                modalities
+            })
+        })
+        .collect()
+}
+
+/// The row of the model the server runs: the engine's id is the registry
+/// slug without its quant suffix, or the other way round.
+fn served_of<'a>(rows: &'a [ModelRow<'a>], status: &Status) -> Option<&'a ModelRow<'a>> {
+    let model = status.get("MODEL");
+    if model.is_empty() {
+        return None;
+    }
+    rows.iter()
+        .find(|row| model.starts_with(row.id) || row.id.starts_with(model))
+}
+
+/// The model the server runs as the group's heading: a bold name, not a
+/// row of a list. The name is the one the status document carries in
+/// `MODEL`, the same label `xenon status` prints, so the panel and the
+/// terminal never name the model differently.
+fn model_heading(t: &mut Tree, status: &Status) -> u32 {
+    let title = t.text(or_dash(status.get("MODEL")), VALUE_PX);
+    t.bold(title);
+    title
+}
+
+/// The drafter as a tile: the speculative engine beside the model and the
+/// share of its tokens the engine accepted — the model's own counter, a
+/// tile on the status hierarchy, not a flat row.
+fn drafter_tile(t: &mut Tree, status: &Status) -> u32 {
+    let tile = tile(t, "bolt", "Drafter", &drafter_text(status));
+    t.grid(2, ROW_GAP, &[tile])
+}
+
+/// The model's own caption under the name: the facts the weights folder
+/// declares and the vision tower, as one muted line.
+fn model_caption(t: &mut Tree, status: &Status) -> u32 {
+    let mut text = model_facts_text(status);
+    if !text.is_empty() {
+        text.push_str(" · ");
+    }
+    text.push_str(&format!("vision {}", vision_text(status)));
+    let caption = t.text(&text, CAPTION_PX);
+    t.tone(caption, Tone::Muted);
+    caption
+}
+
+/// The other models on the machine as one list: every model the server
+/// serves but does not run, each row a name with the differences beside
+/// it. The drafter is a tile of the served group above, not a row here.
+fn models_list(t: &mut Tree, rows: &[&ModelRow]) -> u32 {
+    let kids = rows.iter().map(|row| model_row(t, row)).collect::<Vec<_>>();
+    t.group(&kids)
+}
+
+/// One model of the list: the bold name over its muted caption of the
+/// differences, one under the other across the full width.
+fn model_row(t: &mut Tree, row: &ModelRow) -> u32 {
+    let name = t.text(row.name, 0.0);
+    t.bold(name);
+    let caption = t.text(&model_row_caption(row), CAPTION_PX);
+    t.tone(caption, Tone::Muted);
+    t.column(TIGHT_GAP, &[name, caption])
+}
+
+/// The differences of a model: the task it serves, the backend it runs on,
+/// the window it carries and the vision tower it has, when it has them.
+fn model_row_caption(row: &ModelRow) -> String {
+    let mut parts = vec![row.task.to_string()];
+    if row.backend == "npu" {
+        parts.push("npu".to_string());
+    }
+    if !row.context.is_empty() {
+        parts.push(format!(
+            "{}k",
+            row.context.parse::<u64>().unwrap_or(0) / 1000
+        ));
+    }
+    if row.modalities.contains("image") {
+        parts.push("vision".to_string());
+    }
+    parts.join(" · ")
 }
 
 #[cfg(test)]
 mod tests {
-    use core::ptr::NonNull;
-
     use super::*;
-    use crate::files::Status;
+    use crate::{files::Status, with_host_clock};
+
+    fn status_with(pairs: &[(&str, &str)]) -> Status {
+        let text = pairs
+            .iter()
+            .map(|(key, value)| format!("{key}={value}"))
+            .collect::<Vec<_>>()
+            .join("\n");
+        Status::parse(&text)
+    }
 
     fn status_with_npu(names: &str) -> Status {
-        Status::parse(&format!("RUNNING=1\nNPU={names}"))
+        status_with(&[("RUNNING", "1"), ("NPU", names)])
     }
 
-    /// Runs `f` with a fixed host clock, so `panel` can build its footer
-    /// off the wasm target.
-    fn with_host_clock(f: impl FnOnce()) {
-        unsafe extern "C" fn host_now() -> u64 {
-            1_700_000_000_000
-        }
-        unsafe {
-            wit_bindgen::rt::register_import_resolver(|_module, name| {
-                if name == "now-unix-ms" {
-                    NonNull::new(host_now as *mut ())
-                } else {
-                    None
-                }
-            });
-        }
-        f();
+    /// The body height the tests build the panel with: what a 594 px window
+    /// leaves after its chrome.
+    const BODY: f32 = 340.0;
+
+    fn panel_with(status: Status, tab: Tab) -> ui::View {
+        with_host_clock(|| {
+            let s = State {
+                status: Some(status),
+                panel_tab: tab,
+                ..Default::default()
+            };
+            panel(&s, BODY)
+        })
     }
 
-    #[test]
-    fn the_npu_row_names_its_node_so_the_host_can_focus_it() {
-        let status = status_with_npu("dflash2,dflash3");
-        let mut t = Tree::default();
-        let row = npu_row(&mut t, &status, false);
-        let label = t.node(row).children[1];
-        let node = t.node(label);
-        assert_eq!(node.id, "npu");
-        assert_eq!(node.action, "npu");
-    }
-
-    #[test]
-    fn the_sidecar_names_sit_one_to_a_line_with_the_full_name_as_hint() {
-        let status = status_with_npu("dflash2,dflash3");
-        let mut t = Tree::default();
-        let row = sidecar_list(&mut t, &status);
-        let list = t.node(row).children[1];
-        assert!(matches!(t.node(list).kind, K::Column));
-        let children = t.node(list).children.clone();
-        let names: Vec<(String, String)> = children
+    fn texts_of(view: &ui::View) -> Vec<&str> {
+        view.nodes
             .iter()
-            .map(|child| {
-                let node = t.node(*child);
-                (node.text.clone(), node.hint.clone())
-            })
-            .collect();
-        assert_eq!(
-            names,
-            vec![
-                ("dflash2".to_string(), "dflash2".to_string()),
-                ("dflash3".to_string(), "dflash3".to_string())
-            ]
+            .filter(|node| matches!(node.kind, K::Text))
+            .map(|node| node.text.as_str())
+            .collect()
+    }
+
+    #[test]
+    fn the_model_list_names_every_model_the_server_serves_but_does_not_run() {
+        let status = status_with(&[
+            ("RUNNING", "1"),
+            ("MODEL", "halogen-qwen4-35b-a3b-ht5"),
+            (
+                "MODELS",
+                "halogen-qwen4-35b-a3b|Main|chat|gpu|262144|text+image\u{1F}decider-0.8b|decider-0.8b|decision|npu||"
+            )
+        ]);
+        let view = panel_with(status, Tab::Model);
+        let texts = texts_of(&view);
+        assert!(
+            texts.contains(&"halogen-qwen4-35b-a3b-ht5"),
+            "the card names the model the way the status does"
+        );
+        assert!(texts.contains(&"decider-0.8b"), "the other models list");
+        assert!(texts.contains(&"decision · npu"));
+        assert!(
+            !texts.contains(&"Main"),
+            "the served model's display name does not replace the status label"
+        );
+        assert!(
+            !texts.contains(&"chat · 262k · vision"),
+            "the served model does not list itself twice"
         );
     }
 
     #[test]
-    fn the_panel_body_sits_in_a_scroll_that_grows_with_the_window() {
-        with_host_clock(|| {
-            let status = status_with_npu("dflash2,dflash3");
-            let s = State {
-                status: Some(status),
-                panel_tab: Tab::Status,
-                ..Default::default()
-            };
-            let view = panel(&s);
-            let scroll = view
-                .nodes
-                .iter()
-                .find(|n| matches!(n.kind, K::Scroll))
-                .expect("the body sits in a scroll");
-            assert!(scroll.style.grow);
-            assert_eq!(scroll.style.height, 0.0);
-            let body = &view.nodes[scroll.children[0] as usize];
-            assert!(matches!(body.kind, K::Group));
-        });
+    fn the_panel_body_sits_in_a_scroll_of_the_height_the_window_leaves() {
+        let status = status_with_npu("dflash2,dflash3");
+        let view = panel_with(status, Tab::Status);
+        let scroll = view
+            .nodes
+            .iter()
+            .find(|n| matches!(n.kind, K::Scroll))
+            .expect("the body sits in a scroll");
+        assert_eq!(
+            scroll.style.height, BODY,
+            "the area carries the height the window leaves"
+        );
+        assert!(
+            !scroll.style.grow,
+            "the host sizes the area by its height, not by growth"
+        );
+        let body = &view.nodes[scroll.children[0] as usize];
+        assert!(matches!(body.kind, K::Group));
+    }
+
+    #[test]
+    fn the_server_line_names_the_address_and_the_uptime() {
+        let status = status_with(&[
+            ("RUNNING", "1"),
+            ("PORT", "8731"),
+            ("CONTAINER", "Up 3 hours")
+        ]);
+        let view = panel_with(status, Tab::Status);
+        assert!(texts_of(&view).contains(&"localhost:8731 · Up 3 hours"));
+    }
+
+    #[test]
+    fn the_kv_pool_lives_only_in_the_status_tab() {
+        let status = status_with(&[
+            ("RUNNING", "1"),
+            ("MODEL", "qwen4-35b"),
+            ("KV_USED", "131072"),
+            ("KV_TOTAL", "262144")
+        ]);
+        let status_tab = panel_with(status.clone(), Tab::Status);
+        assert!(
+            texts_of(&status_tab).contains(&"KV cache"),
+            "the status tab carries the KV pool"
+        );
+        let model_tab = panel_with(status, Tab::Model);
+        assert!(!texts_of(&model_tab).contains(&"KV cache"));
+    }
+
+    #[test]
+    fn the_model_name_lives_only_in_the_model_tab() {
+        let status = status_with(&[("RUNNING", "1"), ("MODEL", "qwen4-35b")]);
+        let status_tab = panel_with(status.clone(), Tab::Status);
+        assert!(!texts_of(&status_tab).contains(&"qwen4-35b"));
+        let model_tab = panel_with(status, Tab::Model);
+        assert!(texts_of(&model_tab).contains(&"qwen4-35b"));
+    }
+
+    #[test]
+    fn the_model_tab_carries_the_facts_the_weights_folder_declares() {
+        let status = status_with(&[
+            ("RUNNING", "1"),
+            ("MODEL", "qwen4-35b-a3b-ht5"),
+            ("MODEL_RECIPE", "ht5"),
+            ("MODEL_ARCH", "qwen4_moe"),
+            ("MODEL_PARAMS", "35B"),
+            ("VISION", "1")
+        ]);
+        let view = panel_with(status, Tab::Model);
+        assert!(texts_of(&view).contains(&"ht5 · qwen4_moe · 35B · vision in use"));
+    }
+
+    #[test]
+    fn the_model_tab_carries_the_context_scale_and_the_drafter_tile() {
+        let status = status_with(&[
+            ("RUNNING", "1"),
+            ("MODEL", "qwen4-35b"),
+            ("CONTEXT", "262144"),
+            ("CONTEXT_USED", "65536"),
+            ("KV_USED", "131072"),
+            ("KV_TOTAL", "262144"),
+            ("DRAFTER", "mtp"),
+            ("DRAFT_TOTAL", "100"),
+            ("DRAFT_ACCEPTED", "62")
+        ]);
+        let view = panel_with(status, Tab::Model);
+        let meters = view
+            .nodes
+            .iter()
+            .filter(|n| matches!(n.kind, K::Meter))
+            .count();
+        assert_eq!(
+            meters, 1,
+            "the context reads as a scale; the KV pool is server info"
+        );
+        let texts = texts_of(&view);
+        assert!(
+            texts.contains(&"Drafter"),
+            "the drafter reads as a tile label"
+        );
+        assert!(
+            texts.contains(&"mtp · 62%"),
+            "the tile carries the accepted share"
+        );
+        assert!(!texts.contains(&"Draft"), "the flat drafter row is gone");
+    }
+
+    #[test]
+    fn the_model_tab_lists_nothing_beside_a_single_served_model() {
+        let status = status_with(&[
+            ("RUNNING", "1"),
+            ("MODEL", "qwen4-35b"),
+            ("MODELS", "qwen4-35b|qwen4-35b|chat|gpu|262144|text")
+        ]);
+        let view = panel_with(status, Tab::Model);
+        let groups = view
+            .nodes
+            .iter()
+            .filter(|n| matches!(n.kind, K::Card))
+            .count();
+        assert_eq!(groups, 1, "the served model card only, no empty list");
+        let list_groups = view
+            .nodes
+            .iter()
+            .filter(|n| matches!(n.kind, K::Group))
+            .count();
+        assert_eq!(list_groups, 0, "no list group beside a single served model");
     }
 
     #[test]
@@ -379,7 +603,7 @@ mod tests {
                 panel_tab: Tab::Model,
                 ..Default::default()
             };
-            let view = panel(&s);
+            let view = panel(&s, BODY);
             let scroll = view
                 .nodes
                 .iter()

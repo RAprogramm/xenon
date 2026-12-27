@@ -105,23 +105,14 @@ impl Tree {
         node
     }
 
-    /// A vertical scroll area filling the space its column leaves: content
-    /// shorter than the area sits at the top, content taller than it
-    /// scrolls. The area carries no height of its own — the host opens a
-    /// panel at the size the manifest declares and the body fills whatever
-    /// the window leaves after the rows above and below it.
+    /// A vertical scroll area of an explicit height: content shorter than
+    /// the area sits at the top, content taller than it scrolls. The caller
+    /// sets `style.height` to what the window leaves after the rows around
+    /// the area; the host opens a panel at the size the manifest declares
+    /// and does not resize it, and it sizes a scroll area by that height.
     pub fn scroll(&mut self, kids: &[u32]) -> u32 {
         let node = self.add(Kind::Scroll, "");
-        self.node(node).style.grow = true;
         self.children(node, kids);
-        node
-    }
-
-    /// A fixed-width blank: the indent step that nests a row under the one
-    /// above it.
-    pub fn indent(&mut self, px: f32) -> u32 {
-        let node = self.add(Kind::Text, "");
-        self.node(node).style.width = px;
         node
     }
 
