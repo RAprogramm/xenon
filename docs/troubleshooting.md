@@ -96,6 +96,33 @@ fixed when the session starts, so it does not apply to the terminal you ran
   missing `--ipc=host`; `xenon model use` always sets it, so this points at a driver
   or permissions problem on the host.
 
+## A Loom program package
+
+- **The start refuses the package: "names no model id"** — the manifest
+  carries no usable `model.id` and no override answers. Set the name the
+  server answers as: `xenon config set HALOGEN_MODEL_ID <name>`. A blank
+  value counts as no override.
+- **The start refuses an embedding package** — Halogen Flash does not
+  serve embedding packages. Name a text, speech, recognition, image, or
+  mesh package instead: `xenon config set HALOGEN_CHECKPOINT <path>`.
+- **Every chat request is refused with a 400** — one row serves: a
+  `HALOGEN_KV_SLOTS=1` setting, or a one-row package preset in `native`
+  mode. `xenon doctor` warns before the start; raise the setting
+  (`xenon config set HALOGEN_KV_SLOTS 2`) or keep halogen's own path with
+  `HALOGEN_LOOM_MODE=token`.
+- **A request field is refused with a 400 that names it** — on a text
+  package the server refuses fields it would drop silently: `tools` when
+  the chat format has no tool calls, `reasoning: none` when the package
+  always thinks, the penalties and `logit_bias` with
+  `HALOGEN_LOOM_SAMPLER=0`, `min_p` when the package declares none and the
+  overlay is off, and `logprobs` always. `xenon status` and `xenon doctor`
+  name them before a request runs, and through the MCP tools the server's
+  own words travel into the error.
+- **The weight surfaces say there are no model files** — the package is
+  served as-is: the download, the fresh recheck, the quant switch, and the
+  doctor's weight check name it and hold their hands off. That is the
+  truth of a package, not a failure.
+
 ## Vision
 
 - **Images are refused with a 400 naming the flag** — `HALOGEN_VISION_TOWER`

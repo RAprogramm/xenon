@@ -89,6 +89,31 @@ xenon config set HALOGEN_CACHE_DIR ""                       # off — RAM only
 
 The directory mounts into the server (`/cache`) and holds about 27 KiB per token of context on a halogen checkpoint (0.9 GB at 32k); a Loom program saves its prefix cache into the same folder. `HALOGEN_CACHE_DISK_GIB` (64, `0` unbounded) bounds that directory and the server removes saves to stay under it; `xenon upgrade` weighs the whole xenon cache folder — the prompt cache, the knowledge base, and the upstream registry cache — against the same figure. When the folder is over the budget and `HALOGEN_CACHE_PRUNE_OLD=1` is set, the upgrade deletes the oldest prompt-cache subtrees first until the folder sits under the budget, and the server removes the folders of the older versions and settings at startup. The knowledge base and the registry cache are never deleted. The directory applies on the next start; it must sit on a real filesystem, not a tmpfs. `xenon status` names what the folder holds against its bound and how many requests picked up from it, and `xenon doctor` warns on the folder a Loom program saves into.
 
+### Loom program packages
+
+A Loom program package is a compiled program folder — `model.json` and the files it names — that Halogen Flash runs as a model. Point the checkpoint at the folder and the main-model start path serves it: the folder mounts read-only and nothing downloads, converts, or measures for it.
+
+```bash
+xenon config set HALOGEN_CHECKPOINT ~/models/loom/my-package
+xenon model use            # or `xenon start` / `xenon restart`; the first start compiles the program
+```
+
+The server answers as the id the manifest's `model.id` names, and `HALOGEN_MODEL_ID` overrides it. A package that names no usable id, and an embedding package, refuse the start before the container runs, each naming the setting or the kinds that answer it. The package kinds are text, speech, recognition, image, and mesh; each answers its own kind's routes only.
+
+The Loom knobs are ordinary settings, set with `xenon config set`:
+
+| Setting | What it does |
+|---|---|
+| `HALOGEN_LOOM_PRESET` | names one of the package's presets; unset takes the card's default |
+| `HALOGEN_LOOM_MODE` | `native` runs the package's own chat path, `token` keeps halogen's template and tokenizer; unset picks per the package |
+| `HALOGEN_LOOM_SAMPLER` | the sampler overlay for penalties, `logit_bias`, `min_p`, and JSON-schema output; on by default, `0` serves the package as shipped and refuses those controls by name |
+| `HALOGEN_KV_SLOTS` | the most requests the program serves at once; unset, the package's preset sets the rows — a text program in `native` mode needs at least two |
+| `HALOGEN_CTX` | the context length, only when you shape it; unset, the package's preset sets it |
+
+The cache keys above work the same for a program: its prefix cache saves into `HALOGEN_CACHE_DIR`, bounded by `HALOGEN_CACHE_DISK_GIB`, with `HALOGEN_CACHE_PRUNE_OLD` removing the folders of older versions and presets at startup.
+
+`xenon status` names the program — its kind, the request fields the package refuses, and the KV pool as the program's own; the version it carries names the image, never the program's runtime. `xenon doctor` warns on a one-row serve, names the refusals before a request runs, and warns on the cache folder the program saves into. The weight surfaces hold their hands off a package: the download, the fresh recheck, the quant switch, and the doctor's weight check all say the package serves as-is, with no model files for them. The widget document names the served id in `MODEL=` and the kind in `MODEL_KIND=`; the panel's Model tab carries the kind beside the served id. The MCP tools route by the package's kind — `speak`, `transcribe`, and `generate_image` name the id it serves under — and a 400 the server writes reaches the caller through the tool error with the server's own words.
+
 ### Updating
 
 xenon checks the upstream by itself: every command refreshes the cached facts (image tags, model catalog, weight listings) when they are older than a day — in the background, except `xenon model list` and `xenon update`, which wait for the fresh facts before they show anything. While a command collects — the status, the model list, the model report, the versions, the NPU checks — a spinner turns on the terminal once the wait passes a few hundred milliseconds; a fast collection shows nothing and a pipe carries no frames. The availability of a newer engine shows in `xenon status` and `xenon model use`. Applying an update is always your call:
@@ -115,6 +140,7 @@ The upstream [claudejaune/Qwen3.8-Halogen-Flash-Strix-Halo](https://github.com/c
 | **One server, one port, one name** | the model is a *slot* in one server: `xenon model npu serve` fills it with the small models, `xenon model use` takes the port back for the big model — no more port wars |
 | **Model registry** | five models (`qwen3.8`, `qwen27b`, `qwen4-35b`, `inkling`, `flint`) from one registry backed by a live upstream catalog: `xenon model use`, `install`, `remove`, `list` share one source, and new peonist models appear without a xenon release |
 | **Community models** | `xenon model add <owner>` / `<owner/repo>` / a Hugging Face link: the account (or the one repository) is scanned for `.hgn` checkpoints — the halogen weight format — and every model it carries joins the model list as an added model. The ones that do not fit the machine memory stay out; `--all` keeps them too. `xenon model install <name>` downloads an added model into a folder of its author beside the stock folders, by the name `model list` shows; `xenon model use <name>` serves it — the folder mounts into the server and the checkpoint the entry names is the one it loads; `xenon model remove <name>` drops the record and the folder. `WATCHED_AUTHORS` names the accounts an upgrade reads for new models — `peonist-ai` by default — so a checkpoint the author publishes after this build joins the list on its own |
+| **Loom programs** | a compiled program package serves through the main-model start path: the folder mounts read-only, nothing downloads for it, the served id and the knobs are settings, and status and doctor name the kind and the refusals while the widget and the MCP tools carry the served id |
 | **Presets** | per-model settings as TOML: context, KV pool, slots, `MAX_TOK`, the answer-changing opt-ins, the NPU set; `xenon preset check` computes the memory budget and vets the rules before anything starts |
 | **Doctor** | `xenon doctor` verifies the host a start depends on: the kernel floor and KFD SVM, the GPU firmware, the BIOS carve-out, the GTT state, memlock, IOMMU, the NPU device and its fabric-clock unit, the host-memory floor the models that would load must keep, a Loom program's chats at once, refusals and cache folder, and the client alias |
 | **Lifecycle** | the upstream facts refresh in the background (≤ 24 h stale, offline-tolerant), `xenon version` shows what runs and when it updated, the engine upgrade pulls before it stops the models, `upgrade` records its date, and a crash-loop guard holds a model that keeps failing |
