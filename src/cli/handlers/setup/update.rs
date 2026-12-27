@@ -22,10 +22,34 @@ use crate::{
     npu::configured_npu_ids,
     registry::{
         model_dir, model_state,
-        upstream::{EngineUpdate, engine_update, refresh}
+        upstream::{EngineUpdate, engine_versions, refresh}
     },
+    server::status::text::update_checked_text,
     weights::freshness_for
 };
+
+/// The dash a version cell carries when nothing answers it.
+const UNKNOWN: &str = "—";
+
+/// The four header cells of the update table.
+fn header() -> Vec<Cell> {
+    ["COMPONENT", "CURRENT", "LATEST", "STATUS"]
+        .iter()
+        .map(|name| {
+            Cell::new(name)
+                .fg(Color::Cyan)
+                .add_attribute(comfy_table::Attribute::Bold)
+        })
+        .collect()
+}
+
+/// The two version cells of a row, dimmed the way a version cell reads.
+fn version_cells(current: &str, latest: &str) -> (Cell, Cell) {
+    (
+        Cell::new(current).fg(Color::DarkGrey),
+        Cell::new(latest).fg(Color::DarkGrey)
+    )
+}
 
 /// Check the CLI itself, the engine, the installed models, and the NPU
 /// sidecars for updates.
@@ -73,43 +97,56 @@ pub async fn update(config: &Config) -> AppResult<()> {
     table
         .load_style(presets::UTF8_FULL_CONDENSED)
         .set_content_arrangement(ContentArrangement::Dynamic)
-        .set_header(vec![
-            Cell::new("COMPONENT")
-                .fg(Color::Cyan)
-                .add_attribute(comfy_table::Attribute::Bold),
-            Cell::new("STATUS")
-                .fg(Color::Cyan)
-                .add_attribute(comfy_table::Attribute::Bold),
-        ]);
-    let cli_cell = staleness().map_or_else(
-        || Cell::new("up to date").fg(Color::Green),
-        |reason| Cell::new(reason).fg(Color::Yellow)
+        .set_header(header());
+    let (cli_status, cli_color) = staleness().map_or_else(
+        || ("up to date".to_string(), Color::Green),
+        |reason| (reason, Color::Yellow)
     );
-    table.add_row(vec![Cell::new("CLI").fg(Color::White), cli_cell]);
-    let engine_row = match engine_update(config) {
-        EngineUpdate::Current => Cell::new("up to date").fg(Color::Green),
-        EngineUpdate::Available(verdict) => Cell::new(verdict).fg(Color::Yellow),
-        EngineUpdate::NotChecked => {
-            Cell::new("not checked — run `xenon update`").fg(Color::DarkGrey)
-        }
+    table.add_row(vec![
+        Cell::new("CLI").fg(Color::White),
+        Cell::new(env!("CARGO_PKG_VERSION")).fg(Color::White),
+        Cell::new(UNKNOWN).fg(Color::DarkGrey),
+        Cell::new(cli_status).fg(cli_color),
+    ]);
+    let versions = engine_versions(config);
+    let (engine_current, engine_latest) = version_cells(
+        versions.current.as_deref().unwrap_or(UNKNOWN),
+        versions.latest.as_deref().unwrap_or(UNKNOWN)
+    );
+    let (engine_status, engine_color) = match versions.verdict() {
+        EngineUpdate::Current => ("up to date", Color::Green),
+        EngineUpdate::Available(_) => ("update available", Color::Yellow),
+        EngineUpdate::NotChecked => ("not checked", Color::DarkGrey)
     };
-    table.add_row(vec![Cell::new("Engine").fg(Color::White), engine_row]);
+    table.add_row(vec![
+        Cell::new("Engine").fg(Color::White),
+        engine_current,
+        engine_latest,
+        Cell::new(engine_status).fg(engine_color),
+    ]);
     for (key, state, color) in model_rows(config, installed, &spin).await? {
+        let (current, latest) = version_cells("installed", UNKNOWN);
         table.add_row(vec![
             Cell::new(key.to_string()).fg(Color::White),
+            current,
+            latest,
             Cell::new(state).fg(color),
         ]);
     }
     npu_model_rows(config, &mut table, &spin, &npu_ids).await;
-    let (npu_text, npu_color) = npu_catalog_row(&registry.npu);
+    let (total, new, names, npu_color) = npu_catalog_row(&registry.npu);
+    let (catalog_current, catalog_latest) = version_cells(&total, &new);
     table.add_row(vec![
         Cell::new("NPU catalog").fg(Color::White),
-        Cell::new(&npu_text).fg(npu_color),
+        catalog_current,
+        catalog_latest,
+        Cell::new(names).fg(npu_color),
     ]);
     drop(spin);
     {
         let mut out = stdout().lock();
         let _ = writeln!(out, "{table}");
+        let _ = writeln!(out, "{}", colors.colorize("dim", &update_checked_text()));
     }
     ok("The registry cache is fresh.");
     hint("Next: apply what is new — `xenon upgrade`, or a scope — `xenon upgrade --engine --yes`");
@@ -175,12 +212,9 @@ async fn model_rows(
         })?;
         let freshness = freshness?;
         let (state, color) = match freshness.as_deref() {
-            Some("changed") => (
-                "installed, changed upstream — run `xenon upgrade --models`".to_string(),
-                Color::Yellow
-            ),
-            Some("current") => ("installed, up to date".to_string(), Color::Green),
-            _ => ("installed".to_string(), Color::Green)
+            Some("changed") => ("changed upstream".to_string(), Color::Yellow),
+            Some("current") => ("up to date".to_string(), Color::Green),
+            _ => ("not checked".to_string(), Color::DarkGrey)
         };
         rows.push((index, key, state, color));
         spin.advance();

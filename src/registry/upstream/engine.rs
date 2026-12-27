@@ -36,6 +36,57 @@ impl EngineUpdate {
     }
 }
 
+/// The two engine versions the update report prints.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct EngineVersions {
+    /// The version the configured image carries.
+    pub current: Option<String>,
+    /// The newest stable version the upstream publishes.
+    pub latest:  Option<String>
+}
+
+impl EngineVersions {
+    /// The verdict these versions carry.
+    ///
+    /// A verdict needs both versions: without either one the answer says the
+    /// engine was not checked rather than claiming it is current.
+    #[must_use]
+    pub fn verdict(&self) -> EngineUpdate {
+        match (&self.current, &self.latest) {
+            (Some(current), Some(latest)) if version_compare(latest, current).is_gt() => {
+                EngineUpdate::Available(format!(
+                    "{latest} available — run `xenon upgrade --engine` to update"
+                ))
+            }
+            (Some(_), Some(_)) => EngineUpdate::Current,
+            _ => EngineUpdate::NotChecked
+        }
+    }
+}
+
+/// The engine versions: what the configured image carries and what the
+/// upstream publishes.
+///
+/// Either side stays `None` when nothing answers it: the local image when
+/// the image carries no readable version, the latest when the cache is not
+/// fresh or publishes no stable tag.
+///
+/// # Arguments
+///
+/// * `config` — the configuration the image reference comes from.
+#[must_use]
+pub fn engine_versions(config: &crate::config::Config) -> EngineVersions {
+    let current = config.halogen_image.as_deref().and_then(|image| {
+        image_version_local(image)
+            .ok()
+            .or_else(|| image_version(image).ok())
+    });
+    EngineVersions {
+        current,
+        latest: fresh_cache().and_then(|cache| cache.latest_stable_version())
+    }
+}
+
 /// The engine update the upstream registry carries over the configured image.
 ///
 /// The cache must be fresh: a stale cache would answer from old data, so the
@@ -46,28 +97,7 @@ impl EngineUpdate {
 /// * `config` — the configuration the image reference comes from.
 #[must_use]
 pub fn engine_update(config: &crate::config::Config) -> EngineUpdate {
-    let Some(cached) = fresh_cache() else {
-        return EngineUpdate::NotChecked;
-    };
-    let Some(image) = config.halogen_image.as_deref() else {
-        return EngineUpdate::NotChecked;
-    };
-    let Some(current) = image_version_local(image)
-        .ok()
-        .or_else(|| image_version(image).ok())
-    else {
-        return EngineUpdate::NotChecked;
-    };
-    let Some(latest) = cached.latest_stable_version() else {
-        return EngineUpdate::NotChecked;
-    };
-    if version_compare(&latest, &current).is_gt() {
-        EngineUpdate::Available(format!(
-            "{latest} available — run `xenon upgrade --engine` to update"
-        ))
-    } else {
-        EngineUpdate::Current
-    }
+    engine_versions(config).verdict()
 }
 
 /// Whether the desktop still needs the note about this version.

@@ -10,7 +10,6 @@ use comfy_table::{Cell, Color, Table};
 use crate::{
     cli::{output::warn, spinner::Spinner},
     config::Config,
-    knowledge::upstream::note,
     npu::{checked_in_parallel, load_manifest},
     registry::{npu::npu_dir, upstream::UpstreamNpu}
 };
@@ -53,7 +52,7 @@ pub(super) async fn npu_model_rows(
     for (id, result) in ids.iter().zip(results) {
         let (state, color) = match result {
             Some(result) if result.missing == 0 && result.wrong == 0 => {
-                ("installed".to_string(), Color::Green)
+                ("up to date".to_string(), Color::Green)
             }
             Some(result) => (
                 format!("{} — run `xenon upgrade --npu` to fetch", result.state),
@@ -66,58 +65,53 @@ pub(super) async fn npu_model_rows(
         };
         table.add_row(vec![
             Cell::new(id.clone()).fg(Color::White),
+            Cell::new("installed").fg(Color::DarkGrey),
+            Cell::new("—").fg(Color::DarkGrey),
             Cell::new(state).fg(color),
         ]);
     }
 }
 
-/// The NPU catalog row: what the live read found beside the static list.
+/// How many new model names the catalog row lists before it truncates.
+const NAMED_NEW: usize = 5;
+
+/// The NPU catalog row: how many models the live read found, how many of
+/// them the static catalog does not know, and the names of those.
 ///
-/// A model the static catalog does not know carries the note the learn
-/// research wrote, so the table says what the model is for, not only that
-/// it appeared.
-pub(super) fn npu_catalog_row(entries: &[UpstreamNpu]) -> (String, Color) {
+/// The row carries the count, the number of new models, and their names, so
+/// the table stays one line wide. The research notes stay in the knowledge
+/// base, where `xenon learn` and the `docs` tool read them.
+pub(super) fn npu_catalog_row(entries: &[UpstreamNpu]) -> (String, String, String, Color) {
     if entries.is_empty() {
         return (
+            "—".to_string(),
+            "—".to_string(),
             "the catalog was not read — the static list answers".to_string(),
             Color::DarkGrey
         );
     }
+    let total = format!("{} models", entries.len());
     let unknown: Vec<&UpstreamNpu> = entries.iter().filter(|entry| !entry.known).collect();
     if unknown.is_empty() {
-        (
-            format!(
-                "{} models, all known — `xenon model npu list` shows them",
-                entries.len()
-            ),
+        return (
+            total,
+            "all known".to_string(),
+            "up to date".to_string(),
             Color::Green
-        )
-    } else {
-        let named: Vec<String> = unknown.iter().map(|entry| entry.name.clone()).collect();
-        let notes: Vec<String> = unknown
-            .iter()
-            .filter_map(|entry| {
-                note(&entry.name).map(|note| format!("{} ({})", entry.name, clipped(&note, 80)))
-            })
-            .collect();
-        let mut row = format!(
-            "{} models; new upstream: {}",
-            entries.len(),
-            named.join(", ")
         );
-        if !notes.is_empty() {
-            use std::fmt::Write as _;
-            let _ = writeln!(row, "\nlearned notes: {}", notes.join("; "));
-        }
-        (row, Color::Yellow)
     }
-}
-
-/// The note trimmed to the width the table cell takes.
-fn clipped(text: &str, width: usize) -> String {
-    if text.chars().count() <= width {
-        return text.to_string();
+    let mut named: Vec<String> = unknown
+        .iter()
+        .take(NAMED_NEW)
+        .map(|entry| entry.name.clone())
+        .collect();
+    if unknown.len() > NAMED_NEW {
+        named.push("…".to_string());
     }
-    let cut: String = text.chars().take(width).collect();
-    format!("{cut}…")
+    (
+        total,
+        format!("{} new", unknown.len()),
+        named.join(", "),
+        Color::Yellow
+    )
 }

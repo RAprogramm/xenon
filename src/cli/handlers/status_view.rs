@@ -11,6 +11,7 @@ use crate::{
     server::status::output::StatusOutput
 };
 
+mod metrics;
 mod models;
 mod next_step;
 mod report;
