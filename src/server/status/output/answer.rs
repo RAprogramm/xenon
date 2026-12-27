@@ -20,7 +20,10 @@ use crate::{
             query_slot_state, search_status
         }
     },
-    weights::{PackageKind, freshness_for, loom_package_dir, loom_package_kind}
+    weights::{
+        PackageKind, RefusedField, freshness_for, loom_package_dir, loom_package_kind,
+        package_refusals
+    }
 };
 
 /// Status output structure.
@@ -48,6 +51,10 @@ pub struct StatusOutput {
     /// from the package's own manifest; `None` when the checkpoint names
     /// no package.
     pub loom_kind:              Option<PackageKind>,
+    /// The request fields the Loom program package refuses, derived from
+    /// the package's own artifacts; `None` for no package, a package of
+    /// another kind, or token mode.
+    pub loom_refusals:          Option<Vec<RefusedField>>,
     pub npu_sidecars:           Vec<String>,
     /// Every id the engine serves on the NPU, as `/health` names them.
     pub npu_served:             Vec<String>,
@@ -160,6 +167,21 @@ fn configured_package_kind(config: &Config) -> Option<PackageKind> {
     loom_package_dir(config).and_then(|dir| loom_package_kind(&dir))
 }
 
+/// The request fields the configured package refuses, when it names a text
+/// program outside token mode.
+///
+/// The refusals live on the chat routes: a package of another kind does not
+/// answer them, and `HALOGEN_LOOM_MODE=token` keeps halogen's own path,
+/// where the fields are halogen's to serve.
+#[must_use]
+fn configured_package_refusals(config: &Config) -> Option<Vec<RefusedField>> {
+    if config.halogen_loom_mode.as_deref() == Some("token") {
+        return None;
+    }
+    let dir = loom_package_dir(config)?;
+    (loom_package_kind(&dir) == Some(PackageKind::Text)).then(|| package_refusals(&dir, config))
+}
+
 /// Get server status.
 ///
 /// # Errors
@@ -179,10 +201,12 @@ pub async fn server_status(config: &Config) -> AppResult<StatusOutput> {
     .flatten();
     let search = search_status(search_port_for(port)?).await;
     let loom_kind = configured_package_kind(config);
+    let loom_refusals = configured_package_refusals(config);
     let Some(key) = running_model_key_async().await? else {
         let mut output = stopped_report(config, port, installed_version);
         output.search_status = search;
         output.loom_kind = loom_kind;
+        output.loom_refusals = loom_refusals;
         return Ok(output);
     };
     let container = key.container_name();
@@ -191,6 +215,7 @@ pub async fn server_status(config: &Config) -> AppResult<StatusOutput> {
         let mut output = stopped_report(config, port, installed_version);
         output.search_status = search;
         output.loom_kind = loom_kind;
+        output.loom_refusals = loom_refusals;
         return Ok(output);
     }
     let alone = tokio::task::spawn_blocking(move || server_without_checkpoint(container))
@@ -212,6 +237,7 @@ pub async fn server_status(config: &Config) -> AppResult<StatusOutput> {
         output.update_hint = image_update_hint(config);
         output.search_status = search;
         output.loom_kind = loom_kind;
+        output.loom_refusals = loom_refusals;
         record(&output);
         return Ok(output);
     }
@@ -219,6 +245,7 @@ pub async fn server_status(config: &Config) -> AppResult<StatusOutput> {
     output.update_hint = image_update_hint(config);
     output.search_status = search;
     output.loom_kind = loom_kind;
+    output.loom_refusals = loom_refusals;
     record(&output);
     Ok(output)
 }

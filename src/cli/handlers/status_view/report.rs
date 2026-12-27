@@ -70,6 +70,9 @@ impl StatusOutput {
         if let Some(text) = self.program_line() {
             field("Program", &text);
         }
+        if let Some(text) = self.refusals_line() {
+            field("Refusals", &text);
+        }
         field("Update", &self.update_line(colors));
     }
 
@@ -78,6 +81,17 @@ impl StatusOutput {
     fn program_line(&self) -> Option<String> {
         self.loom_kind
             .map(|kind| format!("Loom {} program", kind.as_str()))
+    }
+
+    /// The request fields the configured package refuses, by name.
+    fn refusals_line(&self) -> Option<String> {
+        self.loom_refusals.as_ref().map(|fields| {
+            fields
+                .iter()
+                .map(crate::weights::RefusedField::as_str)
+                .collect::<Vec<_>>()
+                .join(" · ")
+        })
     }
 
     /// The state of the server itself, with its status symbol.
@@ -270,5 +284,20 @@ mod tests {
     fn a_checkpoint_without_a_package_names_no_program() {
         let output = StatusOutput::idle(8731);
         assert_eq!(output.program_line(), None);
+        assert_eq!(output.refusals_line(), None);
+    }
+
+    #[test]
+    fn the_refusals_line_names_the_refused_fields_in_order() {
+        let mut output = StatusOutput::idle(8731);
+        output.loom_refusals = Some(vec![
+            crate::weights::RefusedField::Tools,
+            crate::weights::RefusedField::ReasoningNone,
+            crate::weights::RefusedField::Logprobs,
+        ]);
+        assert_eq!(
+            output.refusals_line().as_deref(),
+            Some("tools · reasoning none · logprobs, top_logprobs")
+        );
     }
 }

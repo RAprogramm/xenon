@@ -105,6 +105,11 @@ pub struct ServerReport {
     /// from the package's own manifest; `null` when the checkpoint names
     /// no package or the manifest names no kind.
     pub(crate) loom_kind:              Option<&'static str>,
+    /// The request fields the Loom program package refuses — each a field
+    /// the server answers with a 400 that names it — read from the
+    /// package's own artifacts; `null` when the checkpoint names no text
+    /// package or token mode keeps halogen's own path.
+    pub(crate) loom_refusals:          Option<Vec<&'static str>>,
     /// The port the server answers on.
     pub(crate) port:                   u16,
     /// The last model the server served.

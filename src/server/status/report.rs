@@ -71,6 +71,12 @@ impl StatusOutput {
                 .clone()
                 .filter(|_| self.version_names_the_engine()),
             loom_kind:              self.loom_kind.map(|kind| kind.as_str()),
+            loom_refusals:          self.loom_refusals.as_ref().map(|fields| {
+                fields
+                    .iter()
+                    .map(crate::weights::RefusedField::as_str)
+                    .collect()
+            }),
             port:                   self.port,
             last_used_model:        self.last_used.map(|key| key.to_string()),
             context_tokens:         self.context,
@@ -208,6 +214,21 @@ mod tests {
     fn a_report_without_a_package_names_no_kind() {
         let status = StatusOutput::idle(8731);
         assert_eq!(status.to_server_report().loom_kind, None);
+        assert!(status.to_server_report().loom_refusals.is_none());
+    }
+
+    #[test]
+    fn a_report_carries_the_refusals_of_the_package_the_checkpoint_names() {
+        let mut status = StatusOutput::idle(8731);
+        status.loom_refusals = Some(vec![
+            crate::weights::RefusedField::Tools,
+            crate::weights::RefusedField::Logprobs,
+        ]);
+        let report = status.to_server_report();
+        assert_eq!(
+            report.loom_refusals,
+            Some(vec!["tools", "logprobs, top_logprobs"])
+        );
     }
 }
 
