@@ -7,7 +7,7 @@
 
 use self::{
     access_log::{access_log_error, access_log_status_code, is_access_log},
-    noise::{is_noise, strip_podman_prefix}
+    noise::{is_noise, podman_time, strip_podman_prefix}
 };
 use crate::cli::output::{MARKER_ERR, MARKER_OK, MARKER_WARN};
 
@@ -130,6 +130,7 @@ fn format_entry(line: &str, trim: bool) -> Option<Entry> {
     if trimmed.is_empty() {
         return None;
     }
+    let stamp = podman_time(trimmed);
     let content = strip_podman_prefix(trimmed);
     if is_noise(content) {
         return None;
@@ -151,6 +152,11 @@ fn format_entry(line: &str, trim: bool) -> Option<Entry> {
     } else {
         content.to_string()
     };
+    let text = if stamp.is_empty() {
+        text
+    } else {
+        format!("{stamp} {text}")
+    };
     Some(Entry {
         level,
         text
@@ -167,7 +173,10 @@ fn level_of(content: &str) -> Level {
     if c.contains("ERROR") || c.contains("Traceback") {
         return Level::Error;
     }
-    if c.contains("WARNING") {
+    if c.contains("WARNING") || c.to_lowercase().contains("warn") {
+        return Level::Warning;
+    }
+    if c.contains("no room") || c.contains("forgot") {
         return Level::Warning;
     }
     if c.contains("startup complete")
@@ -217,7 +226,7 @@ fn trim_long(text: &str) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::{entries, entries_whole, trim_long};
+    use super::{Level, entries, entries_whole, trim_long};
 
     /// The kept entry texts of the raw log, one per line — what the pretty
     /// view shows, minus the colours.
@@ -274,7 +283,10 @@ mod tests {
         );
         let whole = entries_whole(&raw);
         assert_eq!(whole.len(), 1);
-        assert_eq!(whole[0].text, format!("serve_api: {}", "b".repeat(200)));
+        assert_eq!(
+            whole[0].text,
+            format!("12:53:51 serve_api: {}", "b".repeat(200))
+        );
         assert!(!whole[0].text.ends_with('…'));
     }
 
@@ -285,6 +297,20 @@ mod tests {
             "a".repeat(118)
         );
         let out = pretty(&raw);
-        assert_eq!(out, format!("serve_api: {}…", "a".repeat(118)));
+        assert_eq!(out, format!("12:53:51 serve_api: {}…", "a".repeat(118)));
+    }
+
+    #[test]
+    fn the_clock_of_the_line_heads_its_text() {
+        let raw = "2026-12-16T12:53:46.000000000+07:00 stderr F kv pool: no room for 1 position\n";
+        let entries = entries(raw);
+        assert_eq!(entries[0].text, "12:53:46 kv pool: no room for 1 position");
+        assert_eq!(entries[0].level, Level::Warning);
+    }
+
+    #[test]
+    fn a_line_without_a_clock_keeps_no_stamp() {
+        let entries = entries("serve_api: listening on 8731");
+        assert_eq!(entries[0].text, "serve_api: listening on 8731");
     }
 }

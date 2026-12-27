@@ -5,6 +5,23 @@
 //! The raw log's noise: the podman envelope wrapped around every line, and
 //! the chatter the runtime fills the log with that is never worth showing.
 
+/// The clock of a podman log line: the `HH:MM:SS` of its envelope time,
+/// empty when the line carries no podman prefix.
+///
+/// # Arguments
+///
+/// * `line` — one raw log line, as written by the container runtime.
+#[must_use]
+pub fn podman_time(line: &str) -> &str {
+    let mut fields = line.splitn(4, ' ');
+    let (Some(time), Some(_), Some("F"), Some(_)) =
+        (fields.next(), fields.next(), fields.next(), fields.next())
+    else {
+        return "";
+    };
+    time.get(11..19).unwrap_or(time)
+}
+
 /// Strip the `<time> <stream> F ` prefix from a podman log line.
 ///
 /// When the line has no podman prefix, it is returned as-is.
