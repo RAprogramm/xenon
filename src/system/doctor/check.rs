@@ -11,7 +11,7 @@ use std::{fs::read_to_string, path::PathBuf, ptr::from_mut};
 use super::{
     context::check_context,
     host::{check_host_floor, parse_release},
-    loom::{check_loom_refusals, check_loom_slots},
+    loom::{check_loom_cache, check_loom_refusals, check_loom_slots},
     report::{Level, strix_node},
     weights::check_weights
 };
@@ -46,6 +46,7 @@ pub fn run(config: Option<&Config>) -> Vec<Check> {
         check_context(config),
         check_loom_slots(config),
         check_loom_refusals(config),
+        check_loom_cache(config),
         check_weights(config),
         check_records(config),
         check_alias(),

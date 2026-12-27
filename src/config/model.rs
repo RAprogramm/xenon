@@ -210,8 +210,22 @@ pub struct Config {
     pub halogen_fork_gib:     Option<u64>,
     pub halogen_fork_map:     Option<String>,
 
+    /// The cache folder on disk — where the server writes the cache it saves,
+    /// so a conversation picks up where it was after a restart.
+    ///
+    /// `HALOGEN_CACHE_DIR` names a mounted folder; the folder mounts writable
+    /// at `/cache`. Unset, the cache lives in memory only. A Loom program
+    /// saves its prefix cache into the same folder.
     pub halogen_cache_dir:       Option<String>,
+    /// `HALOGEN_CACHE_DISK_GIB` — the size bound of the folder
+    /// `HALOGEN_CACHE_DIR` names, in GiB: 64 by default, `0` unbounded. The
+    /// server removes saves to stay under it. It bounds that folder, nothing
+    /// else on the machine.
     pub halogen_cache_disk_gib:  Option<u64>,
+    /// `HALOGEN_CACHE_PRUNE_OLD` — whether the server removes the folders of
+    /// the older versions and settings at startup: off by default, so an
+    /// update leaves the previous folder behind and a rollback finds its
+    /// cache warm. Set it only when no other server shares the folder.
     pub halogen_cache_prune_old: Option<bool>,
 
     pub halogen_record_dir:  Option<String>,

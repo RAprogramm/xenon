@@ -123,11 +123,64 @@ pub fn check_loom_refusals(config: Option<&Config>) -> Check {
     Check::warn("Loom refusals", detail)
 }
 
+/// Check the cache folder a Loom program saves into.
+///
+/// `HALOGEN_CACHE_DIR` names a mounted folder the program's saves land in,
+/// so a conversation picks up where it was after a restart. The check warns
+/// on the folder the settings name: the saves run large, and restoring one
+/// briefly holds up other requests. `HALOGEN_CACHE_DISK_GIB` bounds the
+/// folder and `HALOGEN_CACHE_PRUNE_OLD` removes the folders of the older
+/// versions and presets at startup.
+///
+/// The size figure is the example the docs carry for Qwen3 4B, named as
+/// such: a program's own save size is its author's, and no constant here
+/// claims one.
+#[must_use]
+pub fn check_loom_cache(config: Option<&Config>) -> Check {
+    let Some(config) = config else {
+        return Check::ok(
+            "Loom cache",
+            "no settings loaded — the cache folder is not checked"
+        );
+    };
+    if loom_package_dir(config).is_none() {
+        return Check::ok(
+            "Loom cache",
+            "no Loom package is configured — the cache folder is not checked"
+        );
+    }
+    let Some(dir) = config
+        .halogen_cache_dir
+        .as_deref()
+        .map(str::trim)
+        .filter(|dir| !dir.is_empty())
+    else {
+        return Check::ok(
+            "Loom cache",
+            "off — the program's cache lives in memory only"
+        );
+    };
+    let bound = match config.halogen_cache_disk_gib {
+        Some(0) => "no bound".to_string(),
+        Some(gib) => format!("{gib} GiB"),
+        None => "the default 64 GiB".to_string()
+    };
+    let mut detail = format!(
+        "the program's saves land in {dir}, and the folder is bounded at {bound}. They run large — the docs read about 170 KB a token on Qwen3 4B — and restoring one briefly holds up other requests"
+    );
+    if config.halogen_cache_prune_old == Some(true) {
+        detail.push_str(
+            ". HALOGEN_CACHE_PRUNE_OLD removes the folders of the older versions and presets at startup — set it only when no other server shares the folder"
+        );
+    }
+    Check::warn("Loom cache", detail)
+}
+
 #[cfg(test)]
 mod tests {
     use std::{fs::write, path::Path};
 
-    use super::{check_loom_refusals, check_loom_slots};
+    use super::{check_loom_cache, check_loom_refusals, check_loom_slots};
     use crate::{config::Config, system::doctor::Level};
 
     /// A package folder whose single service carries the kind given.
@@ -328,5 +381,112 @@ mod tests {
     #[test]
     fn no_settings_does_not_warn_on_refusals() {
         assert_eq!(check_loom_refusals(None).level, Level::Ok);
+    }
+
+    /// A configuration serving the package folder with the cache folder
+    /// given.
+    fn config_with_cache(package: &Path, dir: Option<&str>) -> Config {
+        Config {
+            halogen_cache_dir: dir.map(str::to_string),
+            ..config_with(package, None, None)
+        }
+    }
+
+    #[test]
+    fn a_cache_folder_on_a_package_warns_on_the_saves() {
+        let dir = package_of_kind("text");
+        let config = config_with_cache(dir.path(), Some("/home/ra/models/cache"));
+        let check = check_loom_cache(Some(&config));
+        assert_eq!(check.level, Level::Warn);
+        assert!(
+            check.detail.contains("/home/ra/models/cache"),
+            "{}",
+            check.detail
+        );
+        assert!(
+            check.detail.contains("64 GiB"),
+            "the default bound is named: {}",
+            check.detail
+        );
+        assert!(check.detail.contains("170 KB a token"), "{}", check.detail);
+        assert!(
+            check.detail.contains("Qwen3 4B"),
+            "the figure is named as the docs' example: {}",
+            check.detail
+        );
+        assert!(
+            check.detail.contains("holds up other requests"),
+            "{}",
+            check.detail
+        );
+    }
+
+    #[test]
+    fn a_shaped_bound_and_an_unbounded_one_are_each_named() {
+        let dir = package_of_kind("text");
+        let mut config = config_with_cache(dir.path(), Some("/cache"));
+        config.halogen_cache_disk_gib = Some(128);
+        assert!(check_loom_cache(Some(&config)).detail.contains("128 GiB"));
+        config.halogen_cache_disk_gib = Some(0);
+        assert!(check_loom_cache(Some(&config)).detail.contains("no bound"));
+    }
+
+    #[test]
+    fn prune_on_names_what_it_removes_and_the_folder_it_shares() {
+        let dir = package_of_kind("text");
+        let mut config = config_with_cache(dir.path(), Some("/cache"));
+        config.halogen_cache_prune_old = Some(true);
+        let check = check_loom_cache(Some(&config));
+        assert!(
+            check.detail.contains("HALOGEN_CACHE_PRUNE_OLD"),
+            "{}",
+            check.detail
+        );
+        assert!(
+            check.detail.contains("no other server shares the folder"),
+            "{}",
+            check.detail
+        );
+        config.halogen_cache_prune_old = Some(false);
+        assert!(
+            !check_loom_cache(Some(&config))
+                .detail
+                .contains("HALOGEN_CACHE_PRUNE_OLD"),
+            "a prune that stays off earns no warning"
+        );
+    }
+
+    #[test]
+    fn a_package_of_another_kind_still_warns_on_the_folder() {
+        let dir = package_of_kind("speech");
+        let config = config_with_cache(dir.path(), Some("/cache"));
+        assert_eq!(
+            check_loom_cache(Some(&config)).level,
+            Level::Warn,
+            "the folder holds the saves of whichever program runs"
+        );
+    }
+
+    #[test]
+    fn a_package_without_a_cache_folder_does_not_warn() {
+        let dir = package_of_kind("text");
+        let check = check_loom_cache(Some(&config_with_cache(dir.path(), None)));
+        assert_eq!(check.level, Level::Ok);
+        assert!(check.detail.contains("memory only"), "{}", check.detail);
+        let blank = Config {
+            halogen_cache_dir: Some(String::new()),
+            ..config_with_cache(dir.path(), None)
+        };
+        assert_eq!(check_loom_cache(Some(&blank)).level, Level::Ok);
+    }
+
+    #[test]
+    fn no_package_does_not_warn_on_the_cache_folder() {
+        let config = Config {
+            halogen_cache_dir: Some("/cache".to_string()),
+            ..Config::default()
+        };
+        assert_eq!(check_loom_cache(Some(&config)).level, Level::Ok);
+        assert_eq!(check_loom_cache(None).level, Level::Ok);
     }
 }

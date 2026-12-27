@@ -63,41 +63,45 @@ impl StatusOutput {
     /// The server section of the report.
     fn to_server_report(&self) -> ServerReport {
         ServerReport {
-            running:                self.is_running(),
-            container_status:       (!self.container_status.is_empty())
+            running:                 self.is_running(),
+            container_status:        (!self.container_status.is_empty())
                 .then(|| self.container_status.clone()),
-            version:                self
+            version:                 self
                 .version
                 .clone()
                 .filter(|_| self.version_names_the_engine()),
-            loom_kind:              self.loom_kind.map(|kind| kind.as_str()),
-            loom_refusals:          self.loom_refusals.as_ref().map(|fields| {
+            loom_kind:               self.loom_kind.map(|kind| kind.as_str()),
+            loom_refusals:           self.loom_refusals.as_ref().map(|fields| {
                 fields
                     .iter()
                     .map(crate::weights::RefusedField::as_str)
                     .collect()
             }),
-            port:                   self.port,
-            last_used_model:        self.last_used.map(|key| key.to_string()),
-            context_tokens:         self.context,
-            vision:                 self.vision,
-            slots:                  self.slots,
-            in_flight:              self.in_flight,
-            queued:                 self.queued,
-            decode_tok_s:           self.metrics.decode_tok_s,
-            prompt_tok_s:           self.metrics.prompt_tok_s,
-            prompt_tokens_total:    self.metrics.prompt_tokens_total,
-            generated_tokens_total: self.metrics.generated_tokens_total,
-            requests_total:         self.metrics.requests_total,
-            busy_for_seconds:       self.metrics.busy_for_s,
-            drafter:                self.drafter.clone(),
-            draft_tokens_total:     self.metrics.draft_tokens_total,
-            draft_accepted_total:   self.metrics.draft_accepted_total,
-            compact_total:          self.metrics.compact_total,
-            kv_cache_type:          self.kv_cache_type.clone(),
-            kv_pool_positions:      self.kv_pool_positions,
-            kv_used_positions:      self.metrics.kv_used_positions,
-            update:                 UpdateReport {
+            port:                    self.port,
+            last_used_model:         self.last_used.map(|key| key.to_string()),
+            context_tokens:          self.context,
+            vision:                  self.vision,
+            slots:                   self.slots,
+            in_flight:               self.in_flight,
+            queued:                  self.queued,
+            decode_tok_s:            self.metrics.decode_tok_s,
+            prompt_tok_s:            self.metrics.prompt_tok_s,
+            prompt_tokens_total:     self.metrics.prompt_tokens_total,
+            generated_tokens_total:  self.metrics.generated_tokens_total,
+            requests_total:          self.metrics.requests_total,
+            busy_for_seconds:        self.metrics.busy_for_s,
+            drafter:                 self.drafter.clone(),
+            draft_tokens_total:      self.metrics.draft_tokens_total,
+            draft_accepted_total:    self.metrics.draft_accepted_total,
+            compact_total:           self.metrics.compact_total,
+            kv_cache_type:           self.kv_cache_type.clone(),
+            kv_pool_positions:       self.kv_pool_positions,
+            kv_used_positions:       self.metrics.kv_used_positions,
+            cache_disk_enabled:      self.metrics.cache_disk_enabled,
+            cache_disk_bytes:        self.metrics.cache_disk_bytes,
+            cache_disk_budget_bytes: self.metrics.cache_disk_budget_bytes,
+            cache_disk_hits_total:   self.metrics.cache_disk_hits_total,
+            update:                  UpdateReport {
                 up_to_date:          !matches!(self.update_hint, Some(EngineUpdate::Available(_))),
                 hint:                self
                     .update_hint
@@ -106,7 +110,7 @@ impl StatusOutput {
                     .map(str::to_string),
                 checked_minutes_ago: update_checked_minutes()
             },
-            search:                 match self.search_status {
+            search:                  match self.search_status {
                 SearchStatus::Running => "running",
                 SearchStatus::Unreachable => "unreachable",
                 SearchStatus::Stopped => "stopped",
@@ -182,6 +186,29 @@ mod tests {
         );
         assert_eq!(report.kv_cache_type.as_deref(), Some("loom"));
         assert_eq!(report.kv_pool_positions, Some(262_144));
+    }
+
+    #[test]
+    fn a_report_carries_the_disk_cache_tier_the_metrics_answer() {
+        let mut status = StatusOutput::idle(8731);
+        status.metrics.cache_disk_enabled = Some(true);
+        status.metrics.cache_disk_bytes = Some(1024);
+        status.metrics.cache_disk_budget_bytes = Some(0);
+        status.metrics.cache_disk_hits_total = Some(3);
+        let report = status.to_server_report();
+        assert_eq!(report.cache_disk_enabled, Some(true));
+        assert_eq!(report.cache_disk_bytes, Some(1024));
+        assert_eq!(report.cache_disk_budget_bytes, Some(0));
+        assert_eq!(report.cache_disk_hits_total, Some(3));
+    }
+
+    #[test]
+    fn a_report_without_the_disk_counters_names_no_tier() {
+        let report = StatusOutput::idle(8731).to_server_report();
+        assert_eq!(report.cache_disk_enabled, None);
+        assert_eq!(report.cache_disk_bytes, None);
+        assert_eq!(report.cache_disk_budget_bytes, None);
+        assert_eq!(report.cache_disk_hits_total, None);
     }
 
     #[test]

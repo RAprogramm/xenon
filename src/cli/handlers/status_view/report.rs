@@ -56,6 +56,9 @@ impl StatusOutput {
             if let Some(text) = self.kv_cache_line(colors) {
                 field("KV cache", &text);
             }
+            if let Some(text) = self.cache_disk_line() {
+                field("Cache disk", &text);
+            }
             if detailed {
                 if let Some(text) = self.decode_line(colors) {
                     field("Decode", &text);

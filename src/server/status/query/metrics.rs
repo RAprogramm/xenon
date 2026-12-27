@@ -13,18 +13,28 @@ use crate::{error::AppResult, http::get};
 
 #[derive(Debug, Clone, Default)]
 pub struct MetricsResponse {
-    pub decode_tok_s:           Option<f64>,
-    pub prompt_tok_s:           Option<f64>,
-    pub prompt_tokens_total:    Option<f64>,
-    pub generated_tokens_total: Option<f64>,
-    pub decode_seconds_total:   Option<f64>,
-    pub prompt_seconds_total:   Option<f64>,
-    pub requests_total:         Option<u64>,
-    pub busy_for_s:             Option<f64>,
-    pub draft_tokens_total:     Option<f64>,
-    pub draft_accepted_total:   Option<f64>,
-    pub compact_total:          Option<u64>,
-    pub kv_used_positions:      Option<u64>
+    pub decode_tok_s:            Option<f64>,
+    pub prompt_tok_s:            Option<f64>,
+    pub prompt_tokens_total:     Option<f64>,
+    pub generated_tokens_total:  Option<f64>,
+    pub decode_seconds_total:    Option<f64>,
+    pub prompt_seconds_total:    Option<f64>,
+    pub requests_total:          Option<u64>,
+    pub busy_for_s:              Option<f64>,
+    pub draft_tokens_total:      Option<f64>,
+    pub draft_accepted_total:    Option<f64>,
+    pub compact_total:           Option<u64>,
+    pub kv_used_positions:       Option<u64>,
+    /// Whether the server saves its cache into the folder on disk, as
+    /// `halogen:cache_disk_enabled` states it.
+    pub cache_disk_enabled:      Option<bool>,
+    /// The bytes the cache folder holds, `halogen:cache_disk_bytes`.
+    pub cache_disk_bytes:        Option<u64>,
+    /// The bytes the cache folder may hold, `halogen:cache_disk_budget_bytes`.
+    pub cache_disk_budget_bytes: Option<u64>,
+    /// The requests the folder served instead of a re-read,
+    /// `halogen:cache_disk_hits_total`.
+    pub cache_disk_hits_total:   Option<u64>
 }
 
 /// The KV pool counters that count compaction events: a move, a pack, a
@@ -75,6 +85,19 @@ fn parse_metrics_text(text: &str) -> MetricsResponse {
     let kv_used = metrics
         .get("llamacpp:kv_cache_tokens")
         .and_then(|s| s.parse().ok());
+    let cache_disk_enabled = metrics
+        .get("halogen:cache_disk_enabled")
+        .and_then(|s| s.parse::<u64>().ok())
+        .map(|value| value != 0);
+    let cache_disk_bytes = metrics
+        .get("halogen:cache_disk_bytes")
+        .and_then(|s| s.parse().ok());
+    let cache_disk_budget = metrics
+        .get("halogen:cache_disk_budget_bytes")
+        .and_then(|s| s.parse().ok());
+    let cache_disk_hits = metrics
+        .get("halogen:cache_disk_hits_total")
+        .and_then(|s| s.parse().ok());
     let requests = metrics
         .get("halogen:requests_total")
         .and_then(|s| s.parse().ok());
@@ -96,24 +119,28 @@ fn parse_metrics_text(text: &str) -> MetricsResponse {
         }
     }
     MetricsResponse {
-        decode_tok_s:           gt
+        decode_tok_s: gt
             .zip(gs)
             .filter(|&(_, seconds)| seconds > 0.0)
             .map(|(tokens, seconds)| tokens / seconds),
-        prompt_tok_s:           pt
+        prompt_tok_s: pt
             .zip(ps)
             .filter(|&(_, seconds)| seconds > 0.0)
             .map(|(tokens, seconds)| tokens / seconds),
-        decode_seconds_total:   gs,
-        prompt_seconds_total:   ps,
-        prompt_tokens_total:    pt,
+        decode_seconds_total: gs,
+        prompt_seconds_total: ps,
+        prompt_tokens_total: pt,
         generated_tokens_total: gt,
-        requests_total:         requests,
-        busy_for_s:             busy_for,
-        draft_tokens_total:     draft_total,
-        draft_accepted_total:   draft_accepted,
-        compact_total:          found.then_some(compact),
-        kv_used_positions:      kv_used
+        requests_total: requests,
+        busy_for_s: busy_for,
+        draft_tokens_total: draft_total,
+        draft_accepted_total: draft_accepted,
+        compact_total: found.then_some(compact),
+        kv_used_positions: kv_used,
+        cache_disk_enabled,
+        cache_disk_bytes,
+        cache_disk_budget_bytes: cache_disk_budget,
+        cache_disk_hits_total: cache_disk_hits
     }
 }
 
@@ -134,6 +161,32 @@ halogen:requests_total 7
         );
         assert_eq!(parsed.requests_total, Some(7));
         assert!(parsed.kv_used_positions.is_none());
+    }
+
+    #[test]
+    fn parse_metrics_text_reads_the_disk_cache_tier() {
+        let parsed = parse_metrics_text(
+            "halogen:cache_disk_enabled 1
+halogen:cache_disk_bytes 34359738368
+halogen:cache_disk_budget_bytes 68719476736
+halogen:cache_disk_hits_total 12
+"
+        );
+        assert_eq!(parsed.cache_disk_enabled, Some(true));
+        assert_eq!(parsed.cache_disk_bytes, Some(34_359_738_368));
+        assert_eq!(parsed.cache_disk_budget_bytes, Some(68_719_476_736));
+        assert_eq!(parsed.cache_disk_hits_total, Some(12));
+    }
+
+    #[test]
+    fn a_disk_tier_answer_without_the_counters_names_nothing() {
+        let parsed = parse_metrics_text("halogen:cache_disk_enabled 0\n");
+        assert_eq!(parsed.cache_disk_enabled, Some(false));
+        assert_eq!(parsed.cache_disk_bytes, None);
+        assert_eq!(parsed.cache_disk_budget_bytes, None);
+        assert_eq!(parsed.cache_disk_hits_total, None);
+        let parsed = parse_metrics_text("");
+        assert_eq!(parsed.cache_disk_enabled, None);
     }
 
     #[test]

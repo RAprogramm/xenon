@@ -94,66 +94,76 @@ pub struct RequirementReport {
 #[derive(Debug, Serialize)]
 pub struct ServerReport {
     /// Whether the server container runs.
-    pub(crate) running:                bool,
+    pub(crate) running:                 bool,
     /// The container status text, when it runs.
-    pub(crate) container_status:       Option<String>,
+    pub(crate) container_status:        Option<String>,
     /// The engine version, `null` when a Loom program runs on the package's
     /// own runtime, which the image version never names.
-    pub(crate) version:                Option<String>,
+    pub(crate) version:                 Option<String>,
     /// The kind of the Loom program package the checkpoint names — `text`,
     /// `speech`, `recognition`, `image`, `mesh`, or `embedding` — read
     /// from the package's own manifest; `null` when the checkpoint names
     /// no package or the manifest names no kind.
-    pub(crate) loom_kind:              Option<&'static str>,
+    pub(crate) loom_kind:               Option<&'static str>,
     /// The request fields the Loom program package refuses — each a field
     /// the server answers with a 400 that names it — read from the
     /// package's own artifacts; `null` when the checkpoint names no text
     /// package or token mode keeps halogen's own path.
-    pub(crate) loom_refusals:          Option<Vec<&'static str>>,
+    pub(crate) loom_refusals:           Option<Vec<&'static str>>,
     /// The port the server answers on.
-    pub(crate) port:                   u16,
+    pub(crate) port:                    u16,
     /// The last model the server served.
-    pub(crate) last_used_model:        Option<String>,
+    pub(crate) last_used_model:         Option<String>,
     /// The context the engine started with, in tokens.
-    pub(crate) context_tokens:         Option<u64>,
+    pub(crate) context_tokens:          Option<u64>,
     /// Whether vision is enabled.
-    pub(crate) vision:                 Option<bool>,
+    pub(crate) vision:                  Option<bool>,
     /// The chat slots the engine serves.
-    pub(crate) slots:                  Option<u32>,
+    pub(crate) slots:                   Option<u32>,
     /// The requests in flight.
-    pub(crate) in_flight:              Option<u32>,
+    pub(crate) in_flight:               Option<u32>,
     /// The requests queued.
-    pub(crate) queued:                 Option<u32>,
+    pub(crate) queued:                  Option<u32>,
     /// The decode speed, in tokens per second.
-    pub(crate) decode_tok_s:           Option<f64>,
+    pub(crate) decode_tok_s:            Option<f64>,
     /// The prefill speed, in tokens per second.
-    pub(crate) prompt_tok_s:           Option<f64>,
+    pub(crate) prompt_tok_s:            Option<f64>,
     /// The prompt tokens served since the start.
-    pub(crate) prompt_tokens_total:    Option<f64>,
+    pub(crate) prompt_tokens_total:     Option<f64>,
     /// The tokens generated since the start.
-    pub(crate) generated_tokens_total: Option<f64>,
+    pub(crate) generated_tokens_total:  Option<f64>,
     /// The requests the engine completed since its start.
-    pub(crate) requests_total:         Option<u64>,
+    pub(crate) requests_total:          Option<u64>,
     /// How long the oldest request in flight has been running, in seconds.
-    pub(crate) busy_for_seconds:       Option<f64>,
+    pub(crate) busy_for_seconds:        Option<f64>,
     /// The speculative drafter the engine uses, such as `mtp`.
-    pub(crate) drafter:                Option<String>,
+    pub(crate) drafter:                 Option<String>,
     /// The draft tokens the drafter proposed since its start.
-    pub(crate) draft_tokens_total:     Option<f64>,
+    pub(crate) draft_tokens_total:      Option<f64>,
     /// The draft tokens the engine accepted since its start.
-    pub(crate) draft_accepted_total:   Option<f64>,
+    pub(crate) draft_accepted_total:    Option<f64>,
     /// The KV pool compaction events since the engine start.
-    pub(crate) compact_total:          Option<u64>,
+    pub(crate) compact_total:           Option<u64>,
     /// The KV cache dtype.
-    pub(crate) kv_cache_type:          Option<String>,
+    pub(crate) kv_cache_type:           Option<String>,
     /// The KV cache pool, in positions.
-    pub(crate) kv_pool_positions:      Option<u64>,
+    pub(crate) kv_pool_positions:       Option<u64>,
     /// The KV cache positions in use.
-    pub(crate) kv_used_positions:      Option<u64>,
+    pub(crate) kv_used_positions:       Option<u64>,
+    /// Whether the server saves its cache into the folder on disk — `true`
+    /// when `HALOGEN_CACHE_DIR` names one and the server reports the tier on;
+    /// `null` when the metrics answer no such counter.
+    pub(crate) cache_disk_enabled:      Option<bool>,
+    /// The bytes the cache folder holds.
+    pub(crate) cache_disk_bytes:        Option<u64>,
+    /// The bytes the cache folder may hold, `0` when it is unbounded.
+    pub(crate) cache_disk_budget_bytes: Option<u64>,
+    /// The requests the folder served instead of a re-read.
+    pub(crate) cache_disk_hits_total:   Option<u64>,
     /// The engine image against the upstream registry.
-    pub(crate) update:                 UpdateReport,
+    pub(crate) update:                  UpdateReport,
     /// The web search service: `running`, `stopped`, or `not_setup`.
-    pub(crate) search:                 &'static str
+    pub(crate) search:                  &'static str
 }
 
 /// The update section of the report.

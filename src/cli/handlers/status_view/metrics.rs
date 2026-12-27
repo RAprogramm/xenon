@@ -8,7 +8,8 @@
 
 use crate::{
     cli::output::{ColorScheme, MARKER_OK, MARKER_WARN, field, fmt_count, fmt_num},
-    server::{metrics::trend, status::output::StatusOutput}
+    server::{metrics::trend, status::output::StatusOutput},
+    size::gib_of
 };
 
 impl StatusOutput {
@@ -103,6 +104,35 @@ impl StatusOutput {
         })
     }
 
+    /// The cache folder on disk: what it holds against its bound, and how
+    /// often a request picked up from it.
+    ///
+    /// The line comes only when the server reports the disk tier on. The
+    /// figures are the server's own counters, so a folder it does not write
+    /// and a build that answers no such counter name nothing here.
+    pub(super) fn cache_disk_line(&self) -> Option<String> {
+        if self.metrics.cache_disk_enabled != Some(true) {
+            return None;
+        }
+        let mut parts: Vec<String> = Vec::new();
+        if let Some(bytes) = self.metrics.cache_disk_bytes {
+            let bound = match self.metrics.cache_disk_budget_bytes {
+                Some(0) => " · unbounded".to_string(),
+                Some(budget) => format!(" of {}", gib_of(budget)),
+                None => String::new()
+            };
+            parts.push(format!("{}{bound}", gib_of(bytes)));
+        }
+        if let Some(hits) = self.metrics.cache_disk_hits_total {
+            parts.push(format!("{hits} restored from disk"));
+        }
+        Some(if parts.is_empty() {
+            "on".to_string()
+        } else {
+            parts.join(" · ")
+        })
+    }
+
     /// The counters the short report leaves out.
     pub(super) fn push_detailed_fields(&self) {
         if let Some(total) = self.metrics.prompt_tokens_total {
@@ -168,6 +198,46 @@ mod tests {
             "{line}"
         );
         assert!(!line.contains("program pool"), "{line}");
+    }
+
+    #[test]
+    fn a_disk_tier_line_names_what_the_folder_holds_and_its_bound() {
+        let mut output = StatusOutput::idle(8731);
+        output.metrics.cache_disk_enabled = Some(true);
+        output.metrics.cache_disk_bytes = Some(32 * 1024 * 1024 * 1024);
+        output.metrics.cache_disk_budget_bytes = Some(64 * 1024 * 1024 * 1024);
+        output.metrics.cache_disk_hits_total = Some(12);
+        let line = output.cache_disk_line().expect("the disk line");
+        assert_eq!(line, "32 GiB of 64 GiB · 12 restored from disk", "{line}");
+    }
+
+    #[test]
+    fn an_unbounded_folder_names_no_bound() {
+        let mut output = StatusOutput::idle(8731);
+        output.metrics.cache_disk_enabled = Some(true);
+        output.metrics.cache_disk_bytes = Some(1024 * 1024);
+        output.metrics.cache_disk_budget_bytes = Some(0);
+        assert_eq!(
+            output.cache_disk_line().as_deref(),
+            Some("1 MiB · unbounded")
+        );
+    }
+
+    #[test]
+    fn a_disk_tier_the_server_reports_off_names_no_line() {
+        let mut output = StatusOutput::idle(8731);
+        output.metrics.cache_disk_enabled = Some(false);
+        output.metrics.cache_disk_bytes = Some(1024);
+        assert_eq!(output.cache_disk_line(), None);
+        output.metrics.cache_disk_enabled = None;
+        assert_eq!(output.cache_disk_line(), None);
+    }
+
+    #[test]
+    fn a_tier_on_without_figures_still_names_it_on() {
+        let mut output = StatusOutput::idle(8731);
+        output.metrics.cache_disk_enabled = Some(true);
+        assert_eq!(output.cache_disk_line().as_deref(), Some("on"));
     }
 
     #[test]

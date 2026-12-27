@@ -291,6 +291,8 @@ mod tests {
             ("HALOGEN_TOOL_DEFER", "0", "0"),
             ("HALOGEN_THINK_PRESENCE_PENALTY", "0.5", "0.5"),
             ("HALOGEN_PROMPT_CACHE", "1", "1"),
+            ("HALOGEN_CACHE_DISK_GIB", "64", "64"),
+            ("HALOGEN_CACHE_PRUNE_OLD", "1", "1"),
             ("HALOGEN_PREFILL_CHUNK", "8192", "8192"),
             ("HALOGEN_PREFILL_KEEP_TRUNK", "on", "1"),
             ("HALOGEN_NGRAM_PREWARM", "1", "1"),

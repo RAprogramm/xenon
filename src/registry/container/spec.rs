@@ -298,6 +298,59 @@ mod loom_package_tests {
     }
 
     #[test]
+    fn the_cache_folder_mounts_writable_where_the_program_saves() {
+        let root = tempfile::TempDir::new().unwrap();
+        write(root.path().join("model.json"), b"{}").unwrap();
+        let cache = tempfile::TempDir::new().unwrap();
+        let config = Config {
+            halogen_cache_dir: Some(cache.path().display().to_string()),
+            halogen_cache_disk_gib: Some(64),
+            halogen_cache_prune_old: Some(true),
+            ..package_config(root.path())
+        };
+        let spec = ContainerSpec::for_main_model(&config, false, None, None).unwrap();
+        assert!(
+            spec.env
+                .iter()
+                .any(|(k, v)| k == "HALOGEN_CACHE_DIR" && v == "/cache")
+        );
+        let mount = spec
+            .volumes
+            .iter()
+            .find(|volume| volume.target == "/cache")
+            .expect("the cache folder mounts");
+        assert_eq!(mount.source, cache.path());
+        assert!(!mount.readonly, "the program saves into the folder");
+        assert!(
+            spec.env
+                .iter()
+                .any(|(k, v)| k == "HALOGEN_CACHE_DISK_GIB" && v == "64")
+        );
+        assert!(
+            spec.env
+                .iter()
+                .any(|(k, v)| k == "HALOGEN_CACHE_PRUNE_OLD" && v == "1")
+        );
+        let plain = ContainerSpec::for_main_model(&package_config(root.path()), false, None, None)
+            .unwrap();
+        assert!(
+            !plain.env.iter().any(|(k, _)| k == "HALOGEN_CACHE_DIR"),
+            "unset, the program's cache stays in memory"
+        );
+        assert!(
+            !plain.volumes.iter().any(|volume| volume.target == "/cache"),
+            "no folder is mounted for a cache the settings do not name"
+        );
+        assert!(
+            !plain
+                .env
+                .iter()
+                .any(|(k, _)| k == "HALOGEN_CACHE_DISK_GIB" || k == "HALOGEN_CACHE_PRUNE_OLD"),
+            "an unshaped bound never rides into the package"
+        );
+    }
+
+    #[test]
     fn a_blank_override_never_rides_into_the_package_env() {
         let root = tempfile::TempDir::new().unwrap();
         write(root.path().join("model.json"), b"{}").unwrap();
