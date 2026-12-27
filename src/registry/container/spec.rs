@@ -292,6 +292,32 @@ mod loom_package_tests {
             "without a shaped setting the package preset bounds the rows"
         );
     }
+
+    #[test]
+    fn a_blank_override_never_rides_into_the_package_env() {
+        let root = tempfile::TempDir::new().unwrap();
+        write(root.path().join("model.json"), b"{}").unwrap();
+        let blank = Config {
+            halogen_model_id: Some(String::new()),
+            ..package_config(root.path())
+        };
+        let spec = ContainerSpec::for_main_model(&blank, false, None, None).unwrap();
+        assert!(
+            !spec.env.iter().any(|(k, _)| k == "HALOGEN_MODEL_ID"),
+            "a blank override is no id the server could answer as"
+        );
+        let padded = Config {
+            halogen_model_id: Some("  loom-demo  ".to_string()),
+            ..package_config(root.path())
+        };
+        let spec = ContainerSpec::for_main_model(&padded, false, None, None).unwrap();
+        assert!(
+            spec.env
+                .iter()
+                .any(|(k, v)| k == "HALOGEN_MODEL_ID" && v == "loom-demo"),
+            "the override travels trimmed"
+        );
+    }
 }
 
 #[cfg(test)]

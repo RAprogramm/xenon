@@ -53,16 +53,26 @@ pub fn loom_package_id(package: &Path) -> Option<String> {
     (!id.is_empty()).then(|| id.to_string())
 }
 
-/// The name the package serves under: the configured id first, then the id
-/// the manifest names, then the folder's name.
+/// The `HALOGEN_MODEL_ID` override when it carries a usable id.
+///
+/// The override answers for the package's own `model.id`: the server
+/// answers as this id instead of the manifest's. A value that is missing,
+/// blank, or whitespace only is no override at all, so it answers `None`
+/// and the manifest id stands.
 #[must_use]
-pub fn loom_package_name(config: &Config, package: &Path) -> String {
-    if let Some(id) = config
+pub fn configured_model_id(config: &Config) -> Option<&str> {
+    config
         .halogen_model_id
         .as_deref()
         .map(str::trim)
         .filter(|id| !id.is_empty())
-    {
+}
+
+/// The name the package serves under: the configured id first, then the id
+/// the manifest names, then the folder's name.
+#[must_use]
+pub fn loom_package_name(config: &Config, package: &Path) -> String {
+    if let Some(id) = configured_model_id(config) {
         return id.to_string();
     }
     if let Some(id) = loom_package_id(package) {
@@ -78,20 +88,21 @@ pub fn loom_package_name(config: &Config, package: &Path) -> String {
 ///
 /// Halogen Flash stops its start when a package carries no usable id and
 /// `HALOGEN_MODEL_ID` names none either, so the refusal prints here,
-/// before the container runs, with the setting that answers it.
+/// before the container runs, with the command that answers it.
 ///
 /// # Errors
 ///
 /// Returns the refusal when the package names no id and the
 /// configuration names none either.
 pub fn refuse_package_without_id(config: &Config, package: &Path) -> AppResult<()> {
-    if loom_package_id(package).is_some() || config.halogen_model_id.is_some() {
+    if loom_package_id(package).is_some() || configured_model_id(config).is_some() {
         return Ok(());
     }
     Err(AppError::Generic {
         message: format!(
             "The Loom package {} names no model id, so Halogen Flash refuses to start. \
-             Set HALOGEN_MODEL_ID in config.env to the name the server should answer as.",
+             Run `xenon config set HALOGEN_MODEL_ID <name>` to set the name the \
+             server answers as.",
             package.display()
         )
     })
@@ -168,7 +179,7 @@ mod tests {
             .expect_err("no id and no setting");
         let message = error.to_string();
         assert!(message.contains("HALOGEN_MODEL_ID"), "{message}");
-        assert!(message.contains("config.env"), "{message}");
+        assert!(message.contains("xenon config set"), "{message}");
         assert!(
             message.contains(&dir.path().display().to_string()),
             "{message}"
@@ -183,6 +194,32 @@ mod tests {
             ..Config::default()
         };
         refuse_package_without_id(&config, dir.path()).expect("the setting answers");
+    }
+
+    #[test]
+    fn a_blank_override_answers_nothing() {
+        let dir = package_with("{}");
+        for value in ["", "   "] {
+            let config = Config {
+                halogen_model_id: Some(value.to_string()),
+                ..Config::default()
+            };
+            assert_eq!(configured_model_id(&config), None);
+            let error = refuse_package_without_id(&config, dir.path())
+                .expect_err("a blank override is not an answer");
+            assert!(error.to_string().contains("HALOGEN_MODEL_ID"));
+        }
+    }
+
+    #[test]
+    fn the_override_trims_to_the_id_it_names() {
+        let config = Config {
+            halogen_model_id: Some("  named  ".to_string()),
+            ..Config::default()
+        };
+        assert_eq!(configured_model_id(&config), Some("named"));
+        let dir = package_with("{}");
+        assert_eq!(loom_package_name(&config, dir.path()), "named");
     }
 
     #[test]

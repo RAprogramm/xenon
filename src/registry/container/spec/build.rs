@@ -31,7 +31,7 @@ use crate::{
         npu::{npu_device_for_container, npu_models},
         upstream::current
     },
-    weights::{PACKAGE_MOUNT, loom_package_dir}
+    weights::{PACKAGE_MOUNT, configured_model_id, loom_package_dir}
 };
 
 impl ContainerSpec {
@@ -231,8 +231,8 @@ impl ContainerSpec {
     ) -> AppResult<Self> {
         let publish = PublishArgs::from_config(config)?;
         let mut env = vec![("HALOGEN_CHECKPOINT".to_string(), PACKAGE_MOUNT.to_string())];
-        if let Some(id) = &config.halogen_model_id {
-            env.push(("HALOGEN_MODEL_ID".to_string(), id.clone()));
+        if let Some(id) = configured_model_id(config) {
+            env.push(("HALOGEN_MODEL_ID".to_string(), id.to_string()));
         }
         if let Some(ctx) = config.halogen_ctx {
             env.push(("HALOGEN_CTX".to_string(), ctx.to_string()));
