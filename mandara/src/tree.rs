@@ -105,12 +105,14 @@ impl Tree {
         node
     }
 
-    /// A vertical scroll area `height` tall: content shorter than `height`
-    /// sits at the top, content taller than it scrolls.
-    pub fn scroll(&mut self, height: f32, kids: &[u32]) -> u32 {
+    /// A vertical scroll area filling the space its column leaves: content
+    /// shorter than the area sits at the top, content taller than it
+    /// scrolls. The area carries no height of its own — the host opens a
+    /// panel at the size the manifest declares and the body fills whatever
+    /// the window leaves after the rows above and below it.
+    pub fn scroll(&mut self, kids: &[u32]) -> u32 {
         let node = self.add(Kind::Scroll, "");
-        let n = self.node(node);
-        n.style.height = height;
+        self.node(node).style.grow = true;
         self.children(node, kids);
         node
     }

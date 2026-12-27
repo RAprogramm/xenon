@@ -59,18 +59,6 @@ pub const LOG_ENTRY_PX: f32 = 21.0;
 pub const WIDGET_LOG_CHARS: usize = 44;
 /// How old the status may get before the footer says so.
 pub const STALE_MS: u64 = 60_000;
-/// The height of the panel in logical px, as declared in plugin.toml.
-pub const PANEL_HEIGHT_PX: f32 = 594.0;
-/// The panel chrome around the log lines, in px: header, tabs, footer,
-/// padding and the plugin line the host draws.
-pub const LOG_PANEL_CHROME_PX: f32 = 224.0;
-/// The height of the scrollable panel body, in px: the panel less its
-/// chrome. Content shorter than this sits at the top of the body; content
-/// taller than it (the NPU list opened, a long tail) scrolls instead of
-/// being cut, because the host fixes the panel size and clips its body.
-pub const PANEL_BODY_PX: f32 = PANEL_HEIGHT_PX - LOG_PANEL_CHROME_PX;
-/// The height one wrapped log line of the panel takes, in px.
-pub const LOG_PANEL_LINE_PX: f32 = 21.0;
 /// The most characters one log line of the panel may keep.
 pub const LOG_PANEL_CHARS: usize = 50;
 

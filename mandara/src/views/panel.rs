@@ -9,8 +9,8 @@
 use num_traits::ToPrimitive;
 
 use super::{
-    CAPTION_PX, ICON_PX, INDENT_PX, PANEL_BODY_PX, ROW_GAP, SECTION_GAP, TIGHT_GAP, TILE_ICON_PX,
-    VALUE_PX, footer, header, line, log::log_panel, no_data, offline, tab_choice, tile
+    CAPTION_PX, ICON_PX, INDENT_PX, ROW_GAP, SECTION_GAP, TIGHT_GAP, TILE_ICON_PX, VALUE_PX,
+    footer, header, line, log::log_panel, no_data, offline, tab_choice, tile
 };
 use crate::{
     files::Status,
@@ -47,9 +47,10 @@ pub fn panel(s: &State) -> ui::View {
         },
         Tab::Log => log_panel(&mut t, s)
     };
-    rows.push(t.scroll(PANEL_BODY_PX, &[body]));
+    rows.push(t.scroll(&[body]));
     rows.push(footer(&mut t, s));
     let root = t.column(SECTION_GAP, &rows);
+    t.node(root).style.grow = true;
     t.view(root, "")
 }
 
@@ -350,7 +351,7 @@ mod tests {
     }
 
     #[test]
-    fn the_panel_body_sits_in_a_scroll_at_the_body_budget() {
+    fn the_panel_body_sits_in_a_scroll_that_grows_with_the_window() {
         with_host_clock(|| {
             let status = status_with_npu("dflash2,dflash3");
             let s = State {
@@ -364,7 +365,8 @@ mod tests {
                 .iter()
                 .find(|n| matches!(n.kind, K::Scroll))
                 .expect("the body sits in a scroll");
-            assert_eq!(scroll.style.height, PANEL_BODY_PX);
+            assert!(scroll.style.grow);
+            assert_eq!(scroll.style.height, 0.0);
             let body = &view.nodes[scroll.children[0] as usize];
             assert!(matches!(body.kind, K::Group));
         });

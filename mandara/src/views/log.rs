@@ -10,29 +10,26 @@ use num_traits::ToPrimitive;
 
 use super::{
     CAPTION_PX, LOG_CHROME_PX, LOG_ENTRY_PX, LOG_LINES_MAX, LOG_LINES_SIZED, LOG_PANEL_CHARS,
-    LOG_PANEL_CHROME_PX, LOG_PANEL_LINE_PX, PANEL_HEIGHT_PX, TIGHT_GAP, WIDGET_LOG_CHARS
+    TIGHT_GAP, WIDGET_LOG_CHARS
 };
 use crate::{mandara::plugin::types::Tone, state::State, tree::Tree};
 
-/// The panel's log tab: the newest entries that fit the panel's budget,
-/// each toned by its level and cut to one clean line, so the tail reads
-/// as a list and never wraps into noise. A run of identical lines folds
-/// into one entry carrying its count.
+/// The panel's log tab: the newest entries up to the cap, each toned by its
+/// level and cut to one clean line, so the tail reads as a list and never
+/// wraps into noise; the body scrolls whatever the window leaves past them.
+/// A run of identical lines folds into one entry carrying its count.
 pub fn log_panel(t: &mut Tree, s: &State) -> u32 {
-    let budget = PANEL_HEIGHT_PX - LOG_PANEL_CHROME_PX;
     let entries = fold_tail(&s.log);
-    let mut used = 0.0;
-    let mut rows: Vec<u32> = Vec::new();
-    for entry in entries.iter().rev() {
-        let height = LOG_PANEL_LINE_PX + TIGHT_GAP;
-        if !rows.is_empty() && used + height > budget {
-            break;
-        }
-        used += height;
-        let node = t.text(&folded_text(entry, LOG_PANEL_CHARS), CAPTION_PX);
-        t.tone(node, entry.tone);
-        rows.push(node);
-    }
+    let mut rows: Vec<u32> = entries
+        .iter()
+        .rev()
+        .take(LOG_LINES_MAX)
+        .map(|entry| {
+            let node = t.text(&folded_text(entry, LOG_PANEL_CHARS), CAPTION_PX);
+            t.tone(node, entry.tone);
+            node
+        })
+        .collect();
     if rows.is_empty() {
         let hint = t.text("No log yet", CAPTION_PX);
         t.tone(hint, Tone::Muted);
