@@ -27,13 +27,15 @@ max = 60
 step = 1
 unit = " s"
 
-# The panel's size in logical px. The host fixes this size and clips the
-# panel body, so the body sits in a scroll area sized to the panel less its
-# chrome: a tab that grows past the panel (the NPU sidecar list opened, a
-# long tail) scrolls instead of being cut.
+# The panel's size in logical px. The host fixes this size once when the
+# panel opens (mandara 0.66: crates/mandara-ui/src/plugins/external.rs, the
+# `[panel]` size cell; PLUGINS.md "A third-party panel opens at ..."), and
+# only Mandara's own plugins can re-set it, so the height is the content of
+# the state the panel opens in, and the body scrolls whatever grows past it
+# (the NPU sidecar list opened, a long log tail).
 [panel]
 width = 380
-height = 740
+height = 594
 
 # A desktop widget, drawn by `render` with a desktop context. The height
 # is 0: Mandara sizes the widget by its content, so it grows with the log.

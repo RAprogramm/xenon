@@ -60,7 +60,7 @@ pub const WIDGET_LOG_CHARS: usize = 44;
 /// How old the status may get before the footer says so.
 pub const STALE_MS: u64 = 60_000;
 /// The height of the panel in logical px, as declared in plugin.toml.
-pub const PANEL_HEIGHT_PX: f32 = 740.0;
+pub const PANEL_HEIGHT_PX: f32 = 594.0;
 /// The panel chrome around the log lines, in px: header, tabs, footer,
 /// padding and the plugin line the host draws.
 pub const LOG_PANEL_CHROME_PX: f32 = 224.0;
