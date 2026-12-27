@@ -208,14 +208,11 @@ mod tests {
                 ..Default::default()
             };
             let view = desktop(&down, &context);
-            let texts = view
-                .nodes
-                .iter()
-                .filter(|n| matches!(n.kind, Kind::Text))
-                .map(|n| n.text.as_str())
-                .collect::<Vec<_>>();
             assert!(
-                texts.contains(&"Server not running"),
+                view.nodes
+                    .iter()
+                    .filter(|n| matches!(n.kind, Kind::Text))
+                    .any(|n| n.text == "Server not running"),
                 "the offline block names the reason"
             );
             assert!(

@@ -286,7 +286,7 @@ pub fn model_group(t: &mut Tree, status: &Status) -> u32 {
     ];
     let others = rows
         .iter()
-        .filter(|row| !served.is_some_and(|own| own.id == row.id))
+        .filter(|row| served.is_none_or(|own| own.id != row.id))
         .collect::<Vec<_>>();
     let mut groups = vec![t.card(&served_rows)];
     if !others.is_empty() {
