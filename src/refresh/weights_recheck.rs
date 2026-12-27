@@ -14,13 +14,17 @@ use crate::{
     },
     weights::{
         downloader::{download_repo, download_weights},
-        freshness_for,
+        freshness_for, loom_package_dir,
         progress::reporter,
         report_download, selected_checkpoint, weights_check_auto, weights_fresh
     }
 };
 
 /// Re-check weights after refresh.
+///
+/// A Loom program package refuses the recheck: the server runs the program
+/// from the folder as-is and downloads, converts, and measures nothing for
+/// it, so there are no model files to check or download.
 ///
 /// # Arguments
 ///
@@ -33,6 +37,13 @@ use crate::{
 /// Returns an error when the operation fails.
 pub async fn recheck_weights(config: &Config, yes: bool) -> AppResult<()> {
     use crate::cli::output::{ask_yes_no, info, warn};
+    if let Some(package) = loom_package_dir(config) {
+        info(&format!(
+            "The configured model is the Loom package {}. Halogen Flash serves the package as-is — there are no model files to check or download for it.",
+            package.display()
+        ));
+        return Ok(());
+    }
     let models_dir = config.configured_models_dir()?;
     let vision = config.resolved_bool("HALOGEN_VISION_TOWER", "HALOGEN_VISION_TOWER", false);
     let checkpoint = selected_checkpoint(config);
@@ -139,4 +150,43 @@ async fn download_catalog_model(config: &Config, key: ModelKey) -> AppResult<()>
         .await?
     )?;
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use std::fs::write;
+
+    use super::recheck_weights;
+    use crate::config::Config;
+
+    /// A Loom program package folder holding the manifest.
+    fn package_dir() -> tempfile::TempDir {
+        let dir = tempfile::TempDir::new().expect("a folder of its own");
+        write(dir.path().join("model.json"), "{}").expect("the manifest");
+        dir
+    }
+
+    #[tokio::test]
+    async fn a_package_checkpoint_refuses_the_recheck() {
+        let dir = package_dir();
+        let config = Config {
+            halogen_checkpoint: Some(dir.path().display().to_string()),
+            ..Config::default()
+        };
+        recheck_weights(&config, true)
+            .await
+            .expect("the package serves as-is; nothing to recheck");
+    }
+
+    #[tokio::test]
+    async fn a_regular_checkpoint_runs_the_recheck_and_needs_the_models_dir() {
+        let config = Config {
+            halogen_checkpoint: Some("qwen38-flash-next-v2.hgn".to_string()),
+            ..Config::default()
+        };
+        let error = recheck_weights(&config, true)
+            .await
+            .expect_err("the recheck runs and needs the models directory");
+        assert!(error.to_string().contains("MODELS_DIR"), "{error}");
+    }
 }

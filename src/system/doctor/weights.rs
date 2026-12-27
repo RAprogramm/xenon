@@ -12,16 +12,28 @@ use crate::{
     weights::{
         Facts,
         author::{parse_file_list, parse_precision},
-        gibibytes_f64
+        gibibytes_f64, loom_package_dir
     }
 };
 
 /// Check the model files and precision against the author's own folder.
+///
+/// A Loom program package refuses the check: the server runs the program
+/// from the folder as-is, so the author's file list does not apply to it.
 #[must_use]
 pub fn check_weights(config: Option<&Config>) -> Check {
     let Some(config) = config else {
         return Check::ok("Weights", "no settings loaded — the files are not checked");
     };
+    if let Some(package) = loom_package_dir(config) {
+        return Check::ok(
+            "Weights",
+            format!(
+                "the configured model is the Loom package {} — Halogen Flash serves the package as-is; there are no model files to check",
+                package.display()
+            )
+        );
+    }
     let Ok(dir) = config.configured_models_dir() else {
         return Check::warn("Weights", "no models directory in the settings");
     };
@@ -103,4 +115,52 @@ pub fn check_weights(config: Option<&Config>) -> Check {
             detail.join("; ")
         )
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use std::fs::write;
+
+    use super::check_weights;
+    use crate::{config::Config, system::doctor::Level};
+
+    /// A Loom program package folder holding the manifest.
+    fn package_dir() -> tempfile::TempDir {
+        let dir = tempfile::TempDir::new().expect("a folder of its own");
+        write(dir.path().join("model.json"), "{}").expect("the manifest");
+        dir
+    }
+
+    #[test]
+    fn a_package_checkpoint_names_the_package_and_checks_no_files() {
+        let dir = package_dir();
+        let config = Config {
+            halogen_checkpoint: Some(dir.path().display().to_string()),
+            ..Config::default()
+        };
+        let check = check_weights(Some(&config));
+        assert_eq!(check.level, Level::Ok);
+        assert!(check.detail.contains("Loom package"), "{}", check.detail);
+        assert!(check.detail.contains("as-is"), "{}", check.detail);
+        assert!(
+            !check.detail.contains("xenon model install"),
+            "the repair advice does not apply to a package: {}",
+            check.detail
+        );
+    }
+
+    #[test]
+    fn a_regular_checkpoint_still_runs_the_file_check() {
+        let config = Config {
+            halogen_checkpoint: Some("qwen38-flash-next-v2.hgn".to_string()),
+            ..Config::default()
+        };
+        let check = check_weights(Some(&config));
+        assert_eq!(check.level, Level::Warn);
+        assert!(
+            check.detail.contains("no models directory"),
+            "{}",
+            check.detail
+        );
+    }
 }

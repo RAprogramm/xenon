@@ -16,12 +16,16 @@ use crate::{
     server::{server_running, stop_all_model_containers},
     weights::{
         CHECKPOINT_FILE_LEGACY, CHECKPOINT_FILE_V2, LEGACY_OVERLAY_FILE,
-        checker::weights_check_auto, downloader::download_weights, progress::reporter,
-        quant_download_gib, report_download
+        checker::weights_check_auto, downloader::download_weights, loom_package_dir,
+        progress::reporter, quant_download_gib, report_download
     }
 };
 
 /// Prompt for quant switch if applicable.
+///
+/// A Loom program package refuses the switch: the server runs the program
+/// from the folder as-is, so there is no model file to switch to, and the
+/// switch would rewrite the checkpoint the package lives at.
 /// # Errors
 ///
 /// Returns an error when the operation fails.
@@ -31,6 +35,13 @@ use crate::{
 /// The function does not panic.
 pub async fn prompt_quant_switch(config: &mut Config, image: &str) -> AppResult<()> {
     use crate::cli::output::{info, ok, warn};
+    if let Some(package) = loom_package_dir(config) {
+        info(&format!(
+            "The configured model is the Loom package {}. Halogen Flash serves the package as-is — there is no model file to switch.",
+            package.display()
+        ));
+        return Ok(());
+    }
     let local_v = image_version_local(image);
     let supports_v2 = local_v
         .as_ref()
@@ -112,4 +123,43 @@ fn switch_confirmed() -> AppResult<bool> {
         ),
         false
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use std::fs::write;
+
+    use super::prompt_quant_switch;
+    use crate::config::Config;
+
+    /// A Loom program package folder holding the manifest.
+    fn package_dir() -> tempfile::TempDir {
+        let dir = tempfile::TempDir::new().expect("a folder of its own");
+        write(dir.path().join("model.json"), "{}").expect("the manifest");
+        dir
+    }
+
+    #[tokio::test]
+    async fn a_package_checkpoint_refuses_the_switch() {
+        let dir = package_dir();
+        let mut config = Config {
+            halogen_checkpoint: Some(dir.path().display().to_string()),
+            ..Config::default()
+        };
+        prompt_quant_switch(&mut config, ":latest")
+            .await
+            .expect("the package serves as-is; there is no model file to switch");
+    }
+
+    #[tokio::test]
+    async fn a_regular_checkpoint_runs_past_the_package_guard() {
+        let mut config = Config {
+            halogen_checkpoint: Some("qwen38-flash-next-v2.hgn".to_string()),
+            ..Config::default()
+        };
+        let error = prompt_quant_switch(&mut config, ":latest")
+            .await
+            .expect_err("the switch runs on and needs the models directory");
+        assert!(error.to_string().contains("MODELS_DIR"), "{error}");
+    }
 }
