@@ -97,7 +97,8 @@ pub struct ServerReport {
     pub(crate) running:                bool,
     /// The container status text, when it runs.
     pub(crate) container_status:       Option<String>,
-    /// The engine version.
+    /// The engine version, `null` when a Loom program runs on the package's
+    /// own runtime, which the image version never names.
     pub(crate) version:                Option<String>,
     /// The port the server answers on.
     pub(crate) port:                   u16,

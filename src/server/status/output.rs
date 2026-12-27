@@ -229,6 +229,39 @@ mod tests {
         let memory = ServiceMemory::default();
         assert_eq!(main_row_memory(&memory), RowMemory::Unknown);
     }
+
+    #[test]
+    fn a_loom_cache_names_the_program() {
+        let mut output = StatusOutput::idle(8731);
+        assert!(!output.serving_loom());
+        output.kv_cache_type = Some("loom".to_string());
+        assert!(output.serving_loom());
+        output.kv_cache_type = Some("bf16".to_string());
+        assert!(!output.serving_loom());
+    }
+
+    #[test]
+    fn the_version_names_the_engine_until_the_health_says_otherwise() {
+        let mut output = StatusOutput::idle(8731);
+        output.version = Some("0.25.0".to_string());
+        assert!(
+            output.version_names_the_engine(),
+            "a health that answers no version block leaves the claim as it was"
+        );
+        output.version_match = Some(true);
+        assert!(output.version_names_the_engine());
+        output.version_match = Some(false);
+        assert!(
+            !output.version_names_the_engine(),
+            "a false match claims no match"
+        );
+        output.version_match = Some(true);
+        output.kv_cache_type = Some("loom".to_string());
+        assert!(
+            !output.version_names_the_engine(),
+            "a Loom program runs on the package's own runtime"
+        );
+    }
 }
 
 impl StatusOutput {
@@ -239,6 +272,26 @@ impl StatusOutput {
     #[must_use]
     pub fn is_running(&self) -> bool {
         !self.container_status.is_empty() && !self.container_status.starts_with("not running")
+    }
+
+    /// Whether the server runs a Loom program: `/health` names its cache
+    /// `loom`, and the pool it reports is the program's own, not a halogen
+    /// checkpoint's.
+    #[must_use]
+    pub fn serving_loom(&self) -> bool {
+        self.kv_cache_type.as_deref() == Some("loom")
+    }
+
+    /// Whether the version the status carries names the engine that runs.
+    ///
+    /// The version comes from the image the container runs. A Loom program
+    /// runs on the package's own Loom runtime, and `/health` says the engine
+    /// does not match the API when `version.match` is false: then the image
+    /// version is not the engine version, and no surface may present it as
+    /// one.
+    #[must_use]
+    pub fn version_names_the_engine(&self) -> bool {
+        !self.serving_loom() && self.version_match != Some(false)
     }
 
     /// The status of a server nothing runs on: no model, no counters.
@@ -267,6 +320,7 @@ impl StatusOutput {
             drafter: None,
             kv_cache_type: None,
             kv_pool_positions: None,
+            version_match: None,
             npu_sidecars: Vec::new(),
             npu_served: Vec::new(),
             weights_freshness: None,

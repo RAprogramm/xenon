@@ -127,7 +127,12 @@ pub fn status_env(
         put(&mut out, "MODEL_PARAMS", &parameters_text(parameters));
     }
     put(&mut out, "MODELS", models);
-    put(&mut out, "VERSION", &show(status.version.as_ref()));
+    let version = if status.version_names_the_engine() {
+        show(status.version.as_ref())
+    } else {
+        String::new()
+    };
+    put(&mut out, "VERSION", &version);
     put(&mut out, "PORT", &status.port.to_string());
     put(&mut out, "CONTAINER", &status.container_status);
     put(&mut out, "CONTEXT", &show(status.context.as_ref()));
@@ -342,5 +347,34 @@ mod tests {
     fn a_body_that_is_not_json_carries_no_models() {
         assert_eq!(super::models_rows("not json"), "");
         assert_eq!(super::models_rows(r#"{"data":[]}"#), "");
+    }
+
+    #[test]
+    fn the_document_drops_the_version_under_a_loom_program() {
+        let mut status = StatusOutput::idle(8731);
+        status.container_status = "Up 3 hours".to_string();
+        status.version = Some("0.25.0".to_string());
+        status.kv_cache_type = Some("loom".to_string());
+        status.kv_pool_positions = Some(262_144);
+        status.version_match = Some(false);
+        let document = status_env(&status, "log.txt", "", "", "", &Facts::default(), "");
+        assert!(
+            document.contains("VERSION=\n"),
+            "the image version is not the engine's: {document}"
+        );
+        assert!(document.contains("KV_TYPE=loom\n"), "{document}");
+        assert!(document.contains("KV_TOTAL=262144\n"), "{document}");
+    }
+
+    #[test]
+    fn the_document_keeps_the_version_when_the_engine_matches() {
+        let mut status = StatusOutput::idle(8731);
+        status.container_status = "Up 3 hours".to_string();
+        status.version = Some("0.25.0".to_string());
+        status.kv_cache_type = Some("bf16".to_string());
+        status.version_match = Some(true);
+        let document = status_env(&status, "log.txt", "", "", "", &Facts::default(), "");
+        assert!(document.contains("VERSION=0.25.0\n"), "{document}");
+        assert!(document.contains("KV_TYPE=bf16\n"), "{document}");
     }
 }

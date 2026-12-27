@@ -66,7 +66,10 @@ impl StatusOutput {
             running:                self.is_running(),
             container_status:       (!self.container_status.is_empty())
                 .then(|| self.container_status.clone()),
-            version:                self.version.clone(),
+            version:                self
+                .version
+                .clone()
+                .filter(|_| self.version_names_the_engine()),
             port:                   self.port,
             last_used_model:        self.last_used.map(|key| key.to_string()),
             context_tokens:         self.context,
@@ -156,6 +159,40 @@ mod tests {
                 .iter()
                 .any(|warning| warning.code == crate::cli::report::WarningCode::ModelMismatch)
         );
+    }
+
+    #[test]
+    fn a_loom_report_names_no_engine_version() {
+        let mut status = StatusOutput::idle(8731);
+        status.container_status = "Up 3 hours".to_string();
+        status.version = Some("0.25.0".to_string());
+        status.kv_cache_type = Some("loom".to_string());
+        status.kv_pool_positions = Some(262_144);
+        let report = status.to_server_report();
+        assert!(
+            report.version.is_none(),
+            "the image version is not the engine's"
+        );
+        assert_eq!(report.kv_cache_type.as_deref(), Some("loom"));
+        assert_eq!(report.kv_pool_positions, Some(262_144));
+    }
+
+    #[test]
+    fn a_false_version_match_names_no_engine_version() {
+        let mut status = StatusOutput::idle(8731);
+        status.version = Some("0.25.0".to_string());
+        status.version_match = Some(false);
+        assert!(status.to_server_report().version.is_none());
+    }
+
+    #[test]
+    fn a_checkpoint_report_keeps_the_engine_version() {
+        let mut status = StatusOutput::idle(8731);
+        status.version = Some("0.25.0".to_string());
+        status.kv_cache_type = Some("bf16".to_string());
+        status.version_match = Some(true);
+        let report = status.to_server_report();
+        assert_eq!(report.version.as_deref(), Some("0.25.0"));
     }
 }
 

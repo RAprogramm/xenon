@@ -163,6 +163,17 @@ pub fn chats(status: &Status) -> String {
     )
 }
 
+/// The name the KV pool meter carries: a Loom program's pool is the
+/// program's own, not the KV cache's, so the cache type the document
+/// names decides the row's label.
+pub fn pool_label(status: &Status) -> &'static str {
+    if status.get("KV_TYPE") == "loom" {
+        "Program pool"
+    } else {
+        "KV cache"
+    }
+}
+
 /// The share one figure holds of another, as a percent, or a dash when the
 /// total is unknown.
 pub fn share(used: f64, total: f64) -> String {

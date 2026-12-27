@@ -41,6 +41,9 @@ pub struct StatusOutput {
     pub drafter:                Option<String>,
     pub kv_cache_type:          Option<String>,
     pub kv_pool_positions:      Option<u64>,
+    /// Whether the engine version matches the API version, as `/health`
+    /// states it; `None` when the health answers no version block.
+    pub version_match:          Option<bool>,
     pub npu_sidecars:           Vec<String>,
     /// Every id the engine serves on the NPU, as `/health` names them.
     pub npu_served:             Vec<String>,
@@ -103,6 +106,7 @@ pub async fn running_status(
     output.drafter = health.drafter;
     output.kv_cache_type = health.kv_cache_type;
     output.kv_pool_positions = health.kv_pool_positions;
+    output.version_match = health.version_match;
     output.npu_sidecars = sidecars;
     output.npu_served = served;
     output.weights_freshness = freshness_for(config, key, &model_dir(key, config))?;

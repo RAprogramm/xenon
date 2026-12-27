@@ -20,7 +20,11 @@ pub struct HealthResponse {
     pub queued:            Option<u32>,
     pub drafter:           Option<String>,
     pub kv_cache_type:     Option<String>,
-    pub kv_pool_positions: Option<u64>
+    pub kv_pool_positions: Option<u64>,
+    /// Whether the engine version matches the API version, as `/health`
+    /// states it: a Loom program runs on the package's own runtime, so its
+    /// health answers `false` here.
+    pub version_match:     Option<bool>
 }
 
 pub async fn query_health(client: &Client, port: u16, api_key: &str) -> AppResult<HealthResponse> {
@@ -56,7 +60,11 @@ pub async fn query_health(client: &Client, port: u16, api_key: &str) -> AppResul
             .map(String::from),
         kv_pool_positions: json
             .get("kv_pool_positions")
-            .and_then(serde_json::Value::as_u64)
+            .and_then(serde_json::Value::as_u64),
+        version_match:     json
+            .get("version")
+            .and_then(|version| version.get("match"))
+            .and_then(serde_json::Value::as_bool)
     })
 }
 
@@ -155,4 +163,58 @@ pub async fn query_slot_state(client: &Client, port: u16, api_key: &str) -> AppR
         context_used,
         processing: u32::try_from(processing).ok()
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{http::client, testing::mock_server::MockServer};
+
+    /// A health answer with the cache and version fields a server names.
+    fn health_answer(kv_cache: &str, version_match: bool) -> Vec<u8> {
+        serde_json::to_vec(&serde_json::json!({
+            "context": 262_144,
+            "slots": 8,
+            "kv_cache": kv_cache,
+            "kv_pool_positions": 262_144,
+            "version": { "api": "0.25.0", "engine": "0.3.0", "match": version_match }
+        }))
+        .expect("the health answer serializes")
+    }
+
+    #[tokio::test]
+    async fn a_loom_health_names_the_mismatch_and_the_program_pool() {
+        let server = MockServer::start(|_route, _body| health_answer("loom", false));
+        let client = client().expect("the http client");
+        let health = query_health(&client, server.port, "")
+            .await
+            .expect("the health answer");
+        assert_eq!(health.kv_cache_type.as_deref(), Some("loom"));
+        assert_eq!(health.kv_pool_positions, Some(262_144));
+        assert_eq!(health.version_match, Some(false));
+    }
+
+    #[tokio::test]
+    async fn a_checkpoint_health_carries_the_version_match() {
+        let server = MockServer::start(|_route, _body| health_answer("bf16", true));
+        let client = client().expect("the http client");
+        let health = query_health(&client, server.port, "")
+            .await
+            .expect("the health answer");
+        assert_eq!(health.kv_cache_type.as_deref(), Some("bf16"));
+        assert_eq!(health.version_match, Some(true));
+    }
+
+    #[tokio::test]
+    async fn a_health_without_the_version_block_names_no_match() {
+        let server = MockServer::start(|_route, _body| {
+            serde_json::to_vec(&serde_json::json!({ "kv_cache": "bf16" }))
+                .expect("the health answer serializes")
+        });
+        let client = client().expect("the http client");
+        let health = query_health(&client, server.port, "")
+            .await
+            .expect("the health answer");
+        assert_eq!(health.version_match, None);
+    }
 }

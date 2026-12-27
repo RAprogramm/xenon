@@ -13,7 +13,7 @@ use super::{
 };
 use crate::{
     files::Status,
-    format::{active, chats, counter_grouped, generated, grouped, or_zero, uptime_of},
+    format::{active, chats, counter_grouped, generated, grouped, or_zero, pool_label, uptime_of},
     mandara::plugin::{
         types::Tone,
         ui::{self, Kind as K}
@@ -151,9 +151,10 @@ fn meter_row(t: &mut Tree, status: &Status, width: f32) -> u32 {
         METER_MAX_PX
     };
     n.hint = format!(
-        "KV cache: {} of {} positions",
-        grouped(&used.to_string()),
-        grouped(&total.to_string())
+        "{pool}: {fill} of {capacity} positions",
+        pool = pool_label(status),
+        fill = grouped(&used.to_string()),
+        capacity = grouped(&total.to_string())
     );
     let row = t.row(0.0, &[node]);
     t.grow(row);
@@ -231,5 +232,29 @@ mod tests {
         assert_eq!(server_caption(&status), "v0.8.1 · Up 3 hours");
         let status = Status::parse("RUNNING=1");
         assert_eq!(server_caption(&status), "—");
+    }
+
+    #[test]
+    fn the_widget_meter_names_the_programs_pool_under_a_loom_program() {
+        let context = desktop_context();
+        with_host_clock(|| {
+            let status = Status::parse(
+                "RUNNING=1\nKV_TYPE=loom\nKV_USED=131072\nKV_TOTAL=262144\nVERSION=\n"
+            );
+            let s = State {
+                status: Some(status),
+                ..Default::default()
+            };
+            let view = desktop(&s, &context);
+            let hint = view
+                .nodes
+                .iter()
+                .find(|n| matches!(n.kind, Kind::Meter))
+                .map_or("", |n| n.hint.as_str());
+            assert!(
+                hint.contains("Program pool"),
+                "the meter names the program's pool: {hint}"
+            );
+        });
     }
 }

@@ -68,19 +68,34 @@ impl StatusOutput {
     }
 
     /// The KV cache fill level, with the state symbol and the 70/90 colors.
+    ///
+    /// A Loom program's pool is the program's own, not a halogen
+    /// checkpoint's, so the line names it the program's pool.
     pub(super) fn kv_cache_line(&self, colors: &ColorScheme) -> Option<String> {
         let kv_type = self.kv_cache_type.as_deref()?;
         let pool = self.kv_pool_positions?;
         let Some(used) = self.metrics.kv_used_positions else {
-            let text = format!("{kv_type} · pool {} positions", fmt_num(pool));
+            let text = if self.serving_loom() {
+                format!("{kv_type} · program pool {} positions", fmt_num(pool))
+            } else {
+                format!("{kv_type} · pool {} positions", fmt_num(pool))
+            };
             return Some(format!("{} {text}", colors.colorize("green", MARKER_OK)));
         };
         let percent = self.kv_percent().unwrap_or(0);
-        let text = format!(
-            "{kv_type} · {used} of {pool} positions ({percent}%)",
-            used = fmt_num(used),
-            pool = fmt_num(pool)
-        );
+        let text = if self.serving_loom() {
+            format!(
+                "{kv_type} · program pool {used} of {pool} positions ({percent}%)",
+                used = fmt_num(used),
+                pool = fmt_num(pool)
+            )
+        } else {
+            format!(
+                "{kv_type} · {used} of {pool} positions ({percent}%)",
+                used = fmt_num(used),
+                pool = fmt_num(pool)
+            )
+        };
         Some(match percent {
             0..=69 => format!("{} {text}", colors.colorize("green", MARKER_OK)),
             70..=89 => format!("{} {text}", colors.colorize("yellow", MARKER_WARN)),
@@ -102,5 +117,68 @@ impl StatusOutput {
         if let Some(freshness) = &self.weights_freshness {
             field("Weights", freshness);
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_loom_program_line_names_the_programs_own_pool() {
+        let mut output = StatusOutput::idle(8731);
+        output.kv_cache_type = Some("loom".to_string());
+        output.kv_pool_positions = Some(262_144);
+        output.metrics.kv_used_positions = Some(131_072);
+        let line = output
+            .kv_cache_line(&ColorScheme::plain())
+            .expect("the KV line");
+        assert!(line.contains("loom · program pool"), "{line}");
+        assert!(
+            line.contains("131,072 of 262,144 positions (50%)"),
+            "{line}"
+        );
+    }
+
+    #[test]
+    fn a_loom_program_line_names_the_pool_without_a_fill() {
+        let mut output = StatusOutput::idle(8731);
+        output.kv_cache_type = Some("loom".to_string());
+        output.kv_pool_positions = Some(262_144);
+        let line = output
+            .kv_cache_line(&ColorScheme::plain())
+            .expect("the KV line");
+        assert!(
+            line.contains("loom · program pool 262,144 positions"),
+            "{line}"
+        );
+    }
+
+    #[test]
+    fn a_checkpoint_line_keeps_its_plain_pool_wording() {
+        let mut output = StatusOutput::idle(8731);
+        output.kv_cache_type = Some("bf16".to_string());
+        output.kv_pool_positions = Some(262_144);
+        output.metrics.kv_used_positions = Some(131_072);
+        let line = output
+            .kv_cache_line(&ColorScheme::plain())
+            .expect("the KV line");
+        assert!(
+            line.contains("bf16 · 131,072 of 262,144 positions (50%)"),
+            "{line}"
+        );
+        assert!(!line.contains("program pool"), "{line}");
+    }
+
+    #[test]
+    fn a_checkpoint_line_without_a_fill_keeps_its_plain_pool_wording() {
+        let mut output = StatusOutput::idle(8731);
+        output.kv_cache_type = Some("bf16".to_string());
+        output.kv_pool_positions = Some(262_144);
+        let line = output
+            .kv_cache_line(&ColorScheme::plain())
+            .expect("the KV line");
+        assert!(line.contains("bf16 · pool 262,144 positions"), "{line}");
+        assert!(!line.contains("program pool"), "{line}");
     }
 }

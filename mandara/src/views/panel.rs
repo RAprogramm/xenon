@@ -26,8 +26,8 @@ use crate::{
     files::Status,
     format::{
         address_of, busy_text, compactions_text, context_used, counter_grouped, drafter_text,
-        generated, grouped, model_facts_text, or_dash, or_zero, rate_avg, rate_now, share,
-        uptime_of, vision_text
+        generated, grouped, model_facts_text, or_dash, or_zero, pool_label, rate_avg, rate_now,
+        share, uptime_of, vision_text
     },
     mandara::plugin::{
         types::Tone,
@@ -197,16 +197,18 @@ fn meter_row(t: &mut Tree, label: &str, used: f64, total: f64, hint: String) -> 
     row
 }
 
-/// The KV cache as a meter of the pool's positions.
+/// The KV pool as a meter of its positions: a Loom program's pool is the
+/// program's own, so the row names it the program's pool.
 fn kv_row(t: &mut Tree, status: &Status) -> u32 {
     let used = status.number("KV_USED");
     let total = status.number("KV_TOTAL");
+    let pool = pool_label(status);
     let hint = format!(
-        "KV cache: {} of {} positions",
-        grouped(&used.to_string()),
-        grouped(&total.to_string())
+        "{pool}: {fill} of {capacity} positions",
+        fill = grouped(&used.to_string()),
+        capacity = grouped(&total.to_string())
     );
-    meter_row(t, "KV cache", used, total, hint)
+    meter_row(t, pool, used, total, hint)
 }
 
 /// The context one request holds as a meter of the window the model carries.
@@ -218,15 +220,25 @@ fn context_row(t: &mut Tree, status: &Status) -> u32 {
 }
 
 /// The engine facts as one muted caption: the version and the KV dtype.
+/// The version part stays out when the document carries none — a Loom
+/// program runs on the package's own runtime, and the document names no
+/// version for an engine the image does not carry.
 fn facts_caption(t: &mut Tree, status: &Status) -> u32 {
-    let caption = t.text(
-        &format!(
-            "v{} · KV {}",
-            or_dash(status.get("VERSION")),
-            or_dash(status.get("KV_TYPE"))
-        ),
-        CAPTION_PX
-    );
+    let mut parts = Vec::new();
+    let version = status.get("VERSION");
+    if !version.is_empty() {
+        parts.push(format!("v{version}"));
+    }
+    let kv_type = status.get("KV_TYPE");
+    if !kv_type.is_empty() {
+        parts.push(format!("KV {kv_type}"));
+    }
+    let text = if parts.is_empty() {
+        "—".to_string()
+    } else {
+        parts.join(" · ")
+    };
+    let caption = t.text(&text, CAPTION_PX);
     t.tone(caption, Tone::Muted);
     caption
 }
@@ -613,5 +625,41 @@ mod tests {
             assert!(matches!(hint.kind, K::Text));
             assert_eq!(hint.text, "No data yet");
         });
+    }
+
+    #[test]
+    fn a_loom_program_pool_reads_as_the_programs_own() {
+        let status = status_with(&[
+            ("RUNNING", "1"),
+            ("KV_TYPE", "loom"),
+            ("KV_USED", "131072"),
+            ("KV_TOTAL", "262144")
+        ]);
+        let view = panel_with(status, Tab::Status);
+        let texts = texts_of(&view);
+        assert!(
+            texts.contains(&"Program pool"),
+            "the meter names the program's pool"
+        );
+        assert!(
+            !texts.contains(&"KV cache"),
+            "the cache label yields to the program's own pool"
+        );
+        assert!(
+            texts.contains(&"KV loom"),
+            "the engine caption names the cache type"
+        );
+    }
+
+    #[test]
+    fn the_engine_caption_drops_the_version_the_document_does_not_name() {
+        let status = status_with(&[("RUNNING", "1"), ("KV_TYPE", "bf16")]);
+        let view = panel_with(status, Tab::Status);
+        let texts = texts_of(&view);
+        assert!(texts.contains(&"KV bf16"), "the caption carries the dtype");
+        assert!(
+            !texts.iter().any(|text| text.starts_with("v—")),
+            "no version claim without a version in the document"
+        );
     }
 }
