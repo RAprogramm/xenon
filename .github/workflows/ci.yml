@@ -23,6 +23,12 @@ jobs:
           # so the checkout must carry all of it, tags included.
           fetch-depth: 0
 
+      # The toolchain file pins the release the crates need: the runner's
+      # default carries one behind `rust-version`, and a `rust-version`
+      # above the runner's refuses the build.
+      - name: Install the pinned toolchain
+        run: rustup toolchain install $(sed -nE 's/channel = "([0-9.]+)"/\1/p' rust-toolchain.toml)
+
       # The voice feature ships by default, and its ALSA bindings need the
       # system headers the runner image does not carry.
       - name: Install the ALSA headers
@@ -66,6 +72,12 @@ jobs:
         with:
           persist-credentials: true
           fetch-depth: 0
+
+      # The toolchain file pins the release the crates need: the runner's
+      # default carries one behind `rust-version`, and a `rust-version`
+      # above the runner's refuses the build.
+      - name: Install the pinned toolchain
+        run: rustup toolchain install $(sed -nE 's/channel = "([0-9.]+)"/\1/p' rust-toolchain.toml)
 
       # The voice feature ships by default, and its ALSA bindings need the
       # system headers the runner image does not carry.
