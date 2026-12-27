@@ -89,6 +89,7 @@ All notable changes are generated from the commit history by `xenon dev changelo
 
 
 ### Maintenance
+- the toolchain step installs the pinned release and passes the lint gates
 - refresh the lockfile to the newest patch versions
 - the runner installs the pinned toolchain the crates need
 - up ver
