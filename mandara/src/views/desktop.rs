@@ -8,8 +8,8 @@
 use num_traits::ToPrimitive;
 
 use super::{
-    CAPTION_PX, HERO_PX, METER_MAX_PX, ROW_GAP, TIGHT_GAP, TILE_ICON_PX, VALUE_PX, footer, line,
-    log::log_body, no_data, offline, tab_choice
+    CAPTION_PX, HERO_PX, METER_MAX_PX, ROW_GAP, TIGHT_GAP, VALUE_PX, footer, line, log::log_body,
+    no_data, offline, tab_choice, tile
 };
 use crate::{
     files::Status,
@@ -133,18 +133,6 @@ fn gib_both(used: &str, total: &str) -> String {
         (Ok(used), Ok(total)) => format!("{used:.1} of {total:.0} GiB"),
         _ => String::new()
     }
-}
-
-/// One stat tile: an icon beside a muted label, over its bold value.
-fn tile(t: &mut Tree, icon: &str, label: &str, value: &str) -> u32 {
-    let glyph = t.icon(icon, TILE_ICON_PX);
-    t.tone(glyph, Tone::Muted);
-    let label = t.text(label, CAPTION_PX);
-    t.tone(label, Tone::Muted);
-    let head = t.row(TIGHT_GAP, &[glyph, label]);
-    let value = t.text(value, VALUE_PX);
-    t.bold(value);
-    t.column(TIGHT_GAP, &[head, value])
 }
 
 /// The KV meter under the tiles, as wide as the widget leaves.

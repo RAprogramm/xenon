@@ -83,6 +83,18 @@ pub fn line(t: &mut Tree, icon: &str, label: &str, value: &str) -> u32 {
     row
 }
 
+/// One stat tile: an icon beside a muted label, over its bold value.
+pub fn tile(t: &mut Tree, icon: &str, label: &str, value: &str) -> u32 {
+    let glyph = t.icon(icon, TILE_ICON_PX);
+    t.tone(glyph, Tone::Muted);
+    let label = t.text(label, CAPTION_PX);
+    t.tone(label, Tone::Muted);
+    let head = t.row(TIGHT_GAP, &[glyph, label]);
+    let value = t.text(value, VALUE_PX);
+    t.bold(value);
+    t.column(TIGHT_GAP, &[head, value])
+}
+
 /// The header: the title and the current activity status under it.
 pub fn header(t: &mut Tree, s: &State) -> u32 {
     let title = t.text("Xenon", TITLE_PX);

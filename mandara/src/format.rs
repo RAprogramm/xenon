@@ -128,14 +128,18 @@ pub fn chats(status: &Status) -> String {
     )
 }
 
-/// The KV share as a percent.
-pub fn kv_share(status: &Status) -> String {
-    let used = status.number("KV_USED");
-    let total = status.number("KV_TOTAL");
+/// The share one figure holds of another, as a percent, or a dash when the
+/// total is unknown.
+pub fn share(used: f64, total: f64) -> String {
     if total <= 0.0 {
         return "—".to_string();
     }
     format!("{:.0}%", used / total * 100.0)
+}
+
+/// The KV share as a percent.
+pub fn kv_share(status: &Status) -> String {
+    share(status.number("KV_USED"), status.number("KV_TOTAL"))
 }
 
 /// An empty value reads as a dash.
@@ -298,6 +302,12 @@ mod tests {
     fn the_compactions_row_shows_the_count_without_a_moment() {
         let status = status_with(&[("COMPACT", "38"), ("COMPACT_MS", "0")]);
         assert_eq!(compactions_text(&status), "38");
+    }
+
+    #[test]
+    fn the_share_reads_a_percent_and_dashes_an_unknown_total() {
+        assert_eq!(share(65_536.0, 262_144.0), "25%");
+        assert_eq!(share(1.0, 0.0), "—");
     }
 
     #[test]
