@@ -88,12 +88,16 @@ struct LogEntry {
 }
 
 /// Split a widget log line into its text and tone by its level prefix.
+///
+/// The prefixes are the ones `xenon widget` writes: `✖`, `▲`, `●` and `•`,
+/// with two leading spaces for a line the formatter keeps without a level.
 fn level_prefix(line: &str) -> LogEntry {
     let (prefix, rest) = line.split_once(' ').unwrap_or(("", line));
     let tone = match prefix.trim() {
         "\u{2716}" => Tone::Error,
         "\u{25b2}" => Tone::Warning,
         "\u{25cf}" => Tone::Success,
+        "\u{2022}" => Tone::Normal,
         _ => Tone::Muted
     };
     LogEntry {
@@ -110,4 +114,26 @@ fn truncate(value: &str, max: usize) -> String {
     let mut cut: String = value.chars().take(max - 1).collect();
     cut.push('…');
     cut
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{level_prefix, truncate};
+    use crate::mandara::plugin::types::Tone;
+
+    #[test]
+    fn every_level_prefix_tones_its_line() {
+        assert_eq!(level_prefix("✖ boom").tone, Tone::Error);
+        assert_eq!(level_prefix("▲ caution").tone, Tone::Warning);
+        assert_eq!(level_prefix("● done").tone, Tone::Success);
+        assert_eq!(level_prefix("• halogen: info").tone, Tone::Normal);
+        assert_eq!(level_prefix("   quiet").tone, Tone::Muted);
+        assert_eq!(level_prefix("• halogen: info").text, "halogen: info");
+    }
+
+    #[test]
+    fn a_long_line_ends_on_an_ellipsis() {
+        assert_eq!(truncate("abcdef", 6), "abcdef");
+        assert_eq!(truncate("abcdefg", 4), "abc…");
+    }
 }
