@@ -27,15 +27,6 @@ enum MissingStyle {
     Yellow
 }
 
-impl MissingStyle {
-    const fn color_name(self) -> &'static str {
-        match self {
-            Self::Dim => "dim",
-            Self::Yellow => "yellow"
-        }
-    }
-}
-
 /// The content of one machine row: a value, or the note that replaces it when
 /// the machine does not report it.
 enum RowContent {
@@ -160,25 +151,42 @@ pub fn print_machine(info: &MachineInfo, colors: &ColorScheme) {
     println!("{table}");
 }
 
-/// Print what the machine is made of as a flat list of fields.
+/// The runtime the machine runs the images with, in the short form the
+/// machine line uses.
 ///
-/// The machine facts are key: value pairs, so they read better without the
-/// table frames; the values keep their colors.
+/// The runtime reports itself as "podman version 6.2.1"; the word "version"
+/// repeats what the line already says, so it drops out.
+fn runtime_text(info: &MachineInfo) -> String {
+    info.runtime.as_ref().map_or_else(
+        || "podman not found".to_string(),
+        |runtime| runtime.name.replace(" version ", " ")
+    )
+}
+
+/// Print what the machine is made of as one line.
+///
+/// The line carries the memory, the free memory, the free disk, and the
+/// runtime. The processor, the graphics, the accelerator, and the kernel
+/// stay in `xenon system`, which reports the machine in full.
 ///
 /// # Arguments
 ///
 /// * `info` — what the machine is made of.
 /// * `colors` — the colors of the terminal.
 pub fn print_machine_flat(info: &MachineInfo, colors: &ColorScheme) {
-    heading(colors, "Machine");
-    for row in machine_rows(info) {
-        match row.content {
-            RowContent::Value(value) => field(row.label, &value),
-            RowContent::Missing(note, style) => {
-                field(row.label, &colors.colorize(style.color_name(), note));
-            }
-        }
-    }
+    let disk = info.disk.as_ref().map_or_else(
+        || colors.colorize("yellow", "not readable"),
+        |disk| gibibytes_text(disk.free)
+    );
+    field(
+        "Machine",
+        &format!(
+            "{} RAM · {} free · {disk} disk free · {}",
+            gibibytes_text(info.memory.total),
+            gibibytes_text(info.memory.available),
+            runtime_text(info)
+        )
+    );
 }
 
 /// Print one requirement with its mark and its fix.
