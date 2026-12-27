@@ -57,6 +57,16 @@ pub fn fail(why: &str) {
     });
 }
 
+/// Drops the freshness counters and starts a fetch right away: the Retry
+/// and Refresh buttons call this, and the auto timer keeps its own pace.
+pub fn refresh_now() {
+    with(|s| {
+        s.fetched_ms = 0;
+        s.retry_at = 0;
+    });
+    kick();
+}
+
 /// Starts a fetch when the data is missing or old.
 pub fn kick() {
     let now = host::now_unix_ms();

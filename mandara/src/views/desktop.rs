@@ -9,7 +9,7 @@ use num_traits::ToPrimitive;
 
 use super::{
     CAPTION_PX, HERO_PX, METER_MAX_PX, ROW_GAP, TIGHT_GAP, TILE_ICON_PX, VALUE_PX, footer, line,
-    log::log_body, no_data, tab_choice
+    log::log_body, no_data, offline, tab_choice
 };
 use crate::{
     files::Status,
@@ -40,22 +40,20 @@ pub fn desktop(s: &State, context: &ui::Context) -> ui::View {
 }
 
 /// The status half of the widget: the engine card with the glanceable
-/// number, the tiles grid, and the hardware telemetry group.
+/// number, the tiles grid, and the hardware telemetry group while the
+/// server runs; the short offline block otherwise.
 fn status_body(t: &mut Tree, s: &State, context: &ui::Context) -> u32 {
+    let Some(status) = s.status.as_ref().filter(|status| status.running()) else {
+        return offline(t, s);
+    };
     let mut rows = Vec::new();
-    let (hero, unit, tone) = match &s.status {
-        Some(status) if status.running() => {
-            let decode = status.number("DECODE_AVG_TOK_S");
-            if decode > 0.0 {
-                (format!("{decode:.0}"), "tok/s", Tone::Success)
-            } else if active(status) {
-                ("Working".to_string(), "", Tone::Success)
-            } else {
-                ("Idle".to_string(), "", Tone::Muted)
-            }
-        }
-        Some(_) => ("Down".to_string(), "", Tone::Error),
-        None => ("No data".to_string(), "", Tone::Muted)
+    let decode = status.number("DECODE_AVG_TOK_S");
+    let (hero, unit, tone) = if decode > 0.0 {
+        (format!("{decode:.0}"), "tok/s", Tone::Success)
+    } else if active(status) {
+        ("Working".to_string(), "", Tone::Success)
+    } else {
+        ("Idle".to_string(), "", Tone::Muted)
     };
     let hero = t.text(&hero, HERO_PX);
     t.bold(hero);
@@ -67,57 +65,44 @@ fn status_body(t: &mut Tree, s: &State, context: &ui::Context) -> u32 {
         hero_row.push(unit);
     }
     let hero_row = t.row(TIGHT_GAP, &hero_row);
-    let caption = s.status.as_ref().map_or_else(
-        || "Waiting for the status files".to_string(),
-        |status| {
-            format!(
-                "{} · v{}",
-                or_dash(status.get("MODEL")),
-                or_dash(status.get("VERSION"))
-            )
-        }
+    let caption = t.text(
+        &format!(
+            "{} · v{}",
+            or_dash(status.get("MODEL")),
+            or_dash(status.get("VERSION"))
+        ),
+        CAPTION_PX
     );
-    let caption = t.text(&caption, CAPTION_PX);
     t.tone(caption, Tone::Muted);
-    let mut meter_card_rows = vec![hero_row, caption];
-    if let Some(status) = &s.status {
-        meter_card_rows.push(meter_row(&mut *t, status, context.width));
-    }
+    let meter_card_rows = vec![hero_row, caption, meter_row(t, status, context.width)];
     rows.push(t.card(&meter_card_rows));
-    if let Some(status) = &s.status {
-        let cols = if context.width >= 280.0 || context.width == 0.0 {
-            2
-        } else {
-            1
-        };
-        let kv = tile(&mut *t, "memory", "KV cache", &kv_share(status));
-        let chats = tile(&mut *t, "messages", "Chats", &chats(status));
-        let queued = tile(
-            &mut *t,
-            "hourglass",
-            "Queued",
-            or_zero(status.get("QUEUED"))
-        );
-        let generated = tile(&mut *t, "sparkles", "Generated", &generated(status));
-        let tiles = t.grid(cols, ROW_GAP, &[kv, chats, queued, generated]);
-        rows.push(tiles);
-        let temperature = line(
-            t,
-            "layers",
-            "Temperature",
-            &degrees(status.get("GPU_TEMP_C"))
-        );
-        let power = line(t, "bolt", "Power", &watts(status.get("GPU_POWER_W")));
-        let busy = line(t, "sparkles", "GPU busy", &percent(status.get("GPU_BUSY")));
-        let gtt = line(
-            t,
-            "memory",
-            "Unified memory",
-            &gib_both(status.get("GTT_USED_GIB"), status.get("GTT_TOTAL_GIB"))
-        );
-        let telemetry = t.group(&[temperature, power, busy, gtt]);
-        rows.push(telemetry);
-    }
+    let cols = if context.width >= 280.0 || context.width == 0.0 {
+        2
+    } else {
+        1
+    };
+    let kv = tile(t, "memory", "KV cache", &kv_share(status));
+    let chats = tile(t, "messages", "Chats", &chats(status));
+    let queued = tile(t, "hourglass", "Queued", or_zero(status.get("QUEUED")));
+    let generated = tile(t, "sparkles", "Generated", &generated(status));
+    let tiles = t.grid(cols, ROW_GAP, &[kv, chats, queued, generated]);
+    rows.push(tiles);
+    let temperature = line(
+        t,
+        "layers",
+        "Temperature",
+        &degrees(status.get("GPU_TEMP_C"))
+    );
+    let power = line(t, "bolt", "Power", &watts(status.get("GPU_POWER_W")));
+    let busy = line(t, "sparkles", "GPU busy", &percent(status.get("GPU_BUSY")));
+    let gtt = line(
+        t,
+        "memory",
+        "Unified memory",
+        &gib_both(status.get("GTT_USED_GIB"), status.get("GTT_TOTAL_GIB"))
+    );
+    let telemetry = t.group(&[temperature, power, busy, gtt]);
+    rows.push(telemetry);
     t.column(ROW_GAP, &rows)
 }
 

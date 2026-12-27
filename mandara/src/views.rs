@@ -113,6 +113,24 @@ pub fn no_data(t: &mut Tree) -> u32 {
     hint
 }
 
+/// The offline block: the reason the surface shows no figures — the server
+/// does not run, or the files never arrived — and the Retry that asks the
+/// pipeline right away. No meter and no old values live here.
+pub fn offline(t: &mut Tree, s: &State) -> u32 {
+    let (reason, tone) = match &s.status {
+        Some(_) => ("Server not running", Tone::Error),
+        None => ("No data yet", Tone::Muted)
+    };
+    let reason = t.text(reason, CAPTION_PX);
+    t.tone(reason, tone);
+    let button = t.add(K::Button, "Retry");
+    let n = t.node(button);
+    n.id = "refresh".into();
+    n.action = "refresh".into();
+    n.style.tone = Tone::Muted;
+    t.column(TIGHT_GAP, &[reason, button])
+}
+
 /// The segmented control that switches a surface between status and log.
 /// `prefix` keeps the widget's and the panel's controls apart.
 pub fn tab_choice(t: &mut Tree, tab: crate::state::Tab, prefix: &str) -> u32 {

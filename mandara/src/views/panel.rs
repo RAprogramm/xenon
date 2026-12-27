@@ -8,7 +8,7 @@
 
 use super::{
     ICON_PX, INDENT_PX, ROW_GAP, SECTION_GAP, TIGHT_GAP, footer, header, line, log::log_panel,
-    tab_choice
+    offline, tab_choice
 };
 use crate::{
     files::Status,
@@ -31,11 +31,14 @@ pub fn panel(s: &State) -> ui::View {
     let choice = tab_choice(&mut t, s.panel_tab, "panel");
     let mut rows = vec![header(&mut t, s), choice];
     match s.panel_tab {
-        Tab::Status => {
-            if let Some(status) = &s.status {
+        Tab::Status => match &s.status {
+            Some(status) if status.running() => {
                 rows.push(status_group(&mut t, status, s.npu_open));
             }
-        }
+            _ => {
+                rows.push(offline(&mut t, s));
+            }
+        },
         Tab::Model => {
             if let Some(status) = &s.status {
                 rows.push(model_group(&mut t, status));

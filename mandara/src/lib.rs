@@ -28,7 +28,7 @@ use mandara::plugin::{
     host, storage,
     ui::{self, Surface, Value}
 };
-use pipeline::{choose_folder, fail, handle_reply, kick};
+use pipeline::{choose_folder, fail, handle_reply, kick, refresh_now};
 use state::{STATE, interval_ms, tab_name, tab_of, with};
 use views::{bar::bar, desktop::desktop, panel::panel};
 
@@ -112,6 +112,7 @@ impl Guest for Plugin {
             ("npu", Value::Activate) => {
                 with(|s| s.npu_open = !s.npu_open);
             }
+            ("refresh", Value::Activate) => refresh_now(),
             (_, Value::Command(words)) => {
                 if words.first().map(String::as_str) == Some("choose-folder")
                     && let Err(why) = choose_folder()
