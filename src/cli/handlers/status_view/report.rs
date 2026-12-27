@@ -9,6 +9,7 @@
 
 use crate::{
     cli::output::{ColorScheme, MARKER_OK, MARKER_WARN, field},
+    registry::upstream::EngineUpdate,
     server::status::{
         output::{ModelRow, ModelRowState, SearchStatus, StatusOutput},
         text::update_checked_text
@@ -127,20 +128,19 @@ impl StatusOutput {
     /// time of the last check.
     fn update_line(&self, colors: &ColorScheme) -> String {
         let checked = update_checked_text();
-        self.update_hint.as_ref().map_or_else(
-            || {
-                format!(
-                    "{} up to date · {checked}",
-                    colors.colorize("green", MARKER_OK)
-                )
-            },
-            |hint| {
-                format!(
-                    "{} {hint} · {checked}",
-                    colors.colorize("yellow", MARKER_WARN)
-                )
+        match self.update_hint.as_ref() {
+            Some(EngineUpdate::Available(hint)) => format!(
+                "{} {hint} · {checked}",
+                colors.colorize("yellow", MARKER_WARN)
+            ),
+            Some(EngineUpdate::Ahead(text)) => {
+                format!("{} {text} · {checked}", colors.colorize("green", MARKER_OK))
             }
-        )
+            _ => format!(
+                "{} up to date · {checked}",
+                colors.colorize("green", MARKER_OK)
+            )
+        }
     }
 
     /// The state of the local web search service, with the state symbol.

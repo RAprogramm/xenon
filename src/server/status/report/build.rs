@@ -11,6 +11,7 @@ use crate::{
     config::{Config, source_path},
     dev::install::{installed_path, staleness},
     error::{AppError, AppResult},
+    registry::upstream::EngineUpdate,
     server::status::{StatusOutput, server_status},
     system::{
         check::{MachineCheck, State},
@@ -39,7 +40,7 @@ pub fn collect_warnings(
             Some("xenon dev install".to_string())
         ));
     }
-    if let Some(hint) = &status.update_hint {
+    if let Some(EngineUpdate::Available(hint)) = &status.update_hint {
         warnings.push(Warning::new(
             WarningCode::EngineUpdateAvailable,
             hint.clone(),

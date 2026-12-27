@@ -11,7 +11,7 @@ use crate::{
     error::{AppError, AppResult},
     http::client,
     podman::server_version,
-    registry::{model_dir, models::ModelKey},
+    registry::{model_dir, models::ModelKey, upstream::EngineUpdate},
     server::{
         metrics::record,
         running_model_key_async, server_without_checkpoint,
@@ -45,7 +45,7 @@ pub struct StatusOutput {
     /// Every id the engine serves on the NPU, as `/health` names them.
     pub npu_served:             Vec<String>,
     pub weights_freshness:      Option<String>,
-    pub update_hint:            Option<String>,
+    pub update_hint:            Option<EngineUpdate>,
     pub search_status:          SearchStatus
 }
 

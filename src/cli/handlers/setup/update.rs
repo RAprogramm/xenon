@@ -114,9 +114,10 @@ pub async fn update(config: &Config) -> AppResult<()> {
         versions.latest.as_deref().unwrap_or(UNKNOWN)
     );
     let (engine_status, engine_color) = match versions.verdict() {
-        EngineUpdate::Current => ("up to date", Color::Green),
-        EngineUpdate::Available(_) => ("update available", Color::Yellow),
-        EngineUpdate::NotChecked => ("not checked", Color::DarkGrey)
+        EngineUpdate::Current => ("up to date".to_string(), Color::Green),
+        EngineUpdate::Available(_) => ("update available".to_string(), Color::Yellow),
+        EngineUpdate::Ahead(text) => (text, Color::Green),
+        EngineUpdate::NotChecked => ("not checked".to_string(), Color::DarkGrey)
     };
     table.add_row(vec![
         Cell::new("Engine").fg(Color::White),

@@ -8,9 +8,12 @@ use super::{
     output::{SearchStatus, StatusOutput},
     text::update_checked_minutes
 };
-use crate::system::{
-    check::{MachineCheck, Requirement, State},
-    machine::MachineInfo
+use crate::{
+    registry::upstream::EngineUpdate,
+    system::{
+        check::{MachineCheck, Requirement, State},
+        machine::MachineInfo
+    }
 };
 
 impl MachineReport {
@@ -85,8 +88,12 @@ impl StatusOutput {
             kv_pool_positions:      self.kv_pool_positions,
             kv_used_positions:      self.metrics.kv_used_positions,
             update:                 UpdateReport {
-                up_to_date:          self.update_hint.is_none(),
-                hint:                self.update_hint.clone(),
+                up_to_date:          !matches!(self.update_hint, Some(EngineUpdate::Available(_))),
+                hint:                self
+                    .update_hint
+                    .as_ref()
+                    .and_then(EngineUpdate::text)
+                    .map(str::to_string),
                 checked_minutes_ago: update_checked_minutes()
             },
             search:                 match self.search_status {

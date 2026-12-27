@@ -5,7 +5,10 @@
 //! The rows the answer lists: one model row, the state it reports, and the
 //! search status beside it.
 
-use crate::{config::Config, registry::upstream::engine_update};
+use crate::{
+    config::Config,
+    registry::upstream::{EngineUpdate, engine_update}
+};
 
 /// The state a models row reports.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -48,7 +51,11 @@ pub enum SearchStatus {
 /// The image update the upstream registry carries over the configured image.
 ///
 /// The single source of the verdict lives in the registry; the status only
-/// renders it.
-pub fn image_update_hint(config: &Config) -> Option<String> {
-    engine_update(config).available()
+/// renders it. An update or an image ahead of stable answers `Some`; the
+/// verdicts that ask for no line answer `None`.
+pub fn image_update_hint(config: &Config) -> Option<EngineUpdate> {
+    match engine_update(config) {
+        verdict @ (EngineUpdate::Available(_) | EngineUpdate::Ahead(_)) => Some(verdict),
+        EngineUpdate::Current | EngineUpdate::NotChecked => None
+    }
 }

@@ -21,6 +21,9 @@ pub enum EngineUpdate {
     Current,
     /// The registry publishes a newer image; the text names it and the command.
     Available(String),
+    /// The configured image carries a version newer than the newest stable
+    /// the registry publishes; the text says so and names the version.
+    Ahead(String),
     /// The registry was not asked recently enough to tell.
     NotChecked
 }
@@ -31,6 +34,15 @@ impl EngineUpdate {
     pub fn available(self) -> Option<String> {
         match self {
             Self::Available(text) => Some(text),
+            Self::Ahead(_) | Self::Current | Self::NotChecked => None
+        }
+    }
+
+    /// The verdict text the reports print, when there is one to print.
+    #[must_use]
+    pub fn text(&self) -> Option<&str> {
+        match self {
+            Self::Available(text) | Self::Ahead(text) => Some(text),
             Self::Current | Self::NotChecked => None
         }
     }
@@ -57,6 +69,9 @@ impl EngineVersions {
                 EngineUpdate::Available(format!(
                     "{latest} available — run `xenon upgrade --engine` to update"
                 ))
+            }
+            (Some(current), Some(latest)) if version_compare(current, latest).is_gt() => {
+                EngineUpdate::Ahead(format!("ahead of stable (v{current})"))
             }
             (Some(_), Some(_)) => EngineUpdate::Current,
             _ => EngineUpdate::NotChecked
@@ -198,6 +213,32 @@ mod tests {
             EngineUpdate::Available("0.24.0 available".to_string()).available(),
             Some("0.24.0 available".to_string())
         );
+    }
+
+    #[test]
+    fn the_verdict_reads_both_directions() {
+        let ahead = EngineVersions {
+            current: Some("0.25.0".to_string()),
+            latest:  Some("0.23.8".to_string())
+        };
+        assert_eq!(
+            ahead.verdict(),
+            EngineUpdate::Ahead("ahead of stable (v0.25.0)".to_string()),
+            "a local image newer than stable is ahead, not an update"
+        );
+        let behind = EngineVersions {
+            current: Some("0.23.8".to_string()),
+            latest:  Some("0.25.0".to_string())
+        };
+        assert!(
+            matches!(behind.verdict(), EngineUpdate::Available(_)),
+            "a newer upstream version is an available update"
+        );
+        let same = EngineVersions {
+            current: Some("0.23.8".to_string()),
+            latest:  Some("0.23.8".to_string())
+        };
+        assert_eq!(same.verdict(), EngineUpdate::Current);
     }
 
     #[test]
