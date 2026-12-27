@@ -190,5 +190,19 @@ fn install_widget() {
         warn("The widget could not replace the deployed plugin.");
         return;
     }
+    install_widget_manifest(&dest_dir);
     ok("The Mandara widget is updated in plugins-dev.");
+}
+
+/// The manifest the development folder holds next to the wasm, from the
+/// repository copy. A manifest that cannot be copied leaves the widget on
+/// its previous manifest, so the step warns instead of failing the install.
+fn install_widget_manifest(dest_dir: &Path) {
+    let source = repo_root().join("mandara/plugin.toml");
+    let dest = dest_dir.join("plugin.toml");
+    if let Err(error) = copy(&source, &dest) {
+        warn(&format!(
+            "The manifest was not copied into the plugins folder: {error}"
+        ));
+    }
 }
