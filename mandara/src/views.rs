@@ -12,6 +12,7 @@ pub mod log;
 pub mod panel;
 
 use crate::{
+    files::Status,
     format::{active, activity_caption, ago},
     mandara::plugin::{
         host,
@@ -160,7 +161,9 @@ pub fn tab_choice(t: &mut Tree, tab: crate::state::Tab, prefix: &str) -> u32 {
     node
 }
 
-/// "Updated … ago", or a warning when the data stopped coming.
+/// "Updated … ago", or a warning when the data stopped coming, with the
+/// Refresh button while the server runs and the Choose folder button while
+/// no status arrived.
 pub fn footer(t: &mut Tree, s: &State) -> u32 {
     let age = s.status.as_ref().map_or(0, |status| {
         host::now_unix_ms().saturating_sub(status.updated_ms())
@@ -194,6 +197,13 @@ pub fn footer(t: &mut Tree, s: &State) -> u32 {
         let n = t.node(button);
         n.id = "choose".into();
         n.action = "choose".into();
+        n.style.tone = Tone::Muted;
+        kids.push(button);
+    } else if s.status.as_ref().is_some_and(Status::running) {
+        let button = t.add(K::Button, "Refresh");
+        let n = t.node(button);
+        n.id = "refresh".into();
+        n.action = "refresh".into();
         n.style.tone = Tone::Muted;
         kids.push(button);
     }

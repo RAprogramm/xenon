@@ -3,10 +3,12 @@
 //
 // SPDX-License-Identifier: MIT
 
-//! The bar item: the decode speed of the window that just ran while the
-//! server serves, its state otherwise.
+//! The bar item: the decode speed of the window that just ran beside the
+//! chats it serves while the server serves, its icon otherwise.
 
-use super::TIGHT_GAP;
+use num_traits::ToPrimitive;
+
+use super::{ICON_PX, TIGHT_GAP};
 use crate::{
     files::Status,
     format::{active, activity_caption},
@@ -15,50 +17,61 @@ use crate::{
     tree::Tree
 };
 
+/// The width the bar label keeps even while it is empty, so the bar does
+/// not collapse between states.
+const BAR_TEXT_MIN_WIDTH: f32 = 96.0;
+
 /// The bar item.
 pub fn bar(s: &State) -> ui::View {
     let mut t = Tree::default();
-    let (text, tone, hint) = match &s.status {
-        Some(status) if status.running() => {
-            let text = running_label(status);
-            let hint = if active(status) {
+    let (text, tone, icon) = s
+        .status
+        .as_ref()
+        .map_or_else(|| ("no data".to_string(), Tone::Muted, ""), bar_label);
+    let hint = s.status.as_ref().map_or_else(
+        || "Xenon — waiting for the status files".to_string(),
+        |status| {
+            if !status.running() {
+                "Xenon — the server is not running".to_string()
+            } else if active(status) {
                 format!("Xenon — {}", activity_caption(status))
             } else {
                 format!("Xenon — {}", status.get("MODEL"))
-            };
-            (text, Tone::Success, hint)
+            }
         }
-        Some(_) => (
-            "down".to_string(),
-            Tone::Error,
-            "Xenon — the server is not running".to_string()
-        ),
-        None => (
-            "no data".to_string(),
-            Tone::Muted,
-            "Xenon — waiting for the status files".to_string()
-        )
-    };
+    );
     let label = t.text(&text, 0.0);
     t.tone(label, tone);
     t.node(label).hint = hint;
-    let root = t.row(TIGHT_GAP, &[label]);
+    t.node(label).style.min_width = BAR_TEXT_MIN_WIDTH;
+    let mut kids = Vec::new();
+    if !icon.is_empty() {
+        let glyph = t.icon(icon, ICON_PX);
+        t.tone(glyph, tone);
+        kids.push(glyph);
+    }
+    kids.push(label);
+    let root = t.row(TIGHT_GAP, &kids);
     t.view(root, "")
 }
 
-/// The bar label while the server runs: the speed of the window that just
-/// ran once it serves, the activity word while the window holds no gain,
-/// and `idle` while it waits.
-fn running_label(status: &Status) -> String {
+/// The bar label of a server status: the speed of the window that just ran
+/// beside the chats it serves while the server serves, the activity word
+/// while the window holds no gain, a quiet icon while it idles, and an
+/// error icon while it is down.
+fn bar_label(status: &Status) -> (String, Tone, &'static str) {
+    if !status.running() {
+        return (String::new(), Tone::Error, "server");
+    }
     if !active(status) {
-        return "idle".to_string();
+        return (String::new(), Tone::Muted, "zap");
     }
     let decode = status.number("DECODE_TOK_S");
     if decode > 0.0 {
-        format!("{decode:.0} tok/s")
-    } else {
-        "working".to_string()
+        let chats = status.number("IN_FLIGHT").to_u32().unwrap_or(0);
+        return (format!("{decode:.0} t/s · {chats}"), Tone::Success, "");
     }
+    ("working".to_string(), Tone::Success, "")
 }
 
 #[cfg(test)]
@@ -75,20 +88,40 @@ mod tests {
     }
 
     #[test]
-    fn the_bar_shows_the_window_speed_while_it_serves() {
-        let status = status_with(&[("IN_FLIGHT", "1"), ("DECODE_TOK_S", "114.3")]);
-        assert_eq!(running_label(&status), "114 tok/s");
+    fn the_bar_shows_the_window_speed_beside_the_chats() {
+        let status = status_with(&[
+            ("RUNNING", "1"),
+            ("IN_FLIGHT", "2"),
+            ("DECODE_TOK_S", "86.4")
+        ]);
+        assert_eq!(
+            bar_label(&status),
+            ("86 t/s · 2".to_string(), Tone::Success, "")
+        );
     }
 
     #[test]
     fn the_bar_shows_working_while_the_window_holds_no_gain() {
-        let status = status_with(&[("IN_FLIGHT", "1"), ("DECODE_TOK_S", "0")]);
-        assert_eq!(running_label(&status), "working");
+        let status = status_with(&[("RUNNING", "1"), ("IN_FLIGHT", "1"), ("DECODE_TOK_S", "0")]);
+        assert_eq!(
+            bar_label(&status),
+            ("working".to_string(), Tone::Success, "")
+        );
     }
 
     #[test]
-    fn the_bar_shows_idle_while_the_server_waits() {
-        let status = status_with(&[("IN_FLIGHT", "0"), ("DECODE_TOK_S", "114.3")]);
-        assert_eq!(running_label(&status), "idle");
+    fn the_bar_shows_only_a_quiet_icon_while_the_server_waits() {
+        let status = status_with(&[
+            ("RUNNING", "1"),
+            ("IN_FLIGHT", "0"),
+            ("DECODE_TOK_S", "114.3")
+        ]);
+        assert_eq!(bar_label(&status), (String::new(), Tone::Muted, "zap"));
+    }
+
+    #[test]
+    fn the_bar_shows_an_error_icon_while_the_server_is_down() {
+        let status = status_with(&[("RUNNING", "0")]);
+        assert_eq!(bar_label(&status), (String::new(), Tone::Error, "server"));
     }
 }

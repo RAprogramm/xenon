@@ -47,7 +47,7 @@ fn status_body(t: &mut Tree, s: &State, context: &ui::Context) -> u32 {
         return offline(t, s);
     };
     let mut rows = Vec::new();
-    let decode = status.number("DECODE_AVG_TOK_S");
+    let decode = status.number("DECODE_TOK_S");
     let (hero, unit, tone) = if decode > 0.0 {
         (format!("{decode:.0}"), "tok/s", Tone::Success)
     } else if active(status) {
