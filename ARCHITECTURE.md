@@ -83,9 +83,9 @@ derive macros (`clap`, `serde`, `masterror::Error`, `rmcp` tool macros).
 
 - `Cli { command: Option<Commands> }` — `src/cli/args.rs`. `Commands`
   enum: Status, Start, Stop, Model, Search, System, Init, Version,
-  Doctor, Update, Upgrade, Log, Widget, Voice, Mcp, Learn,
-  Completions, Config, Integrations, Hook, Dev. `effective_command()`
-  defaults to Status.
+  Doctor, Update, Upgrade, Log, Widget, Completions, Voice, Mcp,
+  Learn, Config, Integrations, Find, Schema, Hook.
+  `effective_command()` defaults to Status.
 - `Config` (`src/config/model.rs`, ~100 `Option<T>` fields) — loaded
   from `config.env` with environment overrides; holds bind host/port,
   image/API key/model id, context, NPU settings, sampling knobs,
@@ -224,8 +224,7 @@ See `DECISIONS.md` (D1–D11). Highlights:
 - `sha2`, `hex` — weight checksums; `notify-rust` — desktop error
   notifications; `which` — locate external binaries (through
   `cli::output::have`); `num-traits` — lossless byte→gibibyte casts;
-  `dirs`, `tempfile`, `url`, `flate2`, `tar` — paths, temp files,
-  archives.
+  `dirs`, `tempfile`, `url` — paths, temp files, URLs.
 - Release profile: LTO, `codegen-units = 1`, strip, `panic = "abort"`;
   MSRV 1.100; nightly rustfmt (max_width 99).
 
