@@ -1187,6 +1187,9 @@ fn model_detail_json_is_one_clean_document() {
 ///
 /// `MODELS_DIR` names the main model's folder, the way a real machine writes
 /// it, so the folder the validation reads is the one the test seeds.
+///
+/// The host reserve stays at 1 GiB, so the memory budget passes on machines
+/// of every size the tests run on, the smallest included.
 fn sandbox_with_small_model() -> Sandbox {
     let sandbox = Sandbox::new("config-validation");
     let root = sandbox.root.join("models").join("halogen");
@@ -1206,7 +1209,7 @@ fn sandbox_with_small_model() -> Sandbox {
         )
         .replace(
             "HALOGEN_KV_SLOTS=4",
-            "HALOGEN_KV_SLOTS=4\nHALOGEN_CTX=262144"
+            "HALOGEN_KV_SLOTS=4\nHALOGEN_CTX=262144\nHALOGEN_HOST_RESERVE_GIB=1"
         );
     write(&config_path, content).expect("the config with the context");
     write(
