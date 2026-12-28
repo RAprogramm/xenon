@@ -7,7 +7,7 @@
 use std::path::Path;
 
 use crate::system::{
-    check::{MachineCheck, check},
+    check::{MachineCheck, check, device_access},
     machine::{MachineInfo, detect}
 };
 
@@ -23,6 +23,6 @@ use crate::system::{
 #[must_use]
 pub fn detect_and_check(models_dir: Option<&Path>) -> (MachineInfo, MachineCheck) {
     let info = detect(models_dir);
-    let check = check(&info);
+    let check = check(&info, device_access());
     (info, check)
 }

@@ -56,8 +56,7 @@ pub fn device_access() -> DeviceAccess {
 }
 
 /// The access to the graphics devices.
-pub fn access_requirement() -> Requirement {
-    let access = device_access();
+pub fn access_requirement(access: DeviceAccess) -> Requirement {
     if access.complete() {
         return Requirement {
             name:  "Device access",

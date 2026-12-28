@@ -16,7 +16,7 @@ mod params;
 mod requirements;
 
 use device::access_requirement;
-pub use device::device_access;
+pub use device::{DeviceAccess, device_access};
 pub use model::{MachineCheck, Requirement, State};
 pub use params::{
     KERNEL_PARAMETERS, MINIMUM_KERNEL, PARAM_GTT_SIZE, PARAM_IOMMU, PARAM_IOMMU_OFF, PARAM_TTM,
@@ -38,12 +38,13 @@ use crate::{
 /// # Arguments
 ///
 /// * `info` — what the machine is made of.
+/// * `access` — what the user reaches on the graphics devices.
 ///
 /// # Returns
 ///
 /// Every requirement and its state.
 #[must_use]
-pub fn check(info: &MachineInfo) -> MachineCheck {
+pub fn check(info: &MachineInfo, access: DeviceAccess) -> MachineCheck {
     let requirements = vec![
         processor_requirement(info),
         memory_requirement(info),
@@ -51,7 +52,7 @@ pub fn check(info: &MachineInfo) -> MachineCheck {
         accelerator_requirement(info),
         kernel_requirement(info),
         parameters_requirement(info),
-        access_requirement(),
+        access_requirement(access),
         runtime_requirement(info),
     ];
     MachineCheck {
@@ -72,7 +73,7 @@ pub fn check(info: &MachineInfo) -> MachineCheck {
 ///
 /// Returns an error when the machine misses a requirement the engine needs.
 pub fn enforce(info: &MachineInfo) -> AppResult<()> {
-    let result = check(info);
+    let result = check(info, device_access());
     if result.ready() {
         return Ok(());
     }
@@ -103,6 +104,13 @@ mod tests {
     use crate::system::machine::{
         CpuInfo, DiskInfo, GpuInfo, KernelInfo, MemoryInfo, NpuInfo, RuntimeInfo
     };
+
+    fn full_access() -> DeviceAccess {
+        DeviceAccess {
+            kfd:    true,
+            render: true
+        }
+    }
 
     fn machine() -> MachineInfo {
         MachineInfo {
@@ -147,16 +155,34 @@ mod tests {
 
     #[test]
     fn a_ready_machine_meets_every_requirement() {
-        let result = check(&machine());
+        let result = check(&machine(), full_access());
         assert!(result.ready());
         assert!(result.failures().is_empty());
+    }
+
+    #[test]
+    fn missing_device_access_blocks_the_engine() {
+        let result = check(
+            &machine(),
+            DeviceAccess {
+                kfd:    false,
+                render: true
+            }
+        );
+        assert!(!result.ready());
+        assert!(
+            result
+                .failures()
+                .iter()
+                .any(|requirement| requirement.name == "Device access")
+        );
     }
 
     #[test]
     fn a_small_memory_blocks_the_engine() {
         let mut info = machine();
         info.memory.total = 8 * 1024 * 1024 * 1024;
-        let result = check(&info);
+        let result = check(&info, full_access());
         assert!(!result.ready());
         assert!(
             result
@@ -170,7 +196,7 @@ mod tests {
     fn an_old_kernel_blocks_the_engine() {
         let mut info = machine();
         info.kernel.release = "6.12.0".to_string();
-        let result = check(&info);
+        let result = check(&info, full_access());
         assert!(!result.ready());
         assert!(
             result
@@ -184,7 +210,7 @@ mod tests {
     fn a_missing_accelerator_is_only_a_warning() {
         let mut info = machine();
         info.npu = None;
-        let result = check(&info);
+        let result = check(&info, full_access());
         assert!(result.ready());
         assert!(
             result
