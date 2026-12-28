@@ -10,6 +10,7 @@ use crate::{config::context::heal_context, weights::report_download};
 mod launch;
 
 use std::{
+    env::var,
     io::{IsTerminal, stdin},
     path::Path
 };
@@ -135,6 +136,9 @@ async fn offer_weights_download(
 ///
 /// Returns an error when the machine misses a requirement the engine needs.
 pub fn check_machine(config: &Config) -> AppResult<()> {
+    if var("XENON_SKIP_PREFLIGHT").unwrap_or_default() == "1" {
+        return Ok(());
+    }
     let weights = config.models_dir.clone();
     let info = detect(weights.as_deref());
     enforce(&info)
