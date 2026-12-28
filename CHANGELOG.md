@@ -97,6 +97,7 @@ All notable changes are generated from the commit history by `xenon dev changelo
 
 
 ### Maintenance
+- release 0.10.0
 - release 0.9.0
 - the toolchain step installs the pinned release and passes the lint gates
 - refresh the lockfile to the newest patch versions
