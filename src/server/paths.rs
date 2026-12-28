@@ -158,7 +158,7 @@ pub const STDERR_TAIL: usize = 64 * 1024;
 ///
 /// # Errors
 ///
-/// Returns an error when the file cannot be seeked or read.
+/// Returns an error when the file cannot be sought or read.
 pub fn read_stderr_tail(file: &mut std::fs::File) -> AppResult<String> {
     use std::io::{Read, Seek, SeekFrom};
     let start = file
