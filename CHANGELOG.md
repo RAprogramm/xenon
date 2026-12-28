@@ -2,7 +2,7 @@
 
 All notable changes are generated from the commit history by `xenon dev changelog`.
 
-## 0.8.0 - 2026-12-27
+## 0.8.0 - 2026-12-28
 
 ### Added
 - the widget and panel carry the package kind and its served id
@@ -45,6 +45,8 @@ All notable changes are generated from the commit history by `xenon dev changelo
 
 
 ### Fixed
+- the changelog date follows the newest commit, not the clock
+- the release version never steps back below the manifests
 - the mandara views pass the clippy gates
 - a blank model id override counts as absent on package starts
 - the panel opens at the height its content fills
