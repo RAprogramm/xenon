@@ -20,16 +20,21 @@ use crate::{
         }
     },
     config::{
-        Config, fields,
+        Config, context as engine_context, fields,
         loader::{generate_api_key, remove_config_key, rewrite_config_key},
-        source_path
+        source_path, validation
     },
     error::{AppError, AppResult},
     integrations::{
         claude::{settings_point_at_server, sync_claude_config, update_api_key},
         shell_env::write_api_key
     },
-    setup::writer::write_config
+    model_catalog,
+    registry::{model_dir, size::dir_size_recursive},
+    server,
+    setup::writer::write_config,
+    system::machine,
+    weights::gibibytes_f64
 };
 
 /// The keys whose values print masked.
@@ -121,16 +126,84 @@ pub fn show(config: &Config, key: &str, json: bool) -> AppResult<()> {
 
 /// Set one setting and write the file back.
 ///
+/// The engine parameters run through the shared semantic validation before
+/// the file is written: an error-level finding refuses the write, and a
+/// warning-level finding is written and reported after it.
+///
 /// # Errors
 ///
-/// Returns an error when the key is unknown or the value does not fit.
+/// Returns an error when the key is unknown, the value does not fit, or the
+/// validation refuses the settings the write would leave behind.
 pub async fn set(config: &mut Config, key: &str, value: &str) -> AppResult<()> {
     let key = key.to_ascii_uppercase();
     let path = source_path();
-    apply_set(config, &key, value, &path).await?;
+    let mut candidate = config.clone();
+    if !fields::try_set_all(&mut candidate, &key, value, &path.display().to_string())? {
+        return Err(AppError::UnknownKey {
+            key
+        });
+    }
+    let verdict = validation::validate(&candidate, &resolved_facts(&candidate));
+    if !verdict.fits() {
+        return Err(AppError::ConfigInvalid {
+            path:   path.display().to_string(),
+            reason: refusal(&verdict)
+        });
+    }
+    apply_set(&mut candidate, &key, value, &path).await?;
+    for finding in verdict.warnings() {
+        warn(&finding.text);
+    }
+    *config = candidate;
     ok(&format!("{key} = {}", masked(&key, value)));
     hint("Next: apply it — restart the model: `xenon model restart`");
     Ok(())
+}
+
+/// The refusal text the validation reports: every finding, in check order.
+fn refusal(verdict: &validation::Verdict) -> String {
+    let findings = verdict
+        .errors()
+        .map(|finding| format!("  - {}", finding.text))
+        .collect::<Vec<_>>()
+        .join("\n");
+    format!("the settings do not fit the machine or the model:\n{findings}")
+}
+
+/// The model and machine facts the validation reads beside the settings.
+///
+/// Every figure comes from an artifact: the native context from the weights
+/// folder, the catalog, or the newest start log; the `YaRN` facts from the
+/// author's flags page; the resident weights from the folder on disk or the
+/// catalog page when the folder is not there; the host memory from the
+/// machine. A fact no artifact names stays absent, and the validation skips
+/// the check it belongs to.
+#[must_use]
+pub(crate) fn resolved_facts(config: &Config) -> validation::Facts {
+    validation::Facts {
+        native_context: engine_context::native_context(config),
+        author_facts:   engine_context::author_facts(),
+        weights_gib:    weights_gib(config),
+        position_cost:  None,
+        host_total_gib: gibibytes_f64(machine::memory().total)
+    }
+}
+
+/// The resident size of the big model, in GiB, from the artifacts.
+///
+/// The folder on disk answers first — a deployment the user reshaped weighs
+/// what it holds, not what the catalog published. A folder that is not there
+/// falls back to the catalog page of the last used model, and a model the
+/// catalog names no page for stays unknown.
+#[must_use]
+fn weights_gib(config: &Config) -> Option<f64> {
+    let key = server::last_used_model()?;
+    let dir = model_dir(key, config);
+    if dir.exists() {
+        let size = dir_size_recursive(&dir);
+        return (size > 0).then(|| gibibytes_f64(size));
+    }
+    model_catalog::info(key.as_str()).map(|entry| entry.gib)
 }
 
 /// Validate one setting and write it without touching the rest of the file.

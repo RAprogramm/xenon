@@ -1179,3 +1179,160 @@ fn model_detail_json_is_one_clean_document() {
         "only Qwen names NPU models: {document}"
     );
 }
+
+/// The settings the validation tests write against: the model folder on disk
+/// with a model configuration that names a small native context, the model
+/// recorded as the last used one, and a context already written so the pool
+/// and the context rules have something to judge.
+///
+/// `MODELS_DIR` names the main model's folder, the way a real machine writes
+/// it, so the folder the validation reads is the one the test seeds.
+fn sandbox_with_small_model() -> Sandbox {
+    let sandbox = Sandbox::new("config-validation");
+    let root = sandbox.root.join("models").join("halogen");
+    let dir = root.join("qwen4-35b");
+    create_dir_all(&dir).expect("the model folder");
+    write(
+        dir.join("config.json"),
+        br#"{"max_position_embeddings": 262144}"#
+    )
+    .expect("the model configuration");
+    let config_path = config_file(&sandbox);
+    let content = read_to_string(&config_path).expect("read back");
+    let content = content
+        .replace(
+            &format!("MODELS_DIR={}", sandbox.root.join("models").display()),
+            &format!("MODELS_DIR={}", dir.display())
+        )
+        .replace(
+            "HALOGEN_KV_SLOTS=4",
+            "HALOGEN_KV_SLOTS=4\nHALOGEN_CTX=262144"
+        );
+    write(&config_path, content).expect("the config with the context");
+    write(
+        config_path
+            .parent()
+            .expect("the config dir")
+            .join("state.env"),
+        b"LAST_MODEL=qwen4-35b\n"
+    )
+    .expect("the machine state");
+    sandbox
+}
+
+/// The config file the sandbox writes.
+fn config_file(sandbox: &Sandbox) -> PathBuf {
+    sandbox.root.join("config/xenon/config.env")
+}
+
+#[test]
+fn a_context_past_the_native_without_yarn_is_refused() {
+    let sandbox = sandbox_with_small_model();
+    let before = read_to_string(config_file(&sandbox)).expect("read back");
+    let output = sandbox.run(&["config", "set", "HALOGEN_CTX", "1048576"]);
+    assert_eq!(
+        output.status.code(),
+        Some(3),
+        "the refusal exits with the code of its class: {}",
+        text(&output)
+    );
+    assert!(
+        holds(&output, "without `HALOGEN_ROPE_YARN`"),
+        "the refusal names the cause: {}",
+        text(&output)
+    );
+    assert!(
+        lacks(&output, "HALOGEN_CTX = 1048576"),
+        "the refused write reports nothing written: {}",
+        text(&output)
+    );
+    assert_eq!(
+        read_to_string(config_file(&sandbox)).expect("read back"),
+        before,
+        "the file stays untouched"
+    );
+}
+
+#[test]
+fn a_pool_below_the_context_is_refused() {
+    let sandbox = sandbox_with_small_model();
+    let output = sandbox.run(&["config", "set", "HALOGEN_KV_POOL_POSITIONS", "131072"]);
+    assert_eq!(
+        output.status.code(),
+        Some(3),
+        "the refusal exits with the code of its class: {}",
+        text(&output)
+    );
+    assert!(
+        holds(&output, "holds less than one full-length request"),
+        "the refusal names the cause: {}",
+        text(&output)
+    );
+    let file = read_to_string(config_file(&sandbox)).expect("read back");
+    assert!(
+        !file.contains("HALOGEN_KV_POOL_POSITIONS"),
+        "the file stays untouched: {file}"
+    );
+}
+
+#[test]
+fn kv8_is_written_with_the_numeric_warning() {
+    let sandbox = sandbox_with_small_model();
+    let output = sandbox.run(&["config", "set", "HALOGEN_KV8", "1"]);
+    assert!(
+        output.status.success(),
+        "the write lands: {}",
+        text(&output)
+    );
+    assert!(
+        holds(&output, "HALOGEN_KV8 = 1"),
+        "the write reports the value: {}",
+        text(&output)
+    );
+    assert!(
+        holds(&output, "NUMERIC"),
+        "the warning names what the 8-bit cache does: {}",
+        text(&output)
+    );
+    let file = read_to_string(config_file(&sandbox)).expect("read back");
+    assert!(
+        file.contains("HALOGEN_KV8=1"),
+        "the file carries the write: {file}"
+    );
+}
+
+#[test]
+fn an_ordinary_key_is_written_without_findings() {
+    let sandbox = Sandbox::new("config-ordinary-key");
+    let output = sandbox.run(&["config", "set", "HALOGEN_REASONING_EFFORT", "low"]);
+    assert!(
+        output.status.success(),
+        "the write lands: {}",
+        text(&output)
+    );
+    assert!(
+        holds(&output, "HALOGEN_REASONING_EFFORT = low"),
+        "the write reports the value: {}",
+        text(&output)
+    );
+    let stderr = stderr_of(&output);
+    assert!(!stderr.contains("▲"), "no warning line appears: {stderr}");
+    assert!(!stderr.contains("✖"), "no error line appears: {stderr}");
+}
+
+#[test]
+fn an_unknown_key_is_still_refused() {
+    let sandbox = Sandbox::new("unknown-key");
+    let output = sandbox.run(&["config", "set", "NO_SUCH_KEY", "1"]);
+    assert_eq!(
+        output.status.code(),
+        Some(3),
+        "the unknown key exits with the code of its class: {}",
+        text(&output)
+    );
+    assert!(
+        holds(&output, "NO_SUCH_KEY"),
+        "the refusal names the key: {}",
+        text(&output)
+    );
+}
