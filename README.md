@@ -23,7 +23,6 @@ This repo is a single Rust binary, `xenon`, for running the **Halogen Flash** mo
 **Validated on the maintainer's own hardware:** AMD Ryzen AI Max+ 395 (Strix Halo) with 128 GB unified memory — the big model loads on the Radeon 8060S GPU, the NPU sidecars run on the Ryzen AI NPU (`/dev/accel/accel0`), CachyOS with kernel 7.3. Every path in this binary is exercised daily on exactly this machine.
 
 > This is a **management fork**: every improvement lands here, for comfortable day-to-day control of your own Halogen Flash server. Nothing is sent upstream.
-> For the 96 GB variant, see [README-96GB.md](README-96GB.md) (experimental).
 
 ---
 
@@ -33,7 +32,7 @@ This repo is a single Rust binary, `xenon`, for running the **Halogen Flash** mo
 
 | Requirement | Notes |
 |---|---|
-| AMD Strix Halo, 128 GB RAM | 96 GB variant: see [README-96GB.md](README-96GB.md) |
+| AMD Strix Halo, 128 GB RAM | — |
 | 130 GiB free disk | ~110 GiB of model files, resumable download |
 | `podman`, a Rust toolchain | `xenon init` checks both and says what is missing |
 | Kernel 6.18.4+ with KFD SVM | `xenon doctor` verifies the kernel, the firmware, and the host before a start |
