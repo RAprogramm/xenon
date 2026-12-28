@@ -115,7 +115,8 @@ impl StatusOutput {
                 SearchStatus::Unreachable => "unreachable",
                 SearchStatus::Stopped => "stopped",
                 SearchStatus::NotSetup => "not_setup"
-            }
+            },
+            params:                  self.param_drift
         }
     }
 
@@ -131,7 +132,10 @@ impl StatusOutput {
 #[cfg(test)]
 mod tests {
     use super::{StatusOutput, collect_warnings};
-    use crate::{registry::models::ModelKey, system::check::MachineCheck, weights::PackageKind};
+    use crate::{
+        registry::models::ModelKey, server::status::output::compare_param,
+        system::check::MachineCheck, weights::PackageKind
+    };
 
     #[test]
     fn a_server_that_runs_another_model_warns() {
@@ -255,6 +259,46 @@ mod tests {
         assert_eq!(
             report.loom_refusals,
             Some(vec!["tools", "logprobs, top_logprobs"])
+        );
+    }
+
+    #[test]
+    fn a_parameter_that_differs_names_the_drift() {
+        let drift = compare_param(Some(262_144), Some(131_072));
+        assert!(drift.drift);
+        assert_eq!(drift.running, Some(262_144));
+        assert_eq!(drift.next_start, Some(131_072));
+    }
+
+    #[test]
+    fn a_parameter_that_matches_names_no_drift() {
+        let drift = compare_param(Some(262_144), Some(262_144));
+        assert!(!drift.drift);
+    }
+
+    #[test]
+    fn an_unset_setting_claims_no_drift() {
+        let drift = compare_param(Some(262_144), None);
+        assert!(
+            !drift.drift,
+            "the engine picks the default; nothing to compare"
+        );
+        assert_eq!(drift.next_start, None);
+    }
+
+    #[test]
+    fn the_report_carries_the_engine_parameters_running_against_next_start() {
+        let mut status = StatusOutput::idle(8731);
+        status.param_drift.context = compare_param(Some(262_144), Some(131_072));
+        status.param_drift.slots = compare_param(Some(8), Some(8));
+        let report = status.to_server_report();
+        assert!(report.params.context.drift);
+        assert_eq!(report.params.context.running, Some(262_144));
+        assert_eq!(report.params.context.next_start, Some(131_072));
+        assert!(!report.params.slots.drift);
+        assert!(
+            !report.params.kv_pool_positions.drift,
+            "an unset pool names no drift"
         );
     }
 }

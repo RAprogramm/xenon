@@ -59,6 +59,9 @@ impl StatusOutput {
             if let Some(text) = self.cache_disk_line() {
                 field("Cache disk", &text);
             }
+            if let Some(text) = self.param_drift_line(colors) {
+                field("Params", &text);
+            }
             if detailed {
                 if let Some(text) = self.decode_line(colors) {
                     field("Decode", &text);

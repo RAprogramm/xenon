@@ -5,6 +5,8 @@
 //! The answer the CLI prints: the state it holds and the ways it is built
 //! from a running server, a stopped one, or the models alone.
 
+use serde::Serialize;
+
 use super::row::{SearchStatus, image_update_hint};
 use crate::{
     config::{Config, images::image_version_local, search::search_port_for},
@@ -25,6 +27,49 @@ use crate::{
         loom_package_name, package_refusals
     }
 };
+
+/// One engine parameter compared between what the server runs now and what
+/// the next start runs with.
+///
+/// The running value is the engine's own statement from `/health`; the next
+/// start value is the setting the configuration pins. A parameter the
+/// configuration leaves unset carries `next_start: None` — the engine picks
+/// the default at the next start, and no comparison can be made from here.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize)]
+pub struct ParamDrift {
+    /// The value the engine reports right now.
+    pub running:    Option<u64>,
+    /// The value the settings pin for the next start, `None` when the
+    /// setting is unset.
+    pub next_start: Option<u64>,
+    /// Whether both are known and differ: a restart would not leave this
+    /// parameter as it runs now.
+    pub drift:      bool
+}
+
+/// The engine parameters the status compares, running against next start.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize)]
+pub struct ParamDrifts {
+    /// `HALOGEN_CTX` against the context the engine started with.
+    pub context:           ParamDrift,
+    /// `HALOGEN_KV_SLOTS` against the slots the engine serves.
+    pub slots:             ParamDrift,
+    /// `HALOGEN_KV_POOL_POSITIONS` against the pool the engine holds.
+    pub kv_pool_positions: ParamDrift
+}
+
+/// Compare a running value against the value the next start runs with.
+///
+/// Drift is true only when both are known and differ; an unset setting names
+/// no next start, so it never claims a drift.
+#[must_use]
+pub const fn compare_param(running: Option<u64>, next_start: Option<u64>) -> ParamDrift {
+    ParamDrift {
+        running,
+        next_start,
+        drift: matches!((running, next_start), (Some(running), Some(next)) if running != next)
+    }
+}
 
 /// Status output structure.
 #[derive(Debug, Clone, Default)]
@@ -65,7 +110,10 @@ pub struct StatusOutput {
     pub npu_served:             Vec<String>,
     pub weights_freshness:      Option<String>,
     pub update_hint:            Option<EngineUpdate>,
-    pub search_status:          SearchStatus
+    pub search_status:          SearchStatus,
+    /// The engine parameters compared between the running server and the
+    /// next start, each with its drift.
+    pub param_drift:            ParamDrifts
 }
 
 /// The status of a server that runs the NPU models alone.
@@ -125,6 +173,17 @@ pub async fn running_status(
     output.version_match = health.version_match;
     output.npu_sidecars = sidecars;
     output.npu_served = served;
+    output.param_drift = ParamDrifts {
+        context:           compare_param(health.context, config.halogen_ctx),
+        slots:             compare_param(
+            health.slots.map(u64::from),
+            config.halogen_kv_slots.map(u64::from)
+        ),
+        kv_pool_positions: compare_param(
+            health.kv_pool_positions,
+            config.halogen_kv_pool_positions
+        )
+    };
     output.weights_freshness = freshness_for(config, key, &model_dir(key, config))?;
     Ok(output)
 }

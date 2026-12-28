@@ -133,6 +133,37 @@ impl StatusOutput {
         })
     }
 
+    /// The engine parameters the next start would change, with the warning
+    /// mark: for each parameter that runs differently now than it would run
+    /// at the next start, the running value beside the value the settings
+    /// pin. A parameter the settings leave unset, or one that matches, names
+    /// nothing here.
+    pub(super) fn param_drift_line(&self, colors: &ColorScheme) -> Option<String> {
+        let drifted = [
+            ("Context", self.param_drift.context),
+            ("Chats", self.param_drift.slots),
+            ("KV pool", self.param_drift.kv_pool_positions)
+        ]
+        .into_iter()
+        .filter(|(_, drift)| drift.drift)
+        .map(|(label, drift)| {
+            format!(
+                "{label} {} → {}",
+                fmt_num(drift.running.unwrap_or_default()),
+                fmt_num(drift.next_start.unwrap_or_default())
+            )
+        })
+        .collect::<Vec<_>>();
+        if drifted.is_empty() {
+            return None;
+        }
+        Some(format!(
+            "{} {} — restart to apply: xenon model restart",
+            colors.colorize("yellow", MARKER_WARN),
+            drifted.join(" · ")
+        ))
+    }
+
     /// The counters the short report leaves out.
     pub(super) fn push_detailed_fields(&self) {
         if let Some(total) = self.metrics.prompt_tokens_total {
@@ -153,6 +184,27 @@ impl StatusOutput {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::server::status::output::compare_param;
+
+    #[test]
+    fn a_drifted_parameter_names_the_running_and_next_values() {
+        let mut output = StatusOutput::idle(8731);
+        output.param_drift.context = compare_param(Some(262_144), Some(131_072));
+        let line = output
+            .param_drift_line(&ColorScheme::plain())
+            .expect("the drift line");
+        assert!(line.contains(MARKER_WARN), "{line}");
+        assert!(line.contains("Context 262,144 → 131,072"), "{line}");
+        assert!(line.contains("xenon model restart"), "{line}");
+    }
+
+    #[test]
+    fn a_setting_that_matches_or_is_unset_names_no_drift_line() {
+        let mut output = StatusOutput::idle(8731);
+        output.param_drift.context = compare_param(Some(262_144), Some(262_144));
+        output.param_drift.slots = compare_param(Some(8), None);
+        assert_eq!(output.param_drift_line(&ColorScheme::plain()), None);
+    }
 
     #[test]
     fn a_loom_program_line_names_the_programs_own_pool() {

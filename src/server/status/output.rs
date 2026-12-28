@@ -328,7 +328,8 @@ impl StatusOutput {
             npu_served: Vec::new(),
             weights_freshness: None,
             update_hint: None,
-            search_status: SearchStatus::default()
+            search_status: SearchStatus::default(),
+            param_drift: ParamDrifts::default()
         }
     }
 
@@ -436,5 +437,5 @@ fn main_row_memory(memory: &ServiceMemory) -> RowMemory {
 mod answer;
 mod row;
 
-pub use answer::{StatusOutput, server_status};
+pub use answer::{ParamDrift, ParamDrifts, StatusOutput, compare_param, server_status};
 pub use row::{ModelRow, ModelRowState, RowMemory, SearchStatus};

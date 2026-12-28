@@ -11,7 +11,7 @@ use crate::{
     cli::report::Warning,
     server::status::{
         StatusOutput,
-        output::{ModelRowState, RowMemory}
+        output::{ModelRowState, ParamDrifts, RowMemory}
     }
 };
 
@@ -163,7 +163,12 @@ pub struct ServerReport {
     /// The engine image against the upstream registry.
     pub(crate) update:                  UpdateReport,
     /// The web search service: `running`, `stopped`, or `not_setup`.
-    pub(crate) search:                  &'static str
+    pub(crate) search:                  &'static str,
+    /// The engine parameters compared between the running server and the
+    /// next start — `context`, `slots`, and `kv_pool_positions`, each with
+    /// the value the engine runs now, the value the settings pin for the
+    /// next start, and whether the two differ.
+    pub(crate) params:                  ParamDrifts
 }
 
 /// The update section of the report.
