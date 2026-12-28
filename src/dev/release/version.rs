@@ -7,9 +7,31 @@
 //! version into the next.
 
 use crate::{
-    dev::git_output,
+    dev::{git_output, release::manifests::current_version},
     error::{AppError, AppResult}
 };
+
+/// The version numbers of a version string, zero-filled to three parts.
+///
+/// # Errors
+///
+/// Returns an error when the string carries more than three parts or a part
+/// is not a number.
+fn version_numbers(version: &str) -> AppResult<[u64; 3]> {
+    let parts: Vec<&str> = version.split('.').collect();
+    if parts.len() > 3 {
+        return Err(AppError::Generic {
+            message: format!("cannot read the version: {version} has more than three parts")
+        });
+    }
+    let mut numbers = [0_u64; 3];
+    for (slot, part) in numbers.iter_mut().zip(&parts) {
+        *slot = part.parse().map_err(|_| AppError::Generic {
+            message: format!("cannot read the version: {version}")
+        })?;
+    }
+    Ok(numbers)
+}
 
 /// The version bump the caller asked for.
 #[derive(Debug, Clone)]
@@ -102,7 +124,11 @@ pub fn tagged_version() -> AppResult<Option<String>> {
     Ok(Some(tag.trim_start_matches('v').to_string()))
 }
 
-/// The version to release: the tag the commits grew from.
+/// The version to release: the bump the commits since the last tag ask for.
+///
+/// When the manifests already carry a version at or above the bumped tag,
+/// the same bump grows the manifest version instead — a tag that lags the
+/// manifests must never step the version backwards.
 ///
 /// # Errors
 ///
@@ -116,7 +142,19 @@ pub fn auto_version() -> AppResult<String> {
     let (_, subjects) = git_output(&["log", &format!("v{current}..HEAD"), "--pretty=%s"])?;
     let subjects: Vec<&str> = subjects.lines().collect();
     let bump = classify_bump(&subjects);
-    next_version(&current, &bump)
+    release_from(&current, &current_version()?, &bump)
+}
+
+/// The version the auto release takes: the bump grown from the tag the
+/// commits grew from, held above the version the manifests carry — when the
+/// manifests already run ahead of the tag, the same bump grows the manifest
+/// version instead, so the release never steps backwards.
+fn release_from(tag: &str, manifest: &str, bump: &Bump) -> AppResult<String> {
+    let grown = next_version(tag, bump)?;
+    if version_numbers(manifest)? >= version_numbers(&grown)? {
+        return next_version(manifest, bump);
+    }
+    Ok(grown)
 }
 
 /// Compute the next version.
@@ -181,7 +219,7 @@ pub fn next_version(current: &str, bump: &Bump) -> AppResult<String> {
 
 #[cfg(test)]
 mod tests {
-    use super::{Bump, classify_bump, next_version};
+    use super::{Bump, classify_bump, next_version, release_from};
 
     #[test]
     fn the_commits_pick_the_bump() {
@@ -223,6 +261,26 @@ mod tests {
         for value in ["1.2.x", "a.b.c", "1.2", "1.2.3.4", "1..3", ""] {
             assert!(Bump::parse(value).is_err(), "{value} is not a version");
         }
+    }
+
+    #[test]
+    fn the_auto_release_never_steps_the_version_back() {
+        assert_eq!(
+            release_from("0.7.0", "0.8.1", &Bump::Minor).unwrap(),
+            "0.9.0"
+        );
+        assert_eq!(
+            release_from("0.7.0", "0.8.0", &Bump::Patch).unwrap(),
+            "0.8.1"
+        );
+        assert_eq!(
+            release_from("1.2.0", "0.8.0", &Bump::Minor).unwrap(),
+            "1.3.0"
+        );
+        assert_eq!(
+            release_from("0.7.0", "0.2.0", &Bump::Minor).unwrap(),
+            "0.8.0"
+        );
     }
 
     #[test]
