@@ -19,6 +19,7 @@ pub mod loader;
 mod model;
 pub mod search;
 pub mod state;
+pub mod validation;
 
 use std::path::{Path, PathBuf};
 
