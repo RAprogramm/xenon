@@ -5,6 +5,10 @@ All notable changes are generated from the commit history by `xenon dev changelo
 ## 0.9.0 - 2026-12-28
 
 ### Added
+- status compares engine parameters running against the next start
+- config context validates and reports the context and pool pair
+- config set validates engine parameters
+- shared validation module for engine parameters
 - the widget and panel carry the package kind and its served id
 - the cache settings are documented and status names what the folder holds
 - the weight surfaces hold their hands off a loom package
@@ -32,11 +36,13 @@ All notable changes are generated from the commit history by `xenon dev changelo
 
 
 ### Changed
+- remove the preset subsystem
 - the panel body fills the window the host opens
 - map_or replaces map_or_else where the fallback needs no closure
 
 
 ### Documentation
+- the preset approach is removed as a mistaken implementation
 - readme and troubleshooting carry the loom package behavior
 - the readme names the bar speed with its chats and the panel averages
 - the readme describes the status and the update reports as they print
@@ -91,6 +97,7 @@ All notable changes are generated from the commit history by `xenon dev changelo
 
 
 ### Maintenance
+- release 0.9.0
 - the toolchain step installs the pinned release and passes the lint gates
 - refresh the lockfile to the newest patch versions
 - the runner installs the pinned toolchain the crates need
