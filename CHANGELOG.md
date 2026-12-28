@@ -54,6 +54,7 @@ All notable changes are generated from the commit history by `xenon dev changelo
 
 
 ### Fixed
+- the machine check yields to the preflight skip flag
 - the changelog date follows the newest commit, not the clock
 - the release version never steps back below the manifests
 - the mandara views pass the clippy gates
@@ -100,6 +101,7 @@ All notable changes are generated from the commit history by `xenon dev changelo
 
 
 ### Maintenance
+- the linter component arrives and the archive stays outside the checkout
 - the pinned nightly reaches the gate by symlink
 - the runner pins the tool versions the gate was green with
 - the gate runs the typos lint and the runner carries the gate tools
@@ -122,5 +124,6 @@ All notable changes are generated from the commit history by `xenon dev changelo
 
 
 ### Tests
+- the config sandbox carries a reserve that fits any machine
 - the executor tests hold one guard so they stop reading each other's busy flag
 
