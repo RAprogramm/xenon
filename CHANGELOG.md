@@ -44,6 +44,7 @@ All notable changes are generated from the commit history with git-cliff.
 
 
 ### Documentation
+- the readme stops pointing at the deleted 96 GB guide
 - the architecture lists the dependencies and the commands that remain
 - the readme names the typo lint and the hook truth
 - the stderr tail comment reads sought
@@ -103,6 +104,7 @@ All notable changes are generated from the commit history with git-cliff.
 
 
 ### Maintenance
+- the workflow lints pass and the actions run on the current node runtime
 - the linter component arrives and the archive stays outside the checkout
 - the pinned nightly reaches the gate by symlink
 - the runner pins the tool versions the gate was green with
