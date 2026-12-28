@@ -440,12 +440,23 @@ Every documented engine flag now has a config key (`HALOGEN_DF2_FILE` landed
 `RECORD_DIR`, `CHAT_TEMPLATE`) — the cache doubles as the
 conversations-survive-a-restart switch: set to enable, empty to remove.
 1M YaRN, `INDEXER_BUDGET`, and `PROMPT_CACHE` became config keys earlier.
-The per-model profile exists (TOML under the machine config dir,
-`xenon profile …`), and `profile check` is the command that shows and vets
-the current model's settings. Deliberately NOT in the profile: the sampling
-defaults — the engine already applies each model card's own defaults
-(qwen4-35b samples at 1.0/0.95/20 since 0.22.3), and a profile that repeats
-the engine's behavior is a knob that can drift out of date.
+No per-model profile exists. Every engine parameter lives in `config.env` as
+a `HALOGEN_*` key, and parameters apply at container start — halogen reads
+env once at startup, so there is no runtime knob. Semantic validation of
+parameter writes lives in the shared module `src/config/validation/`
+(commit 18aea59): context past native without documented YaRN, pool below
+context, cap violations, answer-changing opt-ins (KV8, composable context,
+indexer), and the D8 budget — sum of NPU model sizes plus weights, pool,
+and host reserve must fit host memory.
+
+The preset approach is superseded: it was removed as a mistaken
+implementation. Profiles were renamed to presets on 2026-12-22; commit
+18aea59 added the shared validation module above, and af5a22c removed the
+preset subsystem entirely — CLI commands, the overlay wiring in start and
+switch, the `ACTIVE_PRESET` state key, the modules, and the docs. The
+machine's preset files and `ACTIVE_PRESET` are deleted from the machine
+config dir. The requirement stands: the future function that changes model
+settings must respect rules 1–5 below.
 
 ### What a future function must respect
 
@@ -456,10 +467,10 @@ the engine's behavior is a knob that can drift out of date.
    also needs the pool resized must say so (`pool >= sessions × (prompt +
    max_tokens)`).
 4. Per-model profiles are the natural shape (hal0 has them; xenon does not).
-5. The profile owns a memory budget: NPU models load at startup and are not
+5. The settings own a memory budget: NPU models load at startup and are not
    unloaded, so sum(NPU sizes) + weights + pool + host reserve must fit
-   (D8); the pool auto-fit may lower what was asked — show what the server
-   actually chose.
+   (D8, enforced in `src/config/validation/`); the pool auto-fit may lower
+   what was asked — show what the server actually chose.
 
 ---
 
@@ -505,3 +516,8 @@ the engine's behavior is a knob that can drift out of date.
   with `qwen3.5-2b` in and `flux2-klein-4b` out; `qwen3.5-2b` answers chat;
   a 30k-token prompt refuses with `400 context_length_exceeded` and the
   counts named (D7).
+- 2026-12-28 — the preset approach recorded as superseded and removed as a
+  mistaken implementation: 18aea59 added the shared validation module
+  (`src/config/validation/`), af5a22c removed the preset subsystem. "Where
+  xenon already stands" now describes the present: parameters live in
+  `config.env`, apply at container start, and validate on write.
