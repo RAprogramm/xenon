@@ -42,6 +42,7 @@ All notable changes are generated from the commit history by `xenon dev changelo
 
 
 ### Documentation
+- the readme names the typo lint and the hook truth
 - the stderr tail comment reads sought
 - the preset approach is removed as a mistaken implementation
 - readme and troubleshooting carry the loom package behavior
