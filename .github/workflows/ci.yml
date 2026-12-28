@@ -27,7 +27,9 @@ jobs:
       # default carries one behind `rust-version`, and a `rust-version`
       # above the runner's refuses the build.
       - name: Install the pinned toolchain
-        run: rustup toolchain install
+        run: |
+          rustup toolchain install
+          rustup component add clippy
 
       # The formatting gate runs on nightly, pinned to the build the repo was
       # last formatted with: a newer nightly can format differently and fail
@@ -79,13 +81,17 @@ jobs:
           pipx install yamllint==1.38.0
           echo "$HOME/.local/bin" >> "$GITHUB_PATH"
 
-      # The workflow gate needs actionlint, from its pinned release.
+      # The workflow gate needs actionlint, from its pinned release. The
+      # archive unpacks under the runner's temp directory, outside the
+      # checkout, so the licensing and README gates read the repository
+      # and nothing the archive carries.
       # v1.7.12
       - name: Install the workflow linter
         run: |
           url="https://github.com/rhysd/actionlint/releases/download/v1.7.12"
-          curl -sSfL "$url/actionlint_1.7.12_linux_amd64.tar.gz" | tar xz
-          sudo install -m 0755 actionlint /usr/local/bin/actionlint
+          archive="actionlint_1.7.12_linux_amd64.tar.gz"
+          curl -sSfL "$url/$archive" | tar xz -C "$RUNNER_TEMP"
+          sudo install -m 0755 "$RUNNER_TEMP/actionlint" /usr/local/bin
 
       # One command holds the list of checks: the commit hook runs the same
       # one, so CI adds nothing to it and can only fail for a reason the hook
