@@ -29,6 +29,13 @@ jobs:
       - name: Install the pinned toolchain
         run: rustup toolchain install
 
+      # The formatting gate runs on nightly, and the coverage gate needs the
+      # LLVM tooling the pinned release does not carry by default.
+      - name: Install the formatter and the coverage tools
+        run: |
+          rustup toolchain install nightly
+          rustup component add llvm-tools-preview
+
       # The voice feature ships by default, and its ALSA bindings need the
       # system headers the runner image does not carry.
       - name: Install the ALSA headers
@@ -39,12 +46,29 @@ jobs:
       - name: Build the binary
         run: cargo build --release
 
-      # The dependency policy gate needs its tool on the runner; the rest
-      # of the checks ship inside the binary built above.
+      # The gates run cargo tools the runner image does not carry: the
+      # dependency policy, the test runner, the coverage tool, the quality
+      # linter, and the typo lint.
       # v2.91.7
       - uses: taiki-e/install-action@4fead11d320dd82fe0017341561c0da863a5896b
         with:
-          tool: cargo-deny
+          tool: cargo-deny,cargo-nextest,cargo-llvm-cov,cargo-quality,typos-cli
+
+      # The licensing and YAML gates run Python programs; the runner carries
+      # pipx, and its bin directory joins the PATH for the check step.
+      - name: Install the licensing and YAML linters
+        run: |
+          pipx install reuse
+          pipx install yamllint
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+
+      # The workflow gate needs actionlint, from its pinned release.
+      # v1.7.12
+      - name: Install the workflow linter
+        run: |
+          url="https://github.com/rhysd/actionlint/releases/download/v1.7.12"
+          curl -sSfL "$url/actionlint_1.7.12_linux_amd64.tar.gz" | tar xz
+          sudo install -m 0755 actionlint /usr/local/bin/actionlint
 
       # One command holds the list of checks: the commit hook runs the same
       # one, so CI adds nothing to it and can only fail for a reason the hook

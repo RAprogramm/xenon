@@ -70,7 +70,8 @@ const SLOW: &[(&str, &[&str])] = &[
 const TOOLS: &[(&str, &str, &[&str])] = &[
     ("licensing", "reuse", &["lint"]),
     ("workflow", "actionlint", &[]),
-    ("yaml", "yamllint", &[".github"])
+    ("yaml", "yamllint", &[".github"]),
+    ("typos", "typos", &[])
 ];
 
 /// One check result.

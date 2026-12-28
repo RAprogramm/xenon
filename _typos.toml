@@ -1,0 +1,30 @@
+# SPDX-FileCopyrightText: 2026 RAprogramm <andrey.rozanov.vl@gmail.com>
+# SPDX-License-Identifier: MIT
+
+# Typo lint configuration for the gate. Every entry is a name the engine, a
+# crate, or a kernel symbol legitimately carries; the comment says where it
+# comes from, so a new entry has to justify itself the same way.
+
+[default.extend-words]
+
+# A valid spelling of the word, carried in the generated changelog.
+unparseable = "unparseable"
+
+# The ratatui crate name.
+ratatui = "ratatui"
+
+[default]
+
+# The AMD kernel symbol CONFIG_HSA_AMD_SVM and HSA_OVERRIDE_GFX_VERSION:
+# heterogeneous system architecture.
+# The flate2 crate name.
+# The libxrt_coreutil library the XRT runtime ships.
+# The ono_anna voice name the TTS tool serves.
+# The masked-secret fixture tail ("secr...alue").
+# Each appears as a fragment of a larger identifier or name, so the words and
+# identifier patterns both carry them.
+extend-ignore-words-re = ["^(HSA|alue|coreutil|flate|ono)$"]
+extend-ignore-identifiers-re = ["^(HSA|alue|coreutil|flate|ono)$"]
+
+# The commit hash the dry-logic audit record cites.
+extend-ignore-re = ["282ba34"]
