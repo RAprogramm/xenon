@@ -56,7 +56,9 @@ pub struct ContextReport {
     /// The context length the model holds, when the model is known.
     pub native:  Option<u64>,
     /// The `HALOGEN_KV_POOL_POSITIONS` the settings write, when they write one.
-    pub pool:    Option<u64>
+    pub pool:    Option<u64>,
+    /// The `HALOGEN_KV_SLOTS` the settings write, when they write one.
+    pub slots:   Option<u32>
 }
 
 impl ContextReport {
@@ -79,6 +81,7 @@ pub fn config_context_document(report: &ContextReport) -> Value {
         "model": report.model,
         "native": report.native,
         "pool": report.pool,
+        "slots": report.slots,
         "effective": report.effective(),
         "pool_covers_context": covers
     })
@@ -111,11 +114,13 @@ mod tests {
             setting: Some(1_048_576),
             model:   Some(String::from("qwen4-35b")),
             native:  Some(1_048_576),
-            pool:    Some(262_144)
+            pool:    Some(262_144),
+            slots:   Some(8)
         };
         let document = config_context_document(&report);
         assert_eq!(document["effective"], json!(1_048_576));
         assert_eq!(document["pool_covers_context"], json!(false));
+        assert_eq!(document["slots"], json!(8));
         let roomy = ContextReport {
             pool: Some(2_097_152),
             ..report
@@ -132,10 +137,12 @@ mod tests {
             setting: None,
             model:   None,
             native:  None,
-            pool:    None
+            pool:    None,
+            slots:   None
         };
         let document = config_context_document(&report);
         assert_eq!(document["effective"], serde_json::Value::Null);
         assert_eq!(document["pool_covers_context"], serde_json::Value::Null);
+        assert_eq!(document["slots"], serde_json::Value::Null);
     }
 }

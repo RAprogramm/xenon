@@ -5,7 +5,7 @@
 //! The NPU set and the memory budget: what the machine holds against the
 //! weights, the pool, the working memory, the NPU models, and the reserve.
 
-use super::{Facts, Finding};
+use super::{Facts, Finding, POOL_SIZING_PHRASE};
 use crate::{
     config::Config,
     model_catalog::{Rule, memory_gib, rule_violations}
@@ -114,9 +114,9 @@ pub(super) fn check_budget(config: &Config, facts: &Facts, findings: &mut Vec<Fi
         ));
     }
     if pool.is_none() {
-        findings.push(Finding::warning(
-            "no published position cost or context; the server sizes the pool itself — verify the actual pool after the start"
-        ));
+        findings.push(Finding::warning(format!(
+            "no published position cost or context; the server {POOL_SIZING_PHRASE} — verify the actual pool after the start"
+        )));
     }
     let max_tok = config.halogen_max_tok.unwrap_or(DEFAULT_MAX_TOK);
     let working = WORKING_GIB * f64::from(max_tok) / f64::from(DEFAULT_MAX_TOK);

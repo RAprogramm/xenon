@@ -80,7 +80,7 @@ pub(super) fn check_pool(config: &Config, findings: &mut Vec<Finding>) {
         && pool < ctx
     {
         findings.push(Finding::error(format!(
-            "a pool of {pool} positions holds less than one full-length request of {ctx}: the pool is the memory across all conversations, the context the most one request may use"
+            "a pool of {pool} positions holds less than one full-length request of {ctx}: the pool is the memory across all conversations, the context the most one request may use. Raise HALOGEN_KV_POOL_POSITIONS to at least {ctx}, or lower HALOGEN_CTX"
         )));
     }
 }

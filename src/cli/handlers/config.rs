@@ -124,6 +124,71 @@ pub fn show(config: &Config, key: &str, json: bool) -> AppResult<()> {
     Ok(())
 }
 
+/// The keys whose write changes what the machine holds in memory: the
+/// context of one request, the pool resident across all conversations, the
+/// conversations at once, the cache format, and the prefill call.
+const MEMORY_KEYS: &[&str] = &[
+    "HALOGEN_CTX",
+    "HALOGEN_KV_POOL_POSITIONS",
+    "HALOGEN_KV_SLOTS",
+    "HALOGEN_KV8",
+    "HALOGEN_MAX_TOK"
+];
+
+/// The candidate the write would leave behind, checked before it lands.
+///
+/// Clones the settings, applies the key to the clone, and runs the shared
+/// validation against the machine and the model facts. An error-level
+/// finding refuses the write and reports every cause; the verdict carries
+/// the warning-level findings for the caller to print after the file
+/// carries the value.
+///
+/// # Errors
+///
+/// Returns `UnknownKey` when the key names no setting, and `ConfigInvalid`
+/// when the validation refuses the candidate.
+pub(crate) fn validate_set(
+    config: &Config,
+    key: &str,
+    value: &str,
+    path: &std::path::Path
+) -> AppResult<(Config, validation::Verdict)> {
+    let mut candidate = config.clone();
+    if !fields::try_set_all(&mut candidate, key, value, &path.display().to_string())? {
+        return Err(AppError::UnknownKey {
+            key: key.to_string()
+        });
+    }
+    let verdict = validation::validate(&candidate, &resolved_facts(&candidate));
+    if !verdict.fits() {
+        return Err(AppError::ConfigInvalid {
+            path:   path.display().to_string(),
+            reason: refusal(&verdict)
+        });
+    }
+    Ok((candidate, verdict))
+}
+
+/// Print the warning-level findings the validation collected.
+///
+/// The pool-budget note — the one that fires when no artifact publishes the
+/// cost of one KV position — reaches the terminal only when the write
+/// touches a memory-affecting key; a write to any other key stays silent
+/// about the pool the server will size.
+///
+/// # Arguments
+///
+/// * `verdict` — the findings the validation collected.
+/// * `key` — the key the write touches.
+pub(crate) fn report_warnings(verdict: &validation::Verdict, key: &str) {
+    for finding in verdict.warnings() {
+        if !MEMORY_KEYS.contains(&key) && finding.text.contains(validation::POOL_SIZING_PHRASE) {
+            continue;
+        }
+        warn(&finding.text);
+    }
+}
+
 /// Set one setting and write the file back.
 ///
 /// The engine parameters run through the shared semantic validation before
@@ -137,23 +202,9 @@ pub fn show(config: &Config, key: &str, json: bool) -> AppResult<()> {
 pub async fn set(config: &mut Config, key: &str, value: &str) -> AppResult<()> {
     let key = key.to_ascii_uppercase();
     let path = source_path();
-    let mut candidate = config.clone();
-    if !fields::try_set_all(&mut candidate, &key, value, &path.display().to_string())? {
-        return Err(AppError::UnknownKey {
-            key
-        });
-    }
-    let verdict = validation::validate(&candidate, &resolved_facts(&candidate));
-    if !verdict.fits() {
-        return Err(AppError::ConfigInvalid {
-            path:   path.display().to_string(),
-            reason: refusal(&verdict)
-        });
-    }
+    let (mut candidate, verdict) = validate_set(config, &key, value, &path)?;
     apply_set(&mut candidate, &key, value, &path).await?;
-    for finding in verdict.warnings() {
-        warn(&finding.text);
-    }
+    report_warnings(&verdict, &key);
     *config = candidate;
     ok(&format!("{key} = {}", masked(&key, value)));
     hint("Next: apply it — restart the model: `xenon model restart`");

@@ -25,6 +25,14 @@ pub use budget::PositionCost;
 
 use crate::config::{Config, context::AuthorFacts};
 
+/// The phrase that marks the pool-budget note.
+///
+/// The validation reports it when no artifact publishes the cost of one KV
+/// position; the CLI shows it only when the write touches a
+/// memory-affecting key, so an unrelated write stays silent about the pool
+/// the server will size.
+pub const POOL_SIZING_PHRASE: &str = "sizes the pool itself";
+
 /// How severe one finding is.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Level {

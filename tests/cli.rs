@@ -1225,6 +1225,21 @@ fn config_file(sandbox: &Sandbox) -> PathBuf {
     sandbox.root.join("config/xenon/config.env")
 }
 
+/// A sandbox whose settings carry a tuned pool narrower than the context:
+/// the seed writes `HALOGEN_KV_POOL_POSITIONS` beside the context, the way
+/// a tuned machine leaves it.
+fn sandbox_with_narrow_pool() -> Sandbox {
+    let sandbox = sandbox_with_small_model();
+    let path = config_file(&sandbox);
+    let content = read_to_string(&path).expect("read back");
+    let content = content.replace(
+        "HALOGEN_CTX=262144",
+        "HALOGEN_CTX=262144\nHALOGEN_KV_POOL_POSITIONS=131072"
+    );
+    write(&path, content).expect("the config with the narrow pool");
+    sandbox
+}
+
 #[test]
 fn a_context_past_the_native_without_yarn_is_refused() {
     let sandbox = sandbox_with_small_model();
@@ -1334,5 +1349,114 @@ fn an_unknown_key_is_still_refused() {
         holds(&output, "NO_SUCH_KEY"),
         "the refusal names the key: {}",
         text(&output)
+    );
+}
+
+#[test]
+fn a_context_write_past_the_native_without_yarn_is_refused() {
+    let sandbox = sandbox_with_small_model();
+    let before = read_to_string(config_file(&sandbox)).expect("read back");
+    let output = sandbox.run(&["config", "context", "1048576"]);
+    assert_eq!(
+        output.status.code(),
+        Some(3),
+        "the refusal exits with the code of its class: {}",
+        text(&output)
+    );
+    assert!(
+        holds(&output, "without `HALOGEN_ROPE_YARN`"),
+        "the refusal names the cause: {}",
+        text(&output)
+    );
+    assert!(
+        lacks(&output, "HALOGEN_CTX = 1048576"),
+        "the refused write reports nothing written: {}",
+        text(&output)
+    );
+    assert_eq!(
+        read_to_string(config_file(&sandbox)).expect("read back"),
+        before,
+        "the file stays untouched"
+    );
+}
+
+#[test]
+fn a_context_raise_past_the_pool_says_both_numbers() {
+    let sandbox = sandbox_with_narrow_pool();
+    let before = read_to_string(config_file(&sandbox)).expect("read back");
+    let output = sandbox.run(&["config", "context", "524288"]);
+    assert_eq!(
+        output.status.code(),
+        Some(3),
+        "the refusal exits with the code of its class: {}",
+        text(&output)
+    );
+    let body = text(&output);
+    assert!(
+        holds(&output, "holds less than one full-length request"),
+        "the refusal names the cause: {body}"
+    );
+    assert!(
+        body.contains("131072") && body.contains("524288"),
+        "the refusal carries both numbers, the pool and the context: {body}"
+    );
+    assert!(
+        body.contains("raise HALOGEN_KV_POOL_POSITIONS")
+            || body.contains("Raise HALOGEN_KV_POOL_POSITIONS"),
+        "the refusal says what to change: {body}"
+    );
+    let file = read_to_string(config_file(&sandbox)).expect("read back");
+    assert_eq!(file, before, "the file stays untouched: {file}");
+}
+
+#[test]
+fn the_report_lists_the_context_the_pool_and_the_slots() {
+    let sandbox = sandbox_with_small_model();
+    let output = sandbox.run(&["config", "context"]);
+    assert!(
+        output.status.success(),
+        "the report runs: {}",
+        text(&output)
+    );
+    let stdout = stdout_of(&output);
+    assert!(
+        stdout.contains("HALOGEN_CTX") && stdout.contains("262144"),
+        "the report names the context: {stdout}"
+    );
+    assert!(
+        stdout.contains("HALOGEN_KV_POOL_POSITIONS")
+            && stdout.contains("the server sizes the pool itself"),
+        "the unwritten pool reads as the server's own sizing: {stdout}"
+    );
+    assert!(
+        stdout.contains(&format!("HALOGEN_KV_SLOTS{}4", " ".repeat(12))),
+        "the report names the conversations at once: {stdout}"
+    );
+}
+
+#[test]
+fn an_unrelated_key_set_stays_silent_about_the_pool() {
+    let sandbox = sandbox_with_small_model();
+    let output = sandbox.run(&["config", "set", "PORT", "8888"]);
+    assert!(
+        output.status.success(),
+        "the write lands: {}",
+        text(&output)
+    );
+    let stderr = stderr_of(&output);
+    assert!(
+        !stderr.contains("sizes the pool itself"),
+        "an unrelated write stays silent about the pool the server will size: {stderr}"
+    );
+    let output = sandbox.run(&["config", "set", "HALOGEN_MAX_TOK", "16384"]);
+    assert!(
+        output.status.success(),
+        "the memory write lands: {}",
+        text(&output)
+    );
+    let stderr = stderr_of(&output);
+    assert!(
+        stderr.contains("sizes the pool itself"),
+        "a write that touches a memory key still reports the pool the server sizes: {stderr}"
     );
 }

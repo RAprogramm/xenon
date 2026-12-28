@@ -7,10 +7,10 @@
 
 use crate::{
     cli::{
-        handlers::config::apply_set,
+        handlers::config::{apply_set, report_warnings, validate_set},
         output::{
             ContextReport, config_context_document, field_w, heading, hint, hint_stderr, ok,
-            print_json_result, scheme, warn
+            print_json_result, scheme
         }
     },
     config::{Config, source_path},
@@ -27,9 +27,13 @@ const CONTEXT_KEY: &str = "HALOGEN_CTX";
 
 /// Report the context the next start runs with, or write a new one and report.
 ///
-/// A value writes `HALOGEN_CTX` and leaves every other setting alone. The KV
-/// pool the machine tuned stays as it is: the command names it when the context
-/// outgrew it, and changes nothing.
+/// A value writes `HALOGEN_CTX` through the shared validation the `config
+/// set` command runs: a context past the model's native length without the
+/// documented `YaRN`, or one that leaves the KV pool below it, refuses the
+/// write and reports the cause. A write that lands leaves the KV pool the
+/// machine tuned as it is. The report names what the next start runs with:
+/// the context of one request, the pool resident across all conversations,
+/// and the conversations at once.
 ///
 /// # Arguments
 ///
@@ -39,7 +43,8 @@ const CONTEXT_KEY: &str = "HALOGEN_CTX";
 ///
 /// # Errors
 ///
-/// Returns an error when the settings file cannot be written.
+/// Returns an error when the validation refuses the settings or the
+/// settings file cannot be written.
 pub async fn run(config: &mut Config, positions: Option<u64>, json: bool) -> AppResult<()> {
     if let Some(positions) = positions {
         write(config, positions).await?;
@@ -65,11 +70,13 @@ fn read(config: &Config) -> ContextReport {
         setting: config.halogen_ctx,
         model: model.map(|key| key.to_string()),
         native,
-        pool: config.halogen_kv_pool_positions
+        pool: config.halogen_kv_pool_positions,
+        slots: config.halogen_kv_slots
     }
 }
 
-/// Write the context and report the machine it leaves behind.
+/// Write the context through the shared validation and report the machine it
+/// leaves behind.
 ///
 /// # Arguments
 ///
@@ -78,36 +85,18 @@ fn read(config: &Config) -> ContextReport {
 ///
 /// # Errors
 ///
-/// Returns an error when the settings file cannot be written.
+/// Returns an error when the validation refuses the settings or the
+/// settings file cannot be written.
 async fn write(config: &mut Config, positions: u64) -> AppResult<()> {
-    apply_set(config, CONTEXT_KEY, &positions.to_string(), &source_path()).await?;
+    let path = source_path();
+    let value = positions.to_string();
+    let (mut candidate, verdict) = validate_set(config, CONTEXT_KEY, &value, &path)?;
+    apply_set(&mut candidate, CONTEXT_KEY, &value, &path).await?;
+    report_warnings(&verdict, CONTEXT_KEY);
+    *config = candidate;
     ok(&format!("{CONTEXT_KEY} = {positions}"));
-    warn_short_pool(config);
     hint("Next: apply it — restart the model: `xenon model restart`");
     Ok(())
-}
-
-/// Warn when the KV pool the machine tuned is smaller than the context.
-///
-/// The pool is deliberately narrower than the context on a tuned machine, so
-/// the command names the setting and leaves the value to the reader.
-///
-/// # Arguments
-///
-/// * `config` — the configuration that holds both values.
-fn warn_short_pool(config: &Config) {
-    let Some(pool) = config.halogen_kv_pool_positions else {
-        return;
-    };
-    let Some(context) = config.halogen_ctx else {
-        return;
-    };
-    if pool < context {
-        warn(&format!(
-            "HALOGEN_KV_POOL_POSITIONS is {pool}, below the context of {context} — raise \
-             HALOGEN_KV_POOL_POSITIONS or lower HALOGEN_CTX."
-        ));
-    }
 }
 
 /// Print the report on stdout.
@@ -126,6 +115,7 @@ fn print_report(report: &ContextReport) {
         None => field_w("Model", "none selected", LABEL_WIDTH)
     }
     field_w("HALOGEN_KV_POOL_POSITIONS", &pool_line(report), LABEL_WIDTH);
+    field_w("HALOGEN_KV_SLOTS", &slots_line(report), LABEL_WIDTH);
 }
 
 /// The `HALOGEN_CTX` line: the value the settings write, or that they write
@@ -152,29 +142,52 @@ fn native_line(report: &ContextReport) -> String {
     }
 }
 
-/// The KV pool line: the value the settings write, and whether it covers the
-/// context the next start runs with.
+/// The KV pool line: the value the settings write, or that the server sizes
+/// the pool itself, and whether the pool covers the context the next start
+/// runs with.
 fn pool_line(report: &ContextReport) -> String {
-    let pool = report
-        .pool
-        .map_or_else(|| String::from("not written"), |value| value.to_string());
-    match (report.pool, report.effective()) {
-        (Some(pool), Some(context)) if pool < context => format!("{pool} — below the context"),
-        (Some(pool), Some(_)) => format!("{pool} — covers the context"),
-        _ => pool
+    let Some(context) = report.effective() else {
+        return pool_value(report);
+    };
+    match report.pool {
+        Some(pool) if pool < context => format!(
+            "{pool} — below the context of {context}; raise HALOGEN_KV_POOL_POSITIONS to at \
+             least {context}, or lower HALOGEN_CTX"
+        ),
+        Some(pool) => format!("{pool} — covers the context"),
+        None => String::from("not written — the server sizes the pool itself")
     }
+}
+
+/// The pool value alone: the number the settings write, or that they write
+/// none.
+fn pool_value(report: &ContextReport) -> String {
+    report.pool.map_or_else(
+        || String::from("not written — the server sizes the pool itself"),
+        |pool| pool.to_string()
+    )
+}
+
+/// The `HALOGEN_KV_SLOTS` line: how many conversations generate at once —
+/// the value the settings write, or that the server picks its own.
+fn slots_line(report: &ContextReport) -> String {
+    report.slots.map_or_else(
+        || String::from("not written — the server picks its own"),
+        |slots| slots.to_string()
+    )
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{ContextReport, native_line, pool_line, setting_line};
+    use super::{ContextReport, native_line, pool_line, setting_line, slots_line};
 
     fn report(setting: Option<u64>, native: Option<u64>, pool: Option<u64>) -> ContextReport {
         ContextReport {
             setting,
             model: native.map(|_| String::from("qwen4-35b")),
             native,
-            pool
+            pool,
+            slots: None
         }
     }
 
@@ -204,10 +217,35 @@ mod tests {
     #[test]
     fn the_pool_line_reads_against_the_context_that_runs() {
         let tight = report(Some(1_048_576), Some(1_048_576), Some(262_144));
-        assert_eq!(pool_line(&tight), "262144 — below the context");
+        assert_eq!(
+            pool_line(&tight),
+            "262144 — below the context of 1048576; raise HALOGEN_KV_POOL_POSITIONS to at least \
+             1048576, or lower HALOGEN_CTX"
+        );
         let roomy = report(Some(262_144), Some(1_048_576), Some(262_144));
         assert_eq!(pool_line(&roomy), "262144 — covers the context");
+    }
+
+    #[test]
+    fn the_unwritten_pool_line_says_the_server_sizes_it() {
         let unwritten = report(None, None, None);
-        assert_eq!(pool_line(&unwritten), "not written");
+        assert_eq!(
+            pool_line(&unwritten),
+            "not written — the server sizes the pool itself"
+        );
+        let bare = report(Some(262_144), None, None);
+        assert_eq!(
+            pool_line(&bare),
+            "not written — the server sizes the pool itself"
+        );
+    }
+
+    #[test]
+    fn the_slots_line_names_the_conversations_at_once() {
+        let mut written = report(None, None, None);
+        written.slots = Some(8);
+        assert_eq!(slots_line(&written), "8");
+        let bare = report(None, None, None);
+        assert_eq!(slots_line(&bare), "not written — the server picks its own");
     }
 }
