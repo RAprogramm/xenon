@@ -36,6 +36,7 @@ All notable changes are generated from the commit history with git-cliff.
 
 
 ### Changed
+- git automation leaves the program for hooks and CI
 - the machine check takes the device access as an argument
 - remove the preset subsystem
 - the panel body fills the window the host opens
@@ -43,6 +44,7 @@ All notable changes are generated from the commit history with git-cliff.
 
 
 ### Documentation
+- the architecture lists the dependencies and the commands that remain
 - the readme names the typo lint and the hook truth
 - the stderr tail comment reads sought
 - the preset approach is removed as a mistaken implementation
