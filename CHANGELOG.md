@@ -2,7 +2,7 @@
 
 All notable changes are generated from the commit history by `xenon dev changelog`.
 
-## 0.9.0 - 2026-12-28
+## 0.10.0 - 2026-12-28
 
 ### Added
 - status compares engine parameters running against the next start
