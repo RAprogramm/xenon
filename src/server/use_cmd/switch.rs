@@ -22,7 +22,6 @@ use crate::{
     error::{AppError, AppResult},
     integrations::claude::sync_claude_config,
     podman::{container_running_async, pull_image_if_missing, run_container_command},
-    preset::overlay_named,
     registry::{LocalModel, local::load, model_dir, model_state, models::ModelKey},
     server::{
         RunOptions, added_resident, check_machine, check_serve_floor, container_running,
@@ -215,7 +214,6 @@ async fn start_stock(config: &Config, target: ModelKey, options: &UseOptions) ->
 /// Returns an error when the model is not installed or the start fails.
 async fn start_added(config: &Config, entry: &LocalModel, options: &UseOptions) -> AppResult<()> {
     let name = entry.model.key.clone();
-    let config = &overlay_named(config, &name)?;
     config.validate_for_start()?;
     check_machine(config)?;
     if !entry.dir(config).exists() {

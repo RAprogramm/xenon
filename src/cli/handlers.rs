@@ -15,7 +15,6 @@ pub mod machine;
 pub mod model_table;
 pub mod models;
 pub mod npu;
-pub mod preset;
 pub mod pretty_log;
 pub mod schema;
 pub mod search;

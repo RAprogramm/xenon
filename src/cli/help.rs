@@ -24,10 +24,7 @@ const GROUPS: &[(&str, &[&str])] = &[
         "Server",
         &["status", "start", "stop", "model", "search", "log"]
     ),
-    (
-        "Setup",
-        &["init", "config", "preset", "integrations", "completions"]
-    ),
+    ("Setup", &["init", "config", "integrations", "completions"]),
     (
         "Maintenance",
         &[

@@ -38,7 +38,6 @@ pub async fn run(cli: Cli) -> AppResult<()> {
     match cmd {
         Commands::Version(json) => handlers::version::run(json.json).await,
         Commands::Doctor(json) => handlers::doctor::run(json.json),
-        Commands::Preset(preset_cmd) => handlers::preset::run(preset_cmd).await,
         Commands::Status(args) => handlers::server::status(&config, args).await,
         Commands::Start => handlers::server::start(&config).await,
         Commands::Stop => handlers::server::stop(&config).await,
@@ -236,7 +235,6 @@ fn load_config_for_cmd(cmd: &Commands) -> AppResult<Config> {
         cmd,
         Commands::Hook { .. }
             | Commands::Dev(_)
-            | Commands::Preset(_)
             | Commands::Version(_)
             | Commands::Doctor(_)
             | Commands::System(_)

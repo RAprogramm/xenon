@@ -2,8 +2,8 @@
 //
 // SPDX-License-Identifier: MIT
 
-//! The rules a preset must obey, the device a model runs on, and the custom
-//! path that names neither of them.
+//! The rules a model set must obey, the device a model runs on, and the
+//! custom path that names neither of them.
 
 use xenon_models::catalog::Task;
 
@@ -47,8 +47,8 @@ pub enum Rule {
 
 /// The rules the named set breaks, in a stable order.
 ///
-/// The set is the NPU list of a preset; the big model is checked apart, as
-/// the one slot the server fills.
+/// The set is the NPU list the settings name; the big model is checked
+/// apart, as the one slot the server fills.
 #[must_use]
 pub fn rule_violations(models: &[String]) -> Vec<Rule> {
     let mut violations = Vec::new();

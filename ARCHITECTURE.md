@@ -3,18 +3,18 @@
 High-level architecture of Xenon, a Rust management CLI for the
 Halogen Flash Server (local LLM inference on AMD Strix Halo).
 One binary runs the server in a Podman container, switches models,
-manages NPU sidecars, serves presets, checks updates, provides a
-voice loop, and exposes the models over MCP.
+manages NPU sidecars, checks updates, provides a voice loop, and
+exposes the models over MCP.
 
 ## Directory layout
 
 Cargo workspace: root package `xenon` (lib + bin), plus
 `crates/xenon-models`, `crates/xenon-voice`, and `mandara`.
 
-- `src/main.rs`, `src/lib.rs` — binary entry and 30 public modules.
+- `src/main.rs`, `src/lib.rs` — binary entry and 32 public modules.
 - `src/cli/` — argument parsing (`args.rs`, `args/{models,server,tools}.rs`),
   the dispatcher (`main.rs`), per-command `handlers/` (server, models,
-  model_table, status_view, npu, machine, preset, doctor, widget, voice,
+  model_table, status_view, npu, machine, doctor, widget, voice,
   search, setup, integrations, config, knowledge, dev, log, version),
   terminal output (`output/`), spinner, reports.
 - `src/config/` — `config.env` KEY=value loader/validator (`loader/`),
@@ -61,8 +61,7 @@ Cargo workspace: root package `xenon` (lib + bin), plus
   under the log directory, an `EnvFilter` from `XENON_LOG`/`RUST_LOG`, stderr
   view when a filter is named),
   `error.rs` (`AppError`/`AppResult`),
-  `preset.rs`/`preset_check.rs` (serve presets, TOML), `control.rs`
-  (serialized machine control), `completions.rs`, `paths.rs`,
+  `control.rs` (serialized machine control), `completions.rs`, `paths.rs`,
   `http.rs`, `notify.rs`, `podman.rs`, `voice.rs`, `term.rs`
   (terminal detection), `size.rs`, `time.rs`, `hash.rs`, `protocol.rs`.
 - `crates/xenon-models/` — shared data-layer crate: model catalog,
@@ -83,7 +82,7 @@ derive macros (`clap`, `serde`, `masterror::Error`, `rmcp` tool macros).
 
 - `Cli { command: Option<Commands> }` — `src/cli/args.rs`. `Commands`
   enum: Status, Start, Stop, Model, Search, System, Init, Version,
-  Doctor, Preset, Update, Upgrade, Log, Widget, Voice, Mcp, Learn,
+  Doctor, Update, Upgrade, Log, Widget, Voice, Mcp, Learn,
   Completions, Config, Integrations, Hook, Dev. `effective_command()`
   defaults to Status.
 - `Config` (`src/config/model.rs`, ~100 `Option<T>` fields) — loaded
@@ -145,9 +144,8 @@ wait for endpoint) or attached flow (`ModelRegistry::from_key`,
 
 - Config: `config.env` (data, never evaluated) at `~/.config/xenon/`
   (`XENON_CONFIG` overrides the path), with environment taking
-  precedence; serve presets are TOML (`preset.rs`) and apply on the
-   next start. `config set` rewrites one key atomically. Runtime
-   machine state lives separately in `state.env`. Reads of the
+  precedence. `config set` rewrites one key atomically. Runtime
+  machine state lives separately in `state.env`. Reads of the
    machine-level file are tolerant: an unknown key warns and is
    skipped; the strict loader that refuses one exists for callers
    that must reject an invalid file outright.
@@ -184,10 +182,10 @@ See `DECISIONS.md` (D1–D11). Highlights:
 - Stable client-side model alias — switches never rewrite client
   configs (D3).
 - Settings are env-var, startup-only; precedence environment >
-  preset > settings file.
+  settings file.
 - Single model, single port; no multi-slot arbitration, no SQLite
   registry, no web dashboard (D10).
-- NPU catalog is data; presets own a memory budget —
+- NPU catalog is data; the startup validation owns a memory budget —
   sum(NPU sizes) + weights + KV pool + host reserve ≤ RAM (D8).
 - Stop/start switching with 60 s grace; `--rm` containers, no digest
   pins (D5, D9).
@@ -217,7 +215,7 @@ See `DECISIONS.md` (D1–D11). Highlights:
 - `podman` via subprocess (wrapped in `src/podman.rs`,
   `registry/container/`) — server and SearXNG sidecar containers.
 - `masterror` — error infrastructure (`AppError`).
-- `serde`/`serde_json`/`toml` — config, presets, JSON contracts.
+- `serde`/`serde_json`/`toml` — config, model records, JSON contracts.
 - `cpal`, `hound`, `sonora`, `rubato`, `ort` — the `xenon-voice`
   crate: capture, WAV I/O, playback/resampling, ONNX inference.
 - `libc` — direct syscalls (`statvfs`, `kill`) without subprocesses.

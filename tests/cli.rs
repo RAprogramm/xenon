@@ -1088,18 +1088,6 @@ fn search_status_json_is_one_clean_document() {
 }
 
 #[test]
-fn preset_list_json_is_one_clean_document() {
-    let sandbox = Sandbox::new("preset-list-json");
-    let output = sandbox.run(&["preset", "list", "--json"]);
-    let document = json_doc(&output);
-    assert_eq!(
-        document,
-        serde_json::json!({ "items": [], "total": 0 }),
-        "an empty preset folder is a whole document: {document}"
-    );
-}
-
-#[test]
 fn model_unused_json_is_one_clean_document() {
     let sandbox = Sandbox::new("model-unused-json");
     let output = sandbox.run(&["model", "unused", "--json"]);

@@ -13,9 +13,9 @@
 //! documentation: the model pages for the big checkpoints and `docs/NPU.md`
 //! for the small ones.
 //!
-//! The rules a preset must obey are task rules: one big model runs at a
-//! time (structural — the engine loads one checkpoint), at most one
-//! transcription model and at most one speaking model are served
+//! The rules the startup validation checks are task rules: one big model
+//! runs at a time (structural — the engine loads one checkpoint), at most
+//! one transcription model and at most one speaking model are served
 //! (documented), and the rest coexist inside the memory budget.
 
 use xenon_models::catalog::Task;

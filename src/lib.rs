@@ -28,8 +28,6 @@ pub mod npu;
 pub mod observe;
 pub mod paths;
 pub mod podman;
-pub mod preset;
-pub mod preset_check;
 pub mod protocol;
 pub mod refresh;
 pub mod registry;

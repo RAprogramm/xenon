@@ -25,8 +25,7 @@ pub use models::{
 use serde_json::{Value, json};
 pub use service::{VersionFacts, search_status_document, version_document};
 pub use settings::{
-    ContextReport, config_context_document, config_get_document, config_list_document,
-    preset_list_document
+    ContextReport, config_context_document, config_get_document, config_list_document
 };
 
 use crate::{

@@ -21,7 +21,6 @@ use crate::{
 const STATE_FILE_NAME: &str = "state.env";
 const ALLOWED_STATE_KEYS: &[&str] = &[
     "LAST_MODEL",
-    "ACTIVE_PRESET",
     "LAST_UPGRADE",
     "NOTIFIED_ENGINE",
     "NOTIFIED_ERROR"

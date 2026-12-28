@@ -114,13 +114,6 @@ pub enum Commands {
     /// GTT, memlock, IOMMU, the NPU, and the client alias.
     Doctor(JsonOut),
 
-    /// Work with the named presets.
-    ///
-    /// A preset is a model, its memory shape, and the NPU set that applies
-    /// on the next start.
-    #[command(subcommand, name = "preset")]
-    Preset(PresetCmd),
-
     /// Check what is new in the CLI, Halogen Flash, and the models.
     ///
     /// The command refreshes the upstream registry cache, then reports what
@@ -298,44 +291,6 @@ pub enum VoiceCommand {
     },
     /// Record, transcribe, and print what it hears.
     Hear
-}
-
-/// The preset commands.
-///
-/// A preset is a TOML file in the machine's presets directory; the files
-/// are written by hand and read by every command here.
-#[derive(Debug, Clone, Subcommand)]
-pub enum PresetCmd {
-    /// List the presets and name the active one.
-    List {
-        /// Print one JSON document instead of the report.
-        #[command(flatten)]
-        json: JsonOut,
-
-        /// Cut the items to the first N rows; the total still reports the whole
-        /// list.
-        #[command(flatten)]
-        limit: LimitArgs
-    },
-    /// Show one preset's settings.
-    Show {
-        /// The preset to show.
-        name: String
-    },
-    /// Check a preset against this machine without starting anything.
-    Check {
-        /// The preset to check.
-        name: String
-    },
-    /// Point the next start at a preset.
-    Use {
-        /// The preset to apply.
-        name: String
-    },
-    /// Clear the active preset.
-    ///
-    /// The next start uses the settings file alone.
-    Unset
 }
 
 /// The settings commands.

@@ -22,7 +22,6 @@ use crate::{
     config::Config,
     error::{AppError, AppResult},
     podman::pull_image_if_missing,
-    preset::overlay,
     registry::{MAIN_CONTAINER, models::ModelKey, npu::npu_models},
     server::{
         check_npu_weights, check_serve_floor, check_start_preflight, container_exists_async,
@@ -172,7 +171,6 @@ pub async fn run_model(config: &Config, options: RunOptions) -> AppResult<()> {
     config.validate_for_start()?;
     check_machine(config)?;
     check_start_preflight(options.model)?;
-    let config = &overlay(config, &options.model)?;
     check_npu_weights(config)?;
     if options.model != ModelKey::Qwen {
         return run_registry_model(config, &options);

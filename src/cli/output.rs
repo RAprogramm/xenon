@@ -20,8 +20,8 @@ pub use json::{
     CONFIG_LIST_FIELDS, ContextReport, MODEL_LIST_FIELDS, ModelDetail, VersionFacts,
     config_context_document, config_get_document, config_list_document, doctor_document,
     find_document, model_detail_document, model_list_document, model_status_document,
-    name_list_document, preset_list_document, print_json_result, search_status_document,
-    select_fields, system_document, unused_document, version_document
+    name_list_document, print_json_result, search_status_document, select_fields, system_document,
+    unused_document, version_document
 };
 pub use numbers::{fmt_count, fmt_num};
 pub use progress::Ticker;

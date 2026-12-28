@@ -2,7 +2,8 @@
 //
 // SPDX-License-Identifier: MIT
 
-//! The settings documents: the config list and the preset list.
+//! The settings documents: the config list, the config get, and the
+//! context report.
 //!
 //! The config values carry the same masking the table prints: a key that
 //! names a secret never leaves the machine in the clear.
@@ -12,8 +13,7 @@ use serde_json::{Value, json};
 use super::{cut_fields, list_document, take_limit};
 use crate::{
     cli::handlers::config::masked,
-    config::{Config, fields},
-    preset::Preset
+    config::{Config, fields}
 };
 
 /// The document the `config list` command prints with `--json`.
@@ -84,40 +84,11 @@ pub fn config_context_document(report: &ContextReport) -> Value {
     })
 }
 
-/// The document the `preset list` command prints with `--json`.
-///
-/// The presets that do not parse stay out of the document; the command warns
-/// about them on stderr.
-#[must_use]
-pub fn preset_list_document(
-    active: Option<&str>,
-    presets: &[(String, Preset)],
-    limit: Option<usize>
-) -> Value {
-    let items: Vec<Value> = presets
-        .iter()
-        .map(|(name, prof)| {
-            json!({
-                "name": name,
-                "model": prof.model.key,
-                "context": prof.model.ctx,
-                "active": active.is_some_and(|active| active == name)
-            })
-        })
-        .collect();
-    let total = items.len();
-    let items = take_limit(items, limit);
-    list_document(&items, total)
-}
-
 #[cfg(test)]
 mod tests {
     use serde_json::json;
 
-    use super::{
-        ContextReport, config_context_document, config_get_document, preset_list_document
-    };
-    use crate::preset::{ModelSection, NpuSection, Preset};
+    use super::{ContextReport, config_context_document, config_get_document};
 
     #[test]
     fn the_get_document_carries_a_null_for_an_unwritten_setting() {
@@ -166,32 +137,5 @@ mod tests {
         let document = config_context_document(&report);
         assert_eq!(document["effective"], serde_json::Value::Null);
         assert_eq!(document["pool_covers_context"], serde_json::Value::Null);
-    }
-
-    /// A preset that carries only what the document reads.
-    fn preset(key: &str, ctx: Option<u64>) -> Preset {
-        Preset {
-            model:     ModelSection {
-                key: key.to_string(),
-                ctx,
-                ..ModelSection::default()
-            },
-            npu:       NpuSection::default(),
-            cache_dir: None
-        }
-    }
-
-    #[test]
-    fn the_preset_document_marks_the_active_one() {
-        let presets = vec![
-            ("fast".to_string(), preset("qwen4-35b", Some(32_768))),
-            ("roomy".to_string(), preset("qwen38-flash-next", None)),
-        ];
-        let document = preset_list_document(Some("roomy"), &presets, None);
-        assert_eq!(document["total"], json!(2));
-        assert_eq!(document["items"][0]["active"], json!(false));
-        assert_eq!(document["items"][1]["active"], json!(true));
-        assert_eq!(document["items"][0]["context"], json!(32_768));
-        assert_eq!(document["items"][1]["model"], json!("qwen38-flash-next"));
     }
 }
