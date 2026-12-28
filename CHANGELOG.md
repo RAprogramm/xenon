@@ -42,6 +42,7 @@ All notable changes are generated from the commit history by `xenon dev changelo
 
 
 ### Documentation
+- the stderr tail comment reads sought
 - the preset approach is removed as a mistaken implementation
 - readme and troubleshooting carry the loom package behavior
 - the readme names the bar speed with its chats and the panel averages
@@ -97,6 +98,7 @@ All notable changes are generated from the commit history by `xenon dev changelo
 
 
 ### Maintenance
+- the gate runs the typos lint and the runner carries the gate tools
 - release 0.10.0
 - release 0.9.0
 - the toolchain step installs the pinned release and passes the lint gates
