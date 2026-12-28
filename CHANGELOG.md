@@ -104,6 +104,7 @@ All notable changes are generated from the commit history with git-cliff.
 
 
 ### Maintenance
+- the dependency policy records every duplicate with its reason
 - the workflow lints pass and the actions run on the current node runtime
 - the linter component arrives and the archive stays outside the checkout
 - the pinned nightly reaches the gate by symlink
