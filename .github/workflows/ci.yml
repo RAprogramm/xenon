@@ -31,16 +31,19 @@ jobs:
 
       # The formatting gate runs on nightly, pinned to the build the repo was
       # last formatted with: a newer nightly can format differently and fail
-      # the gate for a reason no commit carries. The link gives the pinned
-      # build the name the gate asks for. When the formatting moves, bump the
-      # pin and the local formatter in the same change. The coverage gate
-      # needs the LLVM tooling the pinned release does not carry.
+      # the gate for a reason no commit carries. rustup reserves the name
+      # "nightly" for channels, so the pinned build reaches the gate through a
+      # symlink under that name. When the formatting moves, bump the pin and
+      # the local formatter in the same change. The coverage gate needs the
+      # LLVM tooling the pinned release does not carry.
       - name: Install the formatter and the coverage tools
         run: |
           rustup toolchain install nightly-2026-12-27 \
             --profile minimal --component rustfmt
           tc="$HOME/.rustup/toolchains"
-          rustup toolchain link nightly "$tc"/nightly-2026-12-27-*
+          host=$(rustc -vV | sed -n 's/^host: //p')
+          rm -rf "$tc/nightly-$host"
+          ln -sfn "$tc/nightly-2026-12-27-$host" "$tc/nightly-$host"
           rustup component add llvm-tools-preview
 
       # The voice feature ships by default, and its ALSA bindings need the
