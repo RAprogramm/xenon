@@ -99,6 +99,7 @@ All notable changes are generated from the commit history by `xenon dev changelo
 
 
 ### Maintenance
+- the pinned nightly reaches the gate by symlink
 - the runner pins the tool versions the gate was green with
 - the gate runs the typos lint and the runner carries the gate tools
 - release 0.10.0
