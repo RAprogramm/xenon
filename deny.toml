@@ -30,12 +30,27 @@ allow = [
 
 [bans]
 # Several major versions of one crate mean duplicated code and, for types
-# that cross the boundary, real bugs. The workspace members are path
-# dependencies by design and are not versions; every other duplicate warns
-# so the list stays short, and new wildcards fail the build.
+# that cross the boundary, real bugs, so every duplicate warns. The entries
+# below are the recorded waiting window: each older generation is pinned by
+# a parent that is itself at its latest stable release, so no bump on our
+# side removes them — cargo-deny warns when an entry stops matching, and
+# the entry is deleted the day the upstream converges. Checked 2026-12-28:
+# cpal 0.18.2 (windows-core 0.62, ndk 0.9, jni 0.22), notify-rust 4.19.1
+# (tauri-winrt-notification ^0.8, which carries windows 0.62), errno 0.3.15
+# (windows-sys 0.61), derive_more 2.1.1 (syn 2).
 multiple-versions = "warn"
 wildcards = "warn"
-skip = []
+skip = [
+    { name = "windows-sys", version = "0.61", reason = "errno 0.3.15 and the 0.6x windows generation pin it; latest stable parents, upstream decides" },
+    { name = "windows-strings", version = "0.5", reason = "windows-core 0.62 via cpal 0.18.2 and tauri-winrt-notification 0.8 via notify-rust 4.19.1" },
+    { name = "windows-link", version = "0.2", reason = "windows-core 0.62 via cpal 0.18.2" },
+    { name = "windows-link", version = "0.100", reason = "windows-registry 0.101 via hyper-util 0.1.22" },
+    { name = "windows-result", version = "0.4", reason = "windows-core 0.62 via cpal 0.18.2" },
+    { name = "jni-sys", version = "0.3", reason = "ndk 0.9 and ndk-sys 0.6 via cpal 0.18.2, Android-only" },
+    { name = "syn", version = "2", reason = "derive_more-impl 2.1.1 and jni-sys-macros 0.4.1, both latest stable" },
+    { name = "thiserror", version = "1", reason = "ndk 0.9 via cpal 0.18.2, Android-only" },
+    { name = "thiserror-impl", version = "1", reason = "ndk 0.9 via cpal 0.18.2, Android-only" }
+]
 
 [sources]
 # Only the official registries: no unknown or undocumented sources.

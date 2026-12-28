@@ -53,8 +53,8 @@ reqwest = { version = "0.13", features = ["json", "rustls"] }
 
 masterror = "0.32"
 
-xenon-models = { path = "crates/xenon-models" }
-xenon-voice = { path = "crates/xenon-voice", optional = true }
+xenon-models = { path = "crates/xenon-models", version = "0.10.0" }
+xenon-voice = { path = "crates/xenon-voice", version = "0.10.0", optional = true }
 
 jiff = "1"
 uuid = { version = "1", features = ["serde", "v4"] }
