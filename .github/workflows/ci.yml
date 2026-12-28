@@ -29,11 +29,18 @@ jobs:
       - name: Install the pinned toolchain
         run: rustup toolchain install
 
-      # The formatting gate runs on nightly, and the coverage gate needs the
-      # LLVM tooling the pinned release does not carry by default.
+      # The formatting gate runs on nightly, pinned to the build the repo was
+      # last formatted with: a newer nightly can format differently and fail
+      # the gate for a reason no commit carries. The link gives the pinned
+      # build the name the gate asks for. When the formatting moves, bump the
+      # pin and the local formatter in the same change. The coverage gate
+      # needs the LLVM tooling the pinned release does not carry.
       - name: Install the formatter and the coverage tools
         run: |
-          rustup toolchain install nightly
+          rustup toolchain install nightly-2026-12-27 \
+            --profile minimal --component rustfmt
+          tc="$HOME/.rustup/toolchains"
+          rustup toolchain link nightly "$tc"/nightly-2026-12-27-*
           rustup component add llvm-tools-preview
 
       # The voice feature ships by default, and its ALSA bindings need the
@@ -48,18 +55,25 @@ jobs:
 
       # The gates run cargo tools the runner image does not carry: the
       # dependency policy, the test runner, the coverage tool, the quality
-      # linter, and the typo lint.
+      # linter, and the typo lint. The versions pin what the gate was last
+      # green with; bump them with the local tools in the same change.
       # v2.91.7
       - uses: taiki-e/install-action@4fead11d320dd82fe0017341561c0da863a5896b
         with:
-          tool: cargo-deny,cargo-nextest,cargo-llvm-cov,cargo-quality,typos-cli
+          tool: >-
+            cargo-deny@0.22.3
+            cargo-nextest@0.9.151
+            cargo-llvm-cov@0.9.4
+            cargo-quality@0.8.0
+            typos-cli@1.53.0
 
       # The licensing and YAML gates run Python programs; the runner carries
-      # pipx, and its bin directory joins the PATH for the check step.
+      # pipx, and its bin directory joins the PATH for the check step. The
+      # versions pin what the gate was last green with.
       - name: Install the licensing and YAML linters
         run: |
-          pipx install reuse
-          pipx install yamllint
+          pipx install reuse==6.3.0
+          pipx install yamllint==1.38.0
           echo "$HOME/.local/bin" >> "$GITHUB_PATH"
 
       # The workflow gate needs actionlint, from its pinned release.
