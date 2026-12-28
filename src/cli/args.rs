@@ -22,7 +22,7 @@ pub use models::{GroupBy, ModelFilter, ModelsCmd, SortBy};
 pub use no_input::NoInput;
 pub use server::{AutostartAction, EngineKnobs, NpuCommand, StatusArgs};
 pub use shells::{CompletionsAction, ShellKind};
-pub use tools::{DevCmd, HooksAction, IntegrationsCmd, OpencodeAction, SearchCommand};
+pub use tools::{IntegrationsCmd, OpencodeAction, SearchCommand};
 
 #[derive(Parser, Debug)]
 #[command(
@@ -258,11 +258,7 @@ pub enum Commands {
         /// The hook that runs.
         #[arg(value_enum, default_value = "claude")]
         kind: HookKind
-    },
-
-    /// Repository development tools.
-    #[command(subcommand)]
-    Dev(DevCmd)
+    }
 }
 
 /// The supported hook kinds.

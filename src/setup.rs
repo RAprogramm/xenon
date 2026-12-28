@@ -30,9 +30,6 @@ pub async fn run_setup(config: &mut Config, options: &SetupOptions) -> AppResult
     if interactive::should_download_weights()? {
         weights::download_weights_step(config).await?;
     }
-    if integrations::install_git_hooks()? {
-        info("Git hooks: linked to this binary");
-    }
     if integrations::install_integrations()? {
         info("Integrations: installed for the tools found on this machine");
     }

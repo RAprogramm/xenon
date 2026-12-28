@@ -12,7 +12,7 @@ use std::{
     fs::{create_dir_all, read_to_string, remove_dir_all, write},
     io::Write,
     os::unix::fs::symlink,
-    path::{Path, PathBuf},
+    path::PathBuf,
     process::{Command, Output}
 };
 
@@ -175,11 +175,6 @@ fn holds(output: &Output, expected: &str) -> bool {
 /// The test passes when the output does not hold the given text.
 fn lacks(output: &Output, unexpected: &str) -> bool {
     !holds(output, unexpected)
-}
-
-/// The repository root of the checkout under test.
-fn repo_root() -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR")).to_path_buf()
 }
 
 #[test]
@@ -446,40 +441,6 @@ fn the_model_list_does_not_claim_a_running_model() {
     let output = sandbox.run(&["model", "list"]);
     assert!(holds(&output, "qwen"), "{}", text(&output));
     assert!(lacks(&output, "RUNNING"), "{}", text(&output));
-}
-
-#[test]
-fn the_readme_table_matches_the_command_files() {
-    let output = Command::new(XENON)
-        .args(["dev", "readme", "--check"])
-        .current_dir(repo_root())
-        .output()
-        .expect("xenon runs");
-    assert!(
-        holds(&output, "The command table in README.md is in place"),
-        "{}",
-        text(&output)
-    );
-}
-
-#[test]
-fn the_version_bump_is_computed_from_the_current_version() {
-    let current = "1.2.3";
-    let patch = xenon::dev::release::next_version(current, &xenon::dev::release::Bump::Patch)
-        .expect("patch bump");
-    let minor = xenon::dev::release::next_version(current, &xenon::dev::release::Bump::Minor)
-        .expect("minor bump");
-    let major = xenon::dev::release::next_version(current, &xenon::dev::release::Bump::Major)
-        .expect("major bump");
-    assert_eq!(patch, "1.2.4");
-    assert_eq!(minor, "1.3.0");
-    assert_eq!(major, "2.0.0");
-}
-
-#[test]
-fn an_unknown_version_bump_is_rejected() {
-    let result = xenon::dev::release::Bump::parse("nonsense");
-    assert!(result.is_err());
 }
 
 #[test]

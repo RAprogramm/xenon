@@ -13,9 +13,9 @@ use crate::{
         version_document, warn
     },
     config::{Config, images::tag_of, load_machine_settings, state::last_upgrade},
-    dev::install::staleness,
     error::AppResult,
     http::get,
+    install::staleness,
     registry::upstream,
     time::now_secs
 };

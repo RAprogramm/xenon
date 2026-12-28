@@ -14,8 +14,8 @@ use std::{
 use crate::{
     cli::output::{ok, warn},
     completions::install,
-    dev::{repo_root, run_command},
-    error::{AppError, AppResult}
+    error::{AppError, AppResult},
+    repo::{repo_root, run_command}
 };
 
 /// The path the CLI is installed at.
@@ -34,7 +34,7 @@ pub fn installed_path() -> PathBuf {
 pub fn staleness() -> Option<String> {
     let dest = installed_path();
     let Ok(dest_mtime) = metadata(&dest).and_then(|meta| meta.modified()) else {
-        return Some("not installed — `xenon dev install` puts it in ~/.local/bin".to_string());
+        return Some("not installed — `xenon upgrade --cli` puts it in ~/.local/bin".to_string());
     };
     let root = repo_root();
     let mut newest = None;
@@ -44,7 +44,7 @@ pub fn staleness() -> Option<String> {
     }
     newest_touch(&root.join("target/release/xenon"), &mut newest);
     if newest.is_some_and(|mtime| mtime > dest_mtime) {
-        Some("older than the repository — run `xenon dev install`".to_string())
+        Some("older than the repository — run `xenon upgrade --cli`".to_string())
     } else {
         None
     }

@@ -17,9 +17,10 @@ use std::{
 use crate::{
     cli::output::{have, hint, info, ok, warn},
     config::base_config_dir,
-    dev::{install::installed_path, repo_root},
     error::{AppError, AppResult},
-    integrations::claude::settings_path
+    install::installed_path,
+    integrations::claude::settings_path,
+    repo::repo_root
 };
 
 /// The pointer file that records the repository root for the hook.

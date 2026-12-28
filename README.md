@@ -125,7 +125,7 @@ The upstream [claudejaune/Qwen3.8-Halogen-Flash-Strix-Halo](https://github.com/c
 | **Desktop widget** | `xenon widget` writes the server status and the log as plain files a desktop widget reads: the log holds the whole startup block and the recent events; the bar shows the speed of the window that just ran beside the chats it serves; the panel shows the window speed large for both decode and prefill, with the lifetime average as its caption; `xenon widget --timer` keeps them fresh every 10 seconds |
 | **Machine report** | `xenon system` reads the hardware and the kernel at the moment of the call and checks them against what Halogen Flash needs; `xenon init` opens the full report, `xenon status` one line of it, and the start checks it before the server comes up |
 | **Quant migrations** | guided v2 / ht43 / legacy w4b handling in `xenon init` and `xenon upgrade --models` |
-| **Repo hygiene** | one `xenon dev check` (formatting, clippy, quality gate, nextest, docs, release build; `--full` adds the dependency policy (`cargo deny`), coverage report, benchmarks, licensing, CI lint, typo lint), the `pre-commit` hook passes commits through, the full gate and `xenon dev release` are separate steps, changelog generated from history |
+| **Repo hygiene** | the `pre-push` hook runs the same gate CI runs — formatting, clippy, quality gate, nextest, docs, release build, dependency policy (`cargo deny`), coverage report, benchmarks, licensing, CI lint, typo lint — so a green local push is a green CI run; the changelog and the plugin version are generated after a push to the main branch |
 
 ---
 
@@ -143,8 +143,7 @@ The upstream [claudejaune/Qwen3.8-Halogen-Flash-Strix-Halo](https://github.com/c
 │   ├── system/       the machine report, the requirements, the doctor
 │   ├── weights/      Hugging Face weights: checks, sizes, downloads
 │   ├── integrations/ Claude Code, OpenCode, the prompt hook
-│   ├── model_catalog.rs  the task-keyed catalog and its rules
-│   └── dev/          repository checks, changelog, releases
+│   └── model_catalog.rs  the task-keyed catalog and its rules
 ├── assets/           the images and badges the documents name
 ├── center/           the command center: the live control window for the server
 ├── mandara/          the Mandara shell plugin: the bar item and the desktop widget
@@ -153,23 +152,28 @@ The upstream [claudejaune/Qwen3.8-Halogen-Flash-Strix-Halo](https://github.com/c
 │   └── xenon-voice/  the voice I/O: capture, echo cancellation, VAD, playback
 │                      (the `voice` cargo feature pulls it in)
 ├── tests/            the integration tests and their stand-ins
+├── .githooks/        the pre-push gate git runs before a push
 ├── .claude/          the /xenon hook
 └── .claude-plugin/   plugin manifest and command files
 ```
 
-The git hooks live outside the repository: `xenon dev hooks install` links
-`pre-commit` and `pre-push` in the hooks folder git reads to this binary.
-The `pre-commit` hook passes every commit through — a commit is a commit —
-and the release is one step after a batch: `xenon dev release` derives the
-version from the commits since the last tag — never below the version the
-manifests already carry — and stamps the changelog section.
-The full gate — `xenon dev check --full`, the same set CI runs — belongs to
-the end of the work and to CI, not to the commit. The repository holds Rust
-only — no script, no interpreter.
+The pre-push gate lives in the repository: `.githooks/pre-push` runs the
+same checks CI runs, in the same order, and a failed check stops the push
+before any bytes leave the machine. Git reads the hooks from `.githooks`
+only when the clone points at it — once per clone:
 
-The generated files are rebuilt by `xenon dev ci` after a push to the main
-branch: the plugin version when the payload the marketplace serves changed,
-and the changelog section of the current release from the history.
+```bash
+git config core.hooksPath .githooks
+```
+
+The gate needs the cargo tools the CI runner installs: `cargo-nextest`,
+`cargo-llvm-cov`, `cargo-deny`, `cargo-quality`, `typos`, plus `reuse`,
+`actionlint`, `yamllint`, and the nightly rustfmt.
+
+The generated files are rebuilt by CI after a push to the main branch:
+the plugin version when the payload the marketplace serves changed, and
+the changelog section of the current release from the history with
+git-cliff.
 
 ---
 
@@ -184,7 +188,7 @@ The server needs **no terminal of its own**:
 
 ## Command reference
 
-The `/xenon` surface, generated from the plugin's command files (`xenon dev readme` rebuilds it; CI checks it never drifts):
+The `/xenon` surface, one row per command file the plugin ships:
 
 <!-- commands:start -->
 | Category | Command | Description |
@@ -207,7 +211,7 @@ The `/xenon` surface, generated from the plugin's command files (`xenon dev read
 
 <!-- commands:end -->
 
-Direct CLI beyond the commands above: `xenon init` (onboarding), `xenon version` (versions and the last update dates), `xenon doctor` (the host preflight), `xenon update` (check what is new), `xenon upgrade` (apply it; `setup` and `refresh` still work as aliases), `xenon config list|get|set|rotate-key|context` (settings; a set rewrites one key and preserves the rest of the file, `context` reports the context the next start runs with and writes `HALOGEN_CTX` when given a number), `xenon start` (the server with the last used model), `xenon model use --lowvram`, `xenon voice` (talk to the server: the microphone in, the Flash model between, the speaker out; every request is routed by the decider model — plain talk answers at once, tasks run through a bounded tool loop: the models of the machine, the knowledge base, a web search through the engine, one picture from the image model, the speaking voice switch (`«поменяй голос на aiden»` works by voice), and the machine itself — start, stop, switch the served model, read the state (`«включи сервер»` works by voice, with the big model off); each turn speaks the result; after every reply the assistant stays open for a follow-up and the next phrase needs no wake word: `FOLLOW_UP_SECS` (0) keeps the dialogue open until «стоп» — five minutes of absolute silence return it to wake mode — and a positive value sets the classic window; the patience after the last word is `VOICE_SILENCE_MS` (600) — a thinking pause mid-sentence does not cut the phrase — the plain reply streams, spoken sentence by sentence as the model writes it, so the first words sound before the answer is whole — and a turn shorter than `VOICE_MIN_RECORD_MS` (1200) is extended, so a bare wake word is not clipped; `ASR_LANGUAGE` (ru) pins the transcription language, so a lone wake word is not guessed as another language; `BARGE_IN` (off) lets a person talk over the reply: the echo canceller subtracts the assistant's own playback from the capture, so it works on speakers too, and `BARGE_DELAY_MS` (180) covers the speaker's latency; the playback stops and what was said over it becomes the next question, with the syllables said before the onset kept; while the model works the microphone stays open, so a phrase said mid-answer is answered right after the reply — her own echo is subtracted by the canceller and never becomes a turn; a minute of silence (`VOICE_SLEEP_SECS`) puts the daemon to sleep and the wake word — «зенон», «зен», «зено», «ксенон» and the garble the ASR makes of them — wakes it again; a request that carries «подумай» — or a question the decider sends to reasoning — makes the model think first: a short filler is spoken, and only the answer reaches the speaker, the reasoning block never does; a voice switch by voice is written to the config and survives a restart; `xenon voice say <text>`, `xenon voice hear`, `xenon voice daemon` — always-on: the phrase must start with the wake word (`WAKE_WORD`, default `xenon`), the rest is the task, «стоп» ends the daemon; the default voice is `VOICE` in the config), `xenon learn` (fetch the server's official documentation into a local knowledge base the `docs` MCP tool reads offline, and research the upstream: the peonist-ai catalog is read live, the new models are classified by the strong enabled chat model — category, purpose, what they change against the models that run now — and the facts land in the knowledge files with timestamps; the official site (peonist.ai/halogen) is read into the same base as a knowledge page — patch notes, system requirements, measured numbers — so the machine answers them without the internet; the cards of added community models are digested into short pages the same base answers from — the advice the author gives, without the banners; `xenon update` refreshes this research on its own when the stored facts grow stale (over 24 hours old), so the readers always work from a local copy that is current; `LEARN_UPSTREAM=off` disables the step, `LEARN_ANALYST` names another analyst model, `WAKE_WORD` is set the same way), `xenon mcp` (serve the models of this machine over the Model Context Protocol, so Claude Code or OpenCode calls every specialized model by task — images, speech, embeddings, rerank, decisions, moderation — and reads the server log on demand with a level filter (`logs`), the CLI's own journal of every run with level and command filters (`events`), and a description of the machine itself (`about`); the API behind every tool is OpenAI-shaped, and the `route` tool calls any of its paths with any JSON body, so a loop, a batch or a sweep runs as code in one call instead of a tool call at a time; the machine itself is under the same door: `status` reports the machine and the server, `start` and `stop` bring the server up and down, and `config` lists, reads, and writes the settings (`list`/`get`/`set`, a set lands in the settings file and applies on the next start); register once: `claude mcp add xenon -- ~/.local/bin/xenon mcp`, or in OpenCode's `mcp.servers`), `xenon completions <shell>` (shell completion), `xenon dev check` (all repo checks), `xenon dev release` (the next version from the commits since the last tag — feat is a minor, fix is a patch, a breaking change is a major, and the result never falls below the version the manifests already carry — written into the plugin and the crate manifests, with the changelog section stamped), `xenon dev install` (build the release binary and install it into `~/.local/bin`, the Mandara widget into `plugins-dev`, and the completion into the folder the shell reads).
+Direct CLI beyond the commands above: `xenon init` (onboarding), `xenon version` (versions and the last update dates), `xenon doctor` (the host preflight), `xenon update` (check what is new), `xenon upgrade` (apply it; `--cli` rebuilds and installs the binary alone, with the Mandara widget and the completion; `setup` and `refresh` still work as aliases), `xenon config list|get|set|rotate-key|context` (settings; a set rewrites one key and preserves the rest of the file, `context` reports the context the next start runs with and writes `HALOGEN_CTX` when given a number), `xenon start` (the server with the last used model), `xenon model use --lowvram`, `xenon voice` (talk to the server: the microphone in, the Flash model between, the speaker out; every request is routed by the decider model — plain talk answers at once, tasks run through a bounded tool loop: the models of the machine, the knowledge base, a web search through the engine, one picture from the image model, the speaking voice switch (`«поменяй голос на aiden»` works by voice), and the machine itself — start, stop, switch the served model, read the state (`«включи сервер»` works by voice, with the big model off); each turn speaks the result; after every reply the assistant stays open for a follow-up and the next phrase needs no wake word: `FOLLOW_UP_SECS` (0) keeps the dialogue open until «стоп» — five minutes of absolute silence return it to wake mode — and a positive value sets the classic window; the patience after the last word is `VOICE_SILENCE_MS` (600) — a thinking pause mid-sentence does not cut the phrase — the plain reply streams, spoken sentence by sentence as the model writes it, so the first words sound before the answer is whole — and a turn shorter than `VOICE_MIN_RECORD_MS` (1200) is extended, so a bare wake word is not clipped; `ASR_LANGUAGE` (ru) pins the transcription language, so a lone wake word is not guessed as another language; `BARGE_IN` (off) lets a person talk over the reply: the echo canceller subtracts the assistant's own playback from the capture, so it works on speakers too, and `BARGE_DELAY_MS` (180) covers the speaker's latency; the playback stops and what was said over it becomes the next question, with the syllables said before the onset kept; while the model works the microphone stays open, so a phrase said mid-answer is answered right after the reply — her own echo is subtracted by the canceller and never becomes a turn; a minute of silence (`VOICE_SLEEP_SECS`) puts the daemon to sleep and the wake word — «зенон», «зен», «зено», «ксенон» and the garble the ASR makes of them — wakes it again; a request that carries «подумай» — or a question the decider sends to reasoning — makes the model think first: a short filler is spoken, and only the answer reaches the speaker, the reasoning block never does; a voice switch by voice is written to the config and survives a restart; `xenon voice say <text>`, `xenon voice hear`, `xenon voice daemon` — always-on: the phrase must start with the wake word (`WAKE_WORD`, default `xenon`), the rest is the task, «стоп» ends the daemon; the default voice is `VOICE` in the config), `xenon learn` (fetch the server's official documentation into a local knowledge base the `docs` MCP tool reads offline, and research the upstream: the peonist-ai catalog is read live, the new models are classified by the strong enabled chat model — category, purpose, what they change against the models that run now — and the facts land in the knowledge files with timestamps; the official site (peonist.ai/halogen) is read into the same base as a knowledge page — patch notes, system requirements, measured numbers — so the machine answers them without the internet; the cards of added community models are digested into short pages the same base answers from — the advice the author gives, without the banners; `xenon update` refreshes this research on its own when the stored facts grow stale (over 24 hours old), so the readers always work from a local copy that is current; `LEARN_UPSTREAM=off` disables the step, `LEARN_ANALYST` names another analyst model, `WAKE_WORD` is set the same way), `xenon mcp` (serve the models of this machine over the Model Context Protocol, so Claude Code or OpenCode calls every specialized model by task — images, speech, embeddings, rerank, decisions, moderation — and reads the server log on demand with a level filter (`logs`), the CLI's own journal of every run with level and command filters (`events`), and a description of the machine itself (`about`); the API behind every tool is OpenAI-shaped, and the `route` tool calls any of its paths with any JSON body, so a loop, a batch or a sweep runs as code in one call instead of a tool call at a time; the machine itself is under the same door: `status` reports the machine and the server, `start` and `stop` bring the server up and down, and `config` lists, reads, and writes the settings (`list`/`get`/`set`, a set lands in the settings file and applies on the next start); register once: `claude mcp add xenon -- ~/.local/bin/xenon mcp`, or in OpenCode's `mcp.servers`), `xenon completions <shell>` (shell completion).
 
 ### The command tree
 
@@ -269,7 +273,7 @@ models, `model install` the ones that are missing, and `model remove` and
 shows beside it — the model, the tasks it serves, and the state it is in — and
 the list is read from the machine on the TAB, so a model that arrived since the
 last install is there without a new script. The shells are bash, zsh, fish,
-nushell, elvish and powershell. `xenon dev install` writes the completion for
+nushell, elvish and powershell. `xenon upgrade --cli` writes the completion for
 the shell it runs in; by hand:
 
 ```bash

@@ -1,6 +1,6 @@
 # Changelog
 
-All notable changes are generated from the commit history by `xenon dev changelog`.
+All notable changes are generated from the commit history with git-cliff.
 
 ## 0.10.0 - 2026-12-28
 

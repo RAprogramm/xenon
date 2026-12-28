@@ -114,8 +114,7 @@ pub async fn run(cli: Cli) -> AppResult<()> {
         }
         Commands::Hook {
             kind
-        } => handlers::integrations::hook(&kind),
-        Commands::Dev(dev_cmd) => handlers::dev::run(dev_cmd)
+        } => handlers::integrations::hook(&kind)
     }
 }
 
@@ -216,8 +215,7 @@ const fn waits_for_first_fetch(cmd: &Commands) -> bool {
 /// Load the configuration the command needs.
 ///
 /// Commands that work without a configured machine fall back to the defaults
-/// instead of failing. The repository commands are among them: CI and the git
-/// hooks run in a checkout that holds no `config.env`.
+/// instead of failing.
 ///
 /// The machine-level file is the home of the configuration. The file in the
 /// working directory is an override the user may keep in a checkout; the tool
@@ -234,7 +232,6 @@ fn load_config_for_cmd(cmd: &Commands) -> AppResult<Config> {
     let needs_config = !matches!(
         cmd,
         Commands::Hook { .. }
-            | Commands::Dev(_)
             | Commands::Version(_)
             | Commands::Doctor(_)
             | Commands::System(_)

@@ -9,8 +9,8 @@ use super::sections::{CliReport, MachineReport, StatusReport, model_reports};
 use crate::{
     cli::report::{SCHEMA_VERSION, Warning, WarningCode},
     config::{Config, source_path},
-    dev::install::{installed_path, staleness},
     error::{AppError, AppResult},
+    install::{installed_path, staleness},
     registry::upstream::EngineUpdate,
     server::status::{StatusOutput, server_status},
     system::{
@@ -37,7 +37,7 @@ pub fn collect_warnings(
         warnings.push(Warning::new(
             WarningCode::BinaryOutdated,
             format!("The CLI binary is outdated — {reason}"),
-            Some("xenon dev install".to_string())
+            Some("xenon upgrade --cli".to_string())
         ));
     }
     if let Some(EngineUpdate::Available(hint)) = &status.update_hint {

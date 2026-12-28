@@ -10,8 +10,8 @@ use std::fs::read_dir;
 use crate::{
     cli::output::{hint, warn},
     config::{Config, state::set_last_upgrade},
-    dev::install::run as run_install,
     error::AppResult,
+    install::run as run_install,
     paths,
     refresh::{prompt_prune_stale_folders, upgrade_engine, upgrade_models, upgrade_npu},
     size::gib_of

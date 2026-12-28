@@ -2,29 +2,10 @@
 //
 // SPDX-License-Identifier: MIT
 
-//! The steps that wire the machine to the repository after the configuration
-//! is written.
+//! The steps that install the integrations for the tools this machine has,
+//! after the configuration is written.
 
-use crate::{
-    cli::output::have, dev::hooks::install, error::AppResult, integrations::install::install_all
-};
-
-/// Point git at the hooks this binary serves.
-///
-/// The hooks run the same checks CI runs, so a commit that passes locally
-/// passes there. The links live in the hooks directory git reads, so there is
-/// nothing in the repository to install and nothing to keep in sync.
-///
-/// # Returns
-///
-/// `Ok(true)` when the hooks were installed.
-///
-/// # Errors
-///
-/// Returns an error when the operation fails.
-pub fn install_git_hooks() -> AppResult<bool> {
-    install()
-}
+use crate::{cli::output::have, error::AppResult, integrations::install::install_all};
 
 /// Install the integrations for the tools this machine has.
 ///

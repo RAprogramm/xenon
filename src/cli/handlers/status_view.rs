@@ -7,7 +7,7 @@
 
 use crate::{
     cli::output::{ColorScheme, MARKER_WARN},
-    dev::install::{installed_path, staleness},
+    install::{installed_path, staleness},
     server::status::output::StatusOutput
 };
 

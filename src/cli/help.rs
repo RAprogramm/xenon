@@ -32,7 +32,7 @@ const GROUPS: &[(&str, &[&str])] = &[
         ]
     ),
     ("Discover", &["find", "schema"]),
-    ("Agents", &["mcp", "voice", "dev"])
+    ("Agents", &["mcp", "voice"])
 ];
 
 /// The commands the root help lists outside every group.

@@ -19,33 +19,21 @@ jobs:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           persist-credentials: false
-          # The changelog gate rebuilds CHANGELOG.md from the whole history,
-          # so the checkout must carry all of it, tags included.
-          fetch-depth: 0
 
-      # The toolchain file pins the release the crates need: the runner's
-      # default carries one behind `rust-version`, and a `rust-version`
-      # above the runner's refuses the build.
-      - name: Install the pinned toolchain
+      # The toolchain file names the release the crates build with. The
+      # runner's default can lag `rust-version`, so that release is
+      # installed, and clippy joins it for the lint gate.
+      - name: Install the toolchain
         run: |
           rustup toolchain install
           rustup component add clippy
 
-      # The formatting gate runs on nightly, pinned to the build the repo was
-      # last formatted with: a newer nightly can format differently and fail
-      # the gate for a reason no commit carries. rustup reserves the name
-      # "nightly" for channels, so the pinned build reaches the gate through a
-      # symlink under that name. When the formatting moves, bump the pin and
-      # the local formatter in the same change. The coverage gate needs the
-      # LLVM tooling the pinned release does not carry.
+      # The formatting gate runs on nightly, the same floating channel the
+      # local formatter uses, so a formatting change surfaces locally first.
+      # The coverage gate needs the LLVM tooling the stable release lacks.
       - name: Install the formatter and the coverage tools
         run: |
-          rustup toolchain install nightly-2026-12-27 \
-            --profile minimal --component rustfmt
-          tc="$HOME/.rustup/toolchains"
-          host=$(rustc -vV | sed -n 's/^host: //p')
-          rm -rf "$tc/nightly-$host"
-          ln -sfn "$tc/nightly-2026-12-27-$host" "$tc/nightly-$host"
+          rustup toolchain install nightly --profile minimal --component rustfmt
           rustup component add llvm-tools-preview
 
       # The voice feature ships by default, and its ALSA bindings need the
@@ -53,62 +41,97 @@ jobs:
       - name: Install the ALSA headers
         run: sudo apt-get update && sudo apt-get install -y libasound2-dev
 
-      # The binary runs the checks itself, so it must be built first and not
-      # started through `cargo run`, which would hold the build lock.
-      - name: Build the binary
-        run: cargo build --release
-
       # The gates run cargo tools the runner image does not carry: the
       # dependency policy, the test runner, the coverage tool, the quality
-      # linter, and the typo lint. The versions pin what the gate was last
-      # green with; bump them with the local tools in the same change.
+      # linter, and the typo lint. Each installs at its latest release, the
+      # release the local tools carry.
       # v2.91.7
       - uses: taiki-e/install-action@4fead11d320dd82fe0017341561c0da863a5896b
         with:
           tool: >-
-            cargo-deny@0.22.3
-            cargo-nextest@0.9.151
-            cargo-llvm-cov@0.9.4
-            cargo-quality@0.8.0
-            typos-cli@1.53.0
+            cargo-deny
+            cargo-nextest
+            cargo-llvm-cov
+            cargo-quality
+            typos-cli
 
       # The licensing and YAML gates run Python programs; the runner carries
-      # pipx, and its bin directory joins the PATH for the check step. The
-      # versions pin what the gate was last green with.
+      # pipx, and its bin directory joins the PATH for the check steps. Each
+      # linter installs at its latest release.
       - name: Install the licensing and YAML linters
         run: |
-          pipx install reuse==6.3.0
-          pipx install yamllint==1.38.0
+          pipx install reuse
+          pipx install yamllint
           echo "$HOME/.local/bin" >> "$GITHUB_PATH"
 
-      # The workflow gate needs actionlint, from its pinned release. The
-      # archive unpacks under the runner's temp directory, outside the
-      # checkout, so the licensing and README gates read the repository
-      # and nothing the archive carries.
-      # v1.7.12
+      # The workflow gate needs actionlint. The latest release is resolved
+      # from the redirect and unpacked under the runner's temp directory,
+      # outside the checkout, so the licensing gate reads the repository and
+      # nothing the archive carries.
       - name: Install the workflow linter
         run: |
-          url="https://github.com/rhysd/actionlint/releases/download/v1.7.12"
-          archive="actionlint_1.7.12_linux_amd64.tar.gz"
-          curl -sSfL "$url/$archive" | tar xz -C "$RUNNER_TEMP"
+          set -euo pipefail
+          url=$(curl -sSfIL -o /dev/null -w '%{url_effective}' \
+            "https://github.com/rhysd/actionlint/releases/latest")
+          tag=${url##*/}
+          base="https://github.com/rhysd/actionlint/releases/download/$tag"
+          curl -sSfL "$base/actionlint_${tag#v}_linux_amd64.tar.gz" |
+            tar xz -C "$RUNNER_TEMP"
           sudo install -m 0755 "$RUNNER_TEMP/actionlint" /usr/local/bin
 
-      # One command holds the list of checks: the commit hook runs the same
-      # one, so CI adds nothing to it and can only fail for a reason the hook
-      # shows.
-      - name: Run every check
-        run: ./target/release/xenon dev check --full
+      # The gate the pre-push hook runs, step for step and in the same order,
+      # so a green local push is a green CI run and a check added here joins
+      # the hook the same day.
+      - name: Formatting
+        run: cargo +nightly fmt --check
+
+      - name: Clippy
+        run: >-
+          cargo clippy --all-targets --all-features --
+          -D warnings -W clippy::pedantic -W clippy::nursery
+
+      - name: Quality
+        run: cargo qual check
+
+      - name: Tests
+        run: cargo nextest run --all-features
+
+      - name: Documentation
+        run: cargo doc --no-deps --all-features
+
+      - name: Release build
+        run: cargo build --release --all-features
+
+      - name: Dependency policy
+        run: cargo deny check
+
+      - name: Coverage
+        run: cargo llvm-cov --all-features --summary-only
+
+      - name: Benchmarks
+        run: cargo bench --no-fail-fast
+
+      - name: Licensing
+        run: reuse lint
+
+      - name: Workflow
+        run: actionlint
+
+      - name: YAML
+        run: yamllint .github
+
+      - name: Typos
+        run: typos
 
   generated:
-    # The generated files are rebuilt and committed here: the changelog from
-    # the history, and the plugin version when the payload the marketplace
-    # serves changed. The version comes first and the changelog second, so
-    # the changelog describes the version commit and the file matches the
+    # The generated files are rebuilt and committed here: the plugin version
+    # when the payload the marketplace serves changed, and the changelog from
+    # the history. The version comes first and the changelog second, so the
+    # changelog describes the version commit and the file matches the
     # history when the checks run.
     #
-    # The [skip ci] trailer keeps the follow-up commit from re-triggering
-    # this workflow. Pull requests keep the strict gate: their author sees
-    # the stale-changelog failure and fixes it before merge.
+    # The [skip ci] trailer keeps the follow-up commits from re-triggering
+    # this workflow.
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     permissions:
@@ -120,19 +143,51 @@ jobs:
           persist-credentials: true
           fetch-depth: 0
 
-      # The toolchain file pins the release the crates need: the runner's
-      # default carries one behind `rust-version`, and a `rust-version`
-      # above the runner's refuses the build.
-      - name: Install the pinned toolchain
-        run: rustup toolchain install
-
-      # The voice feature ships by default, and its ALSA bindings need the
-      # system headers the runner image does not carry.
-      - name: Install the ALSA headers
-        run: sudo apt-get update && sudo apt-get install -y libasound2-dev
-
-      - name: Build the binary
-        run: cargo build --release
+      # The changelog is generated from the committed history with git-cliff,
+      # which installs at its latest release.
+      # v2.91.7
+      - uses: taiki-e/install-action@4fead11d320dd82fe0017341561c0da863a5896b
+        with:
+          tool: git-cliff
 
       - name: Rebuild the generated files
-        run: ./target/release/xenon dev ci
+        run: |
+          set -euo pipefail
+          git config user.email >/dev/null ||
+            git config user.email xenon@localhost
+          git config user.name >/dev/null || git config user.name xenon
+          manifest=.claude-plugin/plugin.json
+          current=$(sed -n 's/.*"version": "\([^"]*\)".*/\1/p' "$manifest")
+          last=$(git log -1 --format=%H -- "$manifest")
+          payload=""
+          if [ -n "$last" ]; then
+            payload=$(
+              git diff --name-only "$last" HEAD -- .claude .claude-plugin
+            )
+          fi
+          bump=0
+          if [ -z "$last" ] || [ -n "$payload" ]; then
+            bump=1
+          fi
+          if [ "$bump" = 1 ]; then
+            next=$(printf '%s' "$current" |
+              awk -F. '{ printf "%d.%d.%d", $1, $2, $3 + 1 }')
+            sed -i "s/\"version\": \"$current\"/\"version\": \"$next\"/" \
+              "$manifest"
+            for file in Cargo.toml crates/*/Cargo.toml mandara/Cargo.toml; do
+              sed -i "s/^version = \"$current\"/version = \"$next\"/" "$file"
+            done
+            git add "$manifest" Cargo.toml mandara/Cargo.toml
+            git add crates/*/Cargo.toml
+            if ! git diff --cached --quiet; then
+              git commit -m "ci: bump the xenon plugin to $next [skip ci]"
+              current=$next
+            fi
+          fi
+          git-cliff --exclude-path CHANGELOG.md --unreleased \
+            --tag "v$current" -o CHANGELOG.md
+          git add CHANGELOG.md
+          if ! git diff --cached --quiet; then
+            git commit -m "docs: regenerate changelog [skip ci]"
+          fi
+          git push

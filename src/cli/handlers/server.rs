@@ -14,8 +14,8 @@ use crate::{
         report::{print_json, print_warnings}
     },
     config::Config,
-    dev::install::staleness,
     error::AppResult,
+    install::staleness,
     registry::model_state,
     server::{
         last_used_model, running_model_key_async, server_status, start_server_only,

@@ -67,8 +67,6 @@ libc = "0.2"
 tempfile = "3"
 url = "2"
 toml = "1"
-flate2 = "1"
-tar = "0.4.46"
 notify-rust = "4.19"
 rmcp = { version = "3.16", features = ["server", "transport-io", "schemars"] }
 base64 = "0.23"

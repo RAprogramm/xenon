@@ -50,8 +50,6 @@ Cargo workspace: root package `xenon` (lib + bin), plus
   (fed by `xenon learn`).
 - `src/integrations/` — Claude Code / OpenCode plugin wiring, shell
   env, hooks (`claude.rs` syncs the client config after a switch).
-- `src/dev/` — git hooks, pre-push checks, CI, changelog, release,
-  sync, readme generation.
 - `src/testing/` — stand-in binaries so tests run against a binary
   named `podman`/`curl`.
 - `src/mcp.rs` — MCP stdio server over the models: dedicated task
@@ -63,7 +61,10 @@ Cargo workspace: root package `xenon` (lib + bin), plus
   `error.rs` (`AppError`/`AppResult`),
   `control.rs` (serialized machine control), `completions.rs`, `paths.rs`,
   `http.rs`, `notify.rs`, `podman.rs`, `voice.rs`, `term.rs`
-  (terminal detection), `size.rs`, `time.rs`, `hash.rs`, `protocol.rs`.
+  (terminal detection), `size.rs`, `time.rs`, `hash.rs`, `protocol.rs`,
+  `install.rs` (the local install: the release binary, the Mandara widget,
+  the shell completion), `repo.rs` (the repository root and the command
+  runner the product uses).
 - `crates/xenon-models/` — shared data-layer crate: model catalog,
   status document, rate-window math, GPU telemetry.
 - `crates/xenon-voice/` — the voice I/O library (see above); a
@@ -117,9 +118,7 @@ Entry gates in `src/main.rs::main` (tokio), in order:
    a completer.
 3. Test stand-in mode: argv[0] of `podman`/`curl` → test double
    (`src/testing/`).
-4. Dev hooks mode: invoked as a git hook → run the hook
-   (`src/dev/hooks.rs`).
-5. Normal CLI: parse `Cli`, call `xenon::cli::main::run`.
+4. Normal CLI: parse `Cli`, call `xenon::cli::main::run`.
 
 `cli/main.rs::run` loads `Config` per command, refreshes the upstream
 registry cache in the background (unless the command refreshes it
@@ -191,15 +190,16 @@ See `DECISIONS.md` (D1–D11). Highlights:
   pins (D5, D9).
 - Upstream facts auto-refresh in the background; applying updates is
   always manual (D6).
-- One check gate everywhere: terminal, git hooks, and CI all run
-  `xenon dev check` (rustfmt nightly, clippy `-D warnings`,
-  `cargo test --all-features`, `cargo doc`; the `--full` run adds
-  `cargo deny check`, coverage, and the tool gates).
+- One check gate everywhere: `.githooks/pre-push` and CI run the same
+  steps in the same order (rustfmt nightly, clippy `-D warnings`,
+  nextest, `cargo doc`, release build, `cargo deny check`, coverage,
+  benchmarks, and the tool gates), so a green local push is a green
+  CI run.
 - Blocking work never runs on runtime threads: signal forwarding uses
   `libc::kill`, and podman/health probes go through `spawn_blocking`
   (`running_model_key_async`).
-- Conventional commits generate CHANGELOG.md (git-cliff), the plugin
-  version, and releases (`xenon dev release`).
+- Conventional commits generate CHANGELOG.md (git-cliff) and the plugin
+  version: CI rebuilds both after a push to the main branch.
 - Message style discipline per `MESSAGE_STYLE.md`; terminology:
   "Halogen Flash", "Xenon", "model".
 

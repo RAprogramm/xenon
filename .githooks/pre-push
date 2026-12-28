@@ -1,0 +1,34 @@
+#!/bin/bash
+# SPDX-FileCopyrightText: 2026 RAprogramm <andrey.rozanov.vl@gmail.com>
+# SPDX-License-Identifier: MIT
+
+# The pre-push gate: the same checks CI runs, in the same order, so a green
+# push is a green CI run. A failed check stops the push before any bytes
+# leave the machine.
+
+set -euo pipefail
+
+trap 'printf "\nThe push stopped: a check failed. Fix it and run git push again.\n" >&2' ERR
+
+run() {
+    printf '==> %s\n' "$1"
+    shift
+    "$@"
+}
+
+run "formatting" cargo +nightly fmt --check
+run "clippy" cargo clippy --all-targets --all-features -- \
+    -D warnings -W clippy::pedantic -W clippy::nursery
+run "quality" cargo qual check
+run "tests" cargo nextest run --all-features
+run "documentation" cargo doc --no-deps --all-features
+run "release build" cargo build --release --all-features
+run "dependency policy" cargo deny check
+run "coverage" cargo llvm-cov --all-features --summary-only
+run "benchmarks" cargo bench --no-fail-fast
+run "licensing" reuse lint
+run "workflow" actionlint
+run "yaml" yamllint .github
+run "typos" typos
+
+printf 'All checks passed.\n'

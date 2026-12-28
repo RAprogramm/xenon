@@ -16,8 +16,8 @@ use crate::{
         spinner::Spinner
     },
     config::Config,
-    dev::install::staleness,
     error::{AppError, AppResult},
+    install::staleness,
     knowledge::upstream::{Step, refresh_if_stale},
     npu::configured_npu_ids,
     registry::{

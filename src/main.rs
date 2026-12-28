@@ -24,12 +24,6 @@ async fn main() -> ExitCode {
     if let Some(code) = xenon::testing::run_stand_in() {
         return code;
     }
-    if let Some(hook) = xenon::dev::hooks::invoked_hook() {
-        return match xenon::dev::hooks::run(&hook) {
-            Ok(_) => ExitCode::SUCCESS,
-            Err(error) => report::fail(&error, false)
-        };
-    }
     let (cli, json, name) = parse_cli();
     let desktop = desktop_error_channel(&cli);
     let result = run(cli)

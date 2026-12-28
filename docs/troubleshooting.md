@@ -49,16 +49,16 @@ without moving anything.
 
 ## The git hooks do not run
 
-The hooks are links to the `xenon` binary in the hooks folder git reads. Check
-what is linked and link them again:
+Git reads the hooks from `.githooks` only when the clone points at it, and the
+hook must carry the executable bit. Point git at the folder and set the bit:
 
 ```bash
-xenon dev hooks status
-xenon dev hooks install
+git config core.hooksPath .githooks
+chmod +x .githooks/pre-push
 ```
 
-A hook that is not a link to this binary is left alone on purpose. Remove it
-by hand, then run `xenon dev hooks install` again.
+The push then runs the same checks CI runs; a failed check stops the push. Fix
+the failure and run `git push` again.
 
 ## sudo is missing
 
