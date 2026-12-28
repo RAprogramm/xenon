@@ -36,6 +36,7 @@ All notable changes are generated from the commit history by `xenon dev changelo
 
 
 ### Changed
+- the machine check takes the device access as an argument
 - remove the preset subsystem
 - the panel body fills the window the host opens
 - map_or replaces map_or_else where the fallback needs no closure
