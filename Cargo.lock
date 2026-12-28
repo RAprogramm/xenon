@@ -1550,7 +1550,7 @@ checksum = "dae608c151f68243f2b000364e1f7b186d9c29845f7d2d85bd31b9ad77ad552b"
 
 [[package]]
 name = "mandara-xenon-status"
-version = "0.8.0"
+version = "0.9.0"
 dependencies = [
  "num-traits",
  "wit-bindgen",
@@ -4210,7 +4210,7 @@ dependencies = [
 
 [[package]]
 name = "xenon"
-version = "0.8.0"
+version = "0.9.0"
 dependencies = [
  "base64",
  "clap",
@@ -4252,7 +4252,7 @@ dependencies = [
 
 [[package]]
 name = "xenon-models"
-version = "0.8.0"
+version = "0.9.0"
 dependencies = [
  "num-traits",
  "serde",
@@ -4261,7 +4261,7 @@ dependencies = [
 
 [[package]]
 name = "xenon-voice"
-version = "0.8.0"
+version = "0.9.0"
 dependencies = [
  "audioadapter",
  "audioadapter-buffers",

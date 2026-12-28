@@ -2,7 +2,7 @@
 
 All notable changes are generated from the commit history by `xenon dev changelog`.
 
-## 0.8.0 - 2026-12-28
+## 0.9.0 - 2026-12-28
 
 ### Added
 - the widget and panel carry the package kind and its served id
