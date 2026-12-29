@@ -32,11 +32,12 @@ pub struct StaleFolder {
     pub kind: &'static str
 }
 
-/// What a folder of NPU weights inside a model folder is.
-const NPU_KIND: &str = "NPU weights beside a checkpoint; the live ones sit in models/halogen/npu";
+/// What a folder of NPU models inside a model folder is.
+const NPU_KIND: &str =
+    "NPU models inside the model folder; Halogen Flash reads them from models/halogen/npu";
 
 /// What a Hugging Face cache inside a model folder is.
-const CACHE_KIND: &str = "a Hugging Face cache the download left inside the model folder";
+const CACHE_KIND: &str = "the Hugging Face download cache inside the model folder; Xenon reads the model files beside it";
 
 /// Find the folders the current layout reads nothing from.
 ///

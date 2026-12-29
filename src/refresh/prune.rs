@@ -49,7 +49,7 @@ pub async fn prompt_prune_old_images(current_image: &str, yes: bool) -> AppResul
     for v in to_prune {
         let size = image_unique_bytes(v).unwrap_or(0);
         let size_gib = gibibytes_f64(size);
-        info(&format!("  v{v} — {size_gib} GiB"));
+        info(&format!("  Halogen Flash v{v} — {size_gib} GiB"));
     }
     if yes {
         warn("--yes declines the question, so the older versions stay on disk.");
@@ -64,11 +64,11 @@ pub async fn prompt_prune_old_images(current_image: &str, yes: bool) -> AppResul
     if ask_yes_no("Delete these older versions?", false)? {
         for v in to_prune {
             let image_ref = format!("{HALOGEN_IMAGE_REPO}:{v}");
-            info(&format!("Removing v{v}..."));
+            info(&format!("Removing Halogen Flash v{v}..."));
             if podman_status_async(&["rmi", image_ref.as_str()]).await? {
-                ok(&format!("Removed v{v}"));
+                ok(&format!("Removed Halogen Flash v{v}."));
             } else {
-                warn(&format!("v{v} stayed on the disk."));
+                warn(&format!("Halogen Flash v{v} stayed on the disk."));
             }
         }
     }

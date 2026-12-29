@@ -47,8 +47,9 @@ async fn discover_watched(config: &Config) {
     match discover(config).await {
         Ok(0) => {}
         Ok(count) => {
+            let joined = if count == 1 { "model" } else { "models" };
             ok(&format!(
-                "{count} new model(s) joined the catalog from the watched authors."
+                "{count} new {joined} joined the catalog from the watched authors."
             ));
             hint("See them: `xenon model list`.");
         }

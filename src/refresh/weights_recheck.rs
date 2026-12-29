@@ -108,7 +108,7 @@ pub async fn recheck_installed_models(config: &Config, yes: bool) -> AppResult<(
         .join(", ");
     warn(&format!("The upstream lists other files for: {named}"));
     if !yes && !ask_yes_no("Download the changed model files now?", true)? {
-        info("The download is skipped. Run `xenon upgrade --models` to fetch them later.");
+        info("Xenon skips the download. Run `xenon upgrade --models` to fetch them later.");
         return Ok(());
     }
     for key in stale {
@@ -131,7 +131,7 @@ async fn download_catalog_model(config: &Config, key: ModelKey) -> AppResult<()>
         .cloned()
         .ok_or_else(|| AppError::Generic {
             message: format!(
-                "xenon can't download {key}: the catalog has no entry for it. Run xenon update and try again."
+                "Xenon can't download {key}: the catalog has no entry for it. Run xenon update and try again."
             )
         })?;
     info(&format!("Downloading the {key} model files..."));

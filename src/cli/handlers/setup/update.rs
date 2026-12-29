@@ -121,7 +121,7 @@ pub async fn update(config: &Config) -> AppResult<()> {
         EngineUpdate::NotChecked => ("not checked".to_string(), Color::DarkGrey)
     };
     table.add_row(vec![
-        Cell::new("Engine").fg(Color::White),
+        Cell::new("Halogen Flash").fg(Color::White),
         engine_current,
         engine_latest,
         Cell::new(engine_status).fg(engine_color),

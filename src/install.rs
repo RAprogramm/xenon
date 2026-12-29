@@ -108,10 +108,7 @@ pub fn run() -> AppResult<()> {
             message: format!("cannot install the binary into {}: {error}", dest.display())
         });
     }
-    ok(&format!(
-        "xenon is in {} now. The build stays in target/release.",
-        dest.display()
-    ));
+    ok(&format!("Xenon is in {} now.", dest.display()));
     install_widget();
     install_completions();
     Ok(())

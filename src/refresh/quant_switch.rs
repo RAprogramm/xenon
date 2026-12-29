@@ -4,7 +4,7 @@
 
 //! Quant switch — prompt to move from w4b to v2.
 
-use std::fs::remove_file;
+use std::{fs::remove_file, path::Path};
 
 use crate::{
     config::{
@@ -48,7 +48,8 @@ pub async fn prompt_quant_switch(config: &mut Config, image: &str) -> AppResult<
         .map_or(true, |v| image_tag_ge(&format!(":{v}"), V2_MIN_IMAGE));
     if !supports_v2 {
         info(
-            "This Halogen Flash version predates v2 support (0.15.0). Skipping the model switch."
+            "This Halogen Flash version predates the new model (v2), which needs 0.15.0 or later. \
+             Xenon keeps the older model files."
         );
         return Ok(());
     }
@@ -59,11 +60,11 @@ pub async fn prompt_quant_switch(config: &mut Config, image: &str) -> AppResult<
         return Ok(());
     }
     if has_v2 {
-        info("Both the v2 and w4b model files are present. No switch needed.");
+        info("Both the older model and the new model (v2) are on disk. No switch needed.");
         return Ok(());
     }
-    if !switch_confirmed()? {
-        info("Model switch declined. Keeping the w4b files.");
+    if !switch_confirmed(&models_dir)? {
+        info("Xenon keeps the older model files.");
         return Ok(());
     }
     if server_running() {
@@ -73,7 +74,7 @@ pub async fn prompt_quant_switch(config: &mut Config, image: &str) -> AppResult<
     let vision = config.resolved_bool("HALOGEN_VISION_TOWER", "HALOGEN_VISION_TOWER", false);
     let progress = Some(reporter(CHECKPOINT_FILE_V2));
     report_download(
-        "v2 model files",
+        "new model (v2) files",
         download_weights(
             &models_dir,
             Some(image),
@@ -83,7 +84,7 @@ pub async fn prompt_quant_switch(config: &mut Config, image: &str) -> AppResult<
         )
         .await?
     )?;
-    info("Deleting the w4b model files...");
+    info("Deleting the older model files...");
     for file in [CHECKPOINT_FILE_LEGACY, LEGACY_OVERLAY_FILE] {
         let path = models_dir.join(file);
         if path.exists() {
@@ -102,27 +103,38 @@ pub async fn prompt_quant_switch(config: &mut Config, image: &str) -> AppResult<
         warn("The model file checks found issues:");
         check.print_status();
     } else {
-        ok("Model switch complete. Run `xenon model use` to start v2.");
+        ok("Xenon switched the model. Run `xenon model use qwen3.8` to start the new model (v2).");
     }
     Ok(())
 }
 
-/// Whether the caller confirms the w4b to v2 switch.
+/// Whether the caller confirms the switch to the new model (v2).
+///
+/// The question states what it deletes, by file, and what the user cannot do
+/// until the download finishes.
+///
+/// # Arguments
+///
+/// * `models_dir` — the folder the older model files sit in.
 ///
 /// # Errors
 ///
 /// Returns an error when the question cannot be asked.
-fn switch_confirmed() -> AppResult<bool> {
-    use crate::cli::output::{ask_yes_no, warn};
-    warn("The disk still has the old w4b model files.");
-    warn("v2 is the current model (since Halogen Flash 0.15.0) with better quality and size.");
+fn switch_confirmed(models_dir: &Path) -> AppResult<bool> {
+    use crate::cli::output::{ask_yes_no, info, warn};
+    let deleted: Vec<String> = [CHECKPOINT_FILE_LEGACY, LEGACY_OVERLAY_FILE]
+        .iter()
+        .map(|file| models_dir.join(file))
+        .filter(|path| path.exists())
+        .map(|path| format!("  {}", path.display()))
+        .collect();
     let download_gib = quant_download_gib(CHECKPOINT_FILE_V2);
-    ask_yes_no(
-        &format!(
-            "Switch to v2 now? This deletes the w4b files and downloads ~{download_gib} GiB. Halogen Flash stays stopped until the download finishes."
-        ),
-        false
-    )
+    info("The new model (v2) is the current model, with better quality at a smaller size.");
+    warn(&format!(
+        "Switching deletes these model files and downloads the new model (v2, ~{download_gib} GiB):\n{}\nHalogen Flash can't run until that download finishes.",
+        deleted.join("\n")
+    ));
+    ask_yes_no("Switch to the new model (v2) now?", false)
 }
 
 #[cfg(test)]

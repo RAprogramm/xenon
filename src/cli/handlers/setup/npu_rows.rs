@@ -42,7 +42,7 @@ pub(super) async fn npu_model_rows(
         Ok(manifest) => manifest,
         Err(error) => {
             warn(&format!(
-                "xenon could not read the NPU manifest: {error} — the NPU models are not listed"
+                "Xenon could not read the NPU manifest: {error} — the NPU models are not listed"
             ));
             return;
         }

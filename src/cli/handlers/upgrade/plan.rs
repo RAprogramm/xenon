@@ -94,7 +94,7 @@ fn npu(config: &Config) {
 
 /// The CLI scope: the rebuild and the install of the binary.
 fn cli() {
-    field("CLI", "rebuild and install xenon binary");
+    field("CLI", "rebuild and install the Xenon binary");
 }
 
 /// The command that applies the change the description names.

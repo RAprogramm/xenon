@@ -182,7 +182,7 @@ fn stop_server_if_running() -> AppResult<()> {
     }
     info("Stopping the running models for the update.");
     stop_all_model_containers()?;
-    warn("The models stay stopped. Start one with `xenon model use`.");
+    warn("The models stay stopped. Start one with `xenon model use <model>`.");
     Ok(())
 }
 
