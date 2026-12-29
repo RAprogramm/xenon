@@ -1130,6 +1130,39 @@ fn a_cli_upgrade_alone_fails_when_the_cli_build_fails() {
     );
 }
 
+/// A scoped run that fails after a scope already landed: the summary names
+/// the applied scope and the command that continues, the run still exits
+/// non-zero, and the stamp stays unwritten.
+#[test]
+fn a_mid_run_failure_names_the_applied_scopes_and_the_command() {
+    let sandbox = sandbox_with_failing_cli_build();
+    let proxy = closed_proxy();
+    let output = sandbox.run_with_env(
+        &["upgrade", "--models", "--cli", "--yes"],
+        &[("HTTPS_PROXY", &proxy), ("NO_PROXY", "")]
+    );
+    assert!(
+        !output.status.success(),
+        "the mid-run failure fails the run: {}",
+        text(&output)
+    );
+    assert!(
+        holds(&output, "The upgrade applied models, then stopped"),
+        "the summary names the applied scope: {}",
+        text(&output)
+    );
+    assert!(
+        holds(&output, "Run xenon upgrade --models --cli again to finish"),
+        "the summary names the command that continues: {}",
+        text(&output)
+    );
+    let state = read_to_string(sandbox.root.join("config/xenon/state.env")).unwrap_or_default();
+    assert!(
+        !state.contains("LAST_UPGRADE"),
+        "the failed run stamps nothing: {state}"
+    );
+}
+
 #[test]
 fn the_bootstrap_refuses_a_pipe() {
     let sandbox = Sandbox::new("init-pipe");

@@ -28,8 +28,10 @@ mod plan;
 /// quants, the NPU sidecars, and the CLI rebuild run as the scopes the
 /// command names. A full upgrade — the command named no scope flags — warns
 /// when the CLI rebuild fails and finishes; a run that names the CLI scope
-/// alone fails with it. Under `--dry-run` the description prints before any
-/// of them touches the machine and nothing runs.
+/// alone fails with it. A scope that fails after others already landed names
+/// them and the command that continues, then the error travels on unchanged.
+/// Under `--dry-run` the description prints before any of them touches the
+/// machine and nothing runs.
 ///
 /// # Errors
 ///
@@ -53,48 +55,67 @@ pub async fn run_up(
     }
     let colors = scheme();
     println!("{}", colors.colorize("bold", "Upgrade"));
+    let mut applied: Vec<&'static str> = Vec::new();
     for scope in &scopes {
         tracing::info!(scope = ?scope, "the upgrade scope begins");
-        match scope {
+        let outcome = match scope {
             UpgradeScope::Engine => {
                 let image_override = options.image_override.clone();
-                upgrade_engine(config, image_override, options.yes).await?;
+                upgrade_engine(config, image_override, options.yes).await
             }
             UpgradeScope::Models => {
                 let image = config.halogen_image.clone().unwrap_or_default();
-                upgrade_models(config, &image, options.yes).await?;
+                upgrade_models(config, &image, options.yes).await
             }
-            UpgradeScope::Npu => {
-                upgrade_npu(config).await?;
-            }
-            UpgradeScope::Cli => {
-                if let Err(error) = run_install() {
-                    if everything {
-                        warn(&format!("The CLI binary did not install: {error}"));
-                    } else {
-                        return Err(error);
-                    }
+            UpgradeScope::Npu => upgrade_npu(config).await,
+            UpgradeScope::Cli => match run_install() {
+                Ok(()) => Ok(()),
+                Err(error) if everything => {
+                    warn(&format!("The CLI binary did not install: {error}"));
+                    Ok(())
                 }
+                Err(error) => Err(error)
             }
+        };
+        if let Err(error) = outcome {
+            if !applied.is_empty() {
+                warn(&format!(
+                    "The upgrade applied {}, then stopped. Run {} again to finish.",
+                    joined(&applied),
+                    plan::command(&scopes, &options)
+                ));
+            }
+            return Err(error);
         }
+        applied.push(name_of(*scope));
     }
     prompt_prune_stale_folders(options.yes)?;
-    let applied: Vec<&str> = scopes
-        .clone()
-        .iter()
-        .map(|scope| match scope {
-            crate::refresh::UpgradeScope::Engine => "engine",
-            crate::refresh::UpgradeScope::Models => "models",
-            crate::refresh::UpgradeScope::Npu => "npu",
-            crate::refresh::UpgradeScope::Cli => "cli"
-        })
-        .collect();
     let stamp = jiff::Timestamp::now().strftime("%Y-%m-%d-%H%M");
     set_last_upgrade(&format!("{stamp}-{}", applied.join(".")))?;
     check_cache_budget(config)?;
     ok("The upgrade is done.");
     hint("Next: start the server — `xenon start`, or load a model — `xenon model use <model>`");
     Ok(())
+}
+
+/// The name the stamp and the failure summary carry for one scope.
+const fn name_of(scope: crate::refresh::UpgradeScope) -> &'static str {
+    match scope {
+        crate::refresh::UpgradeScope::Engine => "engine",
+        crate::refresh::UpgradeScope::Models => "models",
+        crate::refresh::UpgradeScope::Npu => "npu",
+        crate::refresh::UpgradeScope::Cli => "cli"
+    }
+}
+
+/// The names as one reader-friendly list: `a`, `a and b`, or `a, b, and c`.
+fn joined(names: &[&str]) -> String {
+    match names {
+        [one] => (*one).to_string(),
+        [first, last] => format!("{first} and {last}"),
+        [rest @ .., last] => format!("{}, and {last}", rest.join(", ")),
+        [] => String::new()
+    }
 }
 
 /// Check the whole cache folder against the budget and prune if needed.

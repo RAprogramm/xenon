@@ -101,8 +101,14 @@ fn cli() {
 ///
 /// The scopes come back as their flags, so a scoped dry run points at the same
 /// scope. Every scope named is the plain command instead, because the plain
-/// command already covers all of them.
-fn command(scopes: &[UpgradeScope], options: &UpgradeOptions) -> String {
+/// command already covers all of them. The failure summary of the run reuses
+/// it, so the command it names is the one the reader can run again.
+///
+/// # Arguments
+///
+/// * `scopes` — the parts of the machine the command covers.
+/// * `options` — the upgrade the command belongs to.
+pub fn command(scopes: &[UpgradeScope], options: &UpgradeOptions) -> String {
     let mut words: Vec<String> = vec![String::from("xenon upgrade")];
     if !covers_everything(scopes) {
         words.extend(scopes.iter().map(|scope| flag_of(*scope).to_string()));
