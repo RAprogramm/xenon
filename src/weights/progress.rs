@@ -135,11 +135,11 @@ mod tests {
         callback(100, 100);
     }
 
+    /// The bar draws to a terminal, so the renderer itself cannot be
+    /// unit-tested here; the hidden bar exercises the same length and
+    /// position calls the terminal path makes.
     #[test]
     fn the_bar_follows_a_total_that_changes_mid_download() {
-        // The bar draws to a terminal, so the renderer itself cannot be
-        // unit-tested here; the hidden bar exercises the same length and
-        // position calls the terminal path makes.
         let bar = ProgressBar::hidden();
         aim(&bar, 50, 100);
         assert_eq!(bar.length(), Some(100));

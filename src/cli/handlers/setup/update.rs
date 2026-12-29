@@ -592,11 +592,11 @@ mod tests {
         assert_eq!(line, "Registry fresh, checked just now.");
     }
 
+    /// The refresh answered and the store step failed: the report still
+    /// answers from the live fetch, and the line never claims the
+    /// snapshot answered instead.
     #[test]
     fn a_live_answer_reads_fresh_even_when_no_cache_stored() {
-        // The refresh answered and the store step failed: the report still
-        // answers from the live fetch, and the line never claims the
-        // snapshot answered instead.
         let (fresh, line) = registry_freshness(true, None, NOW, NOW);
         assert!(fresh);
         assert_eq!(line, "Registry fresh, checked just now.");
@@ -604,10 +604,10 @@ mod tests {
         assert!(!line.contains("did not answer"), "{line}");
     }
 
+    /// The refresh call failed, so the report answers from a fallback
+    /// fact — however fresh it looks, the line never reads as good news.
     #[test]
     fn a_failed_refresh_never_claims_fresh_even_over_a_fresh_answer() {
-        // The refresh call failed, so the report answers from a fallback
-        // fact — however fresh it looks, the line never reads as good news.
         let (fresh, line) = registry_freshness(false, None, NOW, NOW);
         assert!(!fresh);
         assert!(line.contains("built into this binary"), "{line}");
