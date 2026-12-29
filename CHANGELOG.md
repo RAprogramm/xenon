@@ -2,7 +2,7 @@
 
 All notable changes are generated from the commit history with git-cliff.
 
-## 0.10.0 - 2026-12-28
+## 0.10.0 - 2026-12-29
 
 ### Added
 - status compares engine parameters running against the next start
@@ -104,6 +104,7 @@ All notable changes are generated from the commit history with git-cliff.
 
 
 ### Maintenance
+- CodSpeed measures the voice pipeline and the download check on every pull request
 - the dependency policy records every duplicate with its reason
 - the workflow lints pass and the actions run on the current node runtime
 - the linter component arrives and the archive stays outside the checkout
@@ -126,6 +127,12 @@ All notable changes are generated from the commit history with git-cliff.
 - the hooks module ends with a single newline
 - the release steps the version to 1.7.0
 - the pre-commit gate runs every check CI runs and raises the version on every commit
+
+
+### Other
+- Merge pull request #1 from RAprogramm/codspeed/setup-benchmarks
+
+ci: CodSpeed measures the voice pipeline and the download check on every pull request
 
 
 ### Tests
