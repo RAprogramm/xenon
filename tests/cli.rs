@@ -11,6 +11,7 @@ use std::{
     env::var,
     fs::{create_dir_all, read_to_string, remove_dir_all, write},
     io::Write,
+    net::TcpListener,
     os::unix::fs::symlink,
     path::PathBuf,
     process::{Command, Output}
@@ -867,6 +868,58 @@ fn an_upgrade_refuses_the_stop_before_it_pulls() {
     assert!(
         state.contains("halogen-flash running"),
         "the server is still up: {state}"
+    );
+}
+
+/// A local address nothing listens on: a fetch pointed at it fails at once,
+/// so the test never reaches the real upstream.
+fn closed_proxy() -> String {
+    let listener = TcpListener::bind("127.0.0.1:0").expect("a free port");
+    let port = listener.local_addr().expect("the bound address").port();
+    drop(listener);
+    format!("http://127.0.0.1:{port}")
+}
+
+#[test]
+fn an_upgrade_with_a_stale_cache_never_claims_up_to_date() {
+    let sandbox = Sandbox::new("upgrade-stale-cache");
+    let path = config_file(&sandbox);
+    let content = read_to_string(&path).expect("read back");
+    let pinned = content.replace(
+        "HALOGEN_IMAGE=ghcr.io/peonist-ai/halogen-flash-server:latest",
+        "HALOGEN_IMAGE=ghcr.io/peonist-ai/halogen-flash-server:0.1.0"
+    );
+    assert!(
+        pinned.contains("halogen-flash-server:0.1.0"),
+        "the settings carry the numeric pin: {pinned}"
+    );
+    write(&path, pinned).expect("the config with the pin");
+    let cache = sandbox.root.join("cache/xenon/upstream-registry.json");
+    let mut registry: serde_json::Value =
+        serde_json::from_str(&read_to_string(&cache).expect("the seeded cache"))
+            .expect("the seeded cache parses");
+    registry["fetched_at"] = serde_json::Value::from(0);
+    write(&cache, registry.to_string()).expect("the aged cache");
+    let proxy = closed_proxy();
+    let output = sandbox.run_with_env(
+        &["upgrade", "--engine", "--yes"],
+        &[("HTTPS_PROXY", &proxy), ("NO_PROXY", "")]
+    );
+    assert!(
+        lacks(&output, "up to date"),
+        "a cache the upstream did not answer for cannot claim the image is current: {}",
+        text(&output)
+    );
+    assert_eq!(
+        output.status.code(),
+        Some(7),
+        "the upgrade fails with the code of its class when the upstream cannot be reached: {}",
+        text(&output)
+    );
+    let calls = sandbox.calls();
+    assert!(
+        !calls.iter().any(|call| call.contains(" pull ")),
+        "the failed refresh pulled nothing: {calls:?}"
     );
 }
 

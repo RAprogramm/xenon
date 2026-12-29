@@ -116,7 +116,7 @@ const fn stale(fetched_at: u64, now: u64) -> bool {
 #[must_use]
 pub fn fresh_cache() -> Option<UpstreamRegistry> {
     let registry = load_cache()?;
-    (!stale(now_secs(), registry.fetched_at)).then_some(registry)
+    (!stale(registry.fetched_at, now_secs())).then_some(registry)
 }
 
 /// Whether a refresh is needed, judged from two timestamps.
