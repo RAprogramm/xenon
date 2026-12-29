@@ -109,13 +109,13 @@ pub fn stale_secs(now: u64) -> u64 {
 /// Refresh the base: read the agent map, download every page, store all.
 ///
 /// A page that fails keeps the previous copy on disk, so an offline machine
-/// keeps the base it has. A run in which a page failed to download keeps
-/// the previous stamp, so the next run retries the pages that did not land
-/// instead of resting on a manifest that never arrived. The manifest
-/// replaces the pages the map lists and keeps the ones the other writers
-/// own — the digests of the added models and the upstream research —
-/// because their files stay on disk and the search answers from the
-/// manifest.
+/// keeps the base it has. A run in which a page failed to download stores
+/// the stamp zero, so the next run reads the base as never refreshed and
+/// retries every page instead of resting on a manifest the pages never
+/// reached. The manifest replaces the pages the map lists and keeps the
+/// ones the other writers own — the digests of the added models and the
+/// upstream research — because their files stay on disk and the search
+/// answers from the manifest.
 ///
 /// # Arguments
 ///
@@ -158,7 +158,7 @@ pub async fn refresh(now: u64) -> AppResult<Vec<Page>> {
         }
     }
     let manifest = merged(
-        refreshed_at(previous.fetched_at, failures, now),
+        refreshed_at(failures, now),
         stored.clone(),
         &listed,
         previous,
@@ -172,10 +172,13 @@ pub async fn refresh(now: u64) -> AppResult<Vec<Page>> {
 }
 
 /// The stamp the manifest carries after a refresh: the current time when
-/// every page downloaded, and the previous stamp when any download failed,
-/// so the pages that did not land stay retry-eligible on the next run.
-const fn refreshed_at(previous: u64, failures: usize, now: u64) -> u64 {
-    if failures > 0 { previous } else { now }
+/// every page downloaded, and zero when any download failed. Zero reads as
+/// never refreshed, so the next run fetches again and the pages that did not
+/// land stay retry-eligible; a previous stamp still inside the fresh window
+/// would let the next run skip the refresh and rest on a manifest that never
+/// arrived.
+const fn refreshed_at(failures: usize, now: u64) -> u64 {
+    if failures > 0 { 0 } else { now }
 }
 
 /// Whether a manifest page is one of the official pages: its address is a
@@ -454,8 +457,8 @@ mod tests {
     }
 
     #[test]
-    fn a_failed_download_keeps_the_previous_stamp() {
-        assert_eq!(refreshed_at(1, 1, 200_000), 1);
-        assert_eq!(refreshed_at(1, 0, 200_000), 200_000);
+    fn a_failed_download_marks_the_base_for_another_run() {
+        assert_eq!(refreshed_at(1, 200_000), 0);
+        assert_eq!(refreshed_at(0, 200_000), 200_000);
     }
 }
