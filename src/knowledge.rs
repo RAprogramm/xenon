@@ -11,6 +11,7 @@
 
 use std::{
     fs::{create_dir_all, read_to_string, write},
+    path::Path,
     time::Duration
 };
 
@@ -134,6 +135,10 @@ pub async fn refresh(now: u64) -> AppResult<Vec<Page>> {
     let dir = knowledge_dir();
     create_dir_all(&dir)?;
     let previous = manifest();
+    let listed = pages
+        .iter()
+        .map(|page| page.file.clone())
+        .collect::<Vec<String>>();
     let mut stored = Vec::new();
     let mut failures = 0;
     for mut page in pages {
@@ -155,7 +160,9 @@ pub async fn refresh(now: u64) -> AppResult<Vec<Page>> {
     let manifest = merged(
         refreshed_at(previous.fetched_at, failures, now),
         stored.clone(),
-        previous
+        &listed,
+        previous,
+        &dir
     );
     write(
         manifest_path(),
@@ -171,18 +178,40 @@ const fn refreshed_at(previous: u64, failures: usize, now: u64) -> u64 {
     if failures > 0 { previous } else { now }
 }
 
+/// Whether a manifest page is one of the official pages: its address is a
+/// raw markdown page on the web, the shape every page of the agent map
+/// carries. The pages the other writers own carry an HF repository or no
+/// address at all.
+fn official(page: &Page) -> bool {
+    page.url.starts_with("http") && page.url.to_lowercase().ends_with(".md")
+}
+
 /// The manifest a refresh writes: the pages it stored, then the pages the
-/// stored manifest held that the map does not list.
+/// stored manifest held that the base still owns.
 ///
-/// The pages the other writers own — the digests of the added models and the
-/// upstream research — are not in the map, and their files stay on disk, so
-/// they carry over: the search answers from the manifest, and a page it does
-/// not list is a page no one can ask for.
-fn merged(fetched_at: u64, stored: Vec<Page>, previous: Manifest) -> Manifest {
+/// A carried page survives only when the base still owns it and its file
+/// still sits in the knowledge directory. An official page the current map
+/// does not list is gone — the map owns those pages, and a page it no
+/// longer lists leaves the base — while the pages the other writers own,
+/// the digests of the added models and the upstream research, are not in
+/// the map and carry over while their files stay on disk: the search
+/// answers from the manifest, and a page it does not list is a page no one
+/// can ask for. A page whose file was deleted outside the refresh leaves
+/// the manifest too, because `read_page` cannot answer for a file that is
+/// not there.
+fn merged(
+    fetched_at: u64,
+    stored: Vec<Page>,
+    listed: &[String],
+    previous: Manifest,
+    dir: &Path
+) -> Manifest {
     let carried = previous
         .pages
         .into_iter()
         .filter(|known| !stored.iter().any(|page| page.file == known.file))
+        .filter(|known| !official(known) || listed.contains(&known.file))
+        .filter(|known| dir.join(&known.file).exists())
         .collect::<Vec<Page>>();
     let mut pages = stored;
     pages.extend(carried);
@@ -311,7 +340,7 @@ mod tests {
         assert!(llms_url().ends_with("/main/llms.txt"));
     }
 
-    /// One page of the manifest under test.
+    /// One page of the manifest under test, a page the other writers own.
     fn page(file: &str) -> Page {
         Page {
             title:  file.to_string(),
@@ -321,8 +350,43 @@ mod tests {
         }
     }
 
+    /// One official page of the manifest under test.
+    fn official_page(file: &str) -> Page {
+        Page {
+            title:  file.to_string(),
+            url:    format!("https://raw.githubusercontent.com/x/main/docs/{file}"),
+            file:   file.to_string(),
+            sha256: String::new()
+        }
+    }
+
+    /// One file name of the map under test.
+    fn listed(file: &str) -> String {
+        file.to_string()
+    }
+
+    /// The file names of the manifest pages, in order.
+    fn files(manifest: &Manifest) -> Vec<String> {
+        manifest
+            .pages
+            .iter()
+            .map(|page| page.file.clone())
+            .collect()
+    }
+
+    /// A knowledge directory holding one file per name given.
+    fn knowledge_dir_with(names: &[&str]) -> (tempfile::TempDir, std::path::PathBuf) {
+        let dir = tempfile::tempdir().expect("the temp dir");
+        for name in names {
+            write(dir.path().join(name), b"stored").expect("the carried file");
+        }
+        let path = dir.path().to_path_buf();
+        (dir, path)
+    }
+
     #[test]
     fn a_refresh_keeps_the_pages_the_map_does_not_list() {
+        let (_dir, path) = knowledge_dir_with(&["upstream.md", "community-qwen.md"]);
         let previous = Manifest {
             fetched_at: 1,
             pages:      vec![
@@ -331,17 +395,62 @@ mod tests {
                 page("community-qwen.md"),
             ]
         };
-        let manifest = merged(2, vec![page("FLAGS.md"), page("api.md")], previous);
-        let files: Vec<&str> = manifest
-            .pages
-            .iter()
-            .map(|page| page.file.as_str())
-            .collect();
+        let manifest = merged(
+            2,
+            vec![page("FLAGS.md"), page("api.md")],
+            &[listed("FLAGS.md"), listed("api.md")],
+            previous,
+            &path
+        );
         assert_eq!(manifest.fetched_at, 2);
         assert_eq!(
-            files,
-            ["FLAGS.md", "api.md", "upstream.md", "community-qwen.md"]
+            files(&manifest),
+            [
+                "FLAGS.md".to_string(),
+                "api.md".to_string(),
+                "upstream.md".to_string(),
+                "community-qwen.md".to_string()
+            ]
         );
+    }
+
+    #[test]
+    fn the_map_drops_an_official_page_it_no_longer_lists() {
+        let (_dir, path) = knowledge_dir_with(&["old.md"]);
+        let previous = Manifest {
+            fetched_at: 1,
+            pages:      vec![official_page("old.md")]
+        };
+        let manifest = merged(
+            2,
+            vec![page("api.md")],
+            &[listed("api.md")],
+            previous,
+            &path
+        );
+        assert_eq!(files(&manifest), ["api.md".to_string()]);
+    }
+
+    #[test]
+    fn an_official_page_the_map_still_lists_survives_a_failed_download() {
+        let (_dir, path) = knowledge_dir_with(&["FLAGS.md"]);
+        let previous = Manifest {
+            fetched_at: 1,
+            pages:      vec![official_page("FLAGS.md")]
+        };
+        let manifest = merged(2, vec![], &[listed("FLAGS.md")], previous, &path);
+        assert_eq!(files(&manifest), ["FLAGS.md".to_string()]);
+    }
+
+    #[test]
+    fn a_carried_page_whose_file_is_gone_leaves_the_manifest() {
+        let (_dir, path) = knowledge_dir_with(&["upstream.md"]);
+        let previous = Manifest {
+            fetched_at: 1,
+            pages:      vec![page("upstream.md"), page("gone.md")]
+        };
+        let manifest = merged(2, vec![], &[], previous, &path);
+        assert_eq!(files(&manifest), ["upstream.md".to_string()]);
     }
 
     #[test]
