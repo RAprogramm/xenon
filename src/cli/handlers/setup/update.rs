@@ -5,7 +5,10 @@
 //! The update report: the table that states what the upstream has — the CLI,
 //! the engine, the installed models, and the local upstream research.
 
-use std::io::{Write, stdout};
+use std::{
+    io::{Write, stdout},
+    thread
+};
 
 use comfy_table::{Cell, Color, ContentArrangement, Table, presets};
 
@@ -335,8 +338,9 @@ fn fold_up_to_date(rows: Vec<(UpdateRow, Color)>, group: &str) -> Vec<(UpdateRow
 /// parallel check finished in order. The state is read here, after the
 /// registry refresh, so the rows never argue with the freshness the same
 /// table prints. Every row carries the upstream update date of its model
-/// as well, fetched in the same task as the freshness check; a date that
-/// does not arrive stays a dash.
+/// as well, fetched in the same task as the freshness check and at the
+/// same time, so a catalog that stays silent costs one timeout per model
+/// instead of two; a date that does not arrive stays a dash.
 ///
 /// The rows come back in the order the models were given.
 ///
@@ -371,12 +375,18 @@ async fn model_rows(
         }
         let config = config.clone();
         set.spawn_blocking(move || {
-            let freshness = if partial {
-                Ok(None)
-            } else {
-                freshness_for(&config, key, model_dir(key, &config).as_path())
-            };
-            let date = update_date_for(key);
+            let (freshness, date) = thread::scope(|scope| {
+                let date = scope.spawn(move || update_date_for(key));
+                let freshness = if partial {
+                    Ok(None)
+                } else {
+                    freshness_for(&config, key, model_dir(key, &config).as_path())
+                };
+                let date = date.join().map_err(|error| AppError::Generic {
+                    message: format!("the model date check was interrupted: {error:?}")
+                });
+                (freshness, date)
+            });
             (index, key, freshness, date, partial)
         });
     }
@@ -386,6 +396,7 @@ async fn model_rows(
                 message: format!("the model check was interrupted: {error}")
             })?;
         let freshness = freshness?;
+        let date = date?;
         let (status, color, up_to_date) = if partial {
             (String::from("partial"), Color::Yellow, false)
         } else {
