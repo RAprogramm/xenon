@@ -80,6 +80,13 @@ tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter", "json"] }
 tracing-appender = "0.2"
 
+[dev-dependencies]
+divan = { version = "6.2.0", package = "codspeed-divan-compat" }
+
+[[bench]]
+name = "hash"
+harness = false
+
 [features]
 default = ["voice"]
 voice = ["dep:xenon-voice"]

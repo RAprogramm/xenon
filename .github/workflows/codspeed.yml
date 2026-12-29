@@ -1,0 +1,55 @@
+# SPDX-FileCopyrightText: 2026 RAprogramm <andrey.rozanov.vl@gmail.com>
+# SPDX-License-Identifier: MIT
+---
+name: CodSpeed
+
+"on":
+  push:
+    branches: [main]
+  pull_request:
+  # CodSpeed triggers this to backfill results for earlier commits.
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  benchmarks:
+    name: Benchmarks
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      # CodSpeed authenticates the upload with the OIDC token.
+      id-token: write
+    steps:
+      # v7.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+
+      - name: Install the toolchain
+        run: rustup toolchain install
+
+      # The voice crate links ALSA, the system headers the runner image does
+      # not carry.
+      - name: Install the ALSA headers
+        run: sudo apt-get update && sudo apt-get install -y libasound2-dev
+
+      # cargo-codspeed builds the benchmarks with the CodSpeed instrumentation
+      # and runs them under the action.
+      # v2.91.11
+      - uses: taiki-e/install-action@b36b4e6350e00acc48a8ae693c5e5a637a0b4786
+        with:
+          tool: cargo-codspeed
+
+      - name: Build the benchmarks
+        run: cargo codspeed build -m simulation --workspace
+
+      # The CPU simulation counts instructions, so the results do not depend
+      # on the load of the shared runner.
+      # v5.8.3
+      - name: Run the benchmarks
+        uses: CodSpeedHQ/action@01e9a8a1ba73bc29137fe35fcee980e6c565fe16
+        with:
+          mode: simulation
+          run: cargo codspeed run -m simulation --workspace

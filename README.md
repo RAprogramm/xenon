@@ -9,6 +9,7 @@
 One binary runs the server, switches models, checks updates, and watches the host. Validated daily on Ryzen AI Max+ 395 · 128 GB · GPU + NPU · CachyOS.
 
 [![Checks](https://github.com/RAprogramm/xenon/actions/workflows/ci.yml/badge.svg)](https://github.com/RAprogramm/xenon/actions/workflows/ci.yml)
+[![CodSpeed](https://img.shields.io/endpoint?url=https://codspeed.io/badge.json)](https://app.codspeed.io/RAprogramm/xenon?utm_source=badge)
 [![Validated on](https://img.shields.io/badge/validated%20on-Ryzen%20AI%20Max%2B%20395%20%C2%B7%20128%20GB%20%C2%B7%20GPU%20%2B%20NPU-8A2BE2)](https://www.amd.com/en/products/processors/laptop/ryzen/ai-300-series/amd-ryzen-ai-max-plus-395.html)
 [![Engine](https://img.shields.io/badge/engine-Halogen%20Flash%20Server-00A67E)](https://github.com/peonist-ai/halogen-flash-server)
 [![Plugin](https://img.shields.io/badge/Claude%20Code-plugin%20%2Fxenon-00A67E)](https://github.com/RAprogramm/ccplugins)
@@ -168,6 +169,18 @@ git config core.hooksPath .githooks
 The gate needs the cargo tools the CI runner installs: `cargo-nextest`,
 `cargo-llvm-cov`, `cargo-deny`, `cargo-quality`, `typos`, plus `reuse`,
 `actionlint`, `yamllint`, and the nightly rustfmt.
+
+The benchmarks cover the paths that run on every frame or on every byte:
+the voice pipeline (`crates/xenon-voice/benches/voice.rs`) and the SHA-256
+check of a downloaded model file (`benches/hash.rs`). CodSpeed runs them on
+every pull request and on the main branch, and reports the change against
+the main branch on the pull request. To run them under CodSpeed locally,
+install `cargo-codspeed` and the [`codspeed` CLI](https://codspeed.io/docs/cli):
+
+```bash
+cargo codspeed build -m simulation --workspace
+codspeed run -m simulation -- cargo codspeed run -m simulation --workspace
+```
 
 The generated files are rebuilt by CI after a push to the main branch:
 the plugin version when the payload the marketplace serves changed, and
