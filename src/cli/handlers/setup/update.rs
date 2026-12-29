@@ -21,7 +21,10 @@ use crate::{
     config::Config,
     error::{AppError, AppResult},
     install::staleness,
-    knowledge::upstream::{Step, refresh_if_stale},
+    knowledge::{
+        self, community,
+        upstream::{Step, refresh_if_stale}
+    },
     npu::configured_npu_ids,
     registry::{
         model_dir, model_state,
@@ -64,9 +67,11 @@ fn header() -> Vec<Cell> {
 /// that carry `up to date` fold into one summary row per group, after the
 /// rows that need attention; the `json` document keeps every row. Models
 /// that are not installed are not listed: the command reports the machine,
-/// not the catalog. Nothing is downloaded or replaced. The local upstream
-/// research refreshes here when its facts grew stale, so the notes the
-/// table shows are current.
+/// not the catalog. Nothing on the machine is replaced. The knowledge base
+/// keeps itself current here: the local upstream research and the official
+/// documentation pages refresh when they grew stale, and the cards of the
+/// added models are digested again, so the notes the table shows are
+/// current.
 ///
 /// When the upstream cannot be reached, the failure warns and the report
 /// answers from the stored cache or the snapshot built into the binary; the
@@ -99,9 +104,11 @@ pub async fn update(config: &Config, json: bool) -> AppResult<()> {
             }
         }
     };
+    let now = now_secs();
+    refresh_knowledge(config, now, &spin).await;
     spin.stage("Updating the upstream research...");
     let step = |message: &str| spin.stage(message);
-    refresh_upstream_research(config, Some(&step)).await;
+    refresh_upstream_research(config, now, Some(&step)).await;
     let mut action_hints: Vec<String> = Vec::new();
     let cli = cli_row(&mut action_hints);
     let engine = engine_row(config);
@@ -397,14 +404,32 @@ async fn model_rows(
 /// copy refreshes before the row is built. A failed refresh is a warning:
 /// the table still answers with the notes the last run stored. The step
 /// hook, when the caller brings one, names the element being parsed.
-async fn refresh_upstream_research(config: &Config, step: Option<Step<'_>>) {
-    use std::time::{SystemTime, UNIX_EPOCH};
-    let now = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map_or(0, |since| since.as_secs());
+async fn refresh_upstream_research(config: &Config, now: u64, step: Option<Step<'_>>) {
     if let Err(error) = refresh_if_stale(config, now, step).await {
         warn(&format!(
             "The upstream research did not update: {error}. The stored notes stay."
+        ));
+    }
+}
+
+/// Keep the local knowledge base current: the official pages, then the
+/// cards of the added models.
+///
+/// The pages fetch only when the base grew stale, and a fresh base costs one
+/// read of the manifest. A failure is a warning and the table prints: the
+/// pages and the digests the last run stored stay.
+async fn refresh_knowledge(config: &Config, now: u64, spin: &Spinner) {
+    spin.stage("Refreshing the knowledge base...");
+    if !knowledge::is_fresh(now)
+        && let Err(error) = knowledge::refresh(now).await
+    {
+        warn(&format!(
+            "The knowledge pages did not update: {error}. The stored pages stay."
+        ));
+    }
+    if let Err(error) = community::collect(config) {
+        warn(&format!(
+            "The community cards did not digest: {error}. The stored digests stay."
         ));
     }
 }

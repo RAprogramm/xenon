@@ -108,7 +108,10 @@ pub fn stale_secs(now: u64) -> u64 {
 /// Refresh the base: read the agent map, download every page, store all.
 ///
 /// A page that fails keeps the previous copy on disk, so an offline machine
-/// keeps the base it has; the manifest records only what was stored.
+/// keeps the base it has. The manifest replaces the pages the map lists and
+/// keeps the ones the other writers own — the digests of the added models
+/// and the upstream research — because their files stay on disk and the
+/// search answers from the manifest.
 ///
 /// # Arguments
 ///
@@ -143,15 +146,33 @@ pub async fn refresh(now: u64) -> AppResult<Vec<Page>> {
             }
         }
     }
-    let manifest = Manifest {
-        fetched_at: now,
-        pages:      stored.clone()
-    };
+    let manifest = merged(now, stored.clone(), manifest());
     write(
         manifest_path(),
         serde_json::to_string_pretty(&manifest)?.as_bytes()
     )?;
     Ok(stored)
+}
+
+/// The manifest a refresh writes: the pages it stored, then the pages the
+/// stored manifest held that the map does not list.
+///
+/// The pages the other writers own — the digests of the added models and the
+/// upstream research — are not in the map, and their files stay on disk, so
+/// they carry over: the search answers from the manifest, and a page it does
+/// not list is a page no one can ask for.
+fn merged(fetched_at: u64, stored: Vec<Page>, previous: Manifest) -> Manifest {
+    let carried = previous
+        .pages
+        .into_iter()
+        .filter(|known| !stored.iter().any(|page| page.file == known.file))
+        .collect::<Vec<Page>>();
+    let mut pages = stored;
+    pages.extend(carried);
+    Manifest {
+        fetched_at,
+        pages
+    }
 }
 
 /// The text of one stored page, by its file name.
@@ -271,5 +292,38 @@ mod tests {
         assert!(repo_root().ends_with("/main"));
         assert!(!repo_root().ends_with("/docs"));
         assert!(llms_url().ends_with("/main/llms.txt"));
+    }
+
+    /// One page of the manifest under test.
+    fn page(file: &str) -> Page {
+        Page {
+            title:  file.to_string(),
+            url:    String::new(),
+            file:   file.to_string(),
+            sha256: String::new()
+        }
+    }
+
+    #[test]
+    fn a_refresh_keeps_the_pages_the_map_does_not_list() {
+        let previous = Manifest {
+            fetched_at: 1,
+            pages:      vec![
+                page("FLAGS.md"),
+                page("upstream.md"),
+                page("community-qwen.md"),
+            ]
+        };
+        let manifest = merged(2, vec![page("FLAGS.md"), page("api.md")], previous);
+        let files: Vec<&str> = manifest
+            .pages
+            .iter()
+            .map(|page| page.file.as_str())
+            .collect();
+        assert_eq!(manifest.fetched_at, 2);
+        assert_eq!(
+            files,
+            ["FLAGS.md", "api.md", "upstream.md", "community-qwen.md"]
+        );
     }
 }
