@@ -32,7 +32,7 @@ use crate::{
     registry::{
         model_dir, model_state,
         upstream::{
-            EngineUpdate, UpstreamRegistry, embedded, engine_versions, load_cache,
+            EngineUpdate, EngineVersions, UpstreamRegistry, embedded, engine_versions, load_cache,
             needs_refresh_at, refresh
         }
     },
@@ -115,7 +115,7 @@ pub async fn update(config: &Config, json: bool) -> AppResult<()> {
     refresh_upstream_research(config, now, Some(&step)).await;
     let mut action_hints: Vec<String> = Vec::new();
     let cli = cli_row(&mut action_hints);
-    let engine = engine_row(config);
+    let engine = engine_row(engine_versions(config), &mut action_hints);
     let models = model_rows(config, installed, &spin, &mut action_hints).await?;
     let npu = npu_model_rows(config, &spin, &npu_ids, &mut action_hints).await;
     let (catalog, catalog_color) = npu_catalog_row(&registry.npu, &mut action_hints);
@@ -269,11 +269,23 @@ fn cli_row(action_hints: &mut Vec<String>) -> (UpdateRow, Color) {
 
 /// The Halogen Flash row: the configured image and the newest version the
 /// upstream publishes.
-fn engine_row(config: &Config) -> (UpdateRow, Color) {
-    let versions = engine_versions(config);
+///
+/// A verdict that names a newer image carries the command that applies it,
+/// and the row hands it to the report as a line under the table like every
+/// other finding that needs a command. The other verdicts ask for nothing:
+/// the configured image is current, ahead, or not checked.
+///
+/// # Arguments
+///
+/// * `versions` — the two versions the verdict reads.
+/// * `action_hints` — collects the engine command when an update is available.
+fn engine_row(versions: EngineVersions, action_hints: &mut Vec<String>) -> (UpdateRow, Color) {
     let (status, color, up_to_date) = match versions.verdict() {
         EngineUpdate::Current => ("up to date".to_string(), Color::Green, true),
-        EngineUpdate::Available(_) => ("update available".to_string(), Color::Yellow, false),
+        EngineUpdate::Available(text) => {
+            action_hints.push(text);
+            ("update available".to_string(), Color::Yellow, false)
+        }
         EngineUpdate::Ahead(text) => (text, Color::Green, true),
         EngineUpdate::NotChecked => ("not checked".to_string(), Color::DarkGrey, true)
     };
@@ -349,7 +361,8 @@ fn fold_up_to_date(rows: Vec<(UpdateRow, Color)>, group: &str) -> Vec<(UpdateRow
 /// * `config` — the configuration the checkpoints come from.
 /// * `installed` — the models on disk, in table order.
 /// * `spin` — the guard the check names its stage on.
-/// * `action_hints` — collects the finish command of every partial model.
+/// * `action_hints` — collects the finish command of every partial model and
+///   the update command of every model the upstream changed.
 ///
 /// # Errors
 ///
@@ -401,7 +414,10 @@ async fn model_rows(
             (String::from("partial"), Color::Yellow, false)
         } else {
             match freshness.as_deref() {
-                Some("changed") => ("changed upstream".to_string(), Color::Yellow, false),
+                Some("changed") => {
+                    action_hints.push(changed_model_line(key));
+                    ("changed upstream".to_string(), Color::Yellow, false)
+                }
                 Some("current") => ("up to date".to_string(), Color::Green, true),
                 _ => ("not checked".to_string(), Color::DarkGrey, true)
             }
@@ -429,6 +445,12 @@ async fn model_rows(
         .into_iter()
         .map(|(_, _, row, color)| (row, color))
         .collect())
+}
+
+/// The line under the table a model the upstream changed needs: the model by
+/// its name and the command that brings its files up to date.
+fn changed_model_line(key: crate::registry::models::ModelKey) -> String {
+    format!("`{key}` changed upstream. Run `xenon upgrade --models` to update it.")
 }
 
 /// Refresh the local upstream research when its facts grew stale.
@@ -497,6 +519,45 @@ mod tests {
             },
             color
         )
+    }
+
+    /// The two engine versions of one case under test.
+    fn versions(current: &str, latest: &str) -> EngineVersions {
+        EngineVersions {
+            current: Some(current.to_string()),
+            latest:  Some(latest.to_string())
+        }
+    }
+
+    #[test]
+    fn a_newer_image_carries_the_command_that_applies_it() {
+        let mut hints = Vec::new();
+        let (row, color) = engine_row(versions("0.23.0", "0.24.0"), &mut hints);
+        assert_eq!(row.status, "update available");
+        assert_eq!(color, Color::Yellow);
+        assert_eq!(hints.len(), 1, "one finding, one line: {hints:?}");
+        assert!(
+            hints[0].contains("`xenon upgrade --engine`"),
+            "the line names the command: {}",
+            hints[0]
+        );
+    }
+
+    #[test]
+    fn an_engine_with_nothing_to_apply_carries_no_line() {
+        let mut hints = Vec::new();
+        let (row, _) = engine_row(versions("0.24.0", "0.24.0"), &mut hints);
+        assert_eq!(row.status, "up to date");
+        assert!(hints.is_empty(), "no finding, no line: {hints:?}");
+    }
+
+    #[test]
+    fn the_changed_model_line_names_the_model_and_the_command() {
+        let line = changed_model_line(crate::registry::models::ModelKey::Qwen27B);
+        assert_eq!(
+            line,
+            "`qwen27b` changed upstream. Run `xenon upgrade --models` to update it."
+        );
     }
 
     #[test]
