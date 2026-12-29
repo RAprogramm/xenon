@@ -37,6 +37,15 @@ fn line(label: &str, percent: u64, done: f64, total: f64, finished: bool) -> Str
     }
 }
 
+/// Point the bar at the total the callback reports now, then at the bytes
+/// done. The total changes mid-download when the download method reports a
+/// different size, so the length updates before the position: the fill
+/// stays a share of the current total instead of the first one seen.
+fn aim(bar: &ProgressBar, current: u64, total: u64) {
+    bar.set_length(total);
+    bar.set_position(current);
+}
+
 /// Build the progress callback the downloader calls.
 ///
 /// On a terminal the bar redraws one line on standard error; in a pipe every
@@ -72,7 +81,7 @@ pub fn reporter(label: &str) -> ProgressCallback {
             });
             let finished = percent >= 100;
             bar.set_message(line(&label, percent, done, total_gib, finished));
-            bar.set_position(current);
+            aim(bar, current, total);
             if finished {
                 bar.finish();
             }
@@ -124,5 +133,19 @@ mod tests {
         callback(0, 100);
         callback(50, 100);
         callback(100, 100);
+    }
+
+    #[test]
+    fn the_bar_follows_a_total_that_changes_mid_download() {
+        // The bar draws to a terminal, so the renderer itself cannot be
+        // unit-tested here; the hidden bar exercises the same length and
+        // position calls the terminal path makes.
+        let bar = ProgressBar::hidden();
+        aim(&bar, 50, 100);
+        assert_eq!(bar.length(), Some(100));
+        assert_eq!(bar.position(), 50);
+        aim(&bar, 50, 200);
+        assert_eq!(bar.length(), Some(200), "the bar takes the new total");
+        assert_eq!(bar.position(), 50);
     }
 }
