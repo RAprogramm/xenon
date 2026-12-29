@@ -55,11 +55,32 @@ async fn refresh_npu(mut cached: UpstreamRegistry) -> AppResult<UpstreamRegistry
     Ok(cached)
 }
 
+/// Where a refresh puts the notes it could not help with.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Notice {
+    /// The terminal: a command the reader watches shows the note.
+    Terminal,
+    /// The journal alone: a task that reports nothing on the terminal.
+    Journal
+}
+
+impl Notice {
+    /// Put one note where this caller wants it.
+    fn say(self, message: &str) {
+        match self {
+            Self::Terminal => warn(message),
+            Self::Journal => tracing::warn!("{message}")
+        }
+    }
+}
+
 /// Gather everything the upstream publishes and keep it for later.
 ///
 /// The cache answers first when it is fresh. Otherwise the upstream is read
 /// and the answer is written to the cache. A failure keeps the previous
-/// answer, so an offline machine still works.
+/// answer, so an offline machine still works. The notes a refresh could not
+/// help with — a model the catalog has no entry for, a cache that would not
+/// store — go to the terminal, for the command the reader watches.
 ///
 /// # Returns
 ///
@@ -69,6 +90,16 @@ async fn refresh_npu(mut cached: UpstreamRegistry) -> AppResult<UpstreamRegistry
 ///
 /// Returns an error when the operation fails.
 pub async fn refresh() -> AppResult<UpstreamRegistry> {
+    refresh_reported(Notice::Terminal).await
+}
+
+/// Gather everything the upstream publishes, putting its notes where the
+/// caller wants them.
+///
+/// The background task takes [`Notice::Journal`]: it runs while another
+/// command answers, and a terminal line then lands in the middle of that
+/// command's own output.
+async fn refresh_reported(notice: Notice) -> AppResult<UpstreamRegistry> {
     if let Some(cached) = fresh_cache() {
         if cached.npu.is_empty() {
             return refresh_npu(cached).await;
@@ -108,7 +139,7 @@ pub async fn refresh() -> AppResult<UpstreamRegistry> {
             }
             Err(error) => {
                 incomplete = true;
-                warn(&format!(
+                notice.say(&format!(
                     "The catalog has no entry for {key} right now: {error}"
                 ));
             }
@@ -149,7 +180,7 @@ pub async fn refresh() -> AppResult<UpstreamRegistry> {
         npu
     };
     if let Err(error) = save_cache(&registry) {
-        warn(&format!(
+        notice.say(&format!(
             "The fresh catalog could not be stored: {error}. The next command fetches again."
         ));
     }
@@ -168,9 +199,11 @@ impl Drop for InFlightGuard {
 
 /// Start a background refresh when the cached answer is stale.
 ///
-/// One refresh runs at a time per process. The task reports nothing: a
-/// failure keeps the previous answer, which is what an offline machine and a
-/// short command both expect, and the next command reads what it wrote.
+/// One refresh runs at a time per process. The task reports nothing on the
+/// terminal, its notes going to the journal alone: a failure keeps the
+/// previous answer, which is what an offline machine and a short command
+/// both expect, and the next command reads what it wrote. A terminal line
+/// from this task would land in the middle of the command that spawned it.
 pub fn refresh_in_background() {
     if !needs_refresh() {
         return;
@@ -183,7 +216,7 @@ pub fn refresh_in_background() {
     }
     tokio::spawn(async move {
         let _guard = InFlightGuard;
-        if refresh().await.is_ok() {
+        if refresh_reported(Notice::Journal).await.is_ok() {
             notify_engine_update_if_new();
         }
     });
