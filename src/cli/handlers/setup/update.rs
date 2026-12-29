@@ -13,7 +13,8 @@ use super::npu_rows::{npu_catalog_row, npu_model_rows};
 use crate::{
     cli::{
         output::{
-            UpdateRow, hint, hint_stderr, ok, print_json_result, scheme, update_document, warn
+            UpdateRow, ago_text, hint, hint_stderr, ok, print_json_result, scheme,
+            update_document, warn
         },
         spinner::Spinner
     },
@@ -29,7 +30,6 @@ use crate::{
             needs_refresh_at, refresh
         }
     },
-    server::status::text::update_checked_text,
     time::now_secs,
     weights::freshness_for
 };
@@ -69,10 +69,10 @@ fn header() -> Vec<Cell> {
 ///
 /// When the upstream cannot be reached, the failure warns and the report
 /// answers from the stored cache or the snapshot built into the binary; the
-/// timestamp and the closing freshness line stay truthful about which
-/// answered. With `json`, one document prints instead of the report: every
-/// component row plus the `updates_available` boolean. The command exits 0
-/// when the report prints, updates or not — the boolean is the signal.
+/// closing line states the verdict of the registry cache and how old the
+/// answer is, once. With `json`, one document prints instead of the report:
+/// every component row plus the `updates_available` boolean. The command exits
+/// 0 when the report prints, updates or not — the boolean is the signal.
 ///
 /// # Errors
 ///
@@ -150,19 +150,56 @@ pub async fn update(config: &Config, json: bool) -> AppResult<()> {
             ]);
         }
         let _ = writeln!(out, "{table}");
-        let _ = writeln!(out, "{}", colors.colorize("dim", &update_checked_text()));
     }
     for text in &action_hints {
         warn(text);
     }
-    let fresh = !needs_refresh_at(Some(registry.fetched_at), now_secs());
+    let (fresh, line) = registry_freshness(load_cache().map(|cache| cache.fetched_at), now_secs());
     if fresh {
-        ok("The registry cache is fresh.");
+        ok(&line);
     } else {
-        warn(&stale_registry_warning(load_cache().is_some()));
+        warn(&line);
     }
     hint(NEXT_STEP);
     Ok(())
+}
+
+/// One line for the registry cache: its verdict and the age of the answer
+/// this machine holds, stated once.
+///
+/// The verdict reads fresh only when a stored answer sits inside the fresh
+/// window: a report the snapshot inside the binary filled has no cache to
+/// call fresh. A timestamp of zero reads as never checked — the machine holds
+/// no record of when a check answered.
+///
+/// # Arguments
+///
+/// * `stored` — the timestamp of the stored answer, `None` when no cache is
+///   stored on this machine.
+/// * `now` — the clock the age is measured against.
+///
+/// # Returns
+///
+/// The line, and whether it reads as good news: `true` for the `ok` marker,
+/// `false` for the `warn` marker.
+#[must_use]
+fn registry_freshness(stored: Option<u64>, now: u64) -> (bool, String) {
+    let checked = stored.filter(|at| *at > 0).map_or_else(
+        || String::from("never checked"),
+        |at| format!("checked {}", ago_text(now.saturating_sub(at) / 60))
+    );
+    if stored.is_some_and(|at| !needs_refresh_at(Some(at), now)) {
+        return (true, format!("Registry cache fresh, {checked}."));
+    }
+    let answer = if stored.is_some() {
+        "The upstream did not answer fully; the stored catalog filled the gaps."
+    } else {
+        "The upstream did not answer; the snapshot built into this binary answered instead."
+    };
+    (
+        false,
+        format!("{answer} The registry was {checked}. Run `xenon update` again later.")
+    )
 }
 
 /// The registry the report falls back to when the refresh failed: the
@@ -263,20 +300,6 @@ fn fold_up_to_date(rows: Vec<(UpdateRow, Color)>, group: &str) -> Vec<(UpdateRow
         Color::Green
     ));
     rows
-}
-
-/// The warning the report ends on when the refresh stored no fresh answer:
-/// what answered in its place, and the command that tries the upstream
-/// again. `stored` tells the two answers apart — the catalog the last
-/// successful refresh stored, or the snapshot built into this binary when
-/// no refresh ever stored one.
-#[must_use]
-fn stale_registry_warning(stored: bool) -> String {
-    if stored {
-        "The upstream did not answer fully; the stored catalog filled the gaps. Run `xenon update` again later.".to_string()
-    } else {
-        "The upstream did not answer; the snapshot built into this binary answered instead. Run `xenon update` again later.".to_string()
-    }
 }
 
 /// Check every installed model against the catalog, all checks running at
@@ -386,6 +409,9 @@ async fn refresh_upstream_research(config: &Config, step: Option<Step<'_>>) {
 mod tests {
     use super::*;
 
+    /// The clock the freshness tests measure the age against.
+    const NOW: u64 = 1_000_000;
+
     fn model_row(component: &str, status: &str, up_to_date: bool) -> (UpdateRow, Color) {
         (
             UpdateRow {
@@ -453,19 +479,45 @@ mod tests {
     }
 
     #[test]
+    fn the_fresh_line_carries_the_verdict_and_the_age() {
+        let (fresh, line) = registry_freshness(Some(NOW - 3 * 60 * 60), NOW);
+        assert!(fresh);
+        assert_eq!(line, "Registry cache fresh, checked 3 hours ago.");
+    }
+
+    #[test]
+    fn a_fresh_answer_checked_just_now_reads_fresh() {
+        let (fresh, line) = registry_freshness(Some(NOW), NOW);
+        assert!(fresh);
+        assert_eq!(line, "Registry cache fresh, checked just now.");
+    }
+
+    #[test]
     fn the_stored_answer_warning_never_claims_fresh() {
-        let line = stale_registry_warning(true);
+        let (fresh, line) = registry_freshness(Some(NOW - (24 * 60 * 60 + 1)), NOW);
+        assert!(!fresh);
         assert!(line.contains("stored catalog"), "{line}");
+        assert!(line.contains("checked 1 day ago"), "{line}");
         assert!(line.contains("xenon update"), "{line}");
         assert!(!line.contains("fresh"), "{line}");
     }
 
     #[test]
     fn the_snapshot_answer_warning_never_claims_fresh() {
-        let line = stale_registry_warning(false);
+        let (fresh, line) = registry_freshness(None, NOW);
+        assert!(!fresh);
         assert!(line.contains("built into this binary"), "{line}");
+        assert!(line.contains("never checked"), "{line}");
         assert!(line.contains("xenon update"), "{line}");
         assert!(!line.contains("fresh"), "{line}");
+    }
+
+    #[test]
+    fn an_epoch_timestamp_reads_never_checked() {
+        let (fresh, line) = registry_freshness(Some(0), NOW);
+        assert!(!fresh);
+        assert!(line.contains("never checked"), "{line}");
+        assert!(!line.contains("days ago"), "{line}");
     }
 
     #[test]

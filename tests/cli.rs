@@ -949,8 +949,8 @@ fn update_over_a_fresh_cache_reports_fresh() {
         text(&output)
     );
     assert!(
-        holds(&output, "The registry cache is fresh."),
-        "the fresh cache closes on the fresh line: {}",
+        holds(&output, "Registry cache fresh, checked"),
+        "the fresh cache closes on one line that carries the verdict and the age: {}",
         text(&output)
     );
     assert!(
@@ -995,8 +995,13 @@ fn an_offline_update_answers_from_the_stale_cache() {
         text(&output)
     );
     assert!(
-        lacks(&output, "The registry cache is fresh."),
+        lacks(&output, "Registry cache fresh"),
         "the stale cache never claims fresh: {}",
+        text(&output)
+    );
+    assert!(
+        lacks(&output, "\nchecked "),
+        "the age travels inside the closing line alone: {}",
         text(&output)
     );
 }
