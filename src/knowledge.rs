@@ -108,10 +108,13 @@ pub fn stale_secs(now: u64) -> u64 {
 /// Refresh the base: read the agent map, download every page, store all.
 ///
 /// A page that fails keeps the previous copy on disk, so an offline machine
-/// keeps the base it has. The manifest replaces the pages the map lists and
-/// keeps the ones the other writers own — the digests of the added models
-/// and the upstream research — because their files stay on disk and the
-/// search answers from the manifest.
+/// keeps the base it has. A run in which a page failed to download keeps
+/// the previous stamp, so the next run retries the pages that did not land
+/// instead of resting on a manifest that never arrived. The manifest
+/// replaces the pages the map lists and keeps the ones the other writers
+/// own — the digests of the added models and the upstream research —
+/// because their files stay on disk and the search answers from the
+/// manifest.
 ///
 /// # Arguments
 ///
@@ -130,7 +133,9 @@ pub async fn refresh(now: u64) -> AppResult<Vec<Page>> {
     }
     let dir = knowledge_dir();
     create_dir_all(&dir)?;
+    let previous = manifest();
     let mut stored = Vec::new();
+    let mut failures = 0;
     for mut page in pages {
         match fetch_text(&page.url).await {
             Ok(text) => {
@@ -143,15 +148,27 @@ pub async fn refresh(now: u64) -> AppResult<Vec<Page>> {
             }
             Err(error) => {
                 warn(&format!("The page {} did not load: {error}", page.url));
+                failures += 1;
             }
         }
     }
-    let manifest = merged(now, stored.clone(), manifest());
+    let manifest = merged(
+        refreshed_at(previous.fetched_at, failures, now),
+        stored.clone(),
+        previous
+    );
     write(
         manifest_path(),
         serde_json::to_string_pretty(&manifest)?.as_bytes()
     )?;
     Ok(stored)
+}
+
+/// The stamp the manifest carries after a refresh: the current time when
+/// every page downloaded, and the previous stamp when any download failed,
+/// so the pages that did not land stay retry-eligible on the next run.
+const fn refreshed_at(previous: u64, failures: usize, now: u64) -> u64 {
+    if failures > 0 { previous } else { now }
 }
 
 /// The manifest a refresh writes: the pages it stored, then the pages the
@@ -325,5 +342,11 @@ mod tests {
             files,
             ["FLAGS.md", "api.md", "upstream.md", "community-qwen.md"]
         );
+    }
+
+    #[test]
+    fn a_failed_download_keeps_the_previous_stamp() {
+        assert_eq!(refreshed_at(1, 1, 200_000), 1);
+        assert_eq!(refreshed_at(1, 0, 200_000), 200_000);
     }
 }
