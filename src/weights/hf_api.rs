@@ -31,8 +31,9 @@ pub struct RemoteFileInfo {
 /// Hugging Face API client.
 #[derive(Debug, Clone)]
 pub struct HfApi {
-    agent:        Agent,
-    tree_api_url: String
+    agent:          Agent,
+    tree_api_url:   String,
+    model_info_url: String
 }
 
 impl Default for HfApi {
@@ -63,10 +64,11 @@ impl HfApi {
     /// * `repo_id` — the repository on Hugging Face.
     #[must_use]
     pub fn with_repo(repo_id: &str) -> Self {
-        let tree_api_url = format!("https://huggingface.co/api/models/{repo_id}/tree/main");
+        let repo_root = format!("https://huggingface.co/api/models/{repo_id}");
         Self {
-            agent: Self::agent(),
-            tree_api_url
+            agent:          Self::agent(),
+            tree_api_url:   format!("{repo_root}/tree/main"),
+            model_info_url: repo_root
         }
     }
 
@@ -89,6 +91,29 @@ impl HfApi {
         let json: serde_json::Value = serde_json::from_str(&body)?;
         Ok(tree_files_from_json(&json))
     }
+
+    /// The update date the model info endpoint publishes for the
+    /// repository.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the endpoint cannot be read.
+    pub fn fetch_last_modified(&self) -> AppResult<Option<String>> {
+        let mut response = self
+            .agent
+            .get(&self.model_info_url)
+            .call()
+            .map_err(|error| crate::error::AppError::NetworkError {
+                message: format!("the model catalog is unreachable: {error}")
+            })?;
+        let body = response.body_mut().read_to_string().map_err(|error| {
+            crate::error::AppError::NetworkError {
+                message: format!("the model catalog cannot be read: {error}")
+            }
+        })?;
+        let json: serde_json::Value = serde_json::from_str(&body)?;
+        Ok(last_modified_from_json(&json))
+    }
 }
 
 /// The direct download address of one file of a repository.
@@ -101,6 +126,26 @@ impl HfApi {
 #[must_use]
 pub fn resolve_url(repo: &str, revision: &str, path: &str) -> String {
     format!("https://huggingface.co/{repo}/resolve/{revision}/{path}")
+}
+
+/// The `lastModified` stamp of a model info JSON document, in short form.
+///
+/// # Arguments
+///
+/// * `json` — the parsed answer of the model info endpoint.
+///
+/// # Returns
+///
+/// The date part of the stamp, as `2026-12-29`, or `None` when the
+/// document carries no stamp.
+fn last_modified_from_json(json: &serde_json::Value) -> Option<String> {
+    let stamp = json.get("lastModified")?.as_str()?;
+    let date = stamp.split('T').next().unwrap_or(stamp);
+    if date.is_empty() {
+        None
+    } else {
+        Some(date.to_string())
+    }
 }
 
 /// The file entries of a tree JSON document, keeping only well-formed hashes.
@@ -164,5 +209,24 @@ mod tests {
         let json = serde_json::to_string(&info).unwrap();
         assert!(json.contains("test.hgn"));
         assert!(json.contains("abcdef1234567890"));
+    }
+
+    #[test]
+    fn the_last_modified_stamp_reads_as_a_short_date() {
+        let json = serde_json::json!({
+            "id": "peonist-ai/halogen-qwen3.8-flash-next",
+            "sha": "136c58fea878e6743168abdd21e79eb16b36e466",
+            "lastModified": "2026-12-29T02:36:48.000Z"
+        });
+        assert_eq!(
+            last_modified_from_json(&json).as_deref(),
+            Some("2026-12-29")
+        );
+    }
+
+    #[test]
+    fn a_document_without_the_stamp_carries_no_date() {
+        let json = serde_json::json!({"id": "peonist-ai/model"});
+        assert_eq!(last_modified_from_json(&json), None);
     }
 }

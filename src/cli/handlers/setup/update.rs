@@ -31,7 +31,7 @@ use crate::{
         }
     },
     time::now_secs,
-    weights::freshness_for
+    weights::{freshness_for, update_date_for}
 };
 
 /// The dash a version cell carries when nothing answers it.
@@ -57,8 +57,10 @@ fn header() -> Vec<Cell> {
 ///
 /// The upstream registry cache is refreshed; the report reads it and states
 /// what is new. Every model that sits on disk is listed with its verdict —
-/// current, or changed upstream — and the NPU models the configuration
-/// names are listed with their disk state. In the text table the models
+/// current, or changed upstream — and the update date the upstream
+/// publishes for it. The NPU models the configuration names are listed
+/// with their disk state; they carry no upstream date of their own, so
+/// their LATEST column stays a dash. In the text table the models
 /// that carry `up to date` fold into one summary row per group, after the
 /// rows that need attention; the `json` document keeps every row. Models
 /// that are not installed are not listed: the command reports the machine,
@@ -300,7 +302,9 @@ fn fold_up_to_date(rows: Vec<(UpdateRow, Color)>, group: &str) -> Vec<(UpdateRow
 /// Check every installed model against the catalog, all checks running at
 /// once, and step the bar forward as each one lands. The state is read
 /// here, after the registry refresh, so the rows never argue with the
-/// freshness the same table prints.
+/// freshness the same table prints. Every row carries the upstream update
+/// date of its model as well, fetched in the same task as the freshness
+/// check; a date that does not arrive stays a dash.
 ///
 /// The rows come back in the order the models were given.
 ///
@@ -324,41 +328,37 @@ async fn model_rows(
     let mut set = tokio::task::JoinSet::new();
     let mut rows: Vec<(usize, crate::registry::models::ModelKey, UpdateRow, Color)> = Vec::new();
     for (index, key) in installed.into_iter().enumerate() {
-        if model_state(key, config) == crate::registry::ModelState::Partial {
+        let partial = model_state(key, config) == crate::registry::ModelState::Partial;
+        if partial {
             action_hints.push(format!(
                 "`{key}` is partial. Run `xenon model install {key}` to finish."
             ));
-            rows.push((
-                index,
-                key,
-                UpdateRow {
-                    component:  key.to_string(),
-                    current:    UNKNOWN.to_string(),
-                    latest:     UNKNOWN.to_string(),
-                    status:     String::from("partial"),
-                    up_to_date: false,
-                    new_models: Vec::new()
-                },
-                Color::Yellow
-            ));
-            spin.advance();
-            continue;
         }
         let config = config.clone();
         set.spawn_blocking(move || {
-            let freshness = freshness_for(&config, key, model_dir(key, &config).as_path());
-            (index, key, freshness)
+            let freshness = if partial {
+                Ok(None)
+            } else {
+                freshness_for(&config, key, model_dir(key, &config).as_path())
+            };
+            let date = update_date_for(key);
+            (index, key, freshness, date, partial)
         });
     }
     while let Some(joined) = set.join_next().await {
-        let (index, key, freshness) = joined.map_err(|error| AppError::Generic {
-            message: format!("the model check was interrupted: {error}")
-        })?;
+        let (index, key, freshness, date, partial) =
+            joined.map_err(|error| AppError::Generic {
+                message: format!("the model check was interrupted: {error}")
+            })?;
         let freshness = freshness?;
-        let (status, color, up_to_date) = match freshness.as_deref() {
-            Some("changed") => ("changed upstream".to_string(), Color::Yellow, false),
-            Some("current") => ("up to date".to_string(), Color::Green, true),
-            _ => ("not checked".to_string(), Color::DarkGrey, true)
+        let (status, color, up_to_date) = if partial {
+            (String::from("partial"), Color::Yellow, false)
+        } else {
+            match freshness.as_deref() {
+                Some("changed") => ("changed upstream".to_string(), Color::Yellow, false),
+                Some("current") => ("up to date".to_string(), Color::Green, true),
+                _ => ("not checked".to_string(), Color::DarkGrey, true)
+            }
         };
         rows.push((
             index,
@@ -366,7 +366,7 @@ async fn model_rows(
             UpdateRow {
                 component: key.to_string(),
                 current: UNKNOWN.to_string(),
-                latest: UNKNOWN.to_string(),
+                latest: date.unwrap_or_else(|| UNKNOWN.to_string()),
                 status,
                 up_to_date,
                 new_models: Vec::new()

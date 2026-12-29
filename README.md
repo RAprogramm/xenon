@@ -96,13 +96,13 @@ xenon checks the upstream by itself: every command refreshes the cached facts (i
 ```bash
 git pull
 xenon version                # versions and the last update dates
-xenon update                 # what is new, with the version each component carries and the newest one: the CLI, Halogen Flash, the installed models (the current ones fold into one summary row), the named NPU models with their disk state
+xenon update                 # what is new, with the version each component carries and the newest one: the CLI, Halogen Flash, the installed models with the update date the upstream publishes (the current ones fold into one summary row), the named NPU models with their disk state
 xenon update --json          # the same report as one JSON document
 xenon upgrade                # apply it: download what changed
 xenon upgrade --engine --image 0.22.4 --yes   # one scope, exact version, no questions
 ```
 
-`xenon update --json` prints one document: every component row (component, current, latest, status, and `new_models` when the row names models the catalog does not know) plus the top-level `updates_available` boolean, true when any component carries an update to apply — a newer Halogen Flash, a changed model, a stale CLI, missing NPU files, or new NPU catalog names. The text table folds the current models into one summary row; the document keeps every row as collected. The exit code stays 0 when updates exist; the boolean, not the exit code, is the signal.
+`xenon update --json` prints one document: every component row (component, current, latest, status, and `new_models` when the row names models the catalog does not know) plus the top-level `updates_available` boolean, true when any component carries an update to apply — a newer Halogen Flash, a changed model, a stale CLI, missing NPU files, or new NPU catalog names. A model row carries the upstream update date — the `lastModified` stamp of its Hugging Face repository — as `latest`; a date that does not arrive stays a dash, and the NPU models carry no upstream date of their own. The text table folds the current models into one summary row; the document keeps every row as collected. The exit code stays 0 when updates exist; the boolean, not the exit code, is the signal.
 
 The NPU catalog row of `xenon update` counts the models the live read found and carries the count of the ones the static catalog does not know as its verdict. The names of those models travel as one line under the table in the text report and as `new_models` on the row in the document. What those models are — the category and the purpose the strong model classified from the official sources — lives in the knowledge base (`xenon learn`, then ask the `docs` MCP tool, or read `~/.cache/xenon/knowledge/upstream.md`), where the research keeps its timestamps.
 

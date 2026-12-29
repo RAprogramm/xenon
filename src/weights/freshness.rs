@@ -64,3 +64,29 @@ pub fn freshness_for(
         if changed { "changed" } else { "current" }.to_string()
     ))
 }
+
+/// The upstream update date of a model: the `lastModified` stamp the
+/// Hugging Face model info endpoint publishes for its repository.
+///
+/// The catalog names the repository of the model; the endpoint answers
+/// the date. A model the catalog does not name, or an endpoint that stays
+/// silent, carries no date — the report leaves the cell a dash and never
+/// invents one.
+///
+/// # Arguments
+///
+/// * `model` — the model the date is read for.
+///
+/// # Returns
+///
+/// The date in short form, as `2026-12-29`, or `None` when no answer
+/// arrives.
+#[must_use]
+pub fn update_date_for(model: ModelKey) -> Option<String> {
+    let catalog = current();
+    let entry = catalog.model(model.upstream_key())?;
+    HfApi::with_repo(&entry.hf_repo)
+        .fetch_last_modified()
+        .ok()
+        .flatten()
+}

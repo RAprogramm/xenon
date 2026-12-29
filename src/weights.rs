@@ -10,7 +10,8 @@
 //! the loom module reads the checkpoint that is a Loom program package,
 //! the quant module decides which files a quant needs, the sizes module
 //! does the size maths, and the freshness module compares a folder against
-//! the listing it should match. The checking and downloading halves live in
+//! the listing it should match and reads the update date the upstream
+//! publishes for a model. The checking and downloading halves live in
 //! [`checker`] and [`downloader`].
 
 pub mod author;
@@ -37,7 +38,7 @@ pub use constants::{
 };
 pub use downloader::{DownloadResult, download_repo, download_weights, report_download};
 pub use facts::{Facts, Sampling};
-pub use freshness::freshness_for;
+pub use freshness::{freshness_for, update_date_for};
 pub use hf_api::{HfApi, RemoteFileInfo, resolve_url};
 pub use loom::{
     PACKAGE_MOUNT, PackageKind, RefusedField, configured_model_id, loom_package_dir,

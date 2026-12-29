@@ -1179,6 +1179,17 @@ fn the_update_json_keeps_every_model_row() {
         .find(|component| component["component"] == "qwen27b")
         .expect("the interrupted model row");
     assert_eq!(interrupted["status"], serde_json::json!("partial"));
+    for name in ["qwen3.8", "qwen27b"] {
+        let row = components
+            .iter()
+            .find(|component| component["component"] == name)
+            .expect("the model row");
+        assert_eq!(
+            row["latest"],
+            serde_json::json!("—"),
+            "the closed proxy answers no date, so the row keeps the dash: {row}"
+        );
+    }
 }
 
 /// A sandbox whose upstream catalog holds one model the static catalog does
