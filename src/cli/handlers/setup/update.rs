@@ -77,8 +77,9 @@ fn header() -> Vec<Cell> {
 /// answers from the stored cache or the snapshot built into the binary; the
 /// closing line states the verdict of the registry cache and how old the
 /// answer is, once. With `json`, one document prints instead of the report:
-/// every component row plus the `updates_available` boolean. The command exits
-/// 0 when the report prints, updates or not — the boolean is the signal.
+/// every component row, the `updates_available` boolean, and the
+/// `action_hints` resolve lines. The command exits 0 when the report
+/// prints, updates or not — the boolean is the signal.
 ///
 /// # Errors
 ///
@@ -121,7 +122,7 @@ pub async fn update(config: &Config, json: bool) -> AppResult<()> {
         documents.extend(models.into_iter().map(|(row, _)| row));
         documents.extend(npu.into_iter().map(|(row, _)| row));
         documents.push(catalog);
-        print_json_result(Ok(update_document(&documents)))?;
+        print_json_result(Ok(update_document(&documents, &action_hints)))?;
         hint_stderr(NEXT_STEP);
         return Ok(());
     }

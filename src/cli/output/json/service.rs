@@ -89,20 +89,28 @@ pub struct UpdateRow {
 /// NPU files, or new NPU catalog names. The command exits 0 when the
 /// document prints, updates or not: the boolean, not the exit code, is the
 /// signal. A row that names models the catalog does not know carries them
-/// as `new_models`; the other rows leave the field out.
+/// as `new_models`; the other rows leave the field out. `action_hints`
+/// carries the resolve command of every finding that needs one — the
+/// ▲ lines the text report prints under the table — and stays out of the
+/// document when no finding needs a command.
 ///
 /// # Arguments
 ///
 /// * `rows` — every component row of the report, in table order.
+/// * `hints` — the resolve lines the report collected, in collection order.
 #[must_use]
-pub fn update_document(rows: &[UpdateRow]) -> Value {
-    json!({
+pub fn update_document(rows: &[UpdateRow], hints: &[String]) -> Value {
+    let mut document = json!({
         "updates_available": rows.iter().any(|row| !row.up_to_date),
         "components": rows
             .iter()
             .map(component_object)
             .collect::<Vec<_>>()
-    })
+    });
+    if !hints.is_empty() {
+        document["action_hints"] = json!(hints);
+    }
+    document
 }
 
 /// One component row as a JSON object: the fields every row carries, and
@@ -151,10 +159,13 @@ mod tests {
 
     #[test]
     fn the_update_document_signals_an_update() {
-        let document = update_document(&[
-            row("CLI", "up to date", true),
-            row("Halogen Flash", "update available", false)
-        ]);
+        let document = update_document(
+            &[
+                row("CLI", "up to date", true),
+                row("Halogen Flash", "update available", false)
+            ],
+            &[]
+        );
         assert_eq!(document["updates_available"], json!(true));
         let components = document["components"]
             .as_array()
@@ -170,13 +181,13 @@ mod tests {
 
     #[test]
     fn the_update_document_is_false_when_every_row_is_current() {
-        let document = update_document(&[row("CLI", "up to date", true)]);
+        let document = update_document(&[row("CLI", "up to date", true)], &[]);
         assert_eq!(document["updates_available"], json!(false));
     }
 
     #[test]
     fn the_update_document_carries_the_new_model_names() {
-        let document = update_document(&[catalog_row(&["d1-2b", "lfm3-1.7b"])]);
+        let document = update_document(&[catalog_row(&["d1-2b", "lfm3-1.7b"])], &[]);
         let components = document["components"]
             .as_array()
             .expect("the components are an array");
@@ -189,12 +200,35 @@ mod tests {
 
     #[test]
     fn a_row_without_new_names_carries_no_names_field() {
-        let document = update_document(&[row("CLI", "up to date", true)]);
+        let document = update_document(&[row("CLI", "up to date", true)], &[]);
         let components = document["components"]
             .as_array()
             .expect("the components are an array");
         assert!(
             components[0].get("new_models").is_none(),
+            "the empty list stays out of the document: {document}"
+        );
+    }
+
+    #[test]
+    fn the_update_document_carries_the_action_hints() {
+        let hints = [
+            "The CLI is older than the last release. Run `xenon upgrade --cli`.".to_string(),
+            "`qwen27b` is partial. Run `xenon model install qwen27b` to finish.".to_string()
+        ];
+        let document = update_document(&[row("CLI", "update available", false)], &hints);
+        assert_eq!(
+            document["action_hints"],
+            json!(hints),
+            "the resolve lines travel with the document: {document}"
+        );
+    }
+
+    #[test]
+    fn a_document_without_hints_carries_no_hints_field() {
+        let document = update_document(&[row("CLI", "up to date", true)], &[]);
+        assert!(
+            document.get("action_hints").is_none(),
             "the empty list stays out of the document: {document}"
         );
     }

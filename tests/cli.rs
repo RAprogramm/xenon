@@ -1179,6 +1179,15 @@ fn the_update_json_keeps_every_model_row() {
         .find(|component| component["component"] == "qwen27b")
         .expect("the interrupted model row");
     assert_eq!(interrupted["status"], serde_json::json!("partial"));
+    let hints = document["action_hints"]
+        .as_array()
+        .expect("the interrupted model carries a hint, so the hints travel");
+    assert!(
+        hints.iter().any(|hint| hint
+            .as_str()
+            .is_some_and(|hint| hint.starts_with("`qwen27b` is partial"))),
+        "the finish hint reaches the document: {hints:?}"
+    );
     for name in ["qwen3.8", "qwen27b"] {
         let row = components
             .iter()
@@ -1277,6 +1286,15 @@ fn the_update_json_carries_the_new_npu_model_names() {
         "{document}"
     );
     assert_eq!(document["updates_available"], serde_json::json!(true));
+    let hints = document["action_hints"]
+        .as_array()
+        .expect("the new model carries a hint, so the hints travel");
+    assert!(
+        hints.iter().any(|hint| hint
+            .as_str()
+            .is_some_and(|hint| hint.starts_with("1 new NPU model is available: d1-2b "))),
+        "the new-model line reaches the document: {hints:?}"
+    );
 }
 
 /// A sandbox whose models scope rechecks nothing and whose CLI build fails:

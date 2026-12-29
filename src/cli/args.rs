@@ -123,10 +123,11 @@ pub enum Commands {
     /// from the stored cache or the snapshot built into the binary; only a
     /// machine with neither answer fails.
     ///
-    /// `--json` prints one document: every component row, plus the
+    /// `--json` prints one document: every component row, the
     /// top-level `updates_available` boolean, true when any component
-    /// carries an update to apply. The exit code stays 0 when updates
-    /// exist — the boolean is the signal, not the exit code.
+    /// carries an update to apply, and the `action_hints` resolve lines
+    /// when a finding needs a command. The exit code stays 0 when
+    /// updates exist — the boolean is the signal, not the exit code.
     Update(JsonOut),
 
     /// Apply the updates the update command found.
