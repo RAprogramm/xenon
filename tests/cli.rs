@@ -932,6 +932,55 @@ fn an_upgrade_with_a_stale_cache_never_claims_up_to_date() {
     );
 }
 
+/// The update report over a fresh seeded cache closes on the fresh line: the
+/// refresh answers from the cache and never claims more than it holds.
+#[test]
+fn update_over_a_fresh_cache_reports_fresh() {
+    let sandbox = Sandbox::new("update-fresh-cache");
+    let proxy = closed_proxy();
+    let output = sandbox.run_with_env(&["update"], &[("HTTPS_PROXY", &proxy), ("NO_PROXY", "")]);
+    assert!(
+        output.status.success(),
+        "the update reports over a fresh cache: {}",
+        text(&output)
+    );
+    assert!(
+        holds(&output, "The registry cache is fresh."),
+        "the fresh cache closes on the fresh line: {}",
+        text(&output)
+    );
+    assert!(
+        lacks(&output, "The upstream did not answer"),
+        "a fresh cache never warns: {}",
+        text(&output)
+    );
+}
+
+/// An update over an unreachable upstream fails before the report: it never
+/// reaches the closing line, and never claims the registry cache is fresh.
+#[test]
+fn update_over_an_unreachable_upstream_never_claims_fresh() {
+    let sandbox = Sandbox::new("update-unreachable");
+    let cache = sandbox.root.join("cache/xenon/upstream-registry.json");
+    let mut registry: serde_json::Value =
+        serde_json::from_str(&read_to_string(&cache).expect("the seeded cache"))
+            .expect("the seeded cache parses");
+    registry["fetched_at"] = serde_json::Value::from(0);
+    write(&cache, registry.to_string()).expect("the aged cache");
+    let proxy = closed_proxy();
+    let output = sandbox.run_with_env(&["update"], &[("HTTPS_PROXY", &proxy), ("NO_PROXY", "")]);
+    assert!(
+        !output.status.success(),
+        "the unreachable upstream fails the update: {}",
+        text(&output)
+    );
+    assert!(
+        lacks(&output, "The registry cache is fresh."),
+        "the failed update never claims a fresh cache: {}",
+        text(&output)
+    );
+}
+
 /// A sandbox whose models scope rechecks nothing and whose CLI build fails:
 /// the Loom package makes the recheck a no-op, and the failing `cargo` makes
 /// the CLI build fail without a real build.

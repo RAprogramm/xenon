@@ -28,7 +28,9 @@ mod model;
 mod npu;
 mod site;
 
-pub use cache::{current, current_model, embedded, fresh_cache, load_cache, save_cache};
+pub use cache::{
+    current, current_model, embedded, fresh_cache, load_cache, needs_refresh_at, save_cache
+};
 pub use catalog::{FIRST_FETCH_WAIT, ensure_fresh, fetch_catalog, refresh, refresh_in_background};
 pub use engine::{
     EngineUpdate, EngineVersions, engine_update, engine_versions, newer_stable_version,

@@ -22,9 +22,10 @@ use crate::{
     npu::configured_npu_ids,
     registry::{
         model_dir, model_state,
-        upstream::{EngineUpdate, engine_versions, refresh}
+        upstream::{EngineUpdate, engine_versions, load_cache, needs_refresh_at, refresh}
     },
     server::status::text::update_checked_text,
+    time::now_secs,
     weights::freshness_for
 };
 
@@ -149,9 +150,28 @@ pub async fn update(config: &Config) -> AppResult<()> {
         let _ = writeln!(out, "{table}");
         let _ = writeln!(out, "{}", colors.colorize("dim", &update_checked_text()));
     }
-    ok("The registry cache is fresh.");
+    let fresh = !needs_refresh_at(Some(registry.fetched_at), now_secs());
+    if fresh {
+        ok("The registry cache is fresh.");
+    } else {
+        warn(&stale_registry_warning(load_cache().is_some()));
+    }
     hint("Next: apply what is new — `xenon upgrade`, or a scope — `xenon upgrade --engine --yes`");
     Ok(())
+}
+
+/// The warning the report ends on when the refresh stored no fresh answer:
+/// what answered in its place, and the command that tries the upstream
+/// again. `stored` tells the two answers apart — the catalog the last
+/// successful refresh stored, or the snapshot built into this binary when
+/// no refresh ever stored one.
+#[must_use]
+fn stale_registry_warning(stored: bool) -> String {
+    if stored {
+        "The upstream did not answer fully; the stored catalog filled the gaps. Run `xenon update` again later.".to_string()
+    } else {
+        "The upstream did not answer; the snapshot built into this binary answered instead. Run `xenon update` again later.".to_string()
+    }
 }
 
 /// Check every installed model against the catalog, all checks running at
@@ -242,5 +262,26 @@ async fn refresh_upstream_research(config: &Config, step: Option<Step<'_>>) {
         warn(&format!(
             "The upstream research did not update: {error} — the stored notes stay."
         ));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_stored_answer_warning_never_claims_fresh() {
+        let line = stale_registry_warning(true);
+        assert!(line.contains("stored catalog"), "{line}");
+        assert!(line.contains("xenon update"), "{line}");
+        assert!(!line.contains("fresh"), "{line}");
+    }
+
+    #[test]
+    fn the_snapshot_answer_warning_never_claims_fresh() {
+        let line = stale_registry_warning(false);
+        assert!(line.contains("built into this binary"), "{line}");
+        assert!(line.contains("xenon update"), "{line}");
+        assert!(!line.contains("fresh"), "{line}");
     }
 }
