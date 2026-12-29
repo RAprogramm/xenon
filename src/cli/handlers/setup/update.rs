@@ -86,10 +86,7 @@ pub async fn update(config: &Config, json: bool) -> AppResult<()> {
         .filter(|key| model_state(*key, config).on_disk())
         .collect();
     let npu_ids = configured_npu_ids(config);
-    let spin = Spinner::stepped(
-        "Refreshing the registry...",
-        (installed.len() + 3 + npu_ids.len()) as u64
-    );
+    let spin = Spinner::start("Refreshing the registry...");
     let registry = match refresh().await {
         Ok(registry) => registry,
         Err(error) => {
@@ -102,13 +99,9 @@ pub async fn update(config: &Config, json: bool) -> AppResult<()> {
             }
         }
     };
-    spin.advance();
-    spin.stage("Reading the machine state...");
-    spin.advance();
     spin.stage("Updating the upstream research...");
     let step = |message: &str| spin.stage(message);
     refresh_upstream_research(config, Some(&step)).await;
-    spin.advance();
     let mut action_hints: Vec<String> = Vec::new();
     let cli = cli_row(&mut action_hints);
     let engine = engine_row(config);
@@ -300,11 +293,13 @@ fn fold_up_to_date(rows: Vec<(UpdateRow, Color)>, group: &str) -> Vec<(UpdateRow
 }
 
 /// Check every installed model against the catalog, all checks running at
-/// once, and step the bar forward as each one lands. The state is read
-/// here, after the registry refresh, so the rows never argue with the
-/// freshness the same table prints. Every row carries the upstream update
-/// date of its model as well, fetched in the same task as the freshness
-/// check; a date that does not arrive stays a dash.
+/// once, and name the model on the line as each check lands. The line
+/// always names a model the checks still run for, so it never pretends a
+/// parallel check finished in order. The state is read here, after the
+/// registry refresh, so the rows never argue with the freshness the same
+/// table prints. Every row carries the upstream update date of its model
+/// as well, fetched in the same task as the freshness check; a date that
+/// does not arrive stays a dash.
 ///
 /// The rows come back in the order the models were given.
 ///
@@ -312,7 +307,7 @@ fn fold_up_to_date(rows: Vec<(UpdateRow, Color)>, group: &str) -> Vec<(UpdateRow
 ///
 /// * `config` — the configuration the checkpoints come from.
 /// * `installed` — the models on disk, in table order.
-/// * `spin` — the guard the check names its stage on and steps forward.
+/// * `spin` — the guard the check names its stage on.
 /// * `action_hints` — collects the finish command of every partial model.
 ///
 /// # Errors
@@ -324,10 +319,13 @@ async fn model_rows(
     spin: &Spinner,
     action_hints: &mut Vec<String>
 ) -> AppResult<Vec<(UpdateRow, Color)>> {
-    spin.stage("Checking the model files...");
+    let mut pending: Vec<crate::registry::models::ModelKey> = installed;
+    if let Some(first) = pending.first() {
+        spin.stage(&format!("Checking the model files for {first}..."));
+    }
     let mut set = tokio::task::JoinSet::new();
     let mut rows: Vec<(usize, crate::registry::models::ModelKey, UpdateRow, Color)> = Vec::new();
-    for (index, key) in installed.into_iter().enumerate() {
+    for (index, key) in pending.iter().copied().enumerate() {
         let partial = model_state(key, config) == crate::registry::ModelState::Partial;
         if partial {
             action_hints.push(format!(
@@ -373,7 +371,10 @@ async fn model_rows(
             },
             color
         ));
-        spin.advance();
+        pending.retain(|pending_key| *pending_key != key);
+        if let Some(next) = pending.first() {
+            spin.stage(&format!("Checking the model files for {next}..."));
+        }
     }
     rows.sort_by_key(|(index, ..)| *index);
     Ok(rows

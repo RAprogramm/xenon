@@ -42,20 +42,7 @@ impl Spinner {
     /// Start the spinner for a collection with the given label.
     #[must_use]
     pub fn start(label: &str) -> Self {
-        Self::build(label, ProgressStyle::default_spinner(), 0)
-    }
-
-    /// Start a spinner that splits the wait into `steps` and draws a bar
-    /// that stretches the full line: the position over the total, filled as
-    /// the steps land.
-    #[must_use]
-    pub fn stepped(label: &str, steps: u64) -> Self {
-        ProgressStyle::default_bar()
-            .template("{spinner} {msg} {wide_bar:.cyan/dim} {pos}/{len}")
-            .map_or_else(
-                |_| Self::start(label),
-                |style| Self::build(label, style, steps)
-            )
+        Self::build(label, ProgressStyle::default_spinner())
     }
 
     /// Start a spinner for a call of unknown length: the line keeps the
@@ -64,12 +51,12 @@ impl Spinner {
     pub fn unbounded(label: &str) -> Self {
         ProgressStyle::default_spinner()
             .template("{spinner} {msg} {elapsed}")
-            .map_or_else(|_| Self::start(label), |style| Self::build(label, style, 0))
+            .map_or_else(|_| Self::start(label), |style| Self::build(label, style))
     }
 
-    fn build(label: &str, style: ProgressStyle, steps: u64) -> Self {
+    fn build(label: &str, style: ProgressStyle) -> Self {
         let done = Arc::new(AtomicBool::new(false));
-        let bar = ProgressBar::new(steps);
+        let bar = ProgressBar::new(0);
         bar.set_draw_target(ProgressDrawTarget::hidden());
         bar.set_style(style);
         bar.set_message(label.to_string());
@@ -104,7 +91,7 @@ impl Spinner {
         self.bar.set_message(message.to_string());
     }
 
-    /// Mark one step of the collection done; the bar moves one forward.
+    /// Mark one step of the collection done.
     pub fn advance(&self) {
         self.bar.inc(1);
     }
@@ -146,20 +133,6 @@ mod tests {
         {
             let spinner = Spinner::unbounded("Pulling the image");
             spinner.stage("Pulling the layers...");
-        }
-        assert!(started.elapsed() < SHOW_AFTER);
-    }
-
-    #[test]
-    fn a_stepped_bar_walks_its_steps_without_waiting() {
-        let started = Instant::now();
-        {
-            let spinner = Spinner::stepped("Checking", 3);
-            spinner.advance();
-            spinner.stage("Checking one...");
-            spinner.advance();
-            spinner.stage("Checking two...");
-            spinner.advance();
         }
         assert!(started.elapsed() < SHOW_AFTER);
     }

@@ -27,7 +27,7 @@ use crate::{
 /// fetch command travels as a warning line under the table, not inside the
 /// verdict cell. A manifest that cannot be read is named in a warning, and
 /// the rows carry the rest. Every model is checked at once on its own
-/// thread, and the bar steps forward as each check lands.
+/// thread, and the line names the check while it runs.
 ///
 /// # Arguments
 ///
@@ -54,7 +54,7 @@ pub(super) async fn npu_model_rows(
             return Vec::new();
         }
     };
-    spin.stage("Checking the files on disk...");
+    spin.stage("Checking the NPU models on disk...");
     let results = checked_in_parallel(manifest, ids, npu_dir(), spin).await;
     ids.iter()
         .zip(results)
