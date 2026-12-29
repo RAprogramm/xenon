@@ -201,6 +201,12 @@ The server needs **no terminal of its own**:
 3. **Switch and manage everything from the same chat/CLI**: `/xenon:models`, `/xenon:use <model>`, `/xenon:install <model>`, `/xenon:stop`, `/xenon:restart`, `/xenon:serve` (NPU-only sidecars), `/xenon:npu status`, and `/xenon:status`.
 4. **Watch the machine live in the command center** — the `xenon-center` window shows the server state, the memory plan over the unified pool, the specialist models and the journal, and switches models and settings with one click; it wears the colors the Mandara shell writes for its apps, and its own palette when no shell runs.
 
+The Mandara plugin carries the machine at a glance. The bar item shows the machine's state; the panel shows the live figures — the decode and prefill speeds with the lifetime average as their caption, the chats served, the KV pool — and the model and the server log on their tabs.
+
+<img src="docs/assets/widget-bar.png" alt="The Xenon bar item" width="182" />
+
+<img src="docs/assets/widget-panel.png" alt="The Xenon panel" width="392" />
+
 ## Command reference
 
 The `/xenon` surface, one row per command file the plugin ships:
