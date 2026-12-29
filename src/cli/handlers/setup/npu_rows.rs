@@ -161,7 +161,7 @@ fn new_model_line(names: &[String]) -> String {
         .join(", ");
     let more = if names.len() > NAMED_NEW { ", …" } else { "" };
     format!(
-        "{} new NPU models: {listed}{more} The static catalog does not know them. `xenon upgrade --npu` fetches the ones `HALOGEN_NPU_MODELS` names.",
+        "{} new NPU models are available: {listed}{more} The static catalog does not list them. Run `xenon upgrade --npu` to fetch the models `HALOGEN_NPU_MODELS` names.",
         names.len()
     )
 }
@@ -199,7 +199,7 @@ mod tests {
         );
         assert_eq!(hints.len(), 1);
         assert!(
-            hints[0].contains("2 new NPU models: d1-2b, lfm3-1.7b "),
+            hints[0].contains("2 new NPU models are available: d1-2b, lfm3-1.7b "),
             "{}",
             hints[0]
         );
@@ -209,7 +209,10 @@ mod tests {
     fn the_line_names_five_models_and_closes_the_rest_with_an_ellipsis() {
         let names: Vec<String> = (0..7).map(|index| format!("model-{index}")).collect();
         let line = new_model_line(&names);
-        assert!(line.starts_with("7 new NPU models: "), "{line}");
+        assert!(
+            line.starts_with("7 new NPU models are available: "),
+            "{line}"
+        );
         assert!(line.contains("model-4, … "), "{line}");
         assert!(!line.contains("model-5"), "{line}");
     }
