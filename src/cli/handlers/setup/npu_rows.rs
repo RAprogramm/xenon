@@ -21,19 +21,25 @@ use crate::{
 ///
 /// The manifest of the configured Halogen Flash decides what a complete
 /// model is; a name the manifest does not carry is reported as such instead
-/// of disappearing from the report. A manifest that cannot be read is named
-/// in a warning, and the rows carry the rest. Every model is checked at
-/// once on its own thread, and the bar steps forward as each check lands.
+/// of disappearing from the report. The version columns stay a dash — an NPU
+/// model carries no version of its own — and the status is the short verdict.
+/// A model whose files are incomplete gets the `partial` verdict, and the
+/// fetch command travels as a warning line under the table, not inside the
+/// verdict cell. A manifest that cannot be read is named in a warning, and
+/// the rows carry the rest. Every model is checked at once on its own
+/// thread, and the bar steps forward as each check lands.
 ///
 /// # Arguments
 ///
 /// * `config` — the configuration the named models come from.
 /// * `spin` — the guard the check names its stage on and steps forward.
 /// * `ids` — the model ids the configuration names.
+/// * `action_hints` — collects the fetch command of every incomplete model.
 pub(super) async fn npu_model_rows(
     config: &Config,
     spin: &Spinner,
-    ids: &[String]
+    ids: &[String],
+    action_hints: &mut Vec<String>
 ) -> Vec<(UpdateRow, Color)> {
     if ids.is_empty() {
         return Vec::new();
@@ -57,11 +63,12 @@ pub(super) async fn npu_model_rows(
                 Some(result) if result.missing == 0 && result.wrong == 0 => {
                     ("up to date".to_string(), Color::Green, true)
                 }
-                Some(result) => (
-                    format!("{} — run `xenon upgrade --npu` to fetch", result.state),
-                    Color::Yellow,
-                    false
-                ),
+                Some(_) => {
+                    action_hints.push(format!(
+                        "`{id}` is partial — run `xenon upgrade --npu` to fetch"
+                    ));
+                    ("partial".to_string(), Color::Yellow, false)
+                }
                 None => (
                     "not in the Halogen Flash manifest".to_string(),
                     Color::DarkGrey,
@@ -71,7 +78,7 @@ pub(super) async fn npu_model_rows(
             (
                 UpdateRow {
                     component: id.clone(),
-                    current: String::from("installed"),
+                    current: String::from("—"),
                     latest: String::from("—"),
                     status,
                     up_to_date

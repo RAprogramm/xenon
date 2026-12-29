@@ -106,10 +106,11 @@ pub async fn update(config: &Config, json: bool) -> AppResult<()> {
     refresh_upstream_research(config, Some(&step)).await;
     spin.advance();
     let mut rows: Vec<(UpdateRow, Color)> = Vec::new();
-    rows.push(cli_row());
+    let mut action_hints: Vec<String> = Vec::new();
+    rows.push(cli_row(&mut action_hints));
     rows.push(engine_row(config));
-    rows.extend(model_rows(config, installed, &spin).await?);
-    rows.extend(npu_model_rows(config, &spin, &npu_ids).await);
+    rows.extend(model_rows(config, installed, &spin, &mut action_hints).await?);
+    rows.extend(npu_model_rows(config, &spin, &npu_ids, &mut action_hints).await);
     rows.push(catalog_row(&registry));
     drop(spin);
     if json {
@@ -142,6 +143,9 @@ pub async fn update(config: &Config, json: bool) -> AppResult<()> {
         let _ = writeln!(out, "{table}");
         let _ = writeln!(out, "{}", colors.colorize("dim", &update_checked_text()));
     }
+    for text in &action_hints {
+        warn(text);
+    }
     let fresh = !needs_refresh_at(Some(registry.fetched_at), now_secs());
     if fresh {
         ok("The registry cache is fresh.");
@@ -163,13 +167,24 @@ fn fallback_registry(
     cached.or_else(|| snapshot.ok())
 }
 
-/// The CLI row: the binary's version and its staleness reason.
-fn cli_row() -> (UpdateRow, Color) {
-    let reason = staleness();
-    let up_to_date = reason.is_none();
-    let (status, color) = reason.map_or_else(
-        || ("up to date".to_string(), Color::Green),
-        |reason| (reason, Color::Yellow)
+/// The CLI row: the binary's version and its staleness verdict.
+///
+/// `staleness()` measures the installed binary against the local repository
+/// and the last release build, never against a published version, so the
+/// latest column stays a dash and the verdict answers the local check. A
+/// staleness reason names the command that resolves it; that command travels
+/// as a warning line under the table, not inside the verdict cell.
+///
+/// # Arguments
+///
+/// * `action_hints` — collects the resolve command when the binary is stale.
+fn cli_row(action_hints: &mut Vec<String>) -> (UpdateRow, Color) {
+    let (status, color, up_to_date) = staleness().map_or_else(
+        || (String::from("up to date"), Color::Green, true),
+        |reason| {
+            action_hints.push(reason);
+            (String::from("update available"), Color::Yellow, false)
+        }
     );
     (
         UpdateRow {
@@ -248,6 +263,7 @@ fn stale_registry_warning(stored: bool) -> String {
 /// * `config` — the configuration the checkpoints come from.
 /// * `installed` — the models on disk, in table order.
 /// * `spin` — the guard the check names its stage on and steps forward.
+/// * `action_hints` — collects the finish command of every partial model.
 ///
 /// # Errors
 ///
@@ -255,21 +271,25 @@ fn stale_registry_warning(stored: bool) -> String {
 async fn model_rows(
     config: &Config,
     installed: Vec<crate::registry::models::ModelKey>,
-    spin: &Spinner
+    spin: &Spinner,
+    action_hints: &mut Vec<String>
 ) -> AppResult<Vec<(UpdateRow, Color)>> {
     spin.stage("Checking the model files...");
     let mut set = tokio::task::JoinSet::new();
     let mut rows: Vec<(usize, crate::registry::models::ModelKey, UpdateRow, Color)> = Vec::new();
     for (index, key) in installed.into_iter().enumerate() {
         if model_state(key, config) == crate::registry::ModelState::Partial {
+            action_hints.push(format!(
+                "`{key}` is partial — run `xenon model install {key}` to finish"
+            ));
             rows.push((
                 index,
                 key,
                 UpdateRow {
                     component:  key.to_string(),
-                    current:    String::from("installed"),
+                    current:    UNKNOWN.to_string(),
                     latest:     UNKNOWN.to_string(),
-                    status:     format!("partial — run `xenon model install {key}` to finish"),
+                    status:     String::from("partial"),
                     up_to_date: false
                 },
                 Color::Yellow
@@ -298,7 +318,7 @@ async fn model_rows(
             key,
             UpdateRow {
                 component: key.to_string(),
-                current: String::from("installed"),
+                current: UNKNOWN.to_string(),
                 latest: UNKNOWN.to_string(),
                 status,
                 up_to_date
