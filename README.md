@@ -91,15 +91,18 @@ The cache keys above work the same for a program: its prefix cache saves into `H
 
 ### Updating
 
-xenon checks the upstream by itself: every command refreshes the cached facts (image tags, model catalog, weight listings) when they are older than a day — in the background, except `xenon model list` and `xenon update`, which wait for the fresh facts before they show anything. While a command collects — the status, the model list, the model report, the versions, the NPU checks — a spinner turns on the terminal once the wait passes a few hundred milliseconds; a fast collection shows nothing and a pipe carries no frames. The availability of a newer engine shows in `xenon status` and `xenon model use`. Applying an update is always your call:
+xenon checks the upstream by itself: every command refreshes the cached facts (image tags, model catalog, weight listings) when they are older than a day — in the background, except `xenon model list` and `xenon update`, which wait for the fresh facts before they show anything. When the upstream cannot be reached, `xenon update` warns and answers from the stored cache or the snapshot built into the binary; only a machine with neither answer fails. While a command collects — the status, the model list, the model report, the versions, the NPU checks — a spinner turns on the terminal once the wait passes a few hundred milliseconds; a fast collection shows nothing and a pipe carries no frames. The availability of a newer engine shows in `xenon status` and `xenon model use`. Applying an update is always your call:
 
 ```bash
 git pull
 xenon version                # versions and the last update dates
 xenon update                 # what is new, with the version each component carries and the newest one: the CLI, Halogen Flash, the installed models, the named NPU models with their disk state
+xenon update --json          # the same report as one JSON document
 xenon upgrade                # apply it: download what changed
 xenon upgrade --engine --image 0.22.4 --yes   # one scope, exact version, no questions
 ```
+
+`xenon update --json` prints one document: every component row (component, current, latest, status) plus the top-level `updates_available` boolean, true when any component carries an update to apply — a newer Halogen Flash, a changed model, a stale CLI, missing NPU files, or new NPU catalog names. The exit code stays 0 when updates exist; the boolean, not the exit code, is the signal.
 
 The NPU catalog row of `xenon update` counts the models the live read found and names the ones the static catalog does not know. What those models are — the category and the purpose the strong model classified from the official sources — lives in the knowledge base (`xenon learn`, then ask the `docs` MCP tool, or read `~/.cache/xenon/knowledge/upstream.md`), where the research keeps its timestamps.
 

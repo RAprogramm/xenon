@@ -12,7 +12,9 @@ use comfy_table::{Cell, Color, ContentArrangement, Table, presets};
 use super::npu_rows::{npu_catalog_row, npu_model_rows};
 use crate::{
     cli::{
-        output::{hint, ok, scheme, warn},
+        output::{
+            UpdateRow, hint, hint_stderr, ok, print_json_result, scheme, update_document, warn
+        },
         spinner::Spinner
     },
     config::Config,
@@ -22,7 +24,10 @@ use crate::{
     npu::configured_npu_ids,
     registry::{
         model_dir, model_state,
-        upstream::{EngineUpdate, engine_versions, load_cache, needs_refresh_at, refresh}
+        upstream::{
+            EngineUpdate, UpstreamRegistry, embedded, engine_versions, load_cache,
+            needs_refresh_at, refresh
+        }
     },
     server::status::text::update_checked_text,
     time::now_secs,
@@ -31,6 +36,10 @@ use crate::{
 
 /// The dash a version cell carries when nothing answers it.
 const UNKNOWN: &str = "—";
+
+/// The next-step hint the report closes with.
+const NEXT_STEP: &str =
+    "Next: apply what is new — `xenon upgrade`, or a scope — `xenon upgrade --engine --yes`";
 
 /// The four header cells of the update table.
 fn header() -> Vec<Cell> {
@@ -44,14 +53,6 @@ fn header() -> Vec<Cell> {
         .collect()
 }
 
-/// The two version cells of a row, dimmed the way a version cell reads.
-fn version_cells(current: &str, latest: &str) -> (Cell, Cell) {
-    (
-        Cell::new(current).fg(Color::DarkGrey),
-        Cell::new(latest).fg(Color::DarkGrey)
-    )
-}
-
 /// Check the CLI itself, the engine, the installed models, and the NPU
 /// sidecars for updates.
 ///
@@ -63,19 +64,18 @@ fn version_cells(current: &str, latest: &str) -> (Cell, Cell) {
 /// Nothing is downloaded or replaced. The local upstream research refreshes
 /// here when its facts grew stale, so the notes the table shows are current.
 ///
+/// When the upstream cannot be reached, the failure warns and the report
+/// answers from the stored cache or the snapshot built into the binary; the
+/// timestamp and the closing freshness line stay truthful about which
+/// answered. With `json`, one document prints instead of the report: every
+/// component row plus the `updates_available` boolean. The command exits 0
+/// when the report prints, updates or not — the boolean is the signal.
+///
 /// # Errors
 ///
-/// Returns an error when the registry cannot be reached.
-pub async fn update(config: &Config) -> AppResult<()> {
-    let colors = scheme();
-    {
-        let mut out = stdout().lock();
-        let _ = writeln!(
-            out,
-            "{}",
-            colors.colorize("light_blue", "Update — what the upstream has")
-        );
-    }
+/// Returns an error when the registry cannot be reached and neither the
+/// cache nor the snapshot answers in its place.
+pub async fn update(config: &Config, json: bool) -> AppResult<()> {
     let installed: Vec<crate::registry::models::ModelKey> = crate::registry::MODEL_KEYS
         .iter()
         .copied()
@@ -86,7 +86,18 @@ pub async fn update(config: &Config) -> AppResult<()> {
         "Refreshing the registry...",
         (installed.len() + 3 + npu_ids.len()) as u64
     );
-    let registry = refresh().await?;
+    let registry = match refresh().await {
+        Ok(registry) => registry,
+        Err(error) => {
+            warn(&format!(
+                "The upstream did not answer: {error} — the report answers from the facts this machine holds."
+            ));
+            match fallback_registry(load_cache(), embedded()) {
+                Some(registry) => registry,
+                None => return Err(error)
+            }
+        }
+    };
     spin.advance();
     spin.stage("Reading the machine state...");
     spin.advance();
@@ -94,59 +105,40 @@ pub async fn update(config: &Config) -> AppResult<()> {
     let step = |message: &str| spin.stage(message);
     refresh_upstream_research(config, Some(&step)).await;
     spin.advance();
-    let mut table = Table::new();
-    table
-        .load_style(presets::UTF8_FULL_CONDENSED)
-        .set_content_arrangement(ContentArrangement::Dynamic)
-        .set_header(header());
-    let (cli_status, cli_color) = staleness().map_or_else(
-        || ("up to date".to_string(), Color::Green),
-        |reason| (reason, Color::Yellow)
-    );
-    table.add_row(vec![
-        Cell::new("CLI").fg(Color::White),
-        Cell::new(env!("CARGO_PKG_VERSION")).fg(Color::White),
-        Cell::new(UNKNOWN).fg(Color::DarkGrey),
-        Cell::new(cli_status).fg(cli_color),
-    ]);
-    let versions = engine_versions(config);
-    let (engine_current, engine_latest) = version_cells(
-        versions.current.as_deref().unwrap_or(UNKNOWN),
-        versions.latest.as_deref().unwrap_or(UNKNOWN)
-    );
-    let (engine_status, engine_color) = match versions.verdict() {
-        EngineUpdate::Current => ("up to date".to_string(), Color::Green),
-        EngineUpdate::Available(_) => ("update available".to_string(), Color::Yellow),
-        EngineUpdate::Ahead(text) => (text, Color::Green),
-        EngineUpdate::NotChecked => ("not checked".to_string(), Color::DarkGrey)
-    };
-    table.add_row(vec![
-        Cell::new("Halogen Flash").fg(Color::White),
-        engine_current,
-        engine_latest,
-        Cell::new(engine_status).fg(engine_color),
-    ]);
-    for (key, state, color) in model_rows(config, installed, &spin).await? {
-        let (current, latest) = version_cells("installed", UNKNOWN);
-        table.add_row(vec![
-            Cell::new(key.to_string()).fg(Color::White),
-            current,
-            latest,
-            Cell::new(state).fg(color),
-        ]);
-    }
-    npu_model_rows(config, &mut table, &spin, &npu_ids).await;
-    let (total, new, names, npu_color) = npu_catalog_row(&registry.npu);
-    let (catalog_current, catalog_latest) = version_cells(&total, &new);
-    table.add_row(vec![
-        Cell::new("NPU catalog").fg(Color::White),
-        catalog_current,
-        catalog_latest,
-        Cell::new(names).fg(npu_color),
-    ]);
+    let mut rows: Vec<(UpdateRow, Color)> = Vec::new();
+    rows.push(cli_row());
+    rows.push(engine_row(config));
+    rows.extend(model_rows(config, installed, &spin).await?);
+    rows.extend(npu_model_rows(config, &spin, &npu_ids).await);
+    rows.push(catalog_row(&registry));
     drop(spin);
+    if json {
+        let documents: Vec<UpdateRow> = rows.into_iter().map(|(row, _)| row).collect();
+        print_json_result(Ok(update_document(&documents)))?;
+        hint_stderr(NEXT_STEP);
+        return Ok(());
+    }
+    let colors = scheme();
     {
         let mut out = stdout().lock();
+        let _ = writeln!(
+            out,
+            "{}",
+            colors.colorize("light_blue", "Update — what the upstream has")
+        );
+        let mut table = Table::new();
+        table
+            .load_style(presets::UTF8_FULL_CONDENSED)
+            .set_content_arrangement(ContentArrangement::Dynamic)
+            .set_header(header());
+        for (row, color) in &rows {
+            table.add_row(vec![
+                Cell::new(&row.component).fg(Color::White),
+                Cell::new(&row.current).fg(Color::DarkGrey),
+                Cell::new(&row.latest).fg(Color::DarkGrey),
+                Cell::new(&row.status).fg(*color),
+            ]);
+        }
         let _ = writeln!(out, "{table}");
         let _ = writeln!(out, "{}", colors.colorize("dim", &update_checked_text()));
     }
@@ -156,8 +148,78 @@ pub async fn update(config: &Config) -> AppResult<()> {
     } else {
         warn(&stale_registry_warning(load_cache().is_some()));
     }
-    hint("Next: apply what is new — `xenon upgrade`, or a scope — `xenon upgrade --engine --yes`");
+    hint(NEXT_STEP);
     Ok(())
+}
+
+/// The registry the report falls back to when the refresh failed: the
+/// stored cache when there is one, the snapshot built into the binary
+/// next, and nothing when neither answers.
+#[must_use]
+fn fallback_registry(
+    cached: Option<UpstreamRegistry>,
+    snapshot: AppResult<UpstreamRegistry>
+) -> Option<UpstreamRegistry> {
+    cached.or_else(|| snapshot.ok())
+}
+
+/// The CLI row: the binary's version and its staleness reason.
+fn cli_row() -> (UpdateRow, Color) {
+    let reason = staleness();
+    let up_to_date = reason.is_none();
+    let (status, color) = reason.map_or_else(
+        || ("up to date".to_string(), Color::Green),
+        |reason| (reason, Color::Yellow)
+    );
+    (
+        UpdateRow {
+            component: String::from("CLI"),
+            current: env!("CARGO_PKG_VERSION").to_string(),
+            latest: UNKNOWN.to_string(),
+            status,
+            up_to_date
+        },
+        color
+    )
+}
+
+/// The Halogen Flash row: the configured image and the newest version the
+/// upstream publishes.
+fn engine_row(config: &Config) -> (UpdateRow, Color) {
+    let versions = engine_versions(config);
+    let (status, color, up_to_date) = match versions.verdict() {
+        EngineUpdate::Current => ("up to date".to_string(), Color::Green, true),
+        EngineUpdate::Available(_) => ("update available".to_string(), Color::Yellow, false),
+        EngineUpdate::Ahead(text) => (text, Color::Green, true),
+        EngineUpdate::NotChecked => ("not checked".to_string(), Color::DarkGrey, true)
+    };
+    (
+        UpdateRow {
+            component: String::from("Halogen Flash"),
+            current: versions.current.unwrap_or_else(|| UNKNOWN.to_string()),
+            latest: versions.latest.unwrap_or_else(|| UNKNOWN.to_string()),
+            status,
+            up_to_date
+        },
+        color
+    )
+}
+
+/// The NPU catalog row: how many models the live read found, how many of
+/// them the static catalog does not know, and the names of those.
+fn catalog_row(registry: &UpstreamRegistry) -> (UpdateRow, Color) {
+    let (current, latest, status, color) = npu_catalog_row(&registry.npu);
+    let up_to_date = !registry.npu.iter().any(|entry| !entry.known);
+    (
+        UpdateRow {
+            component: String::from("NPU catalog"),
+            current,
+            latest,
+            status,
+            up_to_date
+        },
+        color
+    )
 }
 
 /// The warning the report ends on when the refresh stored no fresh answer:
@@ -194,28 +256,22 @@ async fn model_rows(
     config: &Config,
     installed: Vec<crate::registry::models::ModelKey>,
     spin: &Spinner
-) -> AppResult<
-    Vec<(
-        crate::registry::models::ModelKey,
-        String,
-        comfy_table::Color
-    )>
-> {
-    use comfy_table::Color;
+) -> AppResult<Vec<(UpdateRow, Color)>> {
     spin.stage("Checking the model files...");
     let mut set = tokio::task::JoinSet::new();
-    let mut rows: Vec<(
-        usize,
-        crate::registry::models::ModelKey,
-        String,
-        comfy_table::Color
-    )> = Vec::new();
+    let mut rows: Vec<(usize, crate::registry::models::ModelKey, UpdateRow, Color)> = Vec::new();
     for (index, key) in installed.into_iter().enumerate() {
         if model_state(key, config) == crate::registry::ModelState::Partial {
             rows.push((
                 index,
                 key,
-                format!("partial — run `xenon model install {key}` to finish"),
+                UpdateRow {
+                    component:  key.to_string(),
+                    current:    String::from("installed"),
+                    latest:     UNKNOWN.to_string(),
+                    status:     format!("partial — run `xenon model install {key}` to finish"),
+                    up_to_date: false
+                },
                 Color::Yellow
             ));
             spin.advance();
@@ -232,18 +288,29 @@ async fn model_rows(
             message: format!("the model check was interrupted: {error}")
         })?;
         let freshness = freshness?;
-        let (state, color) = match freshness.as_deref() {
-            Some("changed") => ("changed upstream".to_string(), Color::Yellow),
-            Some("current") => ("up to date".to_string(), Color::Green),
-            _ => ("not checked".to_string(), Color::DarkGrey)
+        let (status, color, up_to_date) = match freshness.as_deref() {
+            Some("changed") => ("changed upstream".to_string(), Color::Yellow, false),
+            Some("current") => ("up to date".to_string(), Color::Green, true),
+            _ => ("not checked".to_string(), Color::DarkGrey, true)
         };
-        rows.push((index, key, state, color));
+        rows.push((
+            index,
+            key,
+            UpdateRow {
+                component: key.to_string(),
+                current: String::from("installed"),
+                latest: UNKNOWN.to_string(),
+                status,
+                up_to_date
+            },
+            color
+        ));
         spin.advance();
     }
     rows.sort_by_key(|(index, ..)| *index);
     Ok(rows
         .into_iter()
-        .map(|(_, key, state, color)| (key, state, color))
+        .map(|(_, _, row, color)| (row, color))
         .collect())
 }
 
@@ -283,5 +350,36 @@ mod tests {
         assert!(line.contains("built into this binary"), "{line}");
         assert!(line.contains("xenon update"), "{line}");
         assert!(!line.contains("fresh"), "{line}");
+    }
+
+    #[test]
+    fn the_fallback_prefers_the_stored_cache() {
+        let cached = UpstreamRegistry {
+            fetched_at: 7,
+            ..crate::registry::upstream::embedded().expect("the snapshot parses")
+        };
+        let snapshot = embedded().expect("the snapshot parses");
+        assert_eq!(
+            fallback_registry(Some(cached), Ok(snapshot)).map(|registry| registry.fetched_at),
+            Some(7)
+        );
+    }
+
+    #[test]
+    fn the_fallback_takes_the_snapshot_when_no_cache_stored() {
+        let snapshot = embedded().expect("the snapshot parses");
+        let fetched_at = snapshot.fetched_at;
+        assert_eq!(
+            fallback_registry(None, Ok(snapshot)).map(|registry| registry.fetched_at),
+            Some(fetched_at)
+        );
+    }
+
+    #[test]
+    fn a_machine_with_neither_answer_has_no_fallback() {
+        let error = AppError::NetworkError {
+            message: String::from("the upstream is unreachable")
+        };
+        assert!(fallback_registry(None, Err(error)).is_none());
     }
 }

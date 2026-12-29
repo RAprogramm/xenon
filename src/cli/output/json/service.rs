@@ -2,7 +2,8 @@
 //
 // SPDX-License-Identifier: MIT
 
-//! The service documents: the search status and the versions report.
+//! The service documents: the search status, the versions report, and the
+//! update report.
 
 use serde_json::{Value, json};
 
@@ -65,12 +66,91 @@ pub fn version_document(facts: &VersionFacts) -> Value {
     })
 }
 
+/// One component row of the update report.
+pub struct UpdateRow {
+    /// The component the row names.
+    pub component:  String,
+    /// The version the component carries now.
+    pub current:    String,
+    /// The newest version the upstream publishes, when it answers one.
+    pub latest:     String,
+    /// The verdict the report shows for the component.
+    pub status:     String,
+    /// Whether the component carries an update to apply.
+    pub up_to_date: bool
+}
+
+/// The document the `update` command prints with `--json`.
+///
+/// `updates_available` is true when any component carries an update to
+/// apply — a newer Halogen Flash, a changed model, a stale CLI, missing
+/// NPU files, or new NPU catalog names. The command exits 0 when the
+/// document prints, updates or not: the boolean, not the exit code, is the
+/// signal.
+///
+/// # Arguments
+///
+/// * `rows` — every component row of the report, in table order.
+#[must_use]
+pub fn update_document(rows: &[UpdateRow]) -> Value {
+    json!({
+        "updates_available": rows.iter().any(|row| !row.up_to_date),
+        "components": rows
+            .iter()
+            .map(|row| json!({
+                "component": row.component,
+                "current": row.current,
+                "latest": row.latest,
+                "status": row.status
+            }))
+            .collect::<Vec<_>>()
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use serde_json::json;
 
-    use super::{VersionFacts, search_status_document, version_document};
+    use super::{
+        UpdateRow, VersionFacts, search_status_document, update_document, version_document
+    };
     use crate::config::search::{SearchFacts, SearchState};
+
+    /// One component row of the shape the report builds.
+    fn row(component: &str, status: &str, up_to_date: bool) -> UpdateRow {
+        UpdateRow {
+            component: component.to_string(),
+            current: String::from("1.0.0"),
+            latest: String::from("—"),
+            status: status.to_string(),
+            up_to_date
+        }
+    }
+
+    #[test]
+    fn the_update_document_signals_an_update() {
+        let document = update_document(&[
+            row("CLI", "up to date", true),
+            row("Halogen Flash", "update available", false)
+        ]);
+        assert_eq!(document["updates_available"], json!(true));
+        let components = document["components"]
+            .as_array()
+            .expect("the components are an array");
+        assert_eq!(components.len(), 2);
+        assert_eq!(components[0]["component"], json!("CLI"));
+        assert_eq!(components[0]["status"], json!("up to date"));
+        assert!(
+            components[0].get("up_to_date").is_none(),
+            "the verdict field stays out of the document"
+        );
+    }
+
+    #[test]
+    fn the_update_document_is_false_when_every_row_is_current() {
+        let document = update_document(&[row("CLI", "up to date", true)]);
+        assert_eq!(document["updates_available"], json!(false));
+    }
 
     #[test]
     fn the_search_document_names_the_state() {

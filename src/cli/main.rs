@@ -49,7 +49,7 @@ pub async fn run(cli: Cli) -> AppResult<()> {
             yes,
             ..
         } => handlers::setup::init(&config, lowvram, yes).await,
-        Commands::Update => handlers::setup::update(&config).await,
+        Commands::Update(json) => handlers::setup::update(&config, json.json).await,
         Commands::Upgrade {
             engine,
             models,
@@ -181,7 +181,7 @@ fn upgrade_scopes(flags: &[bool]) -> (Vec<crate::refresh::UpgradeScope>, bool) {
 const fn refreshes_registry_itself(cmd: &Commands) -> bool {
     matches!(
         cmd,
-        Commands::Update | Commands::Upgrade { .. } | Commands::Model(ModelsCmd::List { .. })
+        Commands::Update(_) | Commands::Upgrade { .. } | Commands::Model(ModelsCmd::List { .. })
     )
 }
 

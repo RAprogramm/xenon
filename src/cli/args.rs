@@ -119,7 +119,15 @@ pub enum Commands {
     /// The command refreshes the upstream registry cache, then reports what
     /// is new in the CLI, Halogen Flash, the models on disk, and the NPU
     /// models the configuration names. Nothing is downloaded or replaced.
-    Update,
+    /// When the upstream cannot be reached, the report warns and answers
+    /// from the stored cache or the snapshot built into the binary; only a
+    /// machine with neither answer fails.
+    ///
+    /// `--json` prints one document: every component row, plus the
+    /// top-level `updates_available` boolean, true when any component
+    /// carries an update to apply. The exit code stays 0 when updates
+    /// exist — the boolean is the signal, not the exit code.
+    Update(JsonOut),
 
     /// Apply the updates the update command found.
     ///

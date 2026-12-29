@@ -5,37 +5,38 @@
 //! The NPU rows of the update table: the disk check of the models the
 //! configuration names, and the catalog row the table closes with.
 
-use comfy_table::{Cell, Color, Table};
+use comfy_table::Color;
 
 use crate::{
-    cli::{output::warn, spinner::Spinner},
+    cli::{
+        output::{UpdateRow, warn},
+        spinner::Spinner
+    },
     config::Config,
     npu::{checked_in_parallel, load_manifest},
     registry::{npu::npu_dir, upstream::UpstreamNpu}
 };
 
-/// Add one row per NPU model the configuration names, with its disk state.
+/// The row of an NPU model the configuration names, with its disk state.
 ///
 /// The manifest of the configured Halogen Flash decides what a complete
 /// model is; a name the manifest does not carry is reported as such instead
 /// of disappearing from the report. A manifest that cannot be read is named
-/// in a warning, and the table carries the rest. Every model is checked at
+/// in a warning, and the rows carry the rest. Every model is checked at
 /// once on its own thread, and the bar steps forward as each check lands.
 ///
 /// # Arguments
 ///
 /// * `config` — the configuration the named models come from.
-/// * `table` — the table the rows land in.
 /// * `spin` — the guard the check names its stage on and steps forward.
 /// * `ids` — the model ids the configuration names.
 pub(super) async fn npu_model_rows(
     config: &Config,
-    table: &mut Table,
     spin: &Spinner,
     ids: &[String]
-) {
+) -> Vec<(UpdateRow, Color)> {
     if ids.is_empty() {
-        return;
+        return Vec::new();
     }
     spin.stage("Reading the NPU manifest...");
     let manifest = match load_manifest(config).await {
@@ -44,32 +45,41 @@ pub(super) async fn npu_model_rows(
             warn(&format!(
                 "Xenon could not read the NPU manifest: {error} — the NPU models are not listed"
             ));
-            return;
+            return Vec::new();
         }
     };
     spin.stage("Checking the files on disk...");
     let results = checked_in_parallel(manifest, ids, npu_dir(), spin).await;
-    for (id, result) in ids.iter().zip(results) {
-        let (state, color) = match result {
-            Some(result) if result.missing == 0 && result.wrong == 0 => {
-                ("up to date".to_string(), Color::Green)
-            }
-            Some(result) => (
-                format!("{} — run `xenon upgrade --npu` to fetch", result.state),
-                Color::Yellow
-            ),
-            None => (
-                "not in the Halogen Flash manifest".to_string(),
-                Color::DarkGrey
+    ids.iter()
+        .zip(results)
+        .map(|(id, result)| {
+            let (status, color, up_to_date) = match result {
+                Some(result) if result.missing == 0 && result.wrong == 0 => {
+                    ("up to date".to_string(), Color::Green, true)
+                }
+                Some(result) => (
+                    format!("{} — run `xenon upgrade --npu` to fetch", result.state),
+                    Color::Yellow,
+                    false
+                ),
+                None => (
+                    "not in the Halogen Flash manifest".to_string(),
+                    Color::DarkGrey,
+                    true
+                )
+            };
+            (
+                UpdateRow {
+                    component: id.clone(),
+                    current: String::from("installed"),
+                    latest: String::from("—"),
+                    status,
+                    up_to_date
+                },
+                color
             )
-        };
-        table.add_row(vec![
-            Cell::new(id.clone()).fg(Color::White),
-            Cell::new("installed").fg(Color::DarkGrey),
-            Cell::new("—").fg(Color::DarkGrey),
-            Cell::new(state).fg(color),
-        ]);
-    }
+        })
+        .collect()
 }
 
 /// How many new model names the catalog row lists before it truncates.

@@ -956,11 +956,12 @@ fn update_over_a_fresh_cache_reports_fresh() {
     );
 }
 
-/// An update over an unreachable upstream fails before the report: it never
-/// reaches the closing line, and never claims the registry cache is fresh.
+/// An update over an unreachable upstream answers from the stale cache: it
+/// warns, prints the table, and exits 0; the fresh line stays out, and the
+/// warning names what answered in the upstream's place.
 #[test]
-fn update_over_an_unreachable_upstream_never_claims_fresh() {
-    let sandbox = Sandbox::new("update-unreachable");
+fn an_offline_update_answers_from_the_stale_cache() {
+    let sandbox = Sandbox::new("update-offline");
     let cache = sandbox.root.join("cache/xenon/upstream-registry.json");
     let mut registry: serde_json::Value =
         serde_json::from_str(&read_to_string(&cache).expect("the seeded cache"))
@@ -970,15 +971,83 @@ fn update_over_an_unreachable_upstream_never_claims_fresh() {
     let proxy = closed_proxy();
     let output = sandbox.run_with_env(&["update"], &[("HTTPS_PROXY", &proxy), ("NO_PROXY", "")]);
     assert!(
-        !output.status.success(),
-        "the unreachable upstream fails the update: {}",
+        output.status.success(),
+        "the offline update answers from the stale cache: {}",
+        text(&output)
+    );
+    assert!(
+        holds(&output, "COMPONENT"),
+        "the table prints: {}",
+        text(&output)
+    );
+    assert!(
+        holds(&output, "The upstream did not answer"),
+        "the unreachable upstream warns: {}",
+        text(&output)
+    );
+    assert!(
+        holds(&output, "stored catalog"),
+        "the closing warning names what answered: {}",
         text(&output)
     );
     assert!(
         lacks(&output, "The registry cache is fresh."),
-        "the failed update never claims a fresh cache: {}",
+        "the stale cache never claims fresh: {}",
         text(&output)
     );
+}
+
+/// The update document over a cache that names a newer Halogen Flash: one
+/// clean JSON document on stdout, every component row in it, and
+/// `updates_available` true — the seeded cache forces the verdict without
+/// the network.
+#[test]
+fn the_update_json_signals_an_available_update() {
+    let sandbox = Sandbox::new("update-json");
+    let path = config_file(&sandbox);
+    let content = read_to_string(&path).expect("read back");
+    let pinned = content.replace(
+        "HALOGEN_IMAGE=ghcr.io/peonist-ai/halogen-flash-server:latest",
+        "HALOGEN_IMAGE=ghcr.io/peonist-ai/halogen-flash-server:0.1.0"
+    );
+    write(&path, pinned).expect("the config with the pin");
+    let cache = sandbox.root.join("cache/xenon/upstream-registry.json");
+    let mut registry: serde_json::Value =
+        serde_json::from_str(&read_to_string(&cache).expect("the seeded cache"))
+            .expect("the seeded cache parses");
+    registry["image"]["tags"] = serde_json::json!(["99.0.0"]);
+    write(&cache, registry.to_string()).expect("the cache with the newer tag");
+    let proxy = closed_proxy();
+    let output = sandbox.run_with_env(
+        &["update", "--json"],
+        &[("HTTPS_PROXY", &proxy), ("NO_PROXY", "")]
+    );
+    assert!(
+        output.status.success(),
+        "the update document prints: {}",
+        text(&output)
+    );
+    let document = json_doc(&output);
+    assert_eq!(
+        document["updates_available"],
+        serde_json::json!(true),
+        "the newer tag is an update to apply: {document}"
+    );
+    let components = document["components"]
+        .as_array()
+        .expect("the components are an array");
+    assert!(
+        components.len() >= 3,
+        "the CLI, Halogen Flash, and the NPU catalog rows print: {document}"
+    );
+    for component in components {
+        for key in ["component", "current", "latest", "status"] {
+            assert!(
+                component[key].is_string(),
+                "the row carries {key} as a string: {component}"
+            );
+        }
+    }
 }
 
 /// A sandbox whose models scope rechecks nothing and whose CLI build fails:
