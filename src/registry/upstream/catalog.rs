@@ -149,7 +149,9 @@ pub async fn refresh() -> AppResult<UpstreamRegistry> {
         npu
     };
     if let Err(error) = save_cache(&registry) {
-        tracing::warn!("the fresh catalog could not be stored: {error}");
+        warn(&format!(
+            "The fresh catalog could not be stored: {error}. The next command fetches again."
+        ));
     }
     store(registry.clone());
     Ok(registry)

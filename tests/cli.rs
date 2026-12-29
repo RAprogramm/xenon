@@ -949,7 +949,7 @@ fn update_over_a_fresh_cache_reports_fresh() {
         text(&output)
     );
     assert!(
-        holds(&output, "Registry cache fresh, checked"),
+        holds(&output, "Registry fresh, checked"),
         "the fresh cache closes on one line that carries the verdict and the age: {}",
         text(&output)
     );
@@ -995,7 +995,7 @@ fn an_offline_update_answers_from_the_stale_cache() {
         text(&output)
     );
     assert!(
-        lacks(&output, "Registry cache fresh"),
+        lacks(&output, "Registry fresh"),
         "the stale cache never claims fresh: {}",
         text(&output)
     );

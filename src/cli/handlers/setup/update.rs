@@ -75,11 +75,11 @@ fn header() -> Vec<Cell> {
 ///
 /// When the upstream cannot be reached, the failure warns and the report
 /// answers from the stored cache or the snapshot built into the binary; the
-/// closing line states the verdict of the registry cache and how old the
-/// answer is, once. With `json`, one document prints instead of the report:
+/// closing line states the verdict of the answer the report used and how old
+/// it is, once. With `json`, one document prints instead of the report:
 /// every component row, the `updates_available` boolean, and the
-/// `action_hints` resolve lines. The command exits 0 when the report
-/// prints, updates or not — the boolean is the signal.
+/// `action_hints` resolve lines. The command exits 0 when the report prints,
+/// updates or not — the boolean is the signal.
 ///
 /// # Errors
 ///
@@ -93,14 +93,14 @@ pub async fn update(config: &Config, json: bool) -> AppResult<()> {
         .collect();
     let npu_ids = configured_npu_ids(config);
     let spin = Spinner::start("Refreshing the registry...");
-    let registry = match refresh().await {
-        Ok(registry) => registry,
+    let (registry, refreshed) = match refresh().await {
+        Ok(registry) => (registry, true),
         Err(error) => {
             warn(&format!(
                 "The upstream did not answer: {error}. The report answers from the facts this machine holds."
             ));
             match fallback_registry(load_cache(), embedded()) {
-                Some(registry) => registry,
+                Some(registry) => (registry, false),
                 None => return Err(error)
             }
         }
@@ -152,7 +152,12 @@ pub async fn update(config: &Config, json: bool) -> AppResult<()> {
     for text in &action_hints {
         warn(text);
     }
-    let (fresh, line) = registry_freshness(load_cache().map(|cache| cache.fetched_at), now_secs());
+    let (fresh, line) = registry_freshness(
+        refreshed,
+        load_cache().map(|cache| cache.fetched_at),
+        registry.fetched_at,
+        now_secs()
+    );
     if fresh {
         ok(&line);
     } else {
@@ -162,18 +167,22 @@ pub async fn update(config: &Config, json: bool) -> AppResult<()> {
     Ok(())
 }
 
-/// One line for the registry cache: its verdict and the age of the answer
-/// this machine holds, stated once.
+/// One line for the report's registry: the verdict of the answer the report
+/// used, and how old it is, stated once.
 ///
-/// The verdict reads fresh only when a stored answer sits inside the fresh
-/// window: a report the snapshot inside the binary filled has no cache to
-/// call fresh. A timestamp of zero reads as never checked — the machine holds
-/// no record of when a check answered.
+/// The verdict reads fresh only when the refresh call answered and its answer
+/// sits inside the fresh window. The line never infers the source of the
+/// report from the cache: a refresh that answered keeps its verdict even when
+/// the store step failed to save, and the store step reports its own
+/// failure. A timestamp of zero reads as never checked — the machine holds no
+/// record of when a check answered.
 ///
 /// # Arguments
 ///
+/// * `refreshed` — whether the refresh call returned an answer.
 /// * `stored` — the timestamp of the stored answer, `None` when no cache is
 ///   stored on this machine.
+/// * `used` — the `fetched_at` of the registry the report answers from.
 /// * `now` — the clock the age is measured against.
 ///
 /// # Returns
@@ -181,14 +190,25 @@ pub async fn update(config: &Config, json: bool) -> AppResult<()> {
 /// The line, and whether it reads as good news: `true` for the `ok` marker,
 /// `false` for the `warn` marker.
 #[must_use]
-fn registry_freshness(stored: Option<u64>, now: u64) -> (bool, String) {
+fn registry_freshness(
+    refreshed: bool,
+    stored: Option<u64>,
+    used: u64,
+    now: u64
+) -> (bool, String) {
+    if refreshed && !needs_refresh_at(Some(used), now) {
+        return (
+            true,
+            format!(
+                "Registry fresh, checked {}.",
+                ago_text(now.saturating_sub(used) / 60)
+            )
+        );
+    }
     let checked = stored.filter(|at| *at > 0).map_or_else(
         || String::from("never checked"),
         |at| format!("checked {}", ago_text(now.saturating_sub(at) / 60))
     );
-    if stored.is_some_and(|at| !needs_refresh_at(Some(at), now)) {
-        return (true, format!("Registry cache fresh, {checked}."));
-    }
     let answer = if stored.is_some() {
         "The upstream did not answer fully; the stored catalog filled the gaps."
     } else {
@@ -559,21 +579,44 @@ mod tests {
 
     #[test]
     fn the_fresh_line_carries_the_verdict_and_the_age() {
-        let (fresh, line) = registry_freshness(Some(NOW - 3 * 60 * 60), NOW);
+        let checked = NOW - 3 * 60 * 60;
+        let (fresh, line) = registry_freshness(true, Some(checked), checked, NOW);
         assert!(fresh);
-        assert_eq!(line, "Registry cache fresh, checked 3 hours ago.");
+        assert_eq!(line, "Registry fresh, checked 3 hours ago.");
     }
 
     #[test]
     fn a_fresh_answer_checked_just_now_reads_fresh() {
-        let (fresh, line) = registry_freshness(Some(NOW), NOW);
+        let (fresh, line) = registry_freshness(true, Some(NOW), NOW, NOW);
         assert!(fresh);
-        assert_eq!(line, "Registry cache fresh, checked just now.");
+        assert_eq!(line, "Registry fresh, checked just now.");
+    }
+
+    #[test]
+    fn a_live_answer_reads_fresh_even_when_no_cache_stored() {
+        // The refresh answered and the store step failed: the report still
+        // answers from the live fetch, and the line never claims the
+        // snapshot answered instead.
+        let (fresh, line) = registry_freshness(true, None, NOW, NOW);
+        assert!(fresh);
+        assert_eq!(line, "Registry fresh, checked just now.");
+        assert!(!line.contains("snapshot"), "{line}");
+        assert!(!line.contains("did not answer"), "{line}");
+    }
+
+    #[test]
+    fn a_failed_refresh_never_claims_fresh_even_over_a_fresh_answer() {
+        // The refresh call failed, so the report answers from a fallback
+        // fact — however fresh it looks, the line never reads as good news.
+        let (fresh, line) = registry_freshness(false, None, NOW, NOW);
+        assert!(!fresh);
+        assert!(line.contains("built into this binary"), "{line}");
     }
 
     #[test]
     fn the_stored_answer_warning_never_claims_fresh() {
-        let (fresh, line) = registry_freshness(Some(NOW - (24 * 60 * 60 + 1)), NOW);
+        let stale = NOW - (24 * 60 * 60 + 1);
+        let (fresh, line) = registry_freshness(false, Some(stale), stale, NOW);
         assert!(!fresh);
         assert!(line.contains("stored catalog"), "{line}");
         assert!(line.contains("checked 1 day ago"), "{line}");
@@ -583,7 +626,7 @@ mod tests {
 
     #[test]
     fn the_snapshot_answer_warning_never_claims_fresh() {
-        let (fresh, line) = registry_freshness(None, NOW);
+        let (fresh, line) = registry_freshness(false, None, 0, NOW);
         assert!(!fresh);
         assert!(line.contains("built into this binary"), "{line}");
         assert!(line.contains("never checked"), "{line}");
@@ -593,7 +636,7 @@ mod tests {
 
     #[test]
     fn an_epoch_timestamp_reads_never_checked() {
-        let (fresh, line) = registry_freshness(Some(0), NOW);
+        let (fresh, line) = registry_freshness(true, Some(0), 0, NOW);
         assert!(!fresh);
         assert!(line.contains("never checked"), "{line}");
         assert!(!line.contains("days ago"), "{line}");
