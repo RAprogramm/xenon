@@ -4,6 +4,10 @@
 
 //! The local install: build the release binary and put an independent copy
 //! where the shell finds it.
+//!
+//! When a binary is already installed, the previous version is kept beside it
+//! as `xenon.prev` — one copy, replaced on every install — as the recovery
+//! anchor of a bad build.
 
 use std::{
     fs::{copy, create_dir_all, metadata, read_dir, remove_file, rename},
@@ -82,7 +86,10 @@ fn newest_touch(path: &Path, newest: &mut Option<SystemTime>) {
 ///
 /// The copy lands through a temporary file and a rename, so the installed
 /// binary never shares an inode with the build directory and a rebuild can
-/// never leave it stale.
+/// never leave it stale. When a binary is already installed, the previous
+/// version is kept beside it as `xenon.prev` before the new one lands, so a
+/// bad build always has a recovery anchor one file away. A first install
+/// keeps nothing extra.
 ///
 /// # Errors
 ///
@@ -95,22 +102,92 @@ pub fn run() -> AppResult<()> {
     }
     let built = repo_root().join("target/release/xenon");
     let dest = installed_path();
+    place_binary(&built, &dest)?;
+    ok(&format!("Xenon is in {} now.", dest.display()));
+    install_widget();
+    install_completions();
+    Ok(())
+}
+
+/// Put the built binary at `dest`, keeping one copy of the previous binary.
+///
+/// Three steps, each crash-safe. The new binary lands in a temporary file
+/// first, so a missing or unreadable build fails before anything on disk
+/// moves. The previous binary, when one is installed, is then copied to
+/// `<name>.prev` beside it through its own temporary file and rename. The new
+/// binary finally replaces `dest` through a rename, the atomic swap the
+/// install has always used. The previous binary therefore survives every
+/// failure of the install, and no half binary ever sits at the install path.
+/// A first install — no binary at `dest` yet — keeps no extra copy.
+///
+/// # Errors
+///
+/// Returns an error when the new binary cannot be staged, when the previous
+/// copy cannot be made, or when the binary cannot be renamed into place.
+fn place_binary(built: &Path, dest: &Path) -> AppResult<()> {
     let dest_dir = dest.parent().map_or_else(
         || std::path::PathBuf::from("/"),
         std::path::Path::to_path_buf
     );
     create_dir_all(&dest_dir)?;
     let temp = dest_dir.join("xenon.tmp");
-    copy(&built, &temp)?;
-    if let Err(error) = rename(&temp, &dest) {
+    if let Err(error) = copy(built, &temp) {
+        let _ = remove_file(&temp);
+        return Err(AppError::Generic {
+            message: format!("cannot stage the new binary: {error}")
+        });
+    }
+    if dest.exists()
+        && let Err(error) = retain_previous(dest, &dest_dir)
+    {
+        let _ = remove_file(&temp);
+        return Err(error);
+    }
+    if let Err(error) = rename(&temp, dest) {
         let _ = remove_file(&temp);
         return Err(AppError::Generic {
             message: format!("cannot install the binary into {}: {error}", dest.display())
         });
     }
-    ok(&format!("Xenon is in {} now.", dest.display()));
-    install_widget();
-    install_completions();
+    Ok(())
+}
+
+/// Keep one copy of the installed binary as `<name>.prev` beside it.
+///
+/// The copy lands through a temporary file and a rename, so a crash never
+/// leaves a half previous copy and never destroys the previous binary before
+/// the new one is staged. Only called when a binary is already installed, so
+/// a first install keeps nothing.
+///
+/// # Errors
+///
+/// Returns an error when the previous binary cannot be copied or renamed into
+/// the retained place.
+fn retain_previous(dest: &Path, dest_dir: &Path) -> AppResult<()> {
+    let name = dest
+        .file_name()
+        .and_then(|name| name.to_str())
+        .unwrap_or("xenon");
+    let prev = dest_dir.join(format!("{name}.prev"));
+    let temp = dest_dir.join(format!("{name}.prev.tmp"));
+    if let Err(error) = copy(dest, &temp) {
+        let _ = remove_file(&temp);
+        return Err(AppError::Generic {
+            message: format!(
+                "cannot keep the previous binary as {}: {error}",
+                prev.display()
+            )
+        });
+    }
+    if let Err(error) = rename(&temp, &prev) {
+        let _ = remove_file(&temp);
+        return Err(AppError::Generic {
+            message: format!(
+                "cannot keep the previous binary as {}: {error}",
+                prev.display()
+            )
+        });
+    }
     Ok(())
 }
 
@@ -201,5 +278,99 @@ fn install_widget_manifest(dest_dir: &Path) {
         warn(&format!(
             "The manifest was not copied into the plugins folder: {error}"
         ));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::fs::{create_dir_all, read, write};
+
+    use super::*;
+
+    /// A fresh bin folder with the built binary and an installed binary.
+    fn sandbox() -> (tempfile::TempDir, std::path::PathBuf, std::path::PathBuf) {
+        let dir = tempfile::TempDir::new().unwrap();
+        let bin = dir.path().join("bin");
+        let dest = bin.join("xenon");
+        create_dir_all(&bin).unwrap();
+        (dir, dest, bin)
+    }
+
+    #[test]
+    fn a_first_install_keeps_no_previous_copy() {
+        let (dir, dest, bin) = sandbox();
+        let built = dir.path().join("xenon-built");
+        write(&built, b"new").unwrap();
+        place_binary(&built, &dest).unwrap();
+        assert_eq!(read(&dest).unwrap(), b"new");
+        assert!(
+            !bin.join("xenon.prev").exists(),
+            "a first install keeps no anchor"
+        );
+        assert!(
+            !bin.join("xenon.tmp").exists(),
+            "the staging file is renamed away"
+        );
+    }
+
+    #[test]
+    fn a_replacement_keeps_the_previous_binary() {
+        let (dir, dest, bin) = sandbox();
+        write(&dest, b"old").unwrap();
+        let built = dir.path().join("xenon-built");
+        write(&built, b"new").unwrap();
+        place_binary(&built, &dest).unwrap();
+        assert_eq!(read(&dest).unwrap(), b"new");
+        assert_eq!(read(bin.join("xenon.prev")).unwrap(), b"old");
+        assert!(
+            !bin.join("xenon.tmp").exists(),
+            "the staging file is renamed away"
+        );
+        assert!(
+            !bin.join("xenon.prev.tmp").exists(),
+            "the anchor staging file is renamed away"
+        );
+    }
+
+    #[test]
+    fn the_kept_copy_is_replaced_on_the_next_install() {
+        let (_dir, dest, bin) = sandbox();
+        write(&dest, b"second").unwrap();
+        write(bin.join("xenon.prev"), b"first").unwrap();
+        let built = bin.join("xenon-built");
+        write(&built, b"third").unwrap();
+        place_binary(&built, &dest).unwrap();
+        assert_eq!(read(&dest).unwrap(), b"third");
+        assert_eq!(
+            read(bin.join("xenon.prev")).unwrap(),
+            b"second",
+            "one copy is kept: the newest previous binary"
+        );
+    }
+
+    #[test]
+    fn a_missing_build_leaves_the_installed_binary_and_the_copy_untouched() {
+        let (dir, dest, bin) = sandbox();
+        write(&dest, b"old").unwrap();
+        write(bin.join("xenon.prev"), b"anchor").unwrap();
+        let missing = dir.path().join("no-such-build");
+        assert!(
+            place_binary(&missing, &dest).is_err(),
+            "the install fails over a missing build"
+        );
+        assert_eq!(read(&dest).unwrap(), b"old");
+        assert_eq!(
+            read(bin.join("xenon.prev")).unwrap(),
+            b"anchor",
+            "the failed install never reaches the anchor step"
+        );
+        assert!(
+            !bin.join("xenon.tmp").exists(),
+            "no staging file is left behind"
+        );
+        assert!(
+            !bin.join("xenon.prev.tmp").exists(),
+            "no anchor staging file is left behind"
+        );
     }
 }

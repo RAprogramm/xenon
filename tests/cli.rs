@@ -9,7 +9,9 @@
 
 use std::{
     env::var,
-    fs::{Permissions, create_dir_all, read_to_string, remove_dir_all, set_permissions, write},
+    fs::{
+        Permissions, create_dir_all, read, read_to_string, remove_dir_all, set_permissions, write
+    },
     io::Write,
     net::TcpListener,
     os::unix::fs::{PermissionsExt, symlink},
@@ -1071,6 +1073,38 @@ fn sandbox_with_failing_cli_build() -> Sandbox {
     sandbox
 }
 
+/// A sandbox whose CLI rebuild succeeds and whose install path already holds
+/// a binary: `git init` makes the sandbox its own repository root, so the
+/// built-binary path resolves inside it; the `cargo` stub exits 0 without
+/// building; and the "build" product and the installed binary are stand-in
+/// files. The test runs it with `HOME` set to the sandbox, which puts the
+/// install path there too.
+fn sandbox_with_installed_cli() -> Sandbox {
+    let sandbox = Sandbox::new("upgrade-cli-keep");
+    let init = Command::new("git")
+        .args(["init", "--quiet"])
+        .current_dir(&sandbox.root)
+        .output()
+        .expect("git runs in the sandbox");
+    assert!(
+        init.status.success(),
+        "the sandbox becomes the repository root: {}",
+        text(&init)
+    );
+    let cargo = sandbox.root.join("bin/cargo");
+    write(&cargo, "#!/bin/sh\nexit 0\n").expect("the succeeding cargo");
+    set_permissions(&cargo, Permissions::from_mode(0o755)).expect("the cargo mode");
+    let built = sandbox.root.join("target/release/xenon");
+    create_dir_all(built.parent().expect("the built path has a parent"))
+        .expect("the build folder");
+    write(&built, b"the new build").expect("the built binary");
+    let installed = sandbox.root.join(".local/bin/xenon");
+    create_dir_all(installed.parent().expect("the install path has a parent"))
+        .expect("the bin folder");
+    write(&installed, b"the installed binary").expect("the installed binary");
+    sandbox
+}
+
 /// A plain upgrade finishes when the CLI build fails: the failing rebuild
 /// warns, and the sweep, the stamp, and the budget check still run.
 #[test]
@@ -1127,6 +1161,40 @@ fn a_cli_upgrade_alone_fails_when_the_cli_build_fails() {
     assert!(
         !state.contains("LAST_UPGRADE"),
         "the failed run stamps nothing: {state}"
+    );
+}
+
+/// A scoped CLI upgrade keeps the previous binary: the install path carries
+/// the new build, the version it replaced stays beside it as `xenon.prev`,
+/// and no staging file is left behind.
+#[test]
+fn a_cli_upgrade_keeps_the_previous_binary() {
+    let sandbox = sandbox_with_installed_cli();
+    let proxy = closed_proxy();
+    let home = sandbox.root.display().to_string();
+    let output = sandbox.run_with_env(
+        &["upgrade", "--cli", "--yes"],
+        &[("HTTPS_PROXY", &proxy), ("NO_PROXY", ""), ("HOME", &home)]
+    );
+    assert!(
+        output.status.success(),
+        "the CLI upgrade succeeds: {}",
+        text(&output)
+    );
+    let bin = sandbox.root.join(".local/bin");
+    assert_eq!(
+        read(bin.join("xenon")).expect("the installed binary"),
+        b"the new build",
+        "the new binary replaced the installed one"
+    );
+    assert_eq!(
+        read(bin.join("xenon.prev")).expect("the retained copy"),
+        b"the installed binary",
+        "the replaced version stays as the recovery anchor"
+    );
+    assert!(
+        !bin.join("xenon.tmp").exists() && !bin.join("xenon.prev.tmp").exists(),
+        "no staging file is left behind"
     );
 }
 
