@@ -114,8 +114,8 @@ pub fn prompt_prune_stale_folders(yes: bool) -> AppResult<()> {
     }
     let delete = if yes || !can_ask() {
         warn(
-            "Nothing is deleted without an answer: run `xenon upgrade` in a terminal, or remove \
-             the folders by hand."
+            "The folders stay on disk. Run `xenon upgrade` in a terminal to answer the \
+             question, or remove the folders by hand."
         );
         false
     } else {

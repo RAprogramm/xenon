@@ -832,6 +832,15 @@ fn the_plan_alias_answers_like_the_dry_run_flag() {
         "the description is headed: {}",
         stdout_of(&flag)
     );
+    let plan = stdout_of(&flag);
+    assert!(
+        plan.contains("rewrite HALOGEN_CHECKPOINT in config"),
+        "the models scope names the key the switch rewrites: {plan}"
+    );
+    assert!(
+        !plan.contains("HALOGEN_QUANT"),
+        "the plan never names a key the config does not carry: {plan}"
+    );
     let calls = sandbox.calls();
     assert!(
         calls.iter().all(|call| call.contains("ps")),

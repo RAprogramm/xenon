@@ -52,11 +52,13 @@ pub async fn prompt_prune_old_images(current_image: &str, yes: bool) -> AppResul
         info(&format!("  v{v} — {size_gib} GiB"));
     }
     if yes {
+        warn("--yes declines the question, so the older versions stay on disk.");
+        warn("Run `xenon upgrade` in a terminal to answer the question and prune them.");
         return Ok(());
     }
     if !can_ask() {
         warn("No one can answer here, so the older versions stay on disk.");
-        warn("Run `xenon upgrade --yes` in a terminal to prune them.");
+        warn("Run `xenon upgrade` in a terminal to answer the question and prune them.");
         return Ok(());
     }
     if ask_yes_no("Delete these older versions?", false)? {

@@ -70,7 +70,7 @@ fn models(config: &Config) {
     let image = config.halogen_image.clone().unwrap_or_default();
     field(
         "Models",
-        "model version switch prompt (rewrite HALOGEN_QUANT in config when it changes)"
+        "model version switch prompt (rewrite HALOGEN_CHECKPOINT in config when it changes)"
     );
     field(
         "Models",
