@@ -38,8 +38,7 @@ use crate::{
 const UNKNOWN: &str = "—";
 
 /// The next-step hint the report closes with.
-const NEXT_STEP: &str =
-    "Next: apply what is new — `xenon upgrade`, or a scope — `xenon upgrade --engine --yes`";
+const NEXT_STEP: &str = "Next: apply what is new. Run `xenon upgrade`, or name one scope: `xenon upgrade --engine --yes`";
 
 /// The four header cells of the update table.
 fn header() -> Vec<Cell> {
@@ -93,7 +92,7 @@ pub async fn update(config: &Config, json: bool) -> AppResult<()> {
         Ok(registry) => registry,
         Err(error) => {
             warn(&format!(
-                "The upstream did not answer: {error} — the report answers from the facts this machine holds."
+                "The upstream did not answer: {error}. The report answers from the facts this machine holds."
             ));
             match fallback_registry(load_cache(), embedded()) {
                 Some(registry) => registry,
@@ -127,11 +126,7 @@ pub async fn update(config: &Config, json: bool) -> AppResult<()> {
     let colors = scheme();
     {
         let mut out = stdout().lock();
-        let _ = writeln!(
-            out,
-            "{}",
-            colors.colorize("light_blue", "Update — what the upstream has")
-        );
+        let _ = writeln!(out, "{}", colors.colorize("light_blue", "Update report"));
         let mut table = Table::new();
         table
             .load_style(presets::UTF8_FULL_CONDENSED)
@@ -331,7 +326,7 @@ async fn model_rows(
     for (index, key) in installed.into_iter().enumerate() {
         if model_state(key, config) == crate::registry::ModelState::Partial {
             action_hints.push(format!(
-                "`{key}` is partial — run `xenon model install {key}` to finish"
+                "`{key}` is partial. Run `xenon model install {key}` to finish."
             ));
             rows.push((
                 index,
@@ -400,7 +395,7 @@ async fn refresh_upstream_research(config: &Config, step: Option<Step<'_>>) {
         .map_or(0, |since| since.as_secs());
     if let Err(error) = refresh_if_stale(config, now, step).await {
         warn(&format!(
-            "The upstream research did not update: {error} — the stored notes stay."
+            "The upstream research did not update: {error}. The stored notes stay."
         ));
     }
 }

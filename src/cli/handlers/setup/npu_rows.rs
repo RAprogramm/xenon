@@ -49,7 +49,7 @@ pub(super) async fn npu_model_rows(
         Ok(manifest) => manifest,
         Err(error) => {
             warn(&format!(
-                "Xenon could not read the NPU manifest: {error} — the NPU models are not listed"
+                "Xenon could not read the NPU manifest: {error}. The NPU models are not listed."
             ));
             return Vec::new();
         }
@@ -65,7 +65,7 @@ pub(super) async fn npu_model_rows(
                 }
                 Some(_) => {
                     action_hints.push(format!(
-                        "`{id}` is partial — run `xenon upgrade --npu` to fetch"
+                        "`{id}` is partial. Run `xenon upgrade --npu` to fetch."
                     ));
                     ("partial".to_string(), Color::Yellow, false)
                 }
@@ -161,7 +161,7 @@ fn new_model_line(names: &[String]) -> String {
         .join(", ");
     let more = if names.len() > NAMED_NEW { ", …" } else { "" };
     format!(
-        "{} new NPU models: {listed}{more} The static catalog does not know them; `xenon upgrade --npu` fetches the ones `HALOGEN_NPU_MODELS` names.",
+        "{} new NPU models: {listed}{more} The static catalog does not know them. `xenon upgrade --npu` fetches the ones `HALOGEN_NPU_MODELS` names.",
         names.len()
     )
 }
