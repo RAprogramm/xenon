@@ -14,7 +14,10 @@ use std::{
 
 use indicatif::{ProgressBar, ProgressDrawTarget, ProgressStyle};
 
-use crate::{cli::output::init_colors, weights::downloader::ProgressCallback};
+use crate::{
+    cli::output::init_colors,
+    weights::{downloader::ProgressCallback, gibibytes_f64}
+};
 
 /// Whether a progress update crosses a ten-percent boundary in a pipe.
 #[must_use]
@@ -54,8 +57,8 @@ pub fn reporter(label: &str) -> ProgressCallback {
             return;
         }
         let percent = current.saturating_mul(100) / total;
-        let done = crate::weights::gibibytes_f64(current);
-        let total_gib = crate::weights::gibibytes_f64(total);
+        let done = gibibytes_f64(current);
+        let total_gib = gibibytes_f64(total);
         if tty {
             let bar = bar.get_or_init(|| {
                 let bar = ProgressBar::new(total);
