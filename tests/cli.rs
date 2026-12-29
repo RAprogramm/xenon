@@ -1236,7 +1236,7 @@ fn the_update_names_the_new_npu_models_under_the_table() {
         text(&output)
     );
     assert!(
-        holds(&output, "1 new NPU models are available: d1-2b "),
+        holds(&output, "1 new NPU model is available: d1-2b "),
         "the names travel as one line under the table: {}",
         text(&output)
     );

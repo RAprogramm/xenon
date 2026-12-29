@@ -152,6 +152,7 @@ pub(super) fn npu_catalog_row(
 
 /// The line under the table that names the new models: how many there are,
 /// the first [`NAMED_NEW`] of them, and the command that fetches one.
+/// The sentence agrees with the count: singular for exactly one model.
 fn new_model_line(names: &[String]) -> String {
     let listed = names
         .iter()
@@ -159,6 +160,11 @@ fn new_model_line(names: &[String]) -> String {
         .map(String::as_str)
         .collect::<Vec<_>>()
         .join(", ");
+    if names.len() == 1 {
+        return format!(
+            "1 new NPU model is available: {listed} The static catalog does not list it. Run `xenon upgrade --npu` to fetch the model `HALOGEN_NPU_MODELS` names."
+        );
+    }
     let more = if names.len() > NAMED_NEW { ", …" } else { "" };
     format!(
         "{} new NPU models are available: {listed}{more} The static catalog does not list them. Run `xenon upgrade --npu` to fetch the models `HALOGEN_NPU_MODELS` names.",
@@ -215,6 +221,15 @@ mod tests {
         );
         assert!(line.contains("model-4, … "), "{line}");
         assert!(!line.contains("model-5"), "{line}");
+    }
+
+    #[test]
+    fn the_line_agrees_in_the_singular() {
+        let line = new_model_line(&[String::from("d1-2b")]);
+        assert_eq!(
+            line,
+            "1 new NPU model is available: d1-2b The static catalog does not list it. Run `xenon upgrade --npu` to fetch the model `HALOGEN_NPU_MODELS` names."
+        );
     }
 
     #[test]
