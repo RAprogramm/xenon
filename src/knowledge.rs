@@ -87,7 +87,12 @@ pub(crate) fn manifest_path() -> std::path::PathBuf {
 /// The manifest on disk, empty when the base was never built.
 #[must_use]
 pub fn manifest() -> Manifest {
-    read_to_string(manifest_path())
+    read_manifest(&manifest_path())
+}
+
+/// The manifest at one path, empty when nothing readable sits there.
+fn read_manifest(path: &Path) -> Manifest {
+    read_to_string(path)
         .ok()
         .and_then(|content| serde_json::from_str(&content).ok())
         .unwrap_or_default()
@@ -134,7 +139,6 @@ pub async fn refresh(now: u64) -> AppResult<Vec<Page>> {
     }
     let dir = knowledge_dir();
     create_dir_all(&dir)?;
-    let previous = manifest();
     let listed = pages
         .iter()
         .map(|page| page.file.clone())
@@ -157,18 +161,35 @@ pub async fn refresh(now: u64) -> AppResult<Vec<Page>> {
             }
         }
     }
-    let manifest = merged(
+    store_manifest(
         refreshed_at(failures, now),
         stored.clone(),
         &listed,
-        previous,
-        &dir
-    );
-    write(
-        manifest_path(),
-        serde_json::to_string_pretty(&manifest)?.as_bytes()
+        &dir,
+        &manifest_path()
     )?;
     Ok(stored)
+}
+
+/// The manifest a refresh stores: the pages it stored and the pages the base
+/// already holds, written to `path`.
+///
+/// The manifest is read from `path` here, at the write, and not from a
+/// snapshot the run took before the downloads: a concurrent `xenon learn` or
+/// `xenon update` commits the research and the community entries while the
+/// pages are downloading, and a merge against the older snapshot would drop
+/// them. Nothing registers them again — the research keeps its own state,
+/// fresh by then — so the entry the write finds is the entry the base keeps.
+fn store_manifest(
+    fetched_at: u64,
+    stored: Vec<Page>,
+    listed: &[String],
+    dir: &Path,
+    path: &Path
+) -> AppResult<Manifest> {
+    let manifest = merged(fetched_at, stored, listed, read_manifest(path), dir);
+    write(path, serde_json::to_string_pretty(&manifest)?.as_bytes())?;
+    Ok(manifest)
 }
 
 /// The stamp the manifest carries after a refresh: the current time when
@@ -454,6 +475,48 @@ mod tests {
         };
         let manifest = merged(2, vec![], &[], previous, &path);
         assert_eq!(files(&manifest), ["upstream.md".to_string()]);
+    }
+
+    /// Store one manifest at a path, the way the writers of the base do.
+    fn store_at(path: &Path, manifest: &Manifest) {
+        write(
+            path,
+            serde_json::to_string(manifest).expect("the manifest json")
+        )
+        .expect("the manifest write");
+    }
+
+    /// The store merges against the manifest as it stands at the write, so
+    /// the entry the research writer committed while the pages were
+    /// downloading is in the manifest the run stores.
+    #[test]
+    fn an_entry_a_concurrent_writer_added_during_the_downloads_survives() {
+        let (_dir, path) = knowledge_dir_with(&["FLAGS.md", "upstream.md", "site.md"]);
+        let manifest_path = path.join("manifest.json");
+        store_at(
+            &manifest_path,
+            &Manifest {
+                fetched_at: 1,
+                pages:      vec![page("FLAGS.md"), page("upstream.md"), page("site.md")]
+            }
+        );
+        let stored = store_manifest(
+            2,
+            vec![page("FLAGS.md")],
+            &[listed("FLAGS.md")],
+            &path,
+            &manifest_path
+        )
+        .expect("the store");
+        assert_eq!(
+            files(&stored),
+            [
+                "FLAGS.md".to_string(),
+                "upstream.md".to_string(),
+                "site.md".to_string()
+            ]
+        );
+        assert_eq!(read_manifest(&manifest_path).pages.len(), 3);
     }
 
     #[test]
