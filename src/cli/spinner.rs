@@ -58,6 +58,15 @@ impl Spinner {
             )
     }
 
+    /// Start a spinner for a call of unknown length: the line keeps the
+    /// label and the time the call has taken, and no bar stretches.
+    #[must_use]
+    pub fn unbounded(label: &str) -> Self {
+        ProgressStyle::default_spinner()
+            .template("{spinner} {msg} {elapsed}")
+            .map_or_else(|_| Self::start(label), |style| Self::build(label, style, 0))
+    }
+
     fn build(label: &str, style: ProgressStyle, steps: u64) -> Self {
         let done = Arc::new(AtomicBool::new(false));
         let bar = ProgressBar::new(steps);
@@ -129,6 +138,16 @@ mod tests {
         let spinner = Spinner::start("Reading the manifest...");
         spinner.stage("Checking the files...");
         drop(spinner);
+    }
+
+    #[test]
+    fn an_unbounded_spinner_clears_on_drop() {
+        let started = Instant::now();
+        {
+            let spinner = Spinner::unbounded("Pulling the image");
+            spinner.stage("Pulling the layers...");
+        }
+        assert!(started.elapsed() < SHOW_AFTER);
     }
 
     #[test]
