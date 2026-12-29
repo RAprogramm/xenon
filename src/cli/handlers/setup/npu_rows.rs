@@ -81,7 +81,8 @@ pub(super) async fn npu_model_rows(
                     current: String::from("—"),
                     latest: String::from("—"),
                     status,
-                    up_to_date
+                    up_to_date,
+                    new_models: Vec::new()
                 },
                 color
             )
@@ -89,46 +90,154 @@ pub(super) async fn npu_model_rows(
         .collect()
 }
 
-/// How many new model names the catalog row lists before it truncates.
+/// How many new model names the line under the table lists before it
+/// truncates.
 const NAMED_NEW: usize = 5;
 
-/// The NPU catalog row: how many models the live read found, how many of
-/// them the static catalog does not know, and the names of those.
+/// The NPU catalog row: what the live read of the catalog found, and the
+/// verdict the table closes with.
 ///
-/// The row carries the count, the number of new models, and their names, so
-/// the table stays one line wide. The research notes stay in the knowledge
-/// base, where `xenon learn` and the `docs` tool read them.
-pub(super) fn npu_catalog_row(entries: &[UpstreamNpu]) -> (String, String, String, Color) {
+/// The verdict cell stays short: the count of the models the static catalog
+/// does not know, `up to date` when it knows them all, and `not read` when
+/// the read answered nothing. The names travel as their own list on the row:
+/// the text report prints them as one line under the table, and the JSON
+/// document carries every one of them as `new_models`. The research notes
+/// stay in the knowledge base, where `xenon learn` and the `docs` tool read
+/// them.
+///
+/// # Arguments
+///
+/// * `entries` — the NPU catalog the upstream read answered.
+/// * `action_hints` — collects the line that names the new models.
+pub(super) fn npu_catalog_row(
+    entries: &[UpstreamNpu],
+    action_hints: &mut Vec<String>
+) -> (UpdateRow, Color) {
     if entries.is_empty() {
         return (
-            "—".to_string(),
-            "—".to_string(),
-            "the catalog was not read — the static list answers".to_string(),
+            UpdateRow {
+                component:  String::from("NPU catalog"),
+                current:    String::from("—"),
+                latest:     String::from("—"),
+                status:     String::from("not read"),
+                up_to_date: true,
+                new_models: Vec::new()
+            },
             Color::DarkGrey
         );
     }
-    let total = format!("{} models", entries.len());
-    let unknown: Vec<&UpstreamNpu> = entries.iter().filter(|entry| !entry.known).collect();
-    if unknown.is_empty() {
-        return (
-            total,
-            "all known".to_string(),
-            "up to date".to_string(),
-            Color::Green
-        );
-    }
-    let mut named: Vec<String> = unknown
+    let names: Vec<String> = entries
         .iter()
-        .take(NAMED_NEW)
+        .filter(|entry| !entry.known)
         .map(|entry| entry.name.clone())
         .collect();
-    if unknown.len() > NAMED_NEW {
-        named.push("…".to_string());
-    }
+    let (status, color, up_to_date) = if names.is_empty() {
+        (String::from("up to date"), Color::Green, true)
+    } else {
+        action_hints.push(new_model_line(&names));
+        (format!("{} new", names.len()), Color::Yellow, false)
+    };
     (
-        total,
-        format!("{} new", unknown.len()),
-        named.join(", "),
-        Color::Yellow
+        UpdateRow {
+            component: String::from("NPU catalog"),
+            current: format!("{} models", entries.len()),
+            latest: String::from("—"),
+            status,
+            up_to_date,
+            new_models: names
+        },
+        color
     )
+}
+
+/// The line under the table that names the new models: how many there are,
+/// the first [`NAMED_NEW`] of them, and the command that fetches one.
+fn new_model_line(names: &[String]) -> String {
+    let listed = names
+        .iter()
+        .take(NAMED_NEW)
+        .map(String::as_str)
+        .collect::<Vec<_>>()
+        .join(", ");
+    let more = if names.len() > NAMED_NEW { ", …" } else { "" };
+    format!(
+        "{} new NPU models: {listed}{more} The static catalog does not know them; `xenon upgrade --npu` fetches the ones `HALOGEN_NPU_MODELS` names.",
+        names.len()
+    )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn entry(name: &str, known: bool) -> UpstreamNpu {
+        UpstreamNpu {
+            name: name.to_string(),
+            repository: String::from("peonist-ai/halogen-npu-klein"),
+            gib: 1.0,
+            known
+        }
+    }
+
+    #[test]
+    fn the_verdict_stays_short_and_the_names_travel_on_the_row() {
+        let mut hints = Vec::new();
+        let entries = vec![
+            entry("klein", true),
+            entry("d1-2b", false),
+            entry("lfm3-1.7b", false),
+        ];
+        let (row, color) = npu_catalog_row(&entries, &mut hints);
+        assert_eq!(row.component, "NPU catalog");
+        assert_eq!(row.current, "3 models");
+        assert_eq!(row.status, "2 new");
+        assert!(!row.up_to_date);
+        assert_eq!(color, Color::Yellow);
+        assert_eq!(
+            row.new_models,
+            vec![String::from("d1-2b"), String::from("lfm3-1.7b")]
+        );
+        assert_eq!(hints.len(), 1);
+        assert!(
+            hints[0].contains("2 new NPU models: d1-2b, lfm3-1.7b "),
+            "{}",
+            hints[0]
+        );
+    }
+
+    #[test]
+    fn the_line_names_five_models_and_closes_the_rest_with_an_ellipsis() {
+        let names: Vec<String> = (0..7).map(|index| format!("model-{index}")).collect();
+        let line = new_model_line(&names);
+        assert!(line.starts_with("7 new NPU models: "), "{line}");
+        assert!(line.contains("model-4, … "), "{line}");
+        assert!(!line.contains("model-5"), "{line}");
+    }
+
+    #[test]
+    fn a_catalog_the_static_knows_is_up_to_date() {
+        let mut hints = Vec::new();
+        let (row, color) = npu_catalog_row(&[entry("klein", true)], &mut hints);
+        assert_eq!(row.status, "up to date");
+        assert!(row.up_to_date);
+        assert_eq!(
+            row.new_models,
+            Vec::<String>::new(),
+            "no name travels: {:?}",
+            row.new_models
+        );
+        assert_eq!(color, Color::Green);
+        assert_eq!(hints, Vec::<String>::new(), "no line travels: {hints:?}");
+    }
+
+    #[test]
+    fn a_catalog_that_answered_nothing_reads_as_not_read() {
+        let mut hints = Vec::new();
+        let (row, color) = npu_catalog_row(&[], &mut hints);
+        assert_eq!(row.status, "not read");
+        assert_eq!(row.current, "—");
+        assert!(row.up_to_date);
+        assert_eq!(color, Color::DarkGrey);
+        assert_eq!(hints, Vec::<String>::new(), "no line travels: {hints:?}");
+    }
 }

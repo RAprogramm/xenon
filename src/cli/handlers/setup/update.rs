@@ -113,13 +113,13 @@ pub async fn update(config: &Config, json: bool) -> AppResult<()> {
     let engine = engine_row(config);
     let models = model_rows(config, installed, &spin, &mut action_hints).await?;
     let npu = npu_model_rows(config, &spin, &npu_ids, &mut action_hints).await;
-    let catalog = catalog_row(&registry);
+    let (catalog, catalog_color) = npu_catalog_row(&registry.npu, &mut action_hints);
     drop(spin);
     if json {
         let mut documents: Vec<UpdateRow> = vec![cli.0, engine.0];
         documents.extend(models.into_iter().map(|(row, _)| row));
         documents.extend(npu.into_iter().map(|(row, _)| row));
-        documents.push(catalog.0);
+        documents.push(catalog);
         print_json_result(Ok(update_document(&documents)))?;
         hint_stderr(NEXT_STEP);
         return Ok(());
@@ -140,7 +140,7 @@ pub async fn update(config: &Config, json: bool) -> AppResult<()> {
         let mut rows: Vec<(UpdateRow, Color)> = vec![cli, engine];
         rows.extend(fold_up_to_date(models, "Models"));
         rows.extend(fold_up_to_date(npu, "NPU models"));
-        rows.push(catalog);
+        rows.push((catalog, catalog_color));
         for (row, color) in &rows {
             table.add_row(vec![
                 Cell::new(&row.component).fg(Color::White),
@@ -201,7 +201,8 @@ fn cli_row(action_hints: &mut Vec<String>) -> (UpdateRow, Color) {
             current: env!("CARGO_PKG_VERSION").to_string(),
             latest: UNKNOWN.to_string(),
             status,
-            up_to_date
+            up_to_date,
+            new_models: Vec::new()
         },
         color
     )
@@ -223,24 +224,8 @@ fn engine_row(config: &Config) -> (UpdateRow, Color) {
             current: versions.current.unwrap_or_else(|| UNKNOWN.to_string()),
             latest: versions.latest.unwrap_or_else(|| UNKNOWN.to_string()),
             status,
-            up_to_date
-        },
-        color
-    )
-}
-
-/// The NPU catalog row: how many models the live read found, how many of
-/// them the static catalog does not know, and the names of those.
-fn catalog_row(registry: &UpstreamRegistry) -> (UpdateRow, Color) {
-    let (current, latest, status, color) = npu_catalog_row(&registry.npu);
-    let up_to_date = !registry.npu.iter().any(|entry| !entry.known);
-    (
-        UpdateRow {
-            component: String::from("NPU catalog"),
-            current,
-            latest,
-            status,
-            up_to_date
+            up_to_date,
+            new_models: Vec::new()
         },
         color
     )
@@ -272,7 +257,8 @@ fn fold_up_to_date(rows: Vec<(UpdateRow, Color)>, group: &str) -> Vec<(UpdateRow
             current:    UNKNOWN.to_string(),
             latest:     UNKNOWN.to_string(),
             status:     format!("{} up to date", folded.len()),
-            up_to_date: true
+            up_to_date: true,
+            new_models: Vec::new()
         },
         Color::Green
     ));
@@ -332,7 +318,8 @@ async fn model_rows(
                     current:    UNKNOWN.to_string(),
                     latest:     UNKNOWN.to_string(),
                     status:     String::from("partial"),
-                    up_to_date: false
+                    up_to_date: false,
+                    new_models: Vec::new()
                 },
                 Color::Yellow
             ));
@@ -363,7 +350,8 @@ async fn model_rows(
                 current: UNKNOWN.to_string(),
                 latest: UNKNOWN.to_string(),
                 status,
-                up_to_date
+                up_to_date,
+                new_models: Vec::new()
             },
             color
         ));
@@ -405,7 +393,8 @@ mod tests {
                 current: UNKNOWN.to_string(),
                 latest: UNKNOWN.to_string(),
                 status: status.to_string(),
-                up_to_date
+                up_to_date,
+                new_models: Vec::new()
             },
             Color::Green
         )
