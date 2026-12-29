@@ -56,11 +56,11 @@ fn fetch_outcome(report: &FetchReport) -> Option<String> {
         .filter(|result| result.missing > 0 || result.wrong > 0)
         .map(|result| {
             format!(
-                "{} — {} of {} files missing or wrong ({:.1} GiB)",
-                result.id,
-                result.missing + result.wrong,
-                result.total,
-                result.size_gib
+                "{id} — {wrong} of {total} files missing or wrong ({gib:.1} GiB)",
+                id = result.id,
+                wrong = result.missing + result.wrong,
+                total = result.total,
+                gib = result.size_gib
             )
         })
         .collect();

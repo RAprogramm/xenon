@@ -356,7 +356,7 @@ mod tests {
     fn the_fallback_prefers_the_stored_cache() {
         let cached = UpstreamRegistry {
             fetched_at: 7,
-            ..crate::registry::upstream::embedded().expect("the snapshot parses")
+            ..embedded().expect("the snapshot parses")
         };
         let snapshot = embedded().expect("the snapshot parses");
         assert_eq!(
