@@ -215,8 +215,9 @@ fn fallback_registry(
 /// `staleness()` measures the installed binary against the local repository
 /// and the last release build, never against a published version, so the
 /// latest column stays a dash and the verdict answers the local check. A
-/// staleness reason names the command that resolves it; that command travels
-/// as a warning line under the table, not inside the verdict cell.
+/// staleness reason names the command that resolves it; the report pushes it
+/// under the subject `The CLI is`, so the warning line under the table reads
+/// on its own rather than as a bare fragment.
 ///
 /// # Arguments
 ///
@@ -225,7 +226,7 @@ fn cli_row(action_hints: &mut Vec<String>) -> (UpdateRow, Color) {
     let (status, color, up_to_date) = staleness().map_or_else(
         || (String::from("up to date"), Color::Green, true),
         |reason| {
-            action_hints.push(reason);
+            action_hints.push(format!("The CLI is {reason}"));
             (String::from("update available"), Color::Yellow, false)
         }
     );
