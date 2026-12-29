@@ -2,9 +2,12 @@
 
 All notable changes are generated from the commit history with git-cliff.
 
-## 0.10.0 - 2026-12-29
+## 0.10.1 - 2026-12-29
 
 ### Added
+- keep the replaced binary as a recovery anchor beside the installed one
+- name the applied scopes and the continuing command when an upgrade stops mid-run
+- let the update command survive an unreachable upstream and report as JSON with an updates signal
 - status compares engine parameters running against the next start
 - config context validates and reports the context and pool pair
 - config set validates engine parameters
@@ -44,6 +47,8 @@ All notable changes are generated from the commit history with git-cliff.
 
 
 ### Documentation
+- show the Mandara bar item and the panel in the README
+- add a CONTRIBUTING guide
 - the readme stops pointing at the deleted 96 GB guide
 - the architecture lists the dependencies and the commands that remain
 - the readme names the typo lint and the hook truth
@@ -57,6 +62,12 @@ All notable changes are generated from the commit history with git-cliff.
 
 
 ### Fixed
+- satisfy the quality gate in the fetch warning and the snapshot test
+- bring the update and upgrade messages in line with the message style guide
+- let the fetch report and the refresh outcome decide the closing lines instead of claiming success
+- name the real config key in the dry-run plan and make the prune advice true
+- make a full upgrade warn over a failing CLI build instead of aborting the run
+- refresh the upstream registry at the start of the upgrade and stop treating a stale cache as fresh
 - the machine check yields to the preflight skip flag
 - the changelog date follows the newest commit, not the clock
 - the release version never steps back below the manifests
@@ -104,6 +115,8 @@ All notable changes are generated from the commit history with git-cliff.
 
 
 ### Maintenance
+- sync the lockfile with the plugin version [skip ci]
+- bump the xenon plugin to 0.10.1 [skip ci]
 - CodSpeed measures the voice pipeline and the download check on every pull request
 - the dependency policy records every duplicate with its reason
 - the workflow lints pass and the actions run on the current node runtime
