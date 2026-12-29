@@ -9,10 +9,10 @@
 
 use std::{
     env::var,
-    fs::{create_dir_all, read_to_string, remove_dir_all, write},
+    fs::{Permissions, create_dir_all, read_to_string, remove_dir_all, set_permissions, write},
     io::Write,
     net::TcpListener,
-    os::unix::fs::symlink,
+    os::unix::fs::{PermissionsExt, symlink},
     path::PathBuf,
     process::{Command, Output}
 };
@@ -920,6 +920,86 @@ fn an_upgrade_with_a_stale_cache_never_claims_up_to_date() {
     assert!(
         !calls.iter().any(|call| call.contains(" pull ")),
         "the failed refresh pulled nothing: {calls:?}"
+    );
+}
+
+/// A sandbox whose models scope rechecks nothing and whose CLI build fails:
+/// the Loom package makes the recheck a no-op, and the failing `cargo` makes
+/// the CLI build fail without a real build.
+fn sandbox_with_failing_cli_build() -> Sandbox {
+    let sandbox = Sandbox::new("upgrade-cli-fail");
+    let package = sandbox.root.join("models/package");
+    create_dir_all(&package).expect("the package folder");
+    write(package.join("model.json"), "{}").expect("the package manifest");
+    let path = config_file(&sandbox);
+    let content = read_to_string(&path).expect("read back");
+    write(
+        &path,
+        format!("{content}\nHALOGEN_CHECKPOINT={}", package.display())
+    )
+    .expect("the config with the package");
+    let cargo = sandbox.root.join("bin/cargo");
+    write(&cargo, "#!/bin/sh\nexit 1\n").expect("the failing cargo");
+    set_permissions(&cargo, Permissions::from_mode(0o755)).expect("the cargo mode");
+    sandbox
+}
+
+/// A plain upgrade finishes when the CLI build fails: the failing rebuild
+/// warns, and the sweep, the stamp, and the budget check still run.
+#[test]
+fn a_plain_upgrade_finishes_when_the_cli_build_fails() {
+    let sandbox = sandbox_with_failing_cli_build();
+    let proxy = closed_proxy();
+    let output = sandbox.run_with_env(
+        &["upgrade", "--yes"],
+        &[("HTTPS_PROXY", &proxy), ("NO_PROXY", "")]
+    );
+    assert!(
+        output.status.success(),
+        "the plain upgrade exits 0 over a failing CLI build: {}",
+        text(&output)
+    );
+    assert!(
+        holds(&output, "The CLI binary did not install"),
+        "the failing build warns: {}",
+        text(&output)
+    );
+    assert!(
+        holds(&output, "The upgrade is done."),
+        "the run finishes: {}",
+        text(&output)
+    );
+    let state = read_to_string(sandbox.root.join("config/xenon/state.env")).unwrap_or_default();
+    assert!(
+        state.contains("engine.models.npu.cli"),
+        "the stamp names every scope: {state}"
+    );
+}
+
+/// The CLI scope named alone fails the run when the build fails: the user
+/// asked for the CLI, and the failure is the answer.
+#[test]
+fn a_cli_upgrade_alone_fails_when_the_cli_build_fails() {
+    let sandbox = sandbox_with_failing_cli_build();
+    let proxy = closed_proxy();
+    let output = sandbox.run_with_env(
+        &["upgrade", "--cli", "--yes"],
+        &[("HTTPS_PROXY", &proxy), ("NO_PROXY", "")]
+    );
+    assert!(
+        !output.status.success(),
+        "the named CLI scope fails the run: {}",
+        text(&output)
+    );
+    assert!(
+        holds(&output, "the release build failed"),
+        "the failure names the build: {}",
+        text(&output)
+    );
+    let state = read_to_string(sandbox.root.join("config/xenon/state.env")).unwrap_or_default();
+    assert!(
+        !state.contains("LAST_UPGRADE"),
+        "the failed run stamps nothing: {state}"
     );
 }
 

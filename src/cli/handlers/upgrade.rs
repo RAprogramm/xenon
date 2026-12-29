@@ -26,13 +26,16 @@ mod plan;
 /// command runs, so every scope reads the upstream the update saw and never
 /// a cache the upstream did not answer for. The engine pull, the model
 /// quants, the NPU sidecars, and the CLI rebuild run as the scopes the
-/// command names. Under `--dry-run` the description prints before any of
-/// them touches the machine and nothing runs.
+/// command names. A full upgrade — the command named no scope flags — warns
+/// when the CLI rebuild fails and finishes; a run that names the CLI scope
+/// alone fails with it. Under `--dry-run` the description prints before any
+/// of them touches the machine and nothing runs.
 ///
 /// # Errors
 ///
 /// Returns an error when the upstream cannot be reached, when a scope of
-/// the refresh fails, or when the upgrade cannot write its state file.
+/// the refresh fails and the run does not treat it as a warning, or when
+/// the upgrade cannot write its state file.
 pub async fn run_up(
     config: &mut Config,
     options: crate::refresh::UpgradeOptions
@@ -42,17 +45,8 @@ pub async fn run_up(
         refresh::UpgradeScope
     };
     refresh().await?;
-    let everything = options.scopes.is_empty();
-    let scopes = if everything {
-        vec![
-            UpgradeScope::Engine,
-            UpgradeScope::Models,
-            UpgradeScope::Npu,
-            UpgradeScope::Cli,
-        ]
-    } else {
-        options.scopes.clone()
-    };
+    let everything = options.all_scopes;
+    let scopes = options.scopes.clone();
     if options.dry_run {
         plan::print(&scopes, config, &options);
         return Ok(());

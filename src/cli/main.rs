@@ -60,10 +60,12 @@ pub async fn run(cli: Cli) -> AppResult<()> {
             dry_run,
             ..
         } => {
+            let (scopes, all_scopes) = upgrade_scopes(&[engine, models, npu, cli]);
             handlers::upgrade::run_up(
                 &mut config,
                 crate::refresh::UpgradeOptions {
-                    scopes: upgrade_scopes(&[engine, models, npu, cli]),
+                    scopes,
+                    all_scopes,
                     image_override: image,
                     yes,
                     dry_run: dry_run.dry_run
@@ -150,8 +152,9 @@ async fn run_config(config: &mut Config, config_cmd: ConfigCmd) -> AppResult<()>
     }
 }
 
-/// The upgrade scopes the flags select; no flags means every scope.
-fn upgrade_scopes(flags: &[bool]) -> Vec<crate::refresh::UpgradeScope> {
+/// The upgrade scopes the flags select, and whether no flag was given; no
+/// flags means every scope.
+fn upgrade_scopes(flags: &[bool]) -> (Vec<crate::refresh::UpgradeScope>, bool) {
     use crate::refresh::UpgradeScope;
     let all = [
         UpgradeScope::Engine,
@@ -165,9 +168,9 @@ fn upgrade_scopes(flags: &[bool]) -> Vec<crate::refresh::UpgradeScope> {
         .filter_map(|(scope, wanted)| wanted.then_some(scope))
         .collect();
     if wanted.is_empty() {
-        return all.to_vec();
+        return (all.to_vec(), true);
     }
-    wanted.into_iter().copied().collect()
+    (wanted.into_iter().copied().collect(), false)
 }
 
 /// Whether the command refreshes the upstream registry itself.

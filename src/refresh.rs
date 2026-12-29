@@ -35,8 +35,11 @@ pub enum UpgradeScope {
 /// What an upgrade covers.
 #[derive(Debug, Clone, Default)]
 pub struct UpgradeOptions {
-    /// The parts the upgrade touches. An empty list covers everything.
+    /// The parts the upgrade touches. A full upgrade names every part.
     pub scopes:         Vec<UpgradeScope>,
+    /// Whether the command named no scope flags. A full upgrade runs every
+    /// scope, and a failing CLI build warns instead of failing the run.
+    pub all_scopes:     bool,
     /// A specific image tag to pull.
     pub image_override: Option<String>,
     /// Apply without the questions.
