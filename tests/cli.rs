@@ -19,6 +19,8 @@ use std::{
     process::{Command, Output}
 };
 
+use xenon::weights::{CHECKPOINT_FILE_V2, NGRAM_FILE, TOKENIZER_REQUIRED};
+
 /// The binary under test.
 const XENON: &str = env!("CARGO_BIN_EXE_xenon");
 
@@ -1050,6 +1052,128 @@ fn the_update_json_signals_an_available_update() {
             );
         }
     }
+}
+
+/// A sandbox whose models folder holds one complete main model and one
+/// interrupted one: the update report lists both, the interrupted one with
+/// its finish hint. The main model carries the exact sizes the seeded
+/// cache gives its files, so the folder reads complete without the network.
+fn sandbox_with_model_rows() -> Sandbox {
+    let sandbox = Sandbox::new("update-model-rows");
+    let cache: serde_json::Value = serde_json::from_str(
+        &read_to_string(sandbox.root.join("cache/xenon/upstream-registry.json"))
+            .expect("the seeded cache")
+    )
+    .expect("the seeded cache parses");
+    let main = sandbox.root.join("models");
+    create_dir_all(&main).expect("the main model folder");
+    for name in [CHECKPOINT_FILE_V2, NGRAM_FILE] {
+        let size = cache["models"]["qwen"]["files"]
+            .as_array()
+            .expect("the qwen files")
+            .iter()
+            .find(|file| file["path"] == serde_json::json!(name))
+            .and_then(|file| file["size"].as_u64())
+            .expect("the qwen file size");
+        let path = main.join(name);
+        std::fs::File::create(&path)
+            .expect("the weights file")
+            .set_len(size)
+            .expect("the weights size");
+    }
+    for name in TOKENIZER_REQUIRED {
+        let path = main.join(name);
+        create_dir_all(path.parent().expect("the tokenizer parent"))
+            .expect("the tokenizer folder");
+        write(&path, b"{}").expect("the tokenizer file");
+    }
+    let partial = sandbox.root.join("qwen27b");
+    create_dir_all(&partial).expect("the qwen27b folder");
+    write(partial.join("stray"), b"x").expect("the stray file");
+    sandbox
+}
+
+/// The update report lists the models that sit on disk: the interrupted one
+/// with its `partial` verdict and the finish hint, the checked one with its
+/// verdict. With no model current, no summary row folds in.
+#[test]
+fn the_update_report_lists_the_models_on_disk() {
+    let sandbox = sandbox_with_model_rows();
+    let proxy = closed_proxy();
+    let output = sandbox.run_with_env(&["update"], &[("HTTPS_PROXY", &proxy), ("NO_PROXY", "")]);
+    assert!(
+        output.status.success(),
+        "the update reports over the models on disk: {}",
+        text(&output)
+    );
+    assert!(
+        holds(&output, "qwen3.8"),
+        "the main model prints: {}",
+        text(&output)
+    );
+    assert!(
+        holds(&output, "qwen27b"),
+        "the interrupted model prints: {}",
+        text(&output)
+    );
+    assert!(
+        holds(&output, "partial"),
+        "the interrupted model carries its verdict: {}",
+        text(&output)
+    );
+    assert!(
+        holds(&output, "`qwen27b` is partial"),
+        "the finish hint travels under the table: {}",
+        text(&output)
+    );
+    assert!(
+        holds(&output, "not checked"),
+        "the checked model carries its verdict: {}",
+        text(&output)
+    );
+    assert!(
+        lacks(&output, "Models"),
+        "no model is current, so no summary row folds in: {}",
+        text(&output)
+    );
+}
+
+/// The update document keeps every model row: the text table's folding never
+/// reaches the JSON.
+#[test]
+fn the_update_json_keeps_every_model_row() {
+    let sandbox = sandbox_with_model_rows();
+    let proxy = closed_proxy();
+    let output = sandbox.run_with_env(
+        &["update", "--json"],
+        &[("HTTPS_PROXY", &proxy), ("NO_PROXY", "")]
+    );
+    assert!(
+        output.status.success(),
+        "the update document prints over the models on disk: {}",
+        text(&output)
+    );
+    let document = json_doc(&output);
+    let components = document["components"]
+        .as_array()
+        .expect("the components are an array");
+    let names: Vec<&str> = components
+        .iter()
+        .filter_map(|component| component["component"].as_str())
+        .collect();
+    assert!(
+        names.contains(&"qwen3.8"),
+        "the main model row prints: {names:?}"
+    );
+    assert!(
+        names.contains(&"qwen27b"),
+        "the interrupted model row prints: {names:?}"
+    );
+    let interrupted = components
+        .iter()
+        .find(|component| component["component"] == "qwen27b")
+        .expect("the interrupted model row");
+    assert_eq!(interrupted["status"], serde_json::json!("partial"));
 }
 
 /// A sandbox whose models scope rechecks nothing and whose CLI build fails:

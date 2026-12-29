@@ -59,10 +59,13 @@ fn header() -> Vec<Cell> {
 /// The upstream registry cache is refreshed; the report reads it and states
 /// what is new. Every model that sits on disk is listed with its verdict —
 /// current, or changed upstream — and the NPU models the configuration
-/// names are listed with their disk state. Models that are not installed
-/// are not listed: the command reports the machine, not the catalog.
-/// Nothing is downloaded or replaced. The local upstream research refreshes
-/// here when its facts grew stale, so the notes the table shows are current.
+/// names are listed with their disk state. In the text table the models
+/// that carry `up to date` fold into one summary row per group, after the
+/// rows that need attention; the `json` document keeps every row. Models
+/// that are not installed are not listed: the command reports the machine,
+/// not the catalog. Nothing is downloaded or replaced. The local upstream
+/// research refreshes here when its facts grew stale, so the notes the
+/// table shows are current.
 ///
 /// When the upstream cannot be reached, the failure warns and the report
 /// answers from the stored cache or the snapshot built into the binary; the
@@ -105,16 +108,18 @@ pub async fn update(config: &Config, json: bool) -> AppResult<()> {
     let step = |message: &str| spin.stage(message);
     refresh_upstream_research(config, Some(&step)).await;
     spin.advance();
-    let mut rows: Vec<(UpdateRow, Color)> = Vec::new();
     let mut action_hints: Vec<String> = Vec::new();
-    rows.push(cli_row(&mut action_hints));
-    rows.push(engine_row(config));
-    rows.extend(model_rows(config, installed, &spin, &mut action_hints).await?);
-    rows.extend(npu_model_rows(config, &spin, &npu_ids, &mut action_hints).await);
-    rows.push(catalog_row(&registry));
+    let cli = cli_row(&mut action_hints);
+    let engine = engine_row(config);
+    let models = model_rows(config, installed, &spin, &mut action_hints).await?;
+    let npu = npu_model_rows(config, &spin, &npu_ids, &mut action_hints).await;
+    let catalog = catalog_row(&registry);
     drop(spin);
     if json {
-        let documents: Vec<UpdateRow> = rows.into_iter().map(|(row, _)| row).collect();
+        let mut documents: Vec<UpdateRow> = vec![cli.0, engine.0];
+        documents.extend(models.into_iter().map(|(row, _)| row));
+        documents.extend(npu.into_iter().map(|(row, _)| row));
+        documents.push(catalog.0);
         print_json_result(Ok(update_document(&documents)))?;
         hint_stderr(NEXT_STEP);
         return Ok(());
@@ -132,6 +137,10 @@ pub async fn update(config: &Config, json: bool) -> AppResult<()> {
             .load_style(presets::UTF8_FULL_CONDENSED)
             .set_content_arrangement(ContentArrangement::Dynamic)
             .set_header(header());
+        let mut rows: Vec<(UpdateRow, Color)> = vec![cli, engine];
+        rows.extend(fold_up_to_date(models, "Models"));
+        rows.extend(fold_up_to_date(npu, "NPU models"));
+        rows.push(catalog);
         for (row, color) in &rows {
             table.add_row(vec![
                 Cell::new(&row.component).fg(Color::White),
@@ -235,6 +244,39 @@ fn catalog_row(registry: &UpstreamRegistry) -> (UpdateRow, Color) {
         },
         color
     )
+}
+
+/// Fold the rows that carry the `up to date` verdict into one summary row.
+///
+/// The text table lists the rows that need attention as they stand, and one
+/// summary row for the models that are current: the group name, the dash
+/// version columns, and the count of the folded rows. The summary closes
+/// the group, after every row that needs attention. The JSON document never
+/// runs through this — it keeps every row as it was collected.
+///
+/// # Arguments
+///
+/// * `rows` — the model rows of one group, in table order.
+/// * `group` — the name the summary row carries.
+fn fold_up_to_date(rows: Vec<(UpdateRow, Color)>, group: &str) -> Vec<(UpdateRow, Color)> {
+    let (attention, folded): (Vec<_>, Vec<_>) = rows
+        .into_iter()
+        .partition(|(row, _)| row.status != "up to date");
+    if folded.is_empty() {
+        return attention;
+    }
+    let mut rows = attention;
+    rows.push((
+        UpdateRow {
+            component:  group.to_string(),
+            current:    UNKNOWN.to_string(),
+            latest:     UNKNOWN.to_string(),
+            status:     format!("{} up to date", folded.len()),
+            up_to_date: true
+        },
+        Color::Green
+    ));
+    rows
 }
 
 /// The warning the report ends on when the refresh stored no fresh answer:
@@ -355,6 +397,71 @@ async fn refresh_upstream_research(config: &Config, step: Option<Step<'_>>) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn model_row(component: &str, status: &str, up_to_date: bool) -> (UpdateRow, Color) {
+        (
+            UpdateRow {
+                component: component.to_string(),
+                current: UNKNOWN.to_string(),
+                latest: UNKNOWN.to_string(),
+                status: status.to_string(),
+                up_to_date
+            },
+            Color::Green
+        )
+    }
+
+    #[test]
+    fn the_fold_counts_the_rows_it_takes_in() {
+        let folded = fold_up_to_date(
+            vec![
+                model_row("qwen27b", "partial", false),
+                model_row("qwen", "up to date", true),
+                model_row("inkling", "up to date", true),
+                model_row("flint", "not checked", true),
+            ],
+            "Models"
+        );
+        assert_eq!(folded.len(), 3);
+        assert_eq!(folded[0].0.component, "qwen27b");
+        assert_eq!(folded[1].0.component, "flint");
+        assert_eq!(folded[2].0.component, "Models");
+        assert_eq!(folded[2].0.status, "2 up to date");
+        assert_eq!(folded[2].0.current, UNKNOWN);
+        assert!(folded[2].0.up_to_date);
+        assert_eq!(folded[2].1, Color::Green);
+    }
+
+    #[test]
+    fn the_fold_leaves_a_group_without_current_rows_alone() {
+        let folded = fold_up_to_date(
+            vec![
+                model_row("qwen27b", "partial", false),
+                model_row("inkling", "changed upstream", false),
+            ],
+            "Models"
+        );
+        assert_eq!(
+            folded
+                .iter()
+                .map(|(row, _)| row.component.as_str())
+                .collect::<Vec<_>>(),
+            ["qwen27b", "inkling"]
+        );
+    }
+
+    #[test]
+    fn the_fold_takes_in_a_single_current_row() {
+        let folded = fold_up_to_date(vec![model_row("qwen", "up to date", true)], "NPU models");
+        assert_eq!(folded.len(), 1);
+        assert_eq!(folded[0].0.component, "NPU models");
+        assert_eq!(folded[0].0.status, "1 up to date");
+    }
+
+    #[test]
+    fn the_fold_of_no_rows_is_no_rows() {
+        assert!(fold_up_to_date(Vec::new(), "Models").is_empty());
+    }
 
     #[test]
     fn the_stored_answer_warning_never_claims_fresh() {
