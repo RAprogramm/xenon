@@ -262,9 +262,11 @@ fn engine_row(config: &Config) -> (UpdateRow, Color) {
 ///
 /// The text table lists the rows that need attention as they stand, and one
 /// summary row for the models that are current: the group name, the dash
-/// version columns, and the count of the folded rows. The summary closes
-/// the group, after every row that needs attention. The JSON document never
-/// runs through this — it keeps every row as it was collected.
+/// current column, the newest upstream date among the folded rows — the dash
+/// when none of them carries one, as every NPU row does — and the count of
+/// the folded rows. The summary closes the group, after every row that
+/// needs attention. The JSON document never runs through this — it keeps
+/// every row as it was collected.
 ///
 /// # Arguments
 ///
@@ -277,12 +279,18 @@ fn fold_up_to_date(rows: Vec<(UpdateRow, Color)>, group: &str) -> Vec<(UpdateRow
     if folded.is_empty() {
         return attention;
     }
+    let newest = folded
+        .iter()
+        .map(|(row, _)| row.latest.as_str())
+        .filter(|cell| *cell != UNKNOWN)
+        .max()
+        .unwrap_or(UNKNOWN);
     let mut rows = attention;
     rows.push((
         UpdateRow {
             component:  group.to_string(),
             current:    UNKNOWN.to_string(),
-            latest:     UNKNOWN.to_string(),
+            latest:     newest.to_string(),
             status:     format!("{} up to date", folded.len()),
             up_to_date: true,
             new_models: Vec::new()
@@ -422,6 +430,17 @@ mod tests {
         )
     }
 
+    fn dated_model_row(component: &str, latest: &str) -> (UpdateRow, Color) {
+        let (row, color) = model_row(component, "up to date", true);
+        (
+            UpdateRow {
+                latest: latest.to_string(),
+                ..row
+            },
+            color
+        )
+    }
+
     #[test]
     fn the_fold_counts_the_rows_it_takes_in() {
         let folded = fold_up_to_date(
@@ -441,6 +460,43 @@ mod tests {
         assert_eq!(folded[2].0.current, UNKNOWN);
         assert!(folded[2].0.up_to_date);
         assert_eq!(folded[2].1, Color::Green);
+    }
+
+    #[test]
+    fn the_fold_carries_the_newest_date_of_the_rows_it_takes_in() {
+        let folded = fold_up_to_date(
+            vec![
+                dated_model_row("qwen", "2026-11-26"),
+                dated_model_row("inkling", "2026-12-29"),
+                dated_model_row("flint", "2026-03-01"),
+            ],
+            "Models"
+        );
+        assert_eq!(folded[0].0.latest, "2026-12-29");
+    }
+
+    #[test]
+    fn the_fold_ignores_the_dashes_when_it_picks_the_newest_date() {
+        let folded = fold_up_to_date(
+            vec![
+                model_row("qwen", "up to date", true),
+                dated_model_row("inkling", "2026-12-29"),
+            ],
+            "Models"
+        );
+        assert_eq!(folded[0].0.latest, "2026-12-29");
+    }
+
+    #[test]
+    fn the_fold_keeps_the_dash_when_no_member_carries_a_date() {
+        let folded = fold_up_to_date(
+            vec![
+                model_row("qwen", "up to date", true),
+                model_row("flint", "up to date", true),
+            ],
+            "NPU models"
+        );
+        assert_eq!(folded[0].0.latest, UNKNOWN);
     }
 
     #[test]
