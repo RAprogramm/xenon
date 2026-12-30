@@ -51,6 +51,15 @@ use crate::{
 /// The next-step hint the report closes with.
 const NEXT_STEP: &str = "Next: apply what is new. Run `xenon upgrade`, or name one scope: `xenon upgrade --engine --yes`";
 
+/// The line under the table the two date columns of a model row need.
+///
+/// A model row reads CURRENT as the day its own files landed on this machine
+/// and LATEST as the day the upstream last published them, so a CURRENT after
+/// LATEST is normal: the files are newer than the last publish. The line names
+/// both readings and states that outcome, so the table does not read as a
+/// contradiction. It prints only when the table holds a model row.
+const DATE_LEGEND: &str = "Model rows: CURRENT is the day the model's files landed on this machine, LATEST the day the upstream last published them. A CURRENT after LATEST is still up to date.";
+
 /// The answer of a component that carries an update to apply.
 const OUTDATED: &str = "update available";
 /// The answer of a component that carries nothing newer than its latest.
@@ -102,7 +111,10 @@ fn display_component(component: &str) -> String {
 /// cell carries a placeholder. Every installed component carries its own row:
 /// the text table and the `json` document both list them all. Models that are
 /// not installed are not listed: the command reports the machine, not the
-/// catalog. Nothing on the machine is replaced. The knowledge base keeps
+/// catalog. Nothing on the machine is replaced. When the table holds a model
+/// row, one dim line under it names what CURRENT and LATEST read for that row
+/// and states that a CURRENT after LATEST is still up to date, so the two
+/// dates do not read as a contradiction. The knowledge base keeps
 /// itself current here: the local upstream research and the official
 /// documentation pages refresh when they grew stale, and the cards of the
 /// added models are digested again, so the notes the table shows are
@@ -194,6 +206,7 @@ pub async fn update(config: &Config, json: bool) -> AppResult<()> {
             .load_style(presets::UTF8_FULL_CONDENSED)
             .set_content_arrangement(ContentArrangement::Dynamic)
             .set_header(header());
+        let dated = !models.is_empty() || !npu.is_empty();
         let mut rows: Vec<(UpdateRow, Color)> = vec![cli, engine];
         rows.extend(models);
         rows.extend(npu);
@@ -206,6 +219,9 @@ pub async fn update(config: &Config, json: bool) -> AppResult<()> {
             ]);
         }
         let _ = writeln!(out, "{table}");
+        if dated {
+            let _ = writeln!(out, "{}", colors.colorize("dim", DATE_LEGEND));
+        }
     }
     drop(spin);
     for text in &action_hints {
@@ -661,6 +677,14 @@ mod tests {
         assert_eq!(display_component("CLI"), "CLI");
         assert_eq!(display_component("Halogen Flash"), "Halogen Flash");
         assert_eq!(display_component("decider-0.8b"), "decider-0.8b");
+    }
+
+    #[test]
+    fn the_date_legend_names_both_readings_and_the_order_that_is_still_current() {
+        assert_eq!(
+            DATE_LEGEND,
+            "Model rows: CURRENT is the day the model's files landed on this machine, LATEST the day the upstream last published them. A CURRENT after LATEST is still up to date."
+        );
     }
 
     #[test]
