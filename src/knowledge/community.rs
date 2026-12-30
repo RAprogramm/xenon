@@ -18,7 +18,8 @@ use sha2::{Digest, Sha256};
 use crate::{
     config::Config,
     error::AppResult,
-    knowledge::{Page, knowledge_dir, manifest, manifest_path},
+    knowledge::{Page, knowledge_dir, lock_manifest, manifest, manifest_path},
+    paths::write_atomic,
     registry::local
 };
 
@@ -66,6 +67,7 @@ pub fn collect(config: &Config) -> AppResult<Vec<Page>> {
     if pages.is_empty() {
         return Ok(pages);
     }
+    let _lock = lock_manifest(&manifest_path())?;
     let mut stored = manifest();
     for page in pages.clone() {
         match stored
@@ -77,10 +79,7 @@ pub fn collect(config: &Config) -> AppResult<Vec<Page>> {
             None => stored.pages.push(page)
         }
     }
-    write(
-        manifest_path(),
-        serde_json::to_string_pretty(&stored)?.as_bytes()
-    )?;
+    write_atomic(&manifest_path(), &serde_json::to_string_pretty(&stored)?)?;
     Ok(pages)
 }
 

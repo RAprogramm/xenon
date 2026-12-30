@@ -15,8 +15,6 @@
 //! `xenon update` table names what every new model is for, and the MCP
 //! `docs` tool reads the same files.
 
-use std::fs::write;
-
 use serde::{Deserialize, Serialize};
 
 mod analyst;
@@ -24,7 +22,7 @@ mod render;
 
 pub use analyst::{RefreshReport, Step, base, enabled, is_stale, refresh, refresh_if_stale};
 
-use crate::cli::output::warn;
+use crate::{cli::output::warn, paths::write_atomic};
 
 /// How long the upstream facts stay fresh, like the whole base.
 pub(super) const UPSTREAM_TTL_SECS: u64 = 24 * 60 * 60;
@@ -75,7 +73,15 @@ pub struct UpstreamBase {
 }
 
 /// Append a knowledge page to the manifest, so the docs tool serves it.
+///
+/// The read-modify-write pair runs under the manifest lock, like every other
+/// writer of the base, and the atomic write keeps a concurrent reader from
+/// seeing half of the JSON.
 fn add_page(file: &str, title: &str) {
+    let Ok(_lock) = super::lock_manifest(&super::manifest_path()) else {
+        warn("The knowledge page did not reach the manifest.");
+        return;
+    };
     let mut manifest = super::manifest();
     if manifest.pages.iter().any(|page| page.file == file) {
         return;
@@ -86,11 +92,9 @@ fn add_page(file: &str, title: &str) {
         file:   file.to_string(),
         sha256: String::new()
     });
-    if write(
-        super::manifest_path(),
-        serde_json::to_string_pretty(&manifest)
-            .unwrap_or_default()
-            .as_bytes()
+    if write_atomic(
+        &super::manifest_path(),
+        &serde_json::to_string_pretty(&manifest).unwrap_or_default()
     )
     .is_err()
     {

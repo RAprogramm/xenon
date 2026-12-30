@@ -10,7 +10,8 @@
 //! about the server and gets the author's words, offline.
 
 use std::{
-    fs::{create_dir_all, read_to_string, write},
+    fs::{File, OpenOptions, create_dir_all, read_to_string, write},
+    os::unix::io::AsRawFd,
     path::Path,
     time::Duration
 };
@@ -22,7 +23,7 @@ use crate::{
     cli::output::warn,
     error::{AppError, AppResult},
     http::{client_with_timeout, get},
-    paths::cache_dir,
+    paths::{cache_dir, write_atomic},
     registry::upstream::DOCS_ROOT
 };
 
@@ -69,6 +70,11 @@ pub struct Page {
 pub struct Manifest {
     /// When the base was last refreshed, in seconds since the epoch.
     pub fetched_at: u64,
+    /// The addresses of the pages the last run failed to download. They
+    /// keep the base from reading fresh, and the next run fetches only
+    /// them until they land.
+    #[serde(default)]
+    pub failed:     Vec<String>,
     /// The pages the base holds.
     pub pages:      Vec<Page>
 }
@@ -99,10 +105,16 @@ fn read_manifest(path: &Path) -> Manifest {
 }
 
 /// Whether the base is fresh enough to answer without a refresh.
+///
+/// A base whose last run left a page behind reads not fresh: the next
+/// refresh runs and fetches only the pages the last run failed, so the
+/// base heals without re-downloading what already landed.
 #[must_use]
 pub fn is_fresh(now: u64) -> bool {
     let manifest = manifest();
-    manifest.fetched_at > 0 && now.saturating_sub(manifest.fetched_at) <= KNOWLEDGE_TTL_SECS
+    manifest.fetched_at > 0
+        && now.saturating_sub(manifest.fetched_at) <= KNOWLEDGE_TTL_SECS
+        && manifest.failed.is_empty()
 }
 
 /// The seconds the base has been stale, for the messages.
@@ -111,16 +123,19 @@ pub fn stale_secs(now: u64) -> u64 {
     now.saturating_sub(manifest().fetched_at)
 }
 
-/// Refresh the base: read the agent map, download every page, store all.
+/// Refresh the base: read the agent map, download the pages it lists, store
+/// all.
 ///
 /// A page that fails keeps the previous copy on disk, so an offline machine
-/// keeps the base it has. A run in which a page failed to download stores
-/// the stamp zero, so the next run reads the base as never refreshed and
-/// retries every page instead of resting on a manifest the pages never
-/// reached. The manifest replaces the pages the map lists and keeps the
-/// ones the other writers own — the digests of the added models and the
-/// upstream research — because their files stay on disk and the search
-/// answers from the manifest.
+/// keeps the base it has, and its address joins the manifest's failed list.
+/// The stamp stays the current time — the base keeps what it has — while the
+/// failed list keeps the base from reading fresh: the next run downloads
+/// only the failed pages, never the whole base again. When the failed list
+/// empties, the base reads fresh until the next time the stamp grows stale.
+/// The manifest replaces the pages the map lists and keeps the ones the
+/// other writers own — the digests of the added models and the upstream
+/// research — because their files stay on disk and the search answers from
+/// the manifest.
 ///
 /// # Arguments
 ///
@@ -143,9 +158,10 @@ pub async fn refresh(now: u64) -> AppResult<Vec<Page>> {
         .iter()
         .map(|page| page.file.clone())
         .collect::<Vec<String>>();
+    let targets = retry_targets(pages, &manifest().failed);
     let mut stored = Vec::new();
-    let mut failures = 0;
-    for mut page in pages {
+    let mut failed = Vec::new();
+    for mut page in targets {
         match fetch_text(&page.url).await {
             Ok(text) => {
                 let mut hasher = Sha256::new();
@@ -157,49 +173,95 @@ pub async fn refresh(now: u64) -> AppResult<Vec<Page>> {
             }
             Err(error) => {
                 warn(&format!("The page {} did not load: {error}", page.url));
-                failures += 1;
+                failed.push(page.url);
             }
         }
     }
     store_manifest(
-        refreshed_at(failures, now),
+        now,
         stored.clone(),
         &listed,
+        &failed,
         &dir,
         &manifest_path()
     )?;
     Ok(stored)
 }
 
+/// The pages a run downloads: the ones the last run failed, when it failed
+/// any, and every page the map lists otherwise. A failed page the current
+/// map no longer lists leaves the retry on its own.
+fn retry_targets(pages: Vec<Page>, failed: &[String]) -> Vec<Page> {
+    if failed.is_empty() {
+        return pages;
+    }
+    pages
+        .into_iter()
+        .filter(|page| failed.contains(&page.url))
+        .collect()
+}
+
+/// The manifest lock: a sidecar file beside the manifest that serializes the
+/// read-modify-write cycles of every writer — the refresh, the research, and
+/// the community cards.
+///
+/// The lock lives in a sidecar file: the manifest itself is replaced by
+/// rename, and a lock taken on it would not survive the write.
+///
+/// # Notes
+///
+/// - SAFETY: the descriptor belongs to the open file and stays valid for the
+///   call; the kernel drops the lock when the file closes.
+///
+/// # Errors
+///
+/// Returns an error when the lock file cannot be opened or locked.
+pub(crate) fn lock_manifest(path: &Path) -> AppResult<File> {
+    if let Some(parent) = path.parent() {
+        create_dir_all(parent)?;
+    }
+    let file = OpenOptions::new()
+        .create(true)
+        .write(true)
+        .truncate(false)
+        .open(path.with_extension("lock"))?;
+    let status = unsafe { libc::flock(file.as_raw_fd(), libc::LOCK_EX) };
+    if status == 0 {
+        Ok(file)
+    } else {
+        Err(std::io::Error::last_os_error().into())
+    }
+}
+
 /// The manifest a refresh stores: the pages it stored and the pages the base
-/// already holds, written to `path`.
+/// already holds, written to `path` under the manifest lock.
 ///
 /// The manifest is read from `path` here, at the write, and not from a
 /// snapshot the run took before the downloads: a concurrent `xenon learn` or
 /// `xenon update` commits the research and the community entries while the
 /// pages are downloading, and a merge against the older snapshot would drop
-/// them. Nothing registers them again — the research keeps its own state,
-/// fresh by then — so the entry the write finds is the entry the base keeps.
+/// them. The lock holds the read-modify-write pair against the other
+/// writers, and the atomic write keeps a reader from ever seeing half of
+/// the JSON.
 fn store_manifest(
     fetched_at: u64,
     stored: Vec<Page>,
     listed: &[String],
+    failed: &[String],
     dir: &Path,
     path: &Path
 ) -> AppResult<Manifest> {
-    let manifest = merged(fetched_at, stored, listed, read_manifest(path), dir);
-    write(path, serde_json::to_string_pretty(&manifest)?.as_bytes())?;
+    let _lock = lock_manifest(path)?;
+    let manifest = merged(
+        fetched_at,
+        stored,
+        listed,
+        failed.to_vec(),
+        read_manifest(path),
+        dir
+    );
+    write_atomic(path, &serde_json::to_string_pretty(&manifest)?)?;
     Ok(manifest)
-}
-
-/// The stamp the manifest carries after a refresh: the current time when
-/// every page downloaded, and zero when any download failed. Zero reads as
-/// never refreshed, so the next run fetches again and the pages that did not
-/// land stay retry-eligible; a previous stamp still inside the fresh window
-/// would let the next run skip the refresh and rest on a manifest that never
-/// arrived.
-const fn refreshed_at(failures: usize, now: u64) -> u64 {
-    if failures > 0 { 0 } else { now }
 }
 
 /// Whether a manifest page is one of the official pages: its address is a
@@ -227,6 +289,7 @@ fn merged(
     fetched_at: u64,
     stored: Vec<Page>,
     listed: &[String],
+    failed: Vec<String>,
     previous: Manifest,
     dir: &Path
 ) -> Manifest {
@@ -241,6 +304,7 @@ fn merged(
     pages.extend(carried);
     Manifest {
         fetched_at,
+        failed,
         pages
     }
 }
@@ -378,10 +442,20 @@ mod tests {
     fn official_page(file: &str) -> Page {
         Page {
             title:  file.to_string(),
-            url:    format!("https://raw.githubusercontent.com/x/main/docs/{file}"),
+            url:    official_url(file),
             file:   file.to_string(),
             sha256: String::new()
         }
+    }
+
+    /// The address of one official page under test.
+    fn official_url(file: &str) -> String {
+        format!("https://raw.githubusercontent.com/x/main/docs/{file}")
+    }
+
+    /// The file names of a list of pages, in order.
+    fn files_targets(pages: &[Page]) -> Vec<String> {
+        pages.iter().map(|page| page.file.clone()).collect()
     }
 
     /// One file name of the map under test.
@@ -413,6 +487,7 @@ mod tests {
         let (_dir, path) = knowledge_dir_with(&["upstream.md", "community-qwen.md"]);
         let previous = Manifest {
             fetched_at: 1,
+            failed:     Vec::new(),
             pages:      vec![
                 page("FLAGS.md"),
                 page("upstream.md"),
@@ -423,6 +498,7 @@ mod tests {
             2,
             vec![page("FLAGS.md"), page("api.md")],
             &[listed("FLAGS.md"), listed("api.md")],
+            Vec::new(),
             previous,
             &path
         );
@@ -443,12 +519,14 @@ mod tests {
         let (_dir, path) = knowledge_dir_with(&["old.md"]);
         let previous = Manifest {
             fetched_at: 1,
+            failed:     Vec::new(),
             pages:      vec![official_page("old.md")]
         };
         let manifest = merged(
             2,
             vec![page("api.md")],
             &[listed("api.md")],
+            Vec::new(),
             previous,
             &path
         );
@@ -460,9 +538,17 @@ mod tests {
         let (_dir, path) = knowledge_dir_with(&["FLAGS.md"]);
         let previous = Manifest {
             fetched_at: 1,
+            failed:     Vec::new(),
             pages:      vec![official_page("FLAGS.md")]
         };
-        let manifest = merged(2, vec![], &[listed("FLAGS.md")], previous, &path);
+        let manifest = merged(
+            2,
+            vec![],
+            &[listed("FLAGS.md")],
+            Vec::new(),
+            previous,
+            &path
+        );
         assert_eq!(files(&manifest), ["FLAGS.md".to_string()]);
     }
 
@@ -471,9 +557,10 @@ mod tests {
         let (_dir, path) = knowledge_dir_with(&["upstream.md"]);
         let previous = Manifest {
             fetched_at: 1,
+            failed:     Vec::new(),
             pages:      vec![page("upstream.md"), page("gone.md")]
         };
-        let manifest = merged(2, vec![], &[], previous, &path);
+        let manifest = merged(2, vec![], &[], Vec::new(), previous, &path);
         assert_eq!(files(&manifest), ["upstream.md".to_string()]);
     }
 
@@ -497,6 +584,7 @@ mod tests {
             &manifest_path,
             &Manifest {
                 fetched_at: 1,
+                failed:     Vec::new(),
                 pages:      vec![page("FLAGS.md"), page("upstream.md"), page("site.md")]
             }
         );
@@ -504,6 +592,7 @@ mod tests {
             2,
             vec![page("FLAGS.md")],
             &[listed("FLAGS.md")],
+            &[],
             &path,
             &manifest_path
         )
@@ -520,8 +609,51 @@ mod tests {
     }
 
     #[test]
-    fn a_failed_download_marks_the_base_for_another_run() {
-        assert_eq!(refreshed_at(1, 200_000), 0);
-        assert_eq!(refreshed_at(0, 200_000), 200_000);
+    fn a_clean_run_downloads_every_listed_page() {
+        let pages = vec![page("FLAGS.md"), page("api.md")];
+        assert_eq!(retry_targets(pages, &[]).len(), 2);
+    }
+
+    #[test]
+    fn a_run_after_a_failure_downloads_only_the_failed_pages() {
+        let pages = vec![
+            official_page("FLAGS.md"),
+            official_page("api.md"),
+            official_page("guide.md"),
+        ];
+        let targets = retry_targets(pages, &[official_url("api.md")]);
+        assert_eq!(files_targets(&targets), ["api.md".to_string()]);
+    }
+
+    #[test]
+    fn a_failed_page_the_map_no_longer_lists_leaves_the_retry() {
+        let pages = vec![official_page("api.md")];
+        let targets = retry_targets(pages, &[official_url("gone.md")]);
+        assert!(targets.is_empty());
+    }
+
+    #[test]
+    fn the_store_keeps_the_failed_list_of_the_run() {
+        let (_dir, path) = knowledge_dir_with(&["FLAGS.md"]);
+        let manifest_path = path.join("manifest.json");
+        store_at(
+            &manifest_path,
+            &Manifest {
+                fetched_at: 1,
+                failed:     Vec::new(),
+                pages:      vec![official_page("FLAGS.md")]
+            }
+        );
+        let stored = store_manifest(
+            2,
+            vec![],
+            &[listed("FLAGS.md")],
+            &[official_url("api.md")],
+            &path,
+            &manifest_path
+        )
+        .expect("the store");
+        assert_eq!(stored.failed, vec![official_url("api.md")]);
+        assert_eq!(read_manifest(&manifest_path).failed.len(), 1);
     }
 }
