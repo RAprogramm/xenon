@@ -95,6 +95,19 @@ impl Spinner {
     pub fn advance(&self) {
         self.bar.inc(1);
     }
+
+    /// Print a permanent line while the collection runs: the bar clears its
+    /// line, the closure writes the line on the report stream, and the bar
+    /// redraws with the stage it carries. A frame never overwrites the line,
+    /// so the line stays in the terminal scrollback to copy.
+    ///
+    /// # Arguments
+    ///
+    /// * `message` — the permanent line to print.
+    /// * `print` — writes the line on the report stream, stdout or stderr.
+    pub fn say(&self, message: &str, print: impl FnOnce(&str)) {
+        self.bar.suspend(|| print(message));
+    }
 }
 
 impl Drop for Spinner {
@@ -135,5 +148,13 @@ mod tests {
             spinner.stage("Pulling the layers...");
         }
         assert!(started.elapsed() < SHOW_AFTER);
+    }
+
+    #[test]
+    fn a_said_line_reaches_the_report_stream() {
+        let spinner = Spinner::start("Collecting");
+        let mut seen = Vec::new();
+        spinner.say("a permanent line", |line| seen.push(line.to_string()));
+        assert_eq!(seen, ["a permanent line"]);
     }
 }

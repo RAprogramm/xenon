@@ -22,8 +22,11 @@ use comfy_table::{Cell, Color, ContentArrangement, Table, presets};
 
 use super::npu_rows::npu_model_rows;
 use crate::{
-    cli::output::{
-        UpdateRow, hint, hint_stderr, info, print_json_result, scheme, update_document, warn
+    cli::{
+        output::{
+            UpdateRow, hint, hint_stderr, info, print_json_result, scheme, update_document, warn
+        },
+        spinner::Spinner
     },
     config::{Config, images::version_compare},
     error::{AppError, AppResult},
@@ -93,10 +96,12 @@ fn header() -> Vec<Cell> {
 /// itself current here: the local upstream research and the official
 /// documentation pages refresh when they grew stale, and the cards of the
 /// added models are digested again, so the notes the table shows are
-/// current. Every step ends with its own permanent line naming the step and
-/// its result, on the stream the report prints to — stdout, or stderr under
-/// `json` so the document keeps stdout alone — and the lines stay in the
-/// terminal scrollback to copy.
+/// current. A spinner names the step that runs and the time it has taken
+/// while the checks run, and it suspends for each permanent line so no frame
+/// overwrites it. Every step ends with its own permanent line naming the
+/// step and its result, on the stream the report prints to — stdout, or
+/// stderr under `json` so the document keeps stdout alone — and the lines
+/// stay in the terminal scrollback to copy.
 ///
 /// When the upstream cannot be reached, the failure warns and the report
 /// answers from the stored cache or the snapshot built into the binary; the
@@ -117,12 +122,15 @@ pub async fn update(config: &Config, json: bool) -> AppResult<()> {
         .filter(|key| model_state(*key, config).on_disk())
         .collect();
     let npu_ids = configured_npu_ids(config);
+    let spin = Spinner::unbounded("Refreshing the registry...");
     let report = |message: &str| {
-        if json {
-            eprintln!("{message}");
-        } else {
-            println!("{message}");
-        }
+        spin.say(message, |line| {
+            if json {
+                eprintln!("{line}");
+            } else {
+                println!("{line}");
+            }
+        });
     };
     let registry = match refresh().await {
         Ok(registry) => {
@@ -141,16 +149,20 @@ pub async fn update(config: &Config, json: bool) -> AppResult<()> {
         }
     };
     let now = now_secs();
+    spin.stage("Refreshing the knowledge base...");
     refresh_knowledge(config, now, &report).await;
-    refresh_upstream_research(config, now, Some(&report)).await;
+    spin.stage("Updating the upstream research...");
+    refresh_upstream_research(config, now, &spin, &report).await;
     let mut action_hints: Vec<String> = Vec::new();
+    spin.stage("Checking Halogen Flash...");
     let versions = engine_versions(config);
     let cli = cli_row(&mut action_hints);
     let engine = engine_row(&versions, &mut action_hints);
     report(&format!("Checked Halogen Flash: {}.", engine.0.status));
-    let models = model_rows(config, installed, &report, &mut action_hints).await?;
-    let npu = npu_model_rows(config, &report, &npu_ids, &mut action_hints).await;
+    let models = model_rows(config, installed, &spin, &report, &mut action_hints).await?;
+    let npu = npu_model_rows(config, &spin, &report, &npu_ids, &mut action_hints).await;
     if json {
+        drop(spin);
         let mut documents: Vec<UpdateRow> = vec![cli.0, engine.0];
         documents.extend(models.into_iter().map(|(row, _)| row));
         documents.extend(npu.into_iter().map(|(row, _)| row));
@@ -162,6 +174,7 @@ pub async fn update(config: &Config, json: bool) -> AppResult<()> {
         hint_stderr(NEXT_STEP);
         return Ok(());
     }
+    spin.stage("Building the update report...");
     let colors = scheme();
     {
         let mut out = stdout().lock();
@@ -184,6 +197,7 @@ pub async fn update(config: &Config, json: bool) -> AppResult<()> {
         }
         let _ = writeln!(out, "{table}");
     }
+    drop(spin);
     for text in &action_hints {
         warn(text);
     }
@@ -357,8 +371,8 @@ fn engine_row(versions: &EngineVersions, action_hints: &mut Vec<String>) -> (Upd
 }
 
 /// Check every installed model against the upstream, all checks running at
-/// once, and end each check with its own line naming the model and its
-/// result.
+/// once, name the model whose check runs on the guard, and end each check
+/// with its own line naming the model and its result.
 ///
 /// CURRENT carries the date the model's own folder states — the newest
 /// modification time among its files, the day the model was last fetched or
@@ -375,6 +389,7 @@ fn engine_row(versions: &EngineVersions, action_hints: &mut Vec<String>) -> (Upd
 ///
 /// * `config` — the configuration the checkpoints come from.
 /// * `installed` — the models on disk, in table order.
+/// * `spin` — the guard the model whose check runs is named on.
 /// * `step` — the hook each finished check names its line on.
 /// * `action_hints` — collects the finish command of every partial model and
 ///   the update command of every model behind the upstream date.
@@ -385,12 +400,17 @@ fn engine_row(versions: &EngineVersions, action_hints: &mut Vec<String>) -> (Upd
 async fn model_rows(
     config: &Config,
     installed: Vec<crate::registry::models::ModelKey>,
+    spin: &Spinner,
     step: Step<'_>,
     action_hints: &mut Vec<String>
 ) -> AppResult<Vec<(UpdateRow, Color)>> {
+    let mut pending: Vec<crate::registry::models::ModelKey> = installed;
+    if let Some(first) = pending.first() {
+        spin.stage(&format!("Checking the model files for {first}..."));
+    }
     let mut set = tokio::task::JoinSet::new();
     let mut rows: Vec<(usize, crate::registry::models::ModelKey, UpdateRow, Color)> = Vec::new();
-    for (index, key) in installed.iter().copied().enumerate() {
+    for (index, key) in pending.iter().copied().enumerate() {
         let partial = model_state(key, config) == crate::registry::ModelState::Partial;
         if partial {
             action_hints.push(format!(
@@ -420,6 +440,10 @@ async fn model_rows(
                 _ => (UP_TO_DATE, Color::Green, true)
             }
         };
+        pending.retain(|pending_key| *pending_key != key);
+        if let Some(next) = pending.first() {
+            spin.stage(&format!("Checking the model files for {next}..."));
+        }
         step(&format!("Checked the model files for {key}: {status}."));
         let current = local.unwrap_or_else(|| String::from(NOT_PUBLISHED));
         let latest = date.unwrap_or_else(|| String::from(NOT_PUBLISHED));
@@ -456,28 +480,19 @@ fn model_update_line(key: crate::registry::models::ModelKey) -> String {
 ///
 /// The update table reads the research notes from the local copy, so the
 /// copy refreshes before the row is built. A failed refresh is a warning:
-/// the table still answers with the notes the last run stored. The step
-/// hook, when the caller brings one, names the element the research parses
-/// and the line the step ends with.
-async fn refresh_upstream_research(config: &Config, now: u64, step: Option<Step<'_>>) {
-    match refresh_if_stale(config, now, step).await {
-        Ok(Some(_)) => {
-            if let Some(step) = step {
-                step("Refreshed the upstream research.");
-            }
-        }
-        Ok(None) => {
-            if let Some(step) = step {
-                step("The upstream research is current.");
-            }
-        }
+/// the table still answers with the notes the last run stored. The guard
+/// names the element the research parses as it moves, and the report hook
+/// names the line the step ends with.
+async fn refresh_upstream_research(config: &Config, now: u64, spin: &Spinner, report: Step<'_>) {
+    let stage = |message: &str| spin.stage(message);
+    match refresh_if_stale(config, now, Some(&stage)).await {
+        Ok(Some(_)) => report("Refreshed the upstream research."),
+        Ok(None) => report("The upstream research is current."),
         Err(error) => {
             warn(&format!(
                 "The upstream research did not update: {error}. The stored notes stay."
             ));
-            if let Some(step) = step {
-                step("The upstream research did not refresh.");
-            }
+            report("The upstream research did not refresh.");
         }
     }
 }
