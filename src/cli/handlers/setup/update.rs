@@ -36,6 +36,7 @@ use crate::{
             needs_refresh_at, refresh
         }
     },
+    repo::repo_root,
     time::now_secs,
     weights::{freshness_for, update_date_for}
 };
@@ -233,14 +234,28 @@ fn fallback_registry(
     cached.or_else(|| snapshot.ok())
 }
 
-/// The CLI row: the binary's version and its staleness verdict.
+/// The version the repository's `Cargo.toml` carries, when a repository
+/// answers. A machine with no repository has no source for a published
+/// latest, and the cell stays a dash.
+fn repo_version() -> Option<String> {
+    let manifest = std::fs::read_to_string(repo_root().join("Cargo.toml")).ok()?;
+    let parsed: toml::Value = toml::from_str(&manifest).ok()?;
+    parsed
+        .get("package")?
+        .get("version")?
+        .as_str()
+        .map(String::from)
+}
+
+/// The CLI row: the binary's version, the repository's version, and the
+/// staleness verdict.
 ///
 /// `staleness()` measures the installed binary against the local repository
-/// and the last release build, never against a published version, so the
-/// latest column stays a dash and the verdict answers the local check. A
-/// staleness reason names the command that resolves it; the report pushes it
-/// under the subject `The CLI is`, so the warning line under the table reads
-/// on its own rather than as a bare fragment.
+/// and the last release build, never against a published version. The
+/// latest column carries the repository's own version when a repository
+/// answers, and a staleness reason names the command that resolves it; the
+/// report pushes it under the subject `The CLI is`, so the warning line
+/// under the table reads on its own rather than as a bare fragment.
 ///
 /// # Arguments
 ///
@@ -257,7 +272,7 @@ fn cli_row(action_hints: &mut Vec<String>) -> (UpdateRow, Color) {
         UpdateRow {
             component: String::from("CLI"),
             current: env!("CARGO_PKG_VERSION").to_string(),
-            latest: UNKNOWN.to_string(),
+            latest: repo_version().unwrap_or_else(|| UNKNOWN.to_string()),
             status,
             up_to_date,
             new_models: Vec::new()
@@ -384,7 +399,7 @@ async fn model_rows(
             key,
             UpdateRow {
                 component: key.to_string(),
-                current: UNKNOWN.to_string(),
+                current: String::from("installed"),
                 latest: date.unwrap_or_else(|| UNKNOWN.to_string()),
                 status,
                 up_to_date,
