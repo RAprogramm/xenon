@@ -43,7 +43,7 @@ pub async fn install_model(
     if dry_run {
         let download = (!complete).then(|| estimate_download_size(model, config));
         describe_install(
-            &registry.label.to_string(),
+            &model.display_label(),
             model.as_str(),
             &dir,
             download.as_deref(),
@@ -54,7 +54,7 @@ pub async fn install_model(
     if complete {
         ok(&format!(
             "{} already installed at {}",
-            registry.label,
+            model.display_label(),
             dir.display()
         ));
         return Ok(());
@@ -62,7 +62,7 @@ pub async fn install_model(
     if !yes {
         info(&format!(
             "Install {} ({})?",
-            registry.label,
+            model.display_label(),
             estimate_download_size(model, config)
         ));
         if !ask_yes_no("Proceed?", true)? {
@@ -99,7 +99,7 @@ pub async fn install_model(
             .ok_or_else(|| AppError::Generic {
                 message: format!(
                     "xenon can't download {}: the catalog has no entry for it. Run xenon update and try again.",
-                    registry.label
+                    model.display_label()
                 )
             })?;
         info("Downloading the model files...");
@@ -118,7 +118,7 @@ pub async fn install_model(
             .await?
         )?;
     }
-    ok(&format!("{} is installed.", registry.label));
+    ok(&format!("{} is installed.", model.display_label()));
     Ok(())
 }
 

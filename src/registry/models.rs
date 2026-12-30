@@ -403,6 +403,21 @@ mod tests {
     }
 
     #[test]
+    fn the_registry_entry_answers_the_name_every_display_surface_shows() {
+        let catalog = embedded().expect("the embedded snapshot parses");
+        for key in MODEL_KEYS {
+            let registry = ModelRegistry::from_key(*key);
+            let entry = catalog
+                .model(key.upstream_key())
+                .expect("every model has a catalog entry");
+            assert_eq!(registry.key.display_label(), entry.label, "{key}");
+        }
+        let inkling = ModelRegistry::from_key(ModelKey::Inkling);
+        assert_eq!(inkling.key.display_label(), "Inkling-2-Mini");
+        assert_ne!(inkling.label.to_string(), inkling.key.display_label());
+    }
+
+    #[test]
     fn test_default_checkpoints() {
         assert_eq!(
             ModelKey::Qwen.default_checkpoint(),

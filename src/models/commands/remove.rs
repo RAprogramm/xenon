@@ -104,7 +104,7 @@ pub async fn remove_model(
     if !dir.exists() {
         warn(&format!(
             "{} not installed at {}",
-            registry.label,
+            model.display_label(),
             dir.display()
         ));
         return Ok(());
@@ -113,25 +113,19 @@ pub async fn remove_model(
         return Err(AppError::Generic {
             message: format!(
                 "{} is running. Stop it first with `xenon stop`.",
-                registry.label
+                model.display_label()
             )
         });
     }
     let size = model_size_human(&model, config);
     if dry_run {
-        describe_remove(
-            &registry.label.to_string(),
-            model.as_str(),
-            &dir,
-            &size,
-            false
-        );
+        describe_remove(&model.display_label(), model.as_str(), &dir, &size, false);
         return Ok(());
     }
     if !yes {
         warn(&format!(
             "This will delete {label} ({size}) from: {from}",
-            label = registry.label,
+            label = model.display_label(),
             from = dir.display()
         ));
         warn("The model cannot run until downloaded again.");
@@ -150,7 +144,7 @@ pub async fn remove_model(
     }
     ok(&format!(
         "Deleted {label} ({size}) from {from}",
-        label = registry.label,
+        label = model.display_label(),
         from = dir.display()
     ));
     Ok(())
