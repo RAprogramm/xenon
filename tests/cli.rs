@@ -1046,8 +1046,8 @@ fn the_update_json_signals_an_available_update() {
         .as_array()
         .expect("the components are an array");
     assert!(
-        components.len() >= 3,
-        "the CLI, Halogen Flash, and the NPU catalog rows print: {document}"
+        components.len() >= 2,
+        "the CLI and Halogen Flash rows print: {document}"
     );
     for component in components {
         for key in ["component", "current", "latest", "status"] {
@@ -1193,102 +1193,6 @@ fn the_update_json_keeps_every_model_row() {
             "the closed proxy answers no date, so the row keeps the dash: {row}"
         );
     }
-}
-
-/// A sandbox whose upstream catalog holds one model the static catalog does
-/// not know beside the one it knows.
-fn sandbox_with_new_npu_names() -> Sandbox {
-    let sandbox = Sandbox::new("update-new-npu");
-    let cache = sandbox.root.join("cache/xenon/upstream-registry.json");
-    let mut registry: serde_json::Value =
-        serde_json::from_str(&read_to_string(&cache).expect("the seeded cache"))
-            .expect("the seeded cache parses");
-    registry["npu"] = serde_json::json!([
-        {
-            "name": "klein",
-            "repository": "peonist-ai/halogen-npu-klein",
-            "gib": 1.0,
-            "known": true
-        },
-        {
-            "name": "d1-2b",
-            "repository": "peonist-ai/halogen-npu-d1-2b",
-            "gib": 1.0,
-            "known": false
-        }
-    ]);
-    write(&cache, registry.to_string()).expect("the cache with the new name");
-    sandbox
-}
-
-/// The update report keeps the catalog verdict short: the count of the new
-/// models in the status cell, and their names as one line under the table.
-#[test]
-fn the_update_names_the_new_npu_models_under_the_table() {
-    let sandbox = sandbox_with_new_npu_names();
-    let proxy = closed_proxy();
-    let output = sandbox.run_with_env(&["update"], &[("HTTPS_PROXY", &proxy), ("NO_PROXY", "")]);
-    assert!(
-        output.status.success(),
-        "the update reports over the new catalog name: {}",
-        text(&output)
-    );
-    assert!(
-        holds(&output, "NPU catalog"),
-        "the catalog row prints: {}",
-        text(&output)
-    );
-    assert!(
-        holds(&output, "1 new NPU model is available: d1-2b "),
-        "the names travel as one line under the table: {}",
-        text(&output)
-    );
-    assert!(
-        lacks(&output, "the catalog was not read"),
-        "the verdict carries no prose: {}",
-        text(&output)
-    );
-}
-
-/// The update document carries the new catalog names on the row: the status
-/// cell stays the count, and `new_models` holds every name.
-#[test]
-fn the_update_json_carries_the_new_npu_model_names() {
-    let sandbox = sandbox_with_new_npu_names();
-    let proxy = closed_proxy();
-    let output = sandbox.run_with_env(
-        &["update", "--json"],
-        &[("HTTPS_PROXY", &proxy), ("NO_PROXY", "")]
-    );
-    assert!(
-        output.status.success(),
-        "the update document prints over the new catalog name: {}",
-        text(&output)
-    );
-    let document = json_doc(&output);
-    let components = document["components"]
-        .as_array()
-        .expect("the components are an array");
-    let catalog = components
-        .iter()
-        .find(|component| component["component"] == "NPU catalog")
-        .expect("the NPU catalog row");
-    assert_eq!(catalog["status"], serde_json::json!("1 new"));
-    assert_eq!(
-        catalog["new_models"],
-        serde_json::json!(["d1-2b"]),
-        "{document}"
-    );
-    assert_eq!(document["updates_available"], serde_json::json!(true));
-    let hints = document["action_hints"]
-        .as_array()
-        .expect("the new model carries a hint, so the hints travel");
-    assert!(
-        hints.iter().any(|hint| hint
-            .as_str()
-            .is_some_and(|hint| hint.starts_with("1 new NPU model is available: d1-2b "))),
-        "the new-model line reaches the document: {hints:?}"
-    );
 }
 
 /// A sandbox whose models scope rechecks nothing and whose CLI build fails:

@@ -77,22 +77,18 @@ pub struct UpdateRow {
     /// The verdict the report shows for the component.
     pub status:     String,
     /// Whether the component carries an update to apply.
-    pub up_to_date: bool,
-    /// The models the catalog does not know yet, when the row names them.
-    pub new_models: Vec<String>
+    pub up_to_date: bool
 }
 
 /// The document the `update` command prints with `--json`.
 ///
 /// `updates_available` is true when any component carries an update to
-/// apply — a newer Halogen Flash, a changed model, a stale CLI, missing
-/// NPU files, or new NPU catalog names. The command exits 0 when the
-/// document prints, updates or not: the boolean, not the exit code, is the
-/// signal. A row that names models the catalog does not know carries them
-/// as `new_models`; the other rows leave the field out. `action_hints`
-/// carries the resolve command of every finding that needs one — the
-/// ▲ lines the text report prints under the table — and stays out of the
-/// document when no finding needs a command.
+/// apply — a newer Halogen Flash, a changed model, a stale CLI, or missing
+/// NPU files. The command exits 0 when the document prints, updates or not:
+/// the boolean, not the exit code, is the signal. `action_hints` carries
+/// the resolve command of every finding that needs one — the ▲ lines the
+/// text report prints under the table — and stays out of the document when
+/// no finding needs a command.
 ///
 /// # Arguments
 ///
@@ -113,19 +109,14 @@ pub fn update_document(rows: &[UpdateRow], hints: &[String]) -> Value {
     document
 }
 
-/// One component row as a JSON object: the fields every row carries, and
-/// `new_models` when the row names models the catalog does not know.
+/// One component row as a JSON object.
 fn component_object(row: &UpdateRow) -> Value {
-    let mut component = json!({
+    json!({
         "component": row.component,
         "current": row.current,
         "latest": row.latest,
         "status": row.status
-    });
-    if !row.new_models.is_empty() {
-        component["new_models"] = json!(row.new_models);
-    }
-    component
+    })
 }
 
 #[cfg(test)]
@@ -144,16 +135,7 @@ mod tests {
             current: String::from("1.0.0"),
             latest: String::from("—"),
             status: status.to_string(),
-            up_to_date,
-            new_models: Vec::new()
-        }
-    }
-
-    /// A catalog row that names the models the static catalog does not know.
-    fn catalog_row(names: &[&str]) -> UpdateRow {
-        UpdateRow {
-            new_models: names.iter().map(|name| (*name).to_string()).collect(),
-            ..row("NPU catalog", "2 new", false)
+            up_to_date
         }
     }
 
@@ -183,31 +165,6 @@ mod tests {
     fn the_update_document_is_false_when_every_row_is_current() {
         let document = update_document(&[row("CLI", "up to date", true)], &[]);
         assert_eq!(document["updates_available"], json!(false));
-    }
-
-    #[test]
-    fn the_update_document_carries_the_new_model_names() {
-        let document = update_document(&[catalog_row(&["d1-2b", "lfm3-1.7b"])], &[]);
-        let components = document["components"]
-            .as_array()
-            .expect("the components are an array");
-        assert_eq!(
-            components[0]["new_models"],
-            json!(["d1-2b", "lfm3-1.7b"]),
-            "the names travel with the row: {document}"
-        );
-    }
-
-    #[test]
-    fn a_row_without_new_names_carries_no_names_field() {
-        let document = update_document(&[row("CLI", "up to date", true)], &[]);
-        let components = document["components"]
-            .as_array()
-            .expect("the components are an array");
-        assert!(
-            components[0].get("new_models").is_none(),
-            "the empty list stays out of the document: {document}"
-        );
     }
 
     #[test]

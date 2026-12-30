@@ -96,7 +96,7 @@ xenon checks the upstream by itself: every command refreshes the cached facts (i
 ```bash
 git pull
 xenon version                # versions and the last update dates
-xenon update                 # what is new, with the version each component carries and the newest one: the CLI, Halogen Flash, the installed models with the update date the upstream publishes (the current ones fold into one summary row), the named NPU models with their disk state
+xenon update                 # what is new, with the version each component carries and the newest one: the CLI, Halogen Flash, every installed model with the update date the upstream publishes, the named NPU models with their disk state
 xenon update --json          # the same report as one JSON document
 xenon upgrade                # apply it: download what changed
 xenon upgrade --engine --image 0.22.4 --yes   # one scope, exact version, no questions
@@ -104,9 +104,9 @@ xenon upgrade --engine --image 0.22.4 --yes   # one scope, exact version, no que
 
 The report replaces nothing on the machine; `xenon upgrade` applies the findings. Under the table, every finding that needs a command carries a ▲ line naming what to run, the registry verdict carries one status line with the age of the answer the report used, and a closing `Next:` line names the command that applies what is new.
 
-`xenon update --json` prints one document: every component row (component, current, latest, status, and `new_models` when the row names models the catalog does not know) plus the top-level `updates_available` boolean, true when any component carries an update to apply — a newer Halogen Flash, a changed model, a stale CLI, missing NPU files, or new NPU catalog names. The ▲ lines travel as the top-level `action_hints` array, one entry per finding that needs a command; the field stays out of the document when no finding needs one. A model row carries the upstream update date — the `lastModified` stamp of its Hugging Face repository — as `latest`; a date that does not arrive stays a dash, and the NPU models carry no upstream date of their own. The text table folds the current models into one summary row carrying the newest upstream date among them; the document keeps every row as collected. The exit code stays 0 when updates exist; the boolean, not the exit code, is the signal.
+`xenon update --json` prints one document: every component row (component, current, latest, status) plus the top-level `updates_available` boolean, true when any component carries an update to apply — a newer Halogen Flash, a changed model, a stale CLI, or missing NPU files. The ▲ lines travel as the top-level `action_hints` array, one entry per finding that needs a command; the field stays out of the document when no finding needs one. A model row carries the upstream update date — the `lastModified` stamp of its Hugging Face repository — as `latest`; a date that does not arrive stays a dash, and the NPU models carry no upstream date of their own. Every installed component carries its own row in the text table and the document alike. The exit code stays 0 when updates exist; the boolean, not the exit code, is the signal.
 
-The NPU catalog row of `xenon update` counts the models the live read found and carries the count of the ones the static catalog does not know as its verdict. The names of those models travel as one line under the table in the text report and as `new_models` on the row in the document. What those models are — the category and the purpose the strong model classified from the official sources — lives in the knowledge base (`xenon learn`, then ask the `docs` MCP tool, or read `~/.cache/xenon/knowledge/upstream.md`), where the research keeps its timestamps.
+The update report names the models the machine holds; the models it does not hold are not its subject. What the upstream serves beyond the static catalog — the category and the purpose the strong model classified from the official sources — lives in the knowledge base (`xenon learn`, then ask the `docs` MCP tool, or read `~/.cache/xenon/knowledge/upstream.md`), where the research keeps its timestamps.
 
 ---
 

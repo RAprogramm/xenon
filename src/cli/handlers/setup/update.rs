@@ -12,7 +12,7 @@ use std::{
 
 use comfy_table::{Cell, Color, ContentArrangement, Table, presets};
 
-use super::npu_rows::{npu_catalog_row, npu_model_rows};
+use super::npu_rows::npu_model_rows;
 use crate::{
     cli::{
         output::{
@@ -118,13 +118,11 @@ pub async fn update(config: &Config, json: bool) -> AppResult<()> {
     let engine = engine_row(engine_versions(config), &mut action_hints);
     let models = model_rows(config, installed, &spin, &mut action_hints).await?;
     let npu = npu_model_rows(config, &spin, &npu_ids, &mut action_hints).await;
-    let (catalog, catalog_color) = npu_catalog_row(&registry.npu, &mut action_hints);
     drop(spin);
     if json {
         let mut documents: Vec<UpdateRow> = vec![cli.0, engine.0];
         documents.extend(models.into_iter().map(|(row, _)| row));
         documents.extend(npu.into_iter().map(|(row, _)| row));
-        documents.push(catalog);
         print_json_result(Ok(update_document(&documents, &action_hints)))?;
         hint_stderr(NEXT_STEP);
         return Ok(());
@@ -141,7 +139,6 @@ pub async fn update(config: &Config, json: bool) -> AppResult<()> {
         let mut rows: Vec<(UpdateRow, Color)> = vec![cli, engine];
         rows.extend(models);
         rows.extend(npu);
-        rows.push((catalog, catalog_color));
         for (row, color) in &rows {
             table.add_row(vec![
                 Cell::new(&row.component).fg(Color::White),
@@ -274,8 +271,7 @@ fn cli_row(action_hints: &mut Vec<String>) -> (UpdateRow, Color) {
             current: env!("CARGO_PKG_VERSION").to_string(),
             latest: repo_version().unwrap_or_else(|| UNKNOWN.to_string()),
             status,
-            up_to_date,
-            new_models: Vec::new()
+            up_to_date
         },
         color
     )
@@ -309,8 +305,7 @@ fn engine_row(versions: EngineVersions, action_hints: &mut Vec<String>) -> (Upda
             current: versions.current.unwrap_or_else(|| UNKNOWN.to_string()),
             latest: versions.latest.unwrap_or_else(|| UNKNOWN.to_string()),
             status,
-            up_to_date,
-            new_models: Vec::new()
+            up_to_date
         },
         color
     )
@@ -402,8 +397,7 @@ async fn model_rows(
                 current: String::from("installed"),
                 latest: date.unwrap_or_else(|| UNKNOWN.to_string()),
                 status,
-                up_to_date,
-                new_models: Vec::new()
+                up_to_date
             },
             color
         ));
