@@ -39,8 +39,10 @@ pub use constants::{
 };
 pub use downloader::{DownloadResult, download_repo, download_weights, report_download};
 pub use facts::{Facts, Sampling};
-pub use freshness::{folder_date, freshness_for, repo_update_date, update_date_for};
-pub use hf_api::{HfApi, RemoteFileInfo, resolve_url};
+pub use freshness::{
+    LocalRevision, folder_date, freshness_for, refs_main_sha, remote_info_for, revision_date_for
+};
+pub use hf_api::{HfApi, RemoteFileInfo, RemoteInfo, resolve_url};
 pub use loom::{
     PACKAGE_MOUNT, PackageKind, RefusedField, configured_model_id, loom_package_dir,
     loom_package_id, loom_package_kind, loom_package_name, package_refusals,

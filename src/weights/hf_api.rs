@@ -28,6 +28,18 @@ pub struct RemoteFileInfo {
     pub size:   u64
 }
 
+/// What the model info endpoint states for one repository: the SHA of its
+/// newest commit and the date that commit carries, in short form.
+#[derive(Debug, Clone)]
+pub struct RemoteInfo {
+    /// The SHA of the repository's newest commit, empty when the endpoint
+    /// states none.
+    pub sha:           String,
+    /// The date of that commit as `2026-12-29`, `None` when the endpoint
+    /// states none.
+    pub last_modified: Option<String>
+}
+
 /// Hugging Face API client.
 #[derive(Debug, Clone)]
 pub struct HfApi {
@@ -92,13 +104,13 @@ impl HfApi {
         Ok(tree_files_from_json(&json))
     }
 
-    /// The update date the model info endpoint publishes for the
-    /// repository.
+    /// What the model info endpoint states for the repository: the SHA of
+    /// its newest commit and that commit's date.
     ///
     /// # Errors
     ///
     /// Returns an error when the endpoint cannot be read.
-    pub fn fetch_last_modified(&self) -> AppResult<Option<String>> {
+    pub fn fetch_info(&self) -> AppResult<RemoteInfo> {
         let mut response = self
             .agent
             .get(&self.model_info_url)
@@ -112,7 +124,45 @@ impl HfApi {
             }
         })?;
         let json: serde_json::Value = serde_json::from_str(&body)?;
-        Ok(last_modified_from_json(&json))
+        Ok(RemoteInfo {
+            sha:           json
+                .get("sha")
+                .and_then(|sha| sha.as_str())
+                .unwrap_or_default()
+                .to_string(),
+            last_modified: last_modified_from_json(&json)
+        })
+    }
+
+    /// The commit date of one revision of the repository: the `date` the
+    /// commits endpoint states for the commit whose id equals `sha`.
+    ///
+    /// # Arguments
+    ///
+    /// * `sha` — the commit the date is read for.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the endpoint cannot be read or the answer
+    /// carries no date for the commit.
+    pub fn fetch_commit_date(&self, sha: &str) -> AppResult<String> {
+        let url = format!("{}/commits/{sha}", self.model_info_url);
+        let mut response =
+            self.agent
+                .get(&url)
+                .call()
+                .map_err(|error| crate::error::AppError::NetworkError {
+                    message: format!("the model catalog is unreachable: {error}")
+                })?;
+        let body = response.body_mut().read_to_string().map_err(|error| {
+            crate::error::AppError::NetworkError {
+                message: format!("the model catalog cannot be read: {error}")
+            }
+        })?;
+        let json: serde_json::Value = serde_json::from_str(&body)?;
+        commit_date_from_json(&json, sha).ok_or_else(|| crate::error::AppError::NetworkError {
+            message: format!("the model catalog states no date for commit {sha}")
+        })
     }
 }
 
@@ -140,6 +190,33 @@ pub fn resolve_url(repo: &str, revision: &str, path: &str) -> String {
 /// document carries no stamp.
 fn last_modified_from_json(json: &serde_json::Value) -> Option<String> {
     let stamp = json.get("lastModified")?.as_str()?;
+    let date = stamp.split('T').next().unwrap_or(stamp);
+    if date.is_empty() {
+        None
+    } else {
+        Some(date.to_string())
+    }
+}
+
+/// The `date` the commits endpoint states for the commit whose `id` equals
+/// the given SHA, in short form.
+///
+/// # Arguments
+///
+/// * `json` — the parsed answer of the commits endpoint: one entry per commit,
+///   newest first.
+/// * `sha` — the commit the date is read for.
+///
+/// # Returns
+///
+/// The date part of the stamp, as `2026-11-26`, or `None` when the answer
+/// carries no entry for the commit.
+fn commit_date_from_json(json: &serde_json::Value, sha: &str) -> Option<String> {
+    let entry = json
+        .as_array()?
+        .iter()
+        .find(|entry| entry.get("id").and_then(|id| id.as_str()) == Some(sha))?;
+    let stamp = entry.get("date")?.as_str()?;
     let date = stamp.split('T').next().unwrap_or(stamp);
     if date.is_empty() {
         None

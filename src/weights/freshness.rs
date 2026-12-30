@@ -7,12 +7,15 @@
 //! publishes.
 
 use std::{
-    fs::{metadata, read_dir},
+    fs::{metadata, read_dir, read_to_string},
     path::Path,
     time::{SystemTime, UNIX_EPOCH}
 };
 
-use super::{checkpoint::selected_checkpoint, hf_api::HfApi};
+use super::{
+    checkpoint::selected_checkpoint,
+    hf_api::{HfApi, RemoteInfo}
+};
 use crate::{
     config::Config,
     registry::{models::ModelKey, upstream::current},
@@ -72,35 +75,50 @@ pub fn freshness_for(
     ))
 }
 
-/// The upstream update date of a model: the `lastModified` stamp the
-/// Hugging Face model info endpoint publishes for its repository.
-///
-/// The catalog names the repository of the model; the endpoint answers
-/// the date. A model the catalog does not name, or an endpoint that stays
-/// silent, carries no date, and the caller answers that silence instead of
-/// inventing a date.
-///
-/// # Arguments
-///
-/// * `model` — the model the date is read for.
-///
-/// # Returns
-///
-/// The date in short form, as `2026-12-29`, or `None` when no answer
-/// arrives.
-#[must_use]
-pub fn update_date_for(model: ModelKey) -> Option<String> {
-    let catalog = current();
-    let entry = catalog.model(model.upstream_key())?;
-    repo_update_date(&entry.hf_repo)
+/// The revision the machine holds for a model: the SHA of the commit the
+/// files were fetched from, and the day the files landed on this machine.
+#[derive(Debug, Clone)]
+pub struct LocalRevision {
+    /// The SHA the files were fetched from, empty when nothing records one.
+    pub sha:        String,
+    /// The day the files landed on this machine, as `2026-12-05`, `None`
+    /// when the folder names no moment.
+    pub fetched_on: Option<String>
 }
 
-/// The upstream update date of one Hugging Face repository: the
-/// `lastModified` stamp the model info endpoint publishes for it.
+impl LocalRevision {
+    /// The revision the Hugging Face cache records for a repository: the
+    /// SHA under `refs/main`, and the day the folder of the model last
+    /// changed as the day the files landed.
+    ///
+    /// The cache keeps one ref file per branch of a repository, and the ref
+    /// file names the revision the files were fetched from. A repository the
+    /// cache holds no ref for records no SHA, and the caller answers that
+    /// silence instead of inventing one.
+    ///
+    /// # Arguments
+    ///
+    /// * `repo` — the repository on Hugging Face.
+    /// * `dir` — the folder that holds the model's files.
+    ///
+    /// # Returns
+    ///
+    /// The revision the cache states for the repository.
+    #[must_use]
+    pub fn for_repo(repo: &str, dir: &Path) -> Self {
+        Self {
+            sha:        refs_main_sha(repo),
+            fetched_on: folder_date(dir)
+        }
+    }
+}
+
+/// The SHA the Hugging Face cache records for the `main` ref of a
+/// repository.
 ///
-/// The endpoint answers the date of the repository's newest commit. A
-/// repository that stays silent carries no date, and the caller answers
-/// that silence instead of inventing a date.
+/// The cache keeps the ref under `~/.cache/huggingface/hub/`, in a folder
+/// named `models--{org}--{name}` with the organization and the name joined
+/// by two dashes, and the `refs/main` file holds the SHA and nothing else.
 ///
 /// # Arguments
 ///
@@ -108,11 +126,74 @@ pub fn update_date_for(model: ModelKey) -> Option<String> {
 ///
 /// # Returns
 ///
-/// The date in short form, as `2026-12-29`, or `None` when no answer
+/// The SHA in lower-case hex, empty when the cache holds no ref for the
+/// repository.
+#[must_use]
+pub fn refs_main_sha(repo: &str) -> String {
+    let Some(home) = dirs::home_dir() else {
+        return String::new();
+    };
+    let path = home
+        .join(".cache/huggingface/hub")
+        .join(format!("models--{}", repo.replace('/', "--")))
+        .join("refs/main");
+    read_to_string(path).map_or_default(|sha| sha.trim().to_ascii_lowercase())
+}
+
+/// The date of one revision of a repository: the commit date the commits
+/// endpoint states for the revision.
+///
+/// A revision the endpoint carries no date for, or a repository that stays
+/// silent, answers no date, and the caller answers that silence instead of
+/// inventing one.
+///
+/// # Arguments
+///
+/// * `repo` — the repository on Hugging Face.
+/// * `sha` — the revision the date is read for.
+///
+/// # Returns
+///
+/// The date in short form, as `2026-11-26`, or `None` when no answer
 /// arrives.
 #[must_use]
-pub fn repo_update_date(repo: &str) -> Option<String> {
-    HfApi::with_repo(repo).fetch_last_modified().ok().flatten()
+pub fn revision_date_for(repo: &str, sha: &str) -> Option<String> {
+    HfApi::with_repo(repo).fetch_commit_date(sha).ok()
+}
+
+/// What the upstream states for one model: the SHA of its newest revision
+/// and the date that revision carries.
+///
+/// The catalog names the repository of the model; the endpoint answers. A
+/// model the catalog does not name, or an endpoint that stays silent,
+/// carries nothing, and the caller answers that silence instead of
+/// inventing an answer.
+///
+/// # Arguments
+///
+/// * `model` — the model the facts are read for.
+///
+/// # Returns
+///
+/// The facts the endpoint states for the model's repository, with an empty
+/// SHA and no date when nothing arrives.
+#[must_use]
+pub fn remote_info_for(model: ModelKey) -> RemoteInfo {
+    let catalog = current();
+    let Some(entry) = catalog.model(model.upstream_key()) else {
+        return silent_info();
+    };
+    HfApi::with_repo(&entry.hf_repo)
+        .fetch_info()
+        .unwrap_or_else(|_| silent_info())
+}
+
+/// The answer of an endpoint that stays silent: no SHA and no date.
+const fn silent_info() -> RemoteInfo {
+    RemoteInfo {
+        sha:           String::new(),
+        last_modified: None
+    }
 }
 
 /// The date the files of a folder carry: the newest modification time among

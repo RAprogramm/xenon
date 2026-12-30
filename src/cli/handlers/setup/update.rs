@@ -8,8 +8,8 @@
 //! component carries, LATEST the version or the date the upstream states for
 //! it, and STATUS the comparison of those two. The CLI row reads CURRENT as
 //! the installed CLI's version and LATEST as the repository's; a model row
-//! reads CURRENT as the date its own files carry and LATEST as the date the
-//! upstream publishes.
+//! reads CURRENT as the date of the revision the machine holds and LATEST as
+//! the date the upstream publishes, so CURRENT is never after LATEST.
 
 use std::{
     cmp::Ordering,
@@ -45,7 +45,7 @@ use crate::{
     },
     repo::repo_root,
     time::{now_secs, short_date},
-    weights::{folder_date, update_date_for}
+    weights::{LocalRevision, RemoteInfo, remote_info_for, revision_date_for}
 };
 
 /// The next-step hint the report closes with.
@@ -53,12 +53,13 @@ const NEXT_STEP: &str = "Next: apply what is new. Run `xenon upgrade`, or name o
 
 /// The line under the table the two date columns of a model row need.
 ///
-/// A model row reads CURRENT as the day its own files landed on this machine
-/// and LATEST as the day the upstream last published them, so a CURRENT after
-/// LATEST is normal: the files are newer than the last publish. The line names
-/// both readings and states that outcome, so the table does not read as a
-/// contradiction. It prints only when the table holds a model row.
-const DATE_LEGEND: &str = "Model rows: CURRENT is the day the model's files landed on this machine, LATEST the day the upstream last published them. A CURRENT after LATEST is still up to date.";
+/// A model row reads CURRENT as the date of the revision the machine holds
+/// and LATEST as the date the upstream last published, so CURRENT is never
+/// after LATEST: the revision the machine holds is never newer than the
+/// newest revision the upstream publishes. The line names both readings and
+/// states the invariant, so the table reads as the comparison it is. It
+/// prints only when the table holds a model row.
+const DATE_LEGEND: &str = "Model rows: CURRENT is the date of the model revision this machine holds, LATEST the date the upstream last published. CURRENT is never after LATEST.";
 
 /// The answer of a component that carries an update to apply.
 const OUTDATED: &str = "update available";
@@ -104,17 +105,17 @@ fn display_component(component: &str) -> String {
 /// sidecars for updates.
 ///
 /// The upstream registry cache is refreshed; the report reads it and states
-/// what is new. Every model that sits on disk is listed with the update date
-/// the upstream publishes for it, and every NPU model the configuration names
-/// with the revision the manifest states for it. Every row carries the two
-/// values the report compares and the comparison of those two in STATUS; no
-/// cell carries a placeholder. Every installed component carries its own row:
-/// the text table and the `json` document both list them all. Models that are
-/// not installed are not listed: the command reports the machine, not the
-/// catalog. Nothing on the machine is replaced. When the table holds a model
-/// row, one dim line under it names what CURRENT and LATEST read for that row
-/// and states that a CURRENT after LATEST is still up to date, so the two
-/// dates do not read as a contradiction. The knowledge base keeps
+/// what is new. Every model that sits on disk is listed with the date of the
+/// revision the machine holds and the date the upstream publishes for it, and
+/// every NPU model the configuration names with the revision the manifest
+/// states for it. Every row carries the two values the report compares and
+/// the comparison of those two in STATUS; no cell carries a placeholder.
+/// Every installed component carries its own row: the text table and the
+/// `json` document both list them all. Models that are not installed are not
+/// listed: the command reports the machine, not the catalog. Nothing on the
+/// machine is replaced. When the table holds a model row, one dim line under
+/// it names what CURRENT and LATEST read for that row and states that CURRENT
+/// is never after LATEST. The knowledge base keeps
 /// itself current here: the local upstream research and the official
 /// documentation pages refresh when they grew stale, and the cards of the
 /// added models are digested again, so the notes the table shows are
@@ -400,14 +401,15 @@ fn engine_row(versions: &EngineVersions, action_hints: &mut Vec<String>) -> (Upd
 /// once, name the model whose check runs on the guard, and end each check
 /// with its own line naming the model and its result.
 ///
-/// CURRENT carries the date the model's own folder states — the newest
-/// modification time among its files, the day the model was last fetched or
-/// updated — and LATEST the update date the upstream publishes for the
-/// model. STATUS reads the two on the table's comparison vocabulary:
-/// `update available` when the upstream publishes a date newer than the
-/// folder holds, `partial` when the install is incomplete, `up to date` when
-/// the two agree, and `not published` when the upstream stayed silent and
-/// holds no date to compare against.
+/// CURRENT carries the date of the revision the machine holds and LATEST the
+/// date the upstream publishes for the model. A model whose held revision is
+/// the upstream's newest reads CURRENT as that date and `up to date`; a model
+/// whose held revision trails the newest reads CURRENT as the date of the
+/// revision it holds — which is never after LATEST — and `update available`.
+/// A model with no recorded revision carries the published date in both
+/// columns and reads `up to date`. STATUS also reads `partial` when the
+/// install is incomplete and `not published` when the upstream stayed silent
+/// and holds no date to compare against.
 ///
 /// The rows come back in the order the models were given.
 ///
@@ -449,27 +451,20 @@ async fn model_rows(
         }
         let config = config.clone();
         set.spawn_blocking(move || {
-            let date = update_date_for(key);
-            let local = folder_date(model_dir(key, &config).as_path());
-            (index, key, local, date, partial)
+            let remote = remote_info_for(key);
+            let repo = key.source_repo().unwrap_or_default();
+            let local = LocalRevision::for_repo(&repo, model_dir(key, &config).as_path());
+            (index, key, remote, repo, local, partial)
         });
     }
     while let Some(joined) = set.join_next().await {
-        let (index, key, local, date, partial) = joined.map_err(|error| AppError::Generic {
-            message: format!("the model check was interrupted: {error}")
-        })?;
-        let (status, color, up_to_date) = if partial {
-            (PARTIAL, Color::Yellow, false)
-        } else {
-            match (&local, &date) {
-                (_, None) => (NOT_PUBLISHED, Color::DarkGrey, true),
-                (Some(local), Some(latest)) if local < latest => {
-                    action_hints.push(model_update_line(key));
-                    (OUTDATED, Color::Yellow, false)
-                }
-                _ => (UP_TO_DATE, Color::Green, true)
-            }
-        };
+        let (index, key, remote, repo, local, partial) =
+            joined.map_err(|error| AppError::Generic {
+                message: format!("the model check was interrupted: {error}")
+            })?;
+        let mut hint = |line: String| action_hints.push(line);
+        let (row, color, _) =
+            model_row(&repo, &key.to_string(), &remote, &local, partial, &mut hint);
         pending.retain(|pending_key| *pending_key != key);
         if let Some(next) = pending.first() {
             spin.stage(&format!(
@@ -477,24 +472,15 @@ async fn model_rows(
                 next.display_label()
             ));
         }
+        if row.status == OUTDATED {
+            hint(model_update_line(key));
+        }
         step(&format!(
-            "Checked the model files for {}: {status}.",
-            key.display_label()
+            "Checked the model files for {}: {}.",
+            key.display_label(),
+            row.status
         ));
-        let current = local.unwrap_or_else(|| String::from(NOT_PUBLISHED));
-        let latest = date.unwrap_or_else(|| String::from(NOT_PUBLISHED));
-        rows.push((
-            index,
-            key,
-            UpdateRow {
-                component: key.to_string(),
-                current,
-                latest,
-                status: String::from(status),
-                up_to_date
-            },
-            color
-        ));
+        rows.push((index, key, row, color));
     }
     rows.sort_by_key(|(index, ..)| *index);
     Ok(rows
@@ -503,12 +489,151 @@ async fn model_rows(
         .collect())
 }
 
-/// The line under the table a model behind the upstream date needs: the model
-/// by its name, the relation the STATUS cell states, and the command that
-/// brings its files up to date.
+/// Build the row of one model from the two facts the check reads.
+///
+/// CURRENT carries the date of the revision the machine holds and LATEST the
+/// date the upstream publishes, so CURRENT is never after LATEST. When the
+/// held revision is the upstream's newest — or when nothing records a held
+/// revision on either side — both columns carry the published date and the
+/// row reads `up to date`. When the held revision trails the newest, CURRENT
+/// carries the date of the revision the machine holds — read from the commits
+/// endpoint, and degraded to the published date with a warning when that
+/// date does not arrive — and the row reads `update available`. A model the
+/// upstream publishes no date for reads `not published` in both columns. A
+/// partial install reads `partial` in STATUS whatever the dates say.
+///
+/// # Arguments
+///
+/// * `repo` — the repository the model's files were fetched from.
+/// * `component` — the machine name of the model, the row's component cell.
+/// * `remote` — the SHA and the date the upstream publishes.
+/// * `local` — the SHA the machine holds and the day its files landed.
+/// * `partial` — whether the install is incomplete.
+/// * `hint` — collects the command that brings a trailing model up to date.
+fn model_row(
+    repo: &str,
+    component: &str,
+    remote: &RemoteInfo,
+    local: &LocalRevision,
+    partial: bool,
+    mut hint: impl FnMut(String)
+) -> (UpdateRow, Color, bool) {
+    if partial {
+        return (
+            UpdateRow {
+                component:  component.to_string(),
+                current:    local
+                    .fetched_on
+                    .clone()
+                    .unwrap_or_else(|| String::from(NOT_PUBLISHED)),
+                latest:     remote
+                    .last_modified
+                    .clone()
+                    .unwrap_or_else(|| String::from(NOT_PUBLISHED)),
+                status:     String::from(PARTIAL),
+                up_to_date: false
+            },
+            Color::Yellow,
+            false
+        );
+    }
+    let latest = remote.last_modified.clone();
+    let Some(latest) = latest else {
+        return (
+            UpdateRow {
+                component:  component.to_string(),
+                current:    String::from(NOT_PUBLISHED),
+                latest:     String::from(NOT_PUBLISHED),
+                status:     String::from(NOT_PUBLISHED),
+                up_to_date: true
+            },
+            Color::DarkGrey,
+            true
+        );
+    };
+    let recorded = !remote.sha.is_empty() && !local.sha.is_empty();
+    if !recorded || local.sha == remote.sha {
+        return (
+            UpdateRow {
+                component: component.to_string(),
+                current: latest.clone(),
+                latest,
+                status: String::from(UP_TO_DATE),
+                up_to_date: true
+            },
+            Color::Green,
+            true
+        );
+    }
+    let current = local_revision_date(repo, component, remote, local, &mut hint);
+    (
+        UpdateRow {
+            component: component.to_string(),
+            current,
+            latest,
+            status: String::from(OUTDATED),
+            up_to_date: false
+        },
+        Color::Yellow,
+        false
+    )
+}
+
+/// The CURRENT cell of a model the machine holds a trailing revision of:
+/// the date of the revision it holds, degraded to the published date when
+/// that date does not arrive.
+///
+/// A revision is an ancestor of the upstream's newest revision, so its date
+/// is never after the published date. When the commits endpoint answers no
+/// date — a silent endpoint, or a revision it does not carry — the cell
+/// degrades to the published date and the warning names the fact, so the row
+/// never contradicts itself with a CURRENT after LATEST.
+///
+/// # Arguments
+///
+/// * `repo` — the repository the model's files were fetched from.
+/// * `component` — the machine name of the model, for the warning line.
+/// * `remote` — the SHA and the date the upstream publishes.
+/// * `local` — the SHA the machine holds and the day its files landed.
+/// * `hint` — collects the line that names the degraded cell.
+fn local_revision_date(
+    repo: &str,
+    component: &str,
+    remote: &RemoteInfo,
+    local: &LocalRevision,
+    hint: &mut impl FnMut(String)
+) -> String {
+    match revision_date_for(repo, &local.sha) {
+        Some(date)
+            if remote
+                .last_modified
+                .as_deref()
+                .is_none_or(|latest| date.as_str() <= latest) =>
+        {
+            date
+        }
+        Some(date) => {
+            hint(format!(
+                "{component} states a revision date after the published date; the published date is shown."
+            ));
+            remote.last_modified.clone().unwrap_or(date)
+        }
+        None => {
+            hint(format!(
+                "The date of the revision {component} holds did not arrive; the published date is shown."
+            ));
+            remote.last_modified.clone().unwrap_or_default()
+        }
+    }
+}
+
+/// The line under the table a model behind the newest upstream revision
+/// needs: the model by its name, the fact the STATUS cell states — the held
+/// revision trails the newest, whatever the two dates read — and the command
+/// that brings its files up to date.
 fn model_update_line(key: crate::registry::models::ModelKey) -> String {
     format!(
-        "{} is older than the date the upstream publishes. Run `xenon upgrade --models` to update it.",
+        "{} is behind the newest revision the upstream publishes. Run `xenon upgrade --models` to update it.",
         key.display_label()
     )
 }
@@ -666,7 +791,7 @@ mod tests {
         let line = model_update_line(crate::registry::models::ModelKey::Qwen27B);
         assert_eq!(
             line,
-            "Qwen3.8-27B is older than the date the upstream publishes. Run `xenon upgrade --models` to update it."
+            "Qwen3.8-27B is behind the newest revision the upstream publishes. Run `xenon upgrade --models` to update it."
         );
     }
 
@@ -679,11 +804,95 @@ mod tests {
         assert_eq!(display_component("decider-0.8b"), "decider-0.8b");
     }
 
+    /// A repository for the fixtures that name no real one.
+    const TEST_REPO: &str = "owner/test-model";
+
     #[test]
-    fn the_date_legend_names_both_readings_and_the_order_that_is_still_current() {
-        assert_eq!(
-            DATE_LEGEND,
-            "Model rows: CURRENT is the day the model's files landed on this machine, LATEST the day the upstream last published them. A CURRENT after LATEST is still up to date."
+    fn a_model_row_never_reads_current_after_latest() {
+        let mut hints: Vec<String> = Vec::new();
+        let mut hint = |line: String| hints.push(line);
+        let remote = RemoteInfo {
+            sha:           String::from("a1"),
+            last_modified: Some(String::from("2026-10-21"))
+        };
+        let local = LocalRevision {
+            sha:        String::from("a1"),
+            fetched_on: Some(String::from("2026-12-05"))
+        };
+        let (row, _, _) = model_row(TEST_REPO, "decider-0.8b", &remote, &local, false, &mut hint);
+        assert_eq!(row.current, "2026-10-21", "the held revision is the newest");
+        assert_eq!(row.latest, "2026-10-21");
+        assert_eq!(row.status, UP_TO_DATE);
+        assert!(
+            hints.is_empty(),
+            "an up-to-date model needs no line: {hints:?}"
+        );
+    }
+
+    #[test]
+    fn a_held_revision_with_no_recorded_sha_reads_the_published_date() {
+        let mut hint = |_line: String| {};
+        let remote = RemoteInfo {
+            sha:           String::from("remote-sha"),
+            last_modified: Some(String::from("2026-12-29"))
+        };
+        let local = LocalRevision {
+            sha:        String::new(),
+            fetched_on: Some(String::from("2026-11-01"))
+        };
+        let (row, color, up_to_date) =
+            model_row(TEST_REPO, "inkling", &remote, &local, false, &mut hint);
+        assert_eq!(row.current, "2026-12-29", "nothing states a held revision");
+        assert_eq!(row.latest, "2026-12-29");
+        assert_eq!(row.status, UP_TO_DATE);
+        assert_eq!(color, Color::Green);
+        assert!(up_to_date);
+    }
+
+    #[test]
+    fn a_model_the_upstream_publishes_no_date_reads_not_published() {
+        let mut hint = |_line: String| {};
+        let remote = RemoteInfo {
+            sha:           String::from("remote-sha"),
+            last_modified: None
+        };
+        let local = LocalRevision {
+            sha:        String::from("local-sha"),
+            fetched_on: Some(String::from("2026-11-26"))
+        };
+        let (row, _, _) = model_row(TEST_REPO, "qwen3.8", &remote, &local, false, &mut hint);
+        assert_eq!(row.current, NOT_PUBLISHED);
+        assert_eq!(row.latest, NOT_PUBLISHED);
+        assert_eq!(row.status, NOT_PUBLISHED);
+    }
+
+    #[test]
+    fn a_partial_model_reads_partial_whatever_the_dates_say() {
+        let mut hint = |_line: String| {};
+        let remote = RemoteInfo {
+            sha:           String::from("remote-sha"),
+            last_modified: Some(String::from("2026-12-29"))
+        };
+        let local = LocalRevision {
+            sha:        String::from("local-sha"),
+            fetched_on: Some(String::from("2026-11-26"))
+        };
+        let (row, color, up_to_date) =
+            model_row(TEST_REPO, "qwen3.8", &remote, &local, true, &mut hint);
+        assert_eq!(row.status, PARTIAL);
+        assert_eq!(color, Color::Yellow);
+        assert!(!up_to_date);
+    }
+
+    #[test]
+    fn the_date_legend_states_current_never_after_latest() {
+        assert!(
+            DATE_LEGEND.contains("never after LATEST"),
+            "the legend pins the invariant: {DATE_LEGEND}"
+        );
+        assert!(
+            !DATE_LEGEND.contains("A CURRENT after LATEST is still up to date"),
+            "the legend drops the false reading: {DATE_LEGEND}"
         );
     }
 
