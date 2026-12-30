@@ -129,6 +129,9 @@ impl Sandbox {
     }
 
     /// Run the binary with the sandbox environment and the given variables.
+    ///
+    /// The desktop notices stay off: a piped run reaches the real session
+    /// bus, and a suite of failure-path tests would raise a popup per case.
     fn run_with_env(&self, arguments: &[&str], variables: &[(&str, &str)]) -> Output {
         let mut command = Command::new(XENON);
         command
@@ -137,6 +140,7 @@ impl Sandbox {
             .env("PATH", self.path_value())
             .env("FAKE_PODMAN_STATE", self.state_file())
             .env("FAKE_PODMAN_LOG", self.log_file())
+            .env("HALOGEN_NOTIFY", "0")
             .env("XDG_CONFIG_HOME", self.root.join("config"))
             .env("XDG_STATE_HOME", self.root.join("state"))
             .env("XDG_CACHE_HOME", self.root.join("cache"));
@@ -296,6 +300,7 @@ fn the_hook_answers_a_command_prompt() {
         .args(["hook", "claude"])
         .current_dir(&sandbox.root)
         .env("PATH", sandbox.path_value())
+        .env("HALOGEN_NOTIFY", "0")
         .env("XDG_CONFIG_HOME", sandbox.root.join("config"))
         .stdin(std::process::Stdio::piped())
         .stdout(std::process::Stdio::piped())
@@ -321,6 +326,7 @@ fn the_hook_leaves_an_ordinary_prompt_alone() {
         .args(["hook", "claude"])
         .current_dir(&sandbox.root)
         .env("PATH", sandbox.path_value())
+        .env("HALOGEN_NOTIFY", "0")
         .env("XDG_CONFIG_HOME", sandbox.root.join("config"))
         .stdin(std::process::Stdio::piped())
         .stdout(std::process::Stdio::piped())
@@ -622,6 +628,19 @@ fn a_failure_exits_with_the_code_of_its_class() {
             text(&output)
         );
     }
+}
+
+#[test]
+fn a_sandboxed_failure_raises_no_desktop_notice() {
+    let sandbox = Sandbox::new("notify-silence");
+    let output = sandbox.run(&["model", "use", "qwen4-355"]);
+    assert_ne!(output.status.code(), Some(0), "{}", text(&output));
+    let state = sandbox.root.join("config/xenon/state.env");
+    let recorded = read_to_string(&state).unwrap_or_default();
+    assert!(
+        !recorded.contains("NOTIFIED_ERROR"),
+        "the sandbox must stay off the desktop bus: {recorded}"
+    );
 }
 
 #[test]

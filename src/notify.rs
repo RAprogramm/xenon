@@ -61,8 +61,13 @@ pub fn notify(title: &str, message: &str) {
 /// Tell the desktop about a failure, unless it just told the same one.
 ///
 /// The caller decides whether the desktop is the right channel at all; this
-/// keeps a repeating failure from repeating the popup.
+/// keeps a repeating failure from repeating the popup. A machine that carries
+/// no notices leaves no record either, so the window never remembers a notice
+/// that was never sent.
 pub fn notify_error(error: &dyn std::fmt::Display) {
+    if !enabled() {
+        return;
+    }
     let message = format!("Error: {error}");
     if !notice_due(&message) {
         return;
