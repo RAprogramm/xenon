@@ -120,6 +120,16 @@ impl Drop for Spinner {
     }
 }
 
+/// The stage line naming the check that runs: the first model of the checks
+/// still running and how many more run beside it.
+#[must_use]
+pub fn checking_stage(what: &str, first: &str, more: usize) -> String {
+    match more {
+        0 => format!("Checking {what} for {first}..."),
+        more => format!("Checking {what} for {first} and {more} more...")
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -148,6 +158,30 @@ mod tests {
             spinner.stage("Pulling the layers...");
         }
         assert!(started.elapsed() < SHOW_AFTER);
+    }
+
+    #[test]
+    fn a_single_check_names_it_alone() {
+        assert_eq!(
+            checking_stage("the model files", "decider-0.8b", 0),
+            "Checking the model files for decider-0.8b..."
+        );
+    }
+
+    #[test]
+    fn one_more_check_names_the_pair() {
+        assert_eq!(
+            checking_stage("the model files", "decider-0.8b", 1),
+            "Checking the model files for decider-0.8b and 1 more..."
+        );
+    }
+
+    #[test]
+    fn three_more_checks_carry_the_count() {
+        assert_eq!(
+            checking_stage("the NPU model files", "decider-0.8b", 3),
+            "Checking the NPU model files for decider-0.8b and 3 more..."
+        );
     }
 
     #[test]

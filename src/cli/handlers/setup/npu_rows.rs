@@ -12,7 +12,7 @@ use comfy_table::Color;
 use crate::{
     cli::{
         output::{UpdateRow, warn},
-        spinner::Spinner
+        spinner::{Spinner, checking_stage}
     },
     config::Config,
     knowledge::upstream::Step,
@@ -56,13 +56,15 @@ const NOT_FETCHED: &str = "not fetched";
 /// and states `not in the manifest` in every cell instead of disappearing
 /// from the report. A manifest that cannot be read is named in a warning,
 /// and the rows carry the rest. Every model runs its disk check and its
-/// upstream date as one task on its own thread, and each model's line prints
-/// as its pair completes, naming the next model that still runs.
+/// upstream date as one task on its own thread, all at once, and each
+/// model's line prints as its pair completes while the guard names the first
+/// check still running and how many more run beside it.
 ///
 /// # Arguments
 ///
 /// * `config` — the configuration the named models come from.
-/// * `spin` — the guard the model whose check runs is named on.
+/// * `spin` — the guard that names the first check still running and how many
+///   more run beside it.
 /// * `step` — the hook each finished model names its line on.
 /// * `ids` — the model ids the configuration names.
 /// * `action_hints` — collects the fetch command of every incomplete model and
@@ -95,10 +97,11 @@ pub(super) async fn npu_model_rows(
 }
 
 /// Check each named NPU model against the manifest and fetch its upstream
-/// date, one model at a time on its own task, and print the model's line as
-/// its pair completes. The guard names the model whose check still runs, so
-/// no stage sits silent for longer than one check. The rows keep the order of
-/// the ids for the table; the lines may arrive in completion order.
+/// date, every model on its own task at once, and print the model's line as
+/// its pair completes. The guard names the first check still running and how
+/// many more run beside it, so no stage sits silent for longer than one
+/// check. The rows keep the order of the ids for the table; the lines may
+/// arrive in completion order.
 ///
 /// A model the manifest names no repository for, or an endpoint that stays
 /// silent, carries no date.
@@ -108,7 +111,8 @@ pub(super) async fn npu_model_rows(
 /// * `manifest` — the manifest the files are checked against.
 /// * `ids` — the model ids the configuration names.
 /// * `npu_root` — the folder the model files sit in.
-/// * `spin` — the guard the model whose check runs is named on.
+/// * `spin` — the guard that names the first check still running and how many
+///   more run beside it.
 /// * `step` — the hook each finished model names its line on.
 /// * `action_hints` — collects the fetch command of every incomplete model and
 ///   the update command of every model behind the upstream date.
@@ -122,7 +126,11 @@ async fn checked_with_dates(
 ) -> Vec<(UpdateRow, Color)> {
     let mut pending: Vec<String> = ids.to_vec();
     if let Some(first) = pending.first() {
-        spin.stage(&format!("Checking the NPU model files for {first}..."));
+        spin.stage(&checking_stage(
+            "the NPU model files",
+            first,
+            pending.len() - 1
+        ));
     }
     let manifest = Arc::new(manifest);
     let dir = Arc::new(npu_root);
@@ -171,7 +179,11 @@ async fn checked_with_dates(
             );
             pending.retain(|pending_id| *pending_id != id);
             if let Some(next) = pending.first() {
-                spin.stage(&format!("Checking the NPU model files for {next}..."));
+                spin.stage(&checking_stage(
+                    "the NPU model files",
+                    next,
+                    pending.len() - 1
+                ));
             }
             step(&format!(
                 "Checked the NPU model files for {id}: {}.",

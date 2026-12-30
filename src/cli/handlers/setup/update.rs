@@ -26,7 +26,7 @@ use crate::{
         output::{
             UpdateRow, hint, hint_stderr, info, print_json_result, scheme, update_document, warn
         },
-        spinner::Spinner
+        spinner::{Spinner, checking_stage}
     },
     config::{Config, images::version_compare},
     error::{AppError, AppResult},
@@ -398,8 +398,9 @@ fn engine_row(versions: &EngineVersions, action_hints: &mut Vec<String>) -> (Upd
 }
 
 /// Check every installed model against the upstream, all checks running at
-/// once, name the model whose check runs on the guard, and end each check
-/// with its own line naming the model and its result.
+/// once, name the first check still running and how many more run beside it
+/// on the guard, and end each check with its own line naming the model and
+/// its result.
 ///
 /// CURRENT carries the date of the revision the machine holds and LATEST the
 /// date the upstream publishes for the model. A model whose held revision is
@@ -417,7 +418,8 @@ fn engine_row(versions: &EngineVersions, action_hints: &mut Vec<String>) -> (Upd
 ///
 /// * `config` — the configuration the checkpoints come from.
 /// * `installed` — the models on disk, in table order.
-/// * `spin` — the guard the model whose check runs is named on.
+/// * `spin` — the guard that names the first check still running and how many
+///   more run beside it.
 /// * `step` — the hook each finished check names its line on.
 /// * `action_hints` — collects the finish command of every partial model and
 ///   the update command of every model behind the upstream date.
@@ -434,9 +436,10 @@ async fn model_rows(
 ) -> AppResult<Vec<(UpdateRow, Color)>> {
     let mut pending: Vec<crate::registry::models::ModelKey> = installed;
     if let Some(first) = pending.first() {
-        spin.stage(&format!(
-            "Checking the model files for {}...",
-            first.display_label()
+        spin.stage(&checking_stage(
+            "the model files",
+            &first.display_label(),
+            pending.len() - 1
         ));
     }
     let mut set = tokio::task::JoinSet::new();
@@ -467,9 +470,10 @@ async fn model_rows(
             model_row(&repo, &key.to_string(), &remote, &local, partial, &mut hint);
         pending.retain(|pending_key| *pending_key != key);
         if let Some(next) = pending.first() {
-            spin.stage(&format!(
-                "Checking the model files for {}...",
-                next.display_label()
+            spin.stage(&checking_stage(
+                "the model files",
+                &next.display_label(),
+                pending.len() - 1
             ));
         }
         if row.status == OUTDATED {
