@@ -69,9 +69,9 @@ fn header() -> Vec<Cell> {
 /// with their disk state; they carry no upstream date of their own, so
 /// their LATEST column stays a dash. Every installed component carries its
 /// own row: the text table and the `json` document both list them all.
-/// Models that are not installed are not listed: the command reports the machine,
-/// not the catalog. Nothing on the machine is replaced. The knowledge base
-/// keeps itself current here: the local upstream research and the official
+/// Models that are not installed are not listed: the command reports the
+/// machine, not the catalog. Nothing on the machine is replaced. The knowledge
+/// base keeps itself current here: the local upstream research and the official
 /// documentation pages refresh when they grew stale, and the cards of the
 /// added models are digested again, so the notes the table shows are
 /// current.
