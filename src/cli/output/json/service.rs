@@ -70,7 +70,7 @@ pub fn version_document(facts: &VersionFacts) -> Value {
 ///
 /// Every cell of the row carries a value the machine or the upstream states:
 /// `current` the version the component carries now, `latest` the version or
-/// date the upstream publishes for it, `status` the comparison of the two.
+/// date the upstream publishes for it, `status` the verdict of the row.
 pub struct UpdateRow {
     /// The component the row names.
     pub component:  String,
@@ -78,7 +78,8 @@ pub struct UpdateRow {
     pub current:    String,
     /// The newest version or the update date the upstream states.
     pub latest:     String,
-    /// The comparison of the two columns, read from them.
+    /// The verdict of the row: the comparison of the two columns, or the
+    /// fact the report reads for the component when the columns match.
     pub status:     String,
     /// Whether the component carries an update to apply.
     pub up_to_date: bool

@@ -10,6 +10,7 @@
 //! version and LATEST as the repository's.
 
 use std::{
+    cmp::Ordering,
     fs::read_to_string,
     io::{Write, stdout},
     process::Command,
@@ -26,7 +27,7 @@ use crate::{
         },
         spinner::Spinner
     },
-    config::Config,
+    config::{Config, images::version_compare},
     error::{AppError, AppResult},
     install::{installed_path, staleness},
     knowledge::{
@@ -55,6 +56,9 @@ const OUTDATED: &str = "update available";
 const UP_TO_DATE: &str = "up to date";
 /// The answer of a component whose current value is newer than its latest.
 const AHEAD: &str = "ahead of the latest";
+/// The answer of a CLI whose version matches the repository's, but whose
+/// binary trails the repository sources and the last release build.
+const BEHIND_REPO: &str = "older than the repository";
 /// The answer of a CLI the machine holds no binary for.
 const NOT_INSTALLED: &str = "not installed";
 /// The answer of a component the machine holds no value for.
@@ -228,18 +232,43 @@ fn installed_version() -> Option<String> {
         .map(String::from)
 }
 
+/// The status of the CLI row: the comparison of the two version columns,
+/// and the repository-behind fact when the versions match and the binary
+/// trails the repository.
+///
+/// The two columns never contradict the status: equal versions never read
+/// `update available`, and a repository version ahead of the installed one
+/// reads `update available` whatever the binary's modification time says.
+///
+/// # Arguments
+///
+/// * `current` — the installed CLI's version.
+/// * `latest` — the repository's version.
+/// * `stale` — what the repository measures the binary behind, when it does.
+fn cli_status(current: &str, latest: &str, stale: Option<&str>) -> (&'static str, Color, bool) {
+    match version_compare(current, latest) {
+        Ordering::Less => (OUTDATED, Color::Yellow, false),
+        Ordering::Greater => (AHEAD, Color::Green, true),
+        Ordering::Equal => stale.map_or((UP_TO_DATE, Color::Green, true), |_| {
+            (BEHIND_REPO, Color::Yellow, false)
+        })
+    }
+}
+
 /// The CLI row: the installed CLI's version, the repository's version, and
 /// the comparison of the two.
 ///
 /// The current column carries the installed CLI's own version — the binary at
 /// the install path, not the binary the report runs from — and the latest
-/// column carries the repository's own version. The repository measures the
-/// installed binary against its sources and the last release build, so a
-/// binary that is behind reads `update available` whatever versions the two
-/// columns hold; the resolve command travels under the subject `The CLI is`,
-/// and the warning line under the table reads on its own rather than as a
-/// bare fragment. A machine with no installed binary states `not installed` in
-/// all three cells.
+/// column carries the repository's own version. STATUS reads the comparison
+/// of those two through [`cli_status`]; when the versions match, the
+/// repository still measures the installed binary against its sources and
+/// the last release build, and a binary that is behind reads `older than
+/// the repository` — the fact the resolve line carries — instead of an
+/// `update available` the two equal columns do not show. The resolve command
+/// travels under the subject `The CLI is`, and the warning line under the
+/// table reads on its own rather than as a bare fragment. A machine with no
+/// installed binary states `not installed` in all three cells.
 ///
 /// # Arguments
 ///
@@ -257,27 +286,17 @@ fn cli_row(action_hints: &mut Vec<String>) -> (UpdateRow, Color) {
             Color::Yellow
         );
     };
-    let (status, color, up_to_date) = staleness().map_or_else(
-        || (String::from(UP_TO_DATE), Color::Green, true),
-        |reason| {
-            action_hints.push(format!("The CLI is {reason}"));
-            (
-                if reason.starts_with("not installed") {
-                    String::from(NOT_INSTALLED)
-                } else {
-                    String::from(OUTDATED)
-                },
-                Color::Yellow,
-                false
-            )
-        }
-    );
+    let stale = staleness();
+    if let Some(reason) = &stale {
+        action_hints.push(format!("The CLI is {reason}"));
+    }
+    let (status, color, up_to_date) = cli_status(&current, &latest, stale.as_deref());
     (
         UpdateRow {
             component: String::from("CLI"),
             current,
             latest,
-            status,
+            status: String::from(status),
             up_to_date
         },
         color
@@ -535,6 +554,39 @@ mod tests {
         assert_ne!(row.current, "", "the current cell carries a value");
         assert_ne!(row.latest, "", "the latest cell carries a value");
         assert_eq!(row.status, NOT_SET);
+    }
+
+    #[test]
+    fn a_cli_matching_the_repository_but_behind_it_states_the_fact() {
+        let (status, color, up_to_date) =
+            cli_status("0.10.1", "0.10.1", Some("older than the repository"));
+        assert_eq!(status, BEHIND_REPO);
+        assert_eq!(color, Color::Yellow);
+        assert!(!up_to_date);
+    }
+
+    #[test]
+    fn a_cli_matching_the_repository_reads_up_to_date_when_the_binary_is_current() {
+        let (status, color, up_to_date) = cli_status("0.10.1", "0.10.1", None);
+        assert_eq!(status, UP_TO_DATE);
+        assert_eq!(color, Color::Green);
+        assert!(up_to_date);
+    }
+
+    #[test]
+    fn a_cli_behind_the_repository_version_reads_update_available() {
+        let (status, color, up_to_date) = cli_status("0.10.1", "0.11.0", None);
+        assert_eq!(status, OUTDATED);
+        assert_eq!(color, Color::Yellow);
+        assert!(!up_to_date);
+    }
+
+    #[test]
+    fn a_cli_ahead_of_the_repository_version_reads_ahead() {
+        let (status, color, up_to_date) = cli_status("0.11.0", "0.10.1", None);
+        assert_eq!(status, AHEAD);
+        assert_eq!(color, Color::Green);
+        assert!(up_to_date);
     }
 
     #[test]

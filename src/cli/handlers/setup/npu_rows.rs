@@ -24,17 +24,29 @@ const UP_TO_DATE: &str = "up to date";
 /// The answer of a name the manifest of the configured image holds no entry
 /// for.
 const ABSENT: &str = "not in the manifest";
+/// The length of the revision prefix the report shows: long enough to
+/// identify the revision the way git abbreviates it, short enough for the
+/// whole table to hold the width of a standard 80-column terminal.
+const REVISION_PREFIX: usize = 8;
+
+/// The revision as the report shows it: the prefix of the revision the
+/// manifest states, the whole revision when it is shorter.
+fn short_revision(revision: &str) -> &str {
+    revision.get(..REVISION_PREFIX).unwrap_or(revision)
+}
 
 /// The row of an NPU model the configuration names, with its disk state.
 ///
 /// The manifest of the configured Halogen Flash states the revision every
-/// model is pinned to, and both value columns carry it: LATEST the revision
-/// the manifest states, CURRENT the revision the files on disk carry. The two
-/// read the same revision while every file the manifest lists is whole, and
-/// CURRENT reads `partial` while the fetch of the rest is outstanding; STATUS
-/// reads the comparison of the two. A name the manifest does not carry keeps
-/// the row and states `not in the manifest` in every cell instead of
-/// disappearing from the report. A manifest that cannot be read is named in a
+/// model is pinned to, and both value columns carry a short prefix of it,
+/// so the table holds the width of a standard terminal: LATEST the
+/// revision the manifest states, CURRENT the revision the files on disk
+/// carry. The two read the same revision while every file the manifest
+/// lists is whole, and CURRENT reads `partial` while the fetch of the rest
+/// is outstanding; STATUS reads the comparison of the two. A name the
+/// manifest does not carry keeps the row and states `not in the manifest`
+/// in every cell instead of disappearing from the report. A manifest that
+/// cannot be read is named in a
 /// warning, and the rows carry the rest. Every model is checked at once on its
 /// own thread, and the line names the model whose check runs.
 ///
@@ -71,7 +83,7 @@ pub(super) async fn npu_model_rows(
                 if model.revision.is_empty() {
                     ABSENT
                 } else {
-                    model.revision.as_str()
+                    short_revision(&model.revision)
                 }
             });
             let (current, status, color, up_to_date) = match result {
@@ -98,4 +110,22 @@ pub(super) async fn npu_model_rows(
             )
         })
         .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_full_revision_shows_its_prefix() {
+        assert_eq!(
+            short_revision("0123456789abcdef0123456789abcdef01234567"),
+            "01234567"
+        );
+    }
+
+    #[test]
+    fn a_shorter_revision_shows_the_whole_of_it() {
+        assert_eq!(short_revision("abc123"), "abc123");
+    }
 }
