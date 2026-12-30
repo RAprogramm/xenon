@@ -22,11 +22,8 @@ use comfy_table::{Cell, Color, ContentArrangement, Table, presets};
 
 use super::npu_rows::npu_model_rows;
 use crate::{
-    cli::{
-        output::{
-            UpdateRow, hint, hint_stderr, info, print_json_result, scheme, update_document, warn
-        },
-        spinner::Spinner
+    cli::output::{
+        UpdateRow, hint, hint_stderr, info, print_json_result, scheme, update_document, warn
     },
     config::{Config, images::version_compare},
     error::{AppError, AppResult},
@@ -96,7 +93,10 @@ fn header() -> Vec<Cell> {
 /// itself current here: the local upstream research and the official
 /// documentation pages refresh when they grew stale, and the cards of the
 /// added models are digested again, so the notes the table shows are
-/// current.
+/// current. Every step ends with its own permanent line naming the step and
+/// its result, on the stream the report prints to — stdout, or stderr under
+/// `json` so the document keeps stdout alone — and the lines stay in the
+/// terminal scrollback to copy.
 ///
 /// When the upstream cannot be reached, the failure warns and the report
 /// answers from the stored cache or the snapshot built into the binary; the
@@ -117,13 +117,23 @@ pub async fn update(config: &Config, json: bool) -> AppResult<()> {
         .filter(|key| model_state(*key, config).on_disk())
         .collect();
     let npu_ids = configured_npu_ids(config);
-    let spin = Spinner::start("Refreshing the registry...");
+    let report = |message: &str| {
+        if json {
+            eprintln!("{message}");
+        } else {
+            println!("{message}");
+        }
+    };
     let registry = match refresh().await {
-        Ok(registry) => registry,
+        Ok(registry) => {
+            report("Refreshed the upstream registry.");
+            registry
+        }
         Err(error) => {
             warn(&format!(
                 "The upstream did not answer: {error}. The report answers from the facts this machine holds."
             ));
+            report("The upstream registry did not refresh.");
             match fallback_registry(load_cache(), embedded()) {
                 Some(registry) => registry,
                 None => return Err(error)
@@ -131,17 +141,15 @@ pub async fn update(config: &Config, json: bool) -> AppResult<()> {
         }
     };
     let now = now_secs();
-    refresh_knowledge(config, now, &spin).await;
-    spin.stage("Updating the upstream research...");
-    let step = |message: &str| spin.stage(message);
-    refresh_upstream_research(config, now, Some(&step)).await;
+    refresh_knowledge(config, now, &report).await;
+    refresh_upstream_research(config, now, Some(&report)).await;
     let mut action_hints: Vec<String> = Vec::new();
     let versions = engine_versions(config);
     let cli = cli_row(&mut action_hints);
     let engine = engine_row(&versions, &mut action_hints);
-    let models = model_rows(config, installed, &spin, &mut action_hints).await?;
-    let npu = npu_model_rows(config, &spin, &npu_ids, &mut action_hints).await;
-    drop(spin);
+    report(&format!("Checked Halogen Flash: {}.", engine.0.status));
+    let models = model_rows(config, installed, &report, &mut action_hints).await?;
+    let npu = npu_model_rows(config, &report, &npu_ids, &mut action_hints).await;
     if json {
         let mut documents: Vec<UpdateRow> = vec![cli.0, engine.0];
         documents.extend(models.into_iter().map(|(row, _)| row));
@@ -349,9 +357,8 @@ fn engine_row(versions: &EngineVersions, action_hints: &mut Vec<String>) -> (Upd
 }
 
 /// Check every installed model against the upstream, all checks running at
-/// once, and name the model on the line as each check lands. The line
-/// always names a model the checks still run for, so it never pretends a
-/// parallel check finished in order.
+/// once, and end each check with its own line naming the model and its
+/// result.
 ///
 /// CURRENT carries the date the model's own folder states — the newest
 /// modification time among its files, the day the model was last fetched or
@@ -368,7 +375,7 @@ fn engine_row(versions: &EngineVersions, action_hints: &mut Vec<String>) -> (Upd
 ///
 /// * `config` — the configuration the checkpoints come from.
 /// * `installed` — the models on disk, in table order.
-/// * `spin` — the guard the check names its stage on.
+/// * `step` — the hook each finished check names its line on.
 /// * `action_hints` — collects the finish command of every partial model and
 ///   the update command of every model behind the upstream date.
 ///
@@ -378,16 +385,12 @@ fn engine_row(versions: &EngineVersions, action_hints: &mut Vec<String>) -> (Upd
 async fn model_rows(
     config: &Config,
     installed: Vec<crate::registry::models::ModelKey>,
-    spin: &Spinner,
+    step: Step<'_>,
     action_hints: &mut Vec<String>
 ) -> AppResult<Vec<(UpdateRow, Color)>> {
-    let mut pending: Vec<crate::registry::models::ModelKey> = installed;
-    if let Some(first) = pending.first() {
-        spin.stage(&format!("Checking the model files for {first}..."));
-    }
     let mut set = tokio::task::JoinSet::new();
     let mut rows: Vec<(usize, crate::registry::models::ModelKey, UpdateRow, Color)> = Vec::new();
-    for (index, key) in pending.iter().copied().enumerate() {
+    for (index, key) in installed.iter().copied().enumerate() {
         let partial = model_state(key, config) == crate::registry::ModelState::Partial;
         if partial {
             action_hints.push(format!(
@@ -417,6 +420,7 @@ async fn model_rows(
                 _ => (UP_TO_DATE, Color::Green, true)
             }
         };
+        step(&format!("Checked the model files for {key}: {status}."));
         let current = local.unwrap_or_else(|| String::from(NOT_PUBLISHED));
         let latest = date.unwrap_or_else(|| String::from(NOT_PUBLISHED));
         rows.push((
@@ -431,10 +435,6 @@ async fn model_rows(
             },
             color
         ));
-        pending.retain(|pending_key| *pending_key != key);
-        if let Some(next) = pending.first() {
-            spin.stage(&format!("Checking the model files for {next}..."));
-        }
     }
     rows.sort_by_key(|(index, ..)| *index);
     Ok(rows
@@ -457,12 +457,28 @@ fn model_update_line(key: crate::registry::models::ModelKey) -> String {
 /// The update table reads the research notes from the local copy, so the
 /// copy refreshes before the row is built. A failed refresh is a warning:
 /// the table still answers with the notes the last run stored. The step
-/// hook, when the caller brings one, names the element being parsed.
+/// hook, when the caller brings one, names the element the research parses
+/// and the line the step ends with.
 async fn refresh_upstream_research(config: &Config, now: u64, step: Option<Step<'_>>) {
-    if let Err(error) = refresh_if_stale(config, now, step).await {
-        warn(&format!(
-            "The upstream research did not update: {error}. The stored notes stay."
-        ));
+    match refresh_if_stale(config, now, step).await {
+        Ok(Some(_)) => {
+            if let Some(step) = step {
+                step("Refreshed the upstream research.");
+            }
+        }
+        Ok(None) => {
+            if let Some(step) = step {
+                step("The upstream research is current.");
+            }
+        }
+        Err(error) => {
+            warn(&format!(
+                "The upstream research did not update: {error}. The stored notes stay."
+            ));
+            if let Some(step) = step {
+                step("The upstream research did not refresh.");
+            }
+        }
     }
 }
 
@@ -471,21 +487,37 @@ async fn refresh_upstream_research(config: &Config, now: u64, step: Option<Step<
 ///
 /// The pages fetch only when the base grew stale, and a fresh base costs one
 /// read of the manifest. A failure is a warning and the table prints: the
-/// pages and the digests the last run stored stay.
-async fn refresh_knowledge(config: &Config, now: u64, spin: &Spinner) {
-    spin.stage("Refreshing the knowledge base...");
-    if !knowledge::is_fresh(now)
-        && let Err(error) = knowledge::refresh(now).await
-    {
-        warn(&format!(
-            "The knowledge pages did not update: {error}. The stored pages stay."
-        ));
-    }
-    if let Err(error) = community::collect(config) {
-        warn(&format!(
-            "The community cards did not digest: {error}. The stored digests stay."
-        ));
-    }
+/// pages and the digests the last run stored stay. The step hook names the
+/// line the step ends with.
+async fn refresh_knowledge(config: &Config, now: u64, step: Step<'_>) {
+    let pages_ok = if knowledge::is_fresh(now) {
+        true
+    } else {
+        match knowledge::refresh(now).await {
+            Ok(_) => true,
+            Err(error) => {
+                warn(&format!(
+                    "The knowledge pages did not update: {error}. The stored pages stay."
+                ));
+                false
+            }
+        }
+    };
+    let cards_ok = match community::collect(config) {
+        Ok(_) => true,
+        Err(error) => {
+            warn(&format!(
+                "The community cards did not digest: {error}. The stored digests stay."
+            ));
+            false
+        }
+    };
+    let line = if pages_ok && cards_ok {
+        "Refreshed the knowledge base."
+    } else {
+        "The knowledge base did not refresh."
+    };
+    step(line);
 }
 
 #[cfg(test)]

@@ -8,11 +8,9 @@
 use comfy_table::Color;
 
 use crate::{
-    cli::{
-        output::{UpdateRow, warn},
-        spinner::Spinner
-    },
+    cli::output::{UpdateRow, warn},
     config::Config,
+    knowledge::upstream::Step,
     npu::{checked_in_parallel, load_manifest},
     registry::npu::{ModelCheckResult, NpuManifest, npu_dir},
     weights::{folder_date, repo_update_date}
@@ -47,43 +45,52 @@ const NOT_FETCHED: &str = "not fetched";
 /// the row and states `not in the manifest` in every cell instead of
 /// disappearing from the report. A manifest that cannot be read is named in
 /// a warning, and the rows carry the rest. Every model is checked at once on
-/// its own thread, and the line names the model whose check runs.
+/// its own thread, and each check ends with its own line naming the model
+/// and its result.
 ///
 /// # Arguments
 ///
 /// * `config` — the configuration the named models come from.
-/// * `spin` — the guard the check names its stage on and steps forward.
+/// * `step` — the hook each finished check names its line on.
 /// * `ids` — the model ids the configuration names.
 /// * `action_hints` — collects the fetch command of every incomplete model and
 ///   the update command of every model behind the upstream date.
 pub(super) async fn npu_model_rows(
     config: &Config,
-    spin: &Spinner,
+    step: Step<'_>,
     ids: &[String],
     action_hints: &mut Vec<String>
 ) -> Vec<(UpdateRow, Color)> {
     if ids.is_empty() {
         return Vec::new();
     }
-    spin.stage("Reading the NPU manifest...");
     let manifest = match load_manifest(config).await {
-        Ok(manifest) => manifest,
+        Ok(manifest) => {
+            step("Read the NPU manifest.");
+            manifest
+        }
         Err(error) => {
             warn(&format!(
                 "Xenon could not read the NPU manifest: {error}. The NPU models are not listed."
             ));
+            step("The NPU manifest could not be read.");
             return Vec::new();
         }
     };
     let npu_root = npu_dir();
-    let results = checked_in_parallel(manifest.clone(), ids, npu_root.clone(), spin).await;
+    let results = checked_in_parallel(manifest.clone(), ids, npu_root.clone(), None).await;
     let dates = npu_update_dates(&manifest, ids).await;
     ids.iter()
         .zip(results)
         .zip(dates)
         .map(|((id, result), date)| {
             let local = folder_date(&npu_root.join(id));
-            npu_row(id, result, local, date, action_hints)
+            let (row, color) = npu_row(id, result, local, date, action_hints);
+            step(&format!(
+                "Checked the NPU model files for {id}: {}.",
+                row.status
+            ));
+            (row, color)
         })
         .collect()
 }
