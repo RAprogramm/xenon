@@ -1100,7 +1100,7 @@ fn sandbox_with_model_rows() -> Sandbox {
 
 /// The update report lists the models that sit on disk: the interrupted one
 /// with its `partial` verdict and the finish hint, the checked one with its
-/// verdict. With no model current, no summary row folds in.
+/// verdict. Every installed model carries its own row.
 #[test]
 fn the_update_report_lists_the_models_on_disk() {
     let sandbox = sandbox_with_model_rows();
@@ -1136,15 +1136,9 @@ fn the_update_report_lists_the_models_on_disk() {
         "the checked model carries its verdict: {}",
         text(&output)
     );
-    assert!(
-        lacks(&output, "Models"),
-        "no model is current, so no summary row folds in: {}",
-        text(&output)
-    );
 }
 
-/// The update document keeps every model row: the text table's folding never
-/// reaches the JSON.
+/// The update document keeps every model row, as the text table does.
 #[test]
 fn the_update_json_keeps_every_model_row() {
     let sandbox = sandbox_with_model_rows();

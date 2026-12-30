@@ -66,10 +66,9 @@ fn header() -> Vec<Cell> {
 /// current, or changed upstream — and the update date the upstream
 /// publishes for it. The NPU models the configuration names are listed
 /// with their disk state; they carry no upstream date of their own, so
-/// their LATEST column stays a dash. In the text table the models
-/// that carry `up to date` fold into one summary row per group, after the
-/// rows that need attention; the `json` document keeps every row. Models
-/// that are not installed are not listed: the command reports the machine,
+/// their LATEST column stays a dash. Every installed component carries its
+/// own row: the text table and the `json` document both list them all.
+/// Models that are not installed are not listed: the command reports the machine,
 /// not the catalog. Nothing on the machine is replaced. The knowledge base
 /// keeps itself current here: the local upstream research and the official
 /// documentation pages refresh when they grew stale, and the cards of the
@@ -139,8 +138,8 @@ pub async fn update(config: &Config, json: bool) -> AppResult<()> {
             .set_content_arrangement(ContentArrangement::Dynamic)
             .set_header(header());
         let mut rows: Vec<(UpdateRow, Color)> = vec![cli, engine];
-        rows.extend(fold_up_to_date(models, "Models"));
-        rows.extend(fold_up_to_date(npu, "NPU models"));
+        rows.extend(models);
+        rows.extend(npu);
         rows.push((catalog, catalog_color));
         for (row, color) in &rows {
             table.add_row(vec![
@@ -302,48 +301,6 @@ fn engine_row(versions: EngineVersions, action_hints: &mut Vec<String>) -> (Upda
     )
 }
 
-/// Fold the rows that carry the `up to date` verdict into one summary row.
-///
-/// The text table lists the rows that need attention as they stand, and one
-/// summary row for the models that are current: the group name, the dash
-/// current column, the newest upstream date among the folded rows — the dash
-/// when none of them carries one, as every NPU row does — and the count of
-/// the folded rows. The summary closes the group, after every row that
-/// needs attention. The JSON document never runs through this — it keeps
-/// every row as it was collected.
-///
-/// # Arguments
-///
-/// * `rows` — the model rows of one group, in table order.
-/// * `group` — the name the summary row carries.
-fn fold_up_to_date(rows: Vec<(UpdateRow, Color)>, group: &str) -> Vec<(UpdateRow, Color)> {
-    let (attention, folded): (Vec<_>, Vec<_>) = rows
-        .into_iter()
-        .partition(|(row, _)| row.status != "up to date");
-    if folded.is_empty() {
-        return attention;
-    }
-    let newest = folded
-        .iter()
-        .map(|(row, _)| row.latest.as_str())
-        .filter(|cell| *cell != UNKNOWN)
-        .max()
-        .unwrap_or(UNKNOWN);
-    let mut rows = attention;
-    rows.push((
-        UpdateRow {
-            component:  group.to_string(),
-            current:    UNKNOWN.to_string(),
-            latest:     newest.to_string(),
-            status:     format!("{} up to date", folded.len()),
-            up_to_date: true,
-            new_models: Vec::new()
-        },
-        Color::Green
-    ));
-    rows
-}
-
 /// Check every installed model against the catalog, all checks running at
 /// once, and name the model on the line as each check lands. The line
 /// always names a model the checks still run for, so it never pretends a
@@ -496,31 +453,6 @@ mod tests {
     /// The clock the freshness tests measure the age against.
     const NOW: u64 = 1_000_000;
 
-    fn model_row(component: &str, status: &str, up_to_date: bool) -> (UpdateRow, Color) {
-        (
-            UpdateRow {
-                component: component.to_string(),
-                current: UNKNOWN.to_string(),
-                latest: UNKNOWN.to_string(),
-                status: status.to_string(),
-                up_to_date,
-                new_models: Vec::new()
-            },
-            Color::Green
-        )
-    }
-
-    fn dated_model_row(component: &str, latest: &str) -> (UpdateRow, Color) {
-        let (row, color) = model_row(component, "up to date", true);
-        (
-            UpdateRow {
-                latest: latest.to_string(),
-                ..row
-            },
-            color
-        )
-    }
-
     /// The two engine versions of one case under test.
     fn versions(current: &str, latest: &str) -> EngineVersions {
         EngineVersions {
@@ -558,95 +490,6 @@ mod tests {
             line,
             "`qwen27b` changed upstream. Run `xenon upgrade --models` to update it."
         );
-    }
-
-    #[test]
-    fn the_fold_counts_the_rows_it_takes_in() {
-        let folded = fold_up_to_date(
-            vec![
-                model_row("qwen27b", "partial", false),
-                model_row("qwen", "up to date", true),
-                model_row("inkling", "up to date", true),
-                model_row("flint", "not checked", true),
-            ],
-            "Models"
-        );
-        assert_eq!(folded.len(), 3);
-        assert_eq!(folded[0].0.component, "qwen27b");
-        assert_eq!(folded[1].0.component, "flint");
-        assert_eq!(folded[2].0.component, "Models");
-        assert_eq!(folded[2].0.status, "2 up to date");
-        assert_eq!(folded[2].0.current, UNKNOWN);
-        assert!(folded[2].0.up_to_date);
-        assert_eq!(folded[2].1, Color::Green);
-    }
-
-    #[test]
-    fn the_fold_carries_the_newest_date_of_the_rows_it_takes_in() {
-        let folded = fold_up_to_date(
-            vec![
-                dated_model_row("qwen", "2026-11-26"),
-                dated_model_row("inkling", "2026-12-29"),
-                dated_model_row("flint", "2026-03-01"),
-            ],
-            "Models"
-        );
-        assert_eq!(folded[0].0.latest, "2026-12-29");
-    }
-
-    #[test]
-    fn the_fold_ignores_the_dashes_when_it_picks_the_newest_date() {
-        let folded = fold_up_to_date(
-            vec![
-                model_row("qwen", "up to date", true),
-                dated_model_row("inkling", "2026-12-29"),
-            ],
-            "Models"
-        );
-        assert_eq!(folded[0].0.latest, "2026-12-29");
-    }
-
-    #[test]
-    fn the_fold_keeps_the_dash_when_no_member_carries_a_date() {
-        let folded = fold_up_to_date(
-            vec![
-                model_row("qwen", "up to date", true),
-                model_row("flint", "up to date", true),
-            ],
-            "NPU models"
-        );
-        assert_eq!(folded[0].0.latest, UNKNOWN);
-    }
-
-    #[test]
-    fn the_fold_leaves_a_group_without_current_rows_alone() {
-        let folded = fold_up_to_date(
-            vec![
-                model_row("qwen27b", "partial", false),
-                model_row("inkling", "changed upstream", false),
-            ],
-            "Models"
-        );
-        assert_eq!(
-            folded
-                .iter()
-                .map(|(row, _)| row.component.as_str())
-                .collect::<Vec<_>>(),
-            ["qwen27b", "inkling"]
-        );
-    }
-
-    #[test]
-    fn the_fold_takes_in_a_single_current_row() {
-        let folded = fold_up_to_date(vec![model_row("qwen", "up to date", true)], "NPU models");
-        assert_eq!(folded.len(), 1);
-        assert_eq!(folded[0].0.component, "NPU models");
-        assert_eq!(folded[0].0.status, "1 up to date");
-    }
-
-    #[test]
-    fn the_fold_of_no_rows_is_no_rows() {
-        assert!(fold_up_to_date(Vec::new(), "Models").is_empty());
     }
 
     #[test]
