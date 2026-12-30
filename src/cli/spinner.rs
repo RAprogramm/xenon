@@ -120,14 +120,11 @@ impl Drop for Spinner {
     }
 }
 
-/// The stage line naming the check that runs: the first model of the checks
-/// still running and how many more run beside it.
+/// The stage line naming the check that runs now: what is checked and the
+/// model whose check runs at this moment.
 #[must_use]
-pub fn checking_stage(what: &str, first: &str, more: usize) -> String {
-    match more {
-        0 => format!("Checking {what} for {first}..."),
-        more => format!("Checking {what} for {first} and {more} more...")
-    }
+pub fn checking_stage(what: &str, model: &str) -> String {
+    format!("Checking {what} for {model}...")
 }
 
 #[cfg(test)]
@@ -161,26 +158,18 @@ mod tests {
     }
 
     #[test]
-    fn a_single_check_names_it_alone() {
+    fn the_stage_names_the_model_being_checked() {
         assert_eq!(
-            checking_stage("the model files", "decider-0.8b", 0),
-            "Checking the model files for decider-0.8b..."
+            checking_stage("the model files", "Qwen3.8-Flash-Next"),
+            "Checking the model files for Qwen3.8-Flash-Next..."
         );
     }
 
     #[test]
-    fn one_more_check_names_the_pair() {
+    fn the_npu_stage_names_the_model_being_checked() {
         assert_eq!(
-            checking_stage("the model files", "decider-0.8b", 1),
-            "Checking the model files for decider-0.8b and 1 more..."
-        );
-    }
-
-    #[test]
-    fn three_more_checks_carry_the_count() {
-        assert_eq!(
-            checking_stage("the NPU model files", "decider-0.8b", 3),
-            "Checking the NPU model files for decider-0.8b and 3 more..."
+            checking_stage("the NPU model files", "decider-0.8b"),
+            "Checking the NPU model files for decider-0.8b..."
         );
     }
 

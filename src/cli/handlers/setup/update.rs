@@ -397,10 +397,10 @@ fn engine_row(versions: &EngineVersions, action_hints: &mut Vec<String>) -> (Upd
     )
 }
 
-/// Check every installed model against the upstream, all checks running at
-/// once, name the first check still running and how many more run beside it
-/// on the guard, and end each check with its own line naming the model and
-/// its result.
+/// Check every installed model against the upstream one at a time, in the
+/// order the models were given: the guard names the model whose check runs
+/// now, and each check ends with its own line naming the model and its
+/// result before the guard names the next model.
 ///
 /// CURRENT carries the date of the revision the machine holds and LATEST the
 /// date the upstream publishes for the model. A model whose held revision is
@@ -418,8 +418,7 @@ fn engine_row(versions: &EngineVersions, action_hints: &mut Vec<String>) -> (Upd
 ///
 /// * `config` — the configuration the checkpoints come from.
 /// * `installed` — the models on disk, in table order.
-/// * `spin` — the guard that names the first check still running and how many
-///   more run beside it.
+/// * `spin` — the guard that names the model whose check runs now.
 /// * `step` — the hook each finished check names its line on.
 /// * `action_hints` — collects the finish command of every partial model and
 ///   the update command of every model behind the upstream date.
@@ -434,17 +433,9 @@ async fn model_rows(
     step: Step<'_>,
     action_hints: &mut Vec<String>
 ) -> AppResult<Vec<(UpdateRow, Color)>> {
-    let mut pending: Vec<crate::registry::models::ModelKey> = installed;
-    if let Some(first) = pending.first() {
-        spin.stage(&checking_stage(
-            "the model files",
-            &first.display_label(),
-            pending.len() - 1
-        ));
-    }
-    let mut set = tokio::task::JoinSet::new();
-    let mut rows: Vec<(usize, crate::registry::models::ModelKey, UpdateRow, Color)> = Vec::new();
-    for (index, key) in pending.iter().copied().enumerate() {
+    let mut rows: Vec<(UpdateRow, Color)> = Vec::new();
+    for key in installed {
+        spin.stage(&checking_stage("the model files", &key.display_label()));
         let partial = model_state(key, config) == crate::registry::ModelState::Partial;
         if partial {
             action_hints.push(format!(
@@ -453,29 +444,19 @@ async fn model_rows(
             ));
         }
         let config = config.clone();
-        set.spawn_blocking(move || {
+        let (remote, repo, local) = tokio::task::spawn_blocking(move || {
             let remote = remote_info_for(key);
             let repo = key.source_repo().unwrap_or_default();
             let local = LocalRevision::for_repo(&repo, model_dir(key, &config).as_path());
-            (index, key, remote, repo, local, partial)
-        });
-    }
-    while let Some(joined) = set.join_next().await {
-        let (index, key, remote, repo, local, partial) =
-            joined.map_err(|error| AppError::Generic {
-                message: format!("the model check was interrupted: {error}")
-            })?;
+            (remote, repo, local)
+        })
+        .await
+        .map_err(|error| AppError::Generic {
+            message: format!("the model check was interrupted: {error}")
+        })?;
         let mut hint = |line: String| action_hints.push(line);
         let (row, color, _) =
             model_row(&repo, &key.to_string(), &remote, &local, partial, &mut hint);
-        pending.retain(|pending_key| *pending_key != key);
-        if let Some(next) = pending.first() {
-            spin.stage(&checking_stage(
-                "the model files",
-                &next.display_label(),
-                pending.len() - 1
-            ));
-        }
         if row.status == OUTDATED {
             hint(model_update_line(key));
         }
@@ -484,13 +465,9 @@ async fn model_rows(
             key.display_label(),
             row.status
         ));
-        rows.push((index, key, row, color));
+        rows.push((row, color));
     }
-    rows.sort_by_key(|(index, ..)| *index);
-    Ok(rows
-        .into_iter()
-        .map(|(_, _, row, color)| (row, color))
-        .collect())
+    Ok(rows)
 }
 
 /// Build the row of one model from the two facts the check reads.
