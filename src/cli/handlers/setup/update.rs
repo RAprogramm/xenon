@@ -6,6 +6,7 @@
 //! the engine, the installed models, and the local upstream research.
 
 use std::{
+    fs::read_to_string,
     io::{Write, stdout},
     thread
 };
@@ -235,7 +236,7 @@ fn fallback_registry(
 /// answers. A machine with no repository has no source for a published
 /// latest, and the cell stays a dash.
 fn repo_version() -> Option<String> {
-    let manifest = std::fs::read_to_string(repo_root().join("Cargo.toml")).ok()?;
+    let manifest = read_to_string(repo_root().join("Cargo.toml")).ok()?;
     let parsed: toml::Value = toml::from_str(&manifest).ok()?;
     parsed
         .get("package")?
