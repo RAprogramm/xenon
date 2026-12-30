@@ -2,8 +2,8 @@
 //
 // SPDX-License-Identifier: MIT
 
-//! The NPU rows of the update table: the disk check of the NPU models the
-//! configuration names.
+//! The NPU rows of the update table: the disk check and the upstream date of
+//! the NPU models the configuration names.
 
 use comfy_table::Color;
 
@@ -14,48 +14,46 @@ use crate::{
     },
     config::Config,
     npu::{checked_in_parallel, load_manifest},
-    registry::npu::npu_dir
+    registry::npu::{ModelCheckResult, NpuManifest, npu_dir},
+    weights::{folder_date, repo_update_date}
 };
 
 /// The answer of a model the files on disk are not complete.
 const PARTIAL: &str = "partial";
 /// The answer of a model whose files match the revision the manifest states.
 const UP_TO_DATE: &str = "up to date";
+/// The answer of a model the upstream publishes a date newer than the folder
+/// holds.
+const CHANGED: &str = "changed upstream";
 /// The answer of a name the manifest of the configured image holds no entry
 /// for.
 const ABSENT: &str = "not in the manifest";
-/// The length of the revision prefix the report shows: long enough to
-/// identify the revision the way git abbreviates it, short enough for the
-/// whole table to hold the width of a standard 80-column terminal.
-const REVISION_PREFIX: usize = 8;
-
-/// The revision as the report shows it: the prefix of the revision the
-/// manifest states, the whole revision when it is shorter.
-fn short_revision(revision: &str) -> &str {
-    revision.get(..REVISION_PREFIX).unwrap_or(revision)
-}
+/// The answer of a model the upstream publishes no date for.
+const NOT_PUBLISHED: &str = "not published";
+/// The answer of a model the machine holds no files for.
+const NOT_FETCHED: &str = "not fetched";
 
 /// The row of an NPU model the configuration names, with its disk state.
 ///
-/// The manifest of the configured Halogen Flash states the revision every
-/// model is pinned to, and both value columns carry a short prefix of it,
-/// so the table holds the width of a standard terminal: LATEST the
-/// revision the manifest states, CURRENT the revision the files on disk
-/// carry. The two read the same revision while every file the manifest
-/// lists is whole, and CURRENT reads `partial` while the fetch of the rest
-/// is outstanding; STATUS reads the comparison of the two. A name the
-/// manifest does not carry keeps the row and states `not in the manifest`
-/// in every cell instead of disappearing from the report. A manifest that
-/// cannot be read is named in a
-/// warning, and the rows carry the rest. Every model is checked at once on its
-/// own thread, and the line names the model whose check runs.
+/// CURRENT carries the date the model's own folder states — the newest
+/// modification time among its files, the day the model was fetched — and
+/// LATEST the update date the upstream publishes for the model's repository.
+/// STATUS reads the two: the upstream publishes a date newer than the folder
+/// holds, the fetch is incomplete, the two agree, or the upstream stayed
+/// silent and holds no date to compare against. A model the machine holds no
+/// files for states `not fetched` in CURRENT. A name the manifest does not
+/// carry keeps the row and states `not in the manifest` in every cell instead
+/// of disappearing from the report. A manifest that cannot be read is named
+/// in a warning, and the rows carry the rest. Every model is checked at once
+/// on its own thread, and the line names the model whose check runs.
 ///
 /// # Arguments
 ///
 /// * `config` — the configuration the named models come from.
 /// * `spin` — the guard the check names its stage on and steps forward.
 /// * `ids` — the model ids the configuration names.
-/// * `action_hints` — collects the fetch command of every incomplete model.
+/// * `action_hints` — collects the fetch command of every incomplete model and
+///   the update command of every model the upstream changed.
 pub(super) async fn npu_model_rows(
     config: &Config,
     spin: &Spinner,
@@ -75,57 +73,224 @@ pub(super) async fn npu_model_rows(
             return Vec::new();
         }
     };
-    let results = checked_in_parallel(manifest.clone(), ids, npu_dir(), spin).await;
+    let npu_root = npu_dir();
+    let results = checked_in_parallel(manifest.clone(), ids, npu_root.clone(), spin).await;
+    let dates = npu_update_dates(&manifest, ids).await;
     ids.iter()
         .zip(results)
-        .map(|(id, result)| {
-            let revision = manifest.models.get(id).map_or(ABSENT, |model| {
-                if model.revision.is_empty() {
-                    ABSENT
-                } else {
-                    short_revision(&model.revision)
-                }
-            });
-            let (current, status, color, up_to_date) = match result {
-                Some(result) if result.missing == 0 && result.wrong == 0 => {
-                    (revision, UP_TO_DATE, Color::Green, true)
-                }
-                Some(_) => {
-                    action_hints.push(format!(
-                        "`{id}` is partial. Run `xenon upgrade --npu` to fetch."
-                    ));
-                    (PARTIAL, PARTIAL, Color::Yellow, false)
-                }
-                None => (ABSENT, ABSENT, Color::DarkGrey, true)
+        .zip(dates)
+        .map(|((id, result), date)| {
+            let local = folder_date(&npu_root.join(id));
+            npu_row(id, result, local, date, action_hints)
+        })
+        .collect()
+}
+
+/// The upstream update date of every named NPU model, fetched in parallel, in
+/// the order of the ids. A model the manifest names no repository for, or an
+/// endpoint that stays silent, carries no date.
+async fn npu_update_dates(manifest: &NpuManifest, ids: &[String]) -> Vec<Option<String>> {
+    let mut set = tokio::task::JoinSet::new();
+    for (index, id) in ids.iter().enumerate() {
+        let repo = manifest
+            .models
+            .get(id)
+            .map_or_else(String::new, |model| model.repo.clone());
+        set.spawn_blocking(move || {
+            let date = if repo.is_empty() {
+                None
+            } else {
+                repo_update_date(&repo)
             };
+            (index, date)
+        });
+    }
+    let mut placed: Vec<Option<String>> = (0..ids.len()).map(|_| None).collect();
+    while let Some(joined) = set.join_next().await {
+        if let Ok((index, date)) = joined {
+            placed[index] = date;
+        }
+    }
+    placed
+}
+
+/// The row of one NPU model, built from its disk check, its local folder date,
+/// and the upstream date.
+///
+/// A name the manifest does not carry reads `not in the manifest` in every
+/// cell. A model whose files are whole reads the comparison of its two dates;
+/// a model whose fetch runs short reads `partial` and carries the fetch
+/// command.
+fn npu_row(
+    id: &str,
+    result: Option<ModelCheckResult>,
+    local: Option<String>,
+    date: Option<String>,
+    action_hints: &mut Vec<String>
+) -> (UpdateRow, Color) {
+    match result {
+        None => (
+            UpdateRow {
+                component:  id.to_string(),
+                current:    String::from(ABSENT),
+                latest:     String::from(ABSENT),
+                status:     String::from(ABSENT),
+                up_to_date: true
+            },
+            Color::DarkGrey
+        ),
+        Some(result) if result.missing == 0 && result.wrong == 0 => {
+            let (status, color, up_to_date) = match (&local, &date) {
+                (_, None) => (NOT_PUBLISHED, Color::DarkGrey, true),
+                (Some(local), Some(latest)) if local < latest => {
+                    action_hints.push(format!(
+                        "`{id}` changed upstream. Run `xenon upgrade --npu` to update it."
+                    ));
+                    (CHANGED, Color::Yellow, false)
+                }
+                _ => (UP_TO_DATE, Color::Green, true)
+            };
+            let current = local.unwrap_or_else(|| String::from(NOT_FETCHED));
+            let latest = date.unwrap_or_else(|| String::from(NOT_PUBLISHED));
             (
                 UpdateRow {
-                    component: id.clone(),
-                    current: String::from(current),
-                    latest: String::from(revision),
+                    component: id.to_string(),
+                    current,
+                    latest,
                     status: String::from(status),
                     up_to_date
                 },
                 color
             )
-        })
-        .collect()
+        }
+        Some(_) => {
+            action_hints.push(format!(
+                "`{id}` is partial. Run `xenon upgrade --npu` to fetch."
+            ));
+            let current = local.unwrap_or_else(|| String::from(NOT_FETCHED));
+            let latest = date.unwrap_or_else(|| String::from(NOT_PUBLISHED));
+            (
+                UpdateRow {
+                    component: id.to_string(),
+                    current,
+                    latest,
+                    status: String::from(PARTIAL),
+                    up_to_date: false
+                },
+                Color::Yellow
+            )
+        }
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
 
+    /// A disk check result with the given missing and wrong counts.
+    fn check(missing: usize, wrong: usize) -> ModelCheckResult {
+        ModelCheckResult {
+            id: String::from("model"),
+            state: String::from("complete"),
+            good: 1,
+            total: 1,
+            size_gib: 0.1,
+            missing,
+            wrong
+        }
+    }
+
     #[test]
-    fn a_full_revision_shows_its_prefix() {
-        assert_eq!(
-            short_revision("0123456789abcdef0123456789abcdef01234567"),
-            "01234567"
+    fn a_name_the_manifest_lacks_reads_absent_in_every_cell() {
+        let mut hints = Vec::new();
+        let (row, _) = npu_row("model", None, None, None, &mut hints);
+        assert_eq!(row.current, ABSENT);
+        assert_eq!(row.latest, ABSENT);
+        assert_eq!(row.status, ABSENT);
+        assert!(hints.is_empty(), "an absent model needs no line: {hints:?}");
+    }
+
+    #[test]
+    fn a_whole_model_newer_than_the_upstream_reads_up_to_date() {
+        let mut hints = Vec::new();
+        let (row, _) = npu_row(
+            "model",
+            Some(check(0, 0)),
+            Some(String::from("2026-12-05")),
+            Some(String::from("2026-10-21")),
+            &mut hints
+        );
+        assert_eq!(row.current, "2026-12-05");
+        assert_eq!(row.latest, "2026-10-21");
+        assert_eq!(row.status, UP_TO_DATE);
+        assert!(hints.is_empty(), "no finding, no line: {hints:?}");
+    }
+
+    #[test]
+    fn a_whole_model_behind_the_upstream_reads_changed_and_carries_a_line() {
+        let mut hints = Vec::new();
+        let (row, _) = npu_row(
+            "model",
+            Some(check(0, 0)),
+            Some(String::from("2026-10-01")),
+            Some(String::from("2026-12-21")),
+            &mut hints
+        );
+        assert_eq!(row.status, CHANGED);
+        assert!(!row.up_to_date);
+        assert_eq!(hints.len(), 1, "one finding, one line: {hints:?}");
+        assert!(
+            hints[0].contains("`xenon upgrade --npu`"),
+            "the line names the command: {}",
+            hints[0]
         );
     }
 
     #[test]
-    fn a_shorter_revision_shows_the_whole_of_it() {
-        assert_eq!(short_revision("abc123"), "abc123");
+    fn a_model_with_no_upstream_date_reads_not_published() {
+        let mut hints = Vec::new();
+        let (row, _) = npu_row(
+            "model",
+            Some(check(0, 0)),
+            Some(String::from("2026-12-05")),
+            None,
+            &mut hints
+        );
+        assert_eq!(row.latest, NOT_PUBLISHED);
+        assert_eq!(row.status, NOT_PUBLISHED);
+    }
+
+    #[test]
+    fn a_short_fetch_reads_partial_and_carries_the_fetch_line() {
+        let mut hints = Vec::new();
+        let (row, _) = npu_row(
+            "model",
+            Some(check(2, 0)),
+            Some(String::from("2026-12-05")),
+            Some(String::from("2026-10-21")),
+            &mut hints
+        );
+        assert_eq!(row.status, PARTIAL);
+        assert!(!row.up_to_date);
+        assert_eq!(hints.len(), 1, "one finding, one line: {hints:?}");
+        assert!(
+            hints[0].contains("is partial"),
+            "the line names the state: {}",
+            hints[0]
+        );
+    }
+
+    #[test]
+    fn a_model_with_no_local_files_reads_not_fetched() {
+        let mut hints = Vec::new();
+        let (row, _) = npu_row(
+            "model",
+            Some(check(3, 0)),
+            None,
+            Some(String::from("2026-10-21")),
+            &mut hints
+        );
+        assert_eq!(row.current, NOT_FETCHED);
+        assert_eq!(row.status, PARTIAL);
     }
 }

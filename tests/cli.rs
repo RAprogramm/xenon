@@ -1267,9 +1267,16 @@ fn the_update_json_keeps_every_model_row() {
         .find(|component| component["component"] == "qwen27b")
         .expect("the interrupted model row");
     assert_eq!(
-        interrupted["current"],
+        interrupted["status"],
         serde_json::json!("partial"),
         "the interrupted model states the state of its files: {interrupted}"
+    );
+    let current = interrupted["current"]
+        .as_str()
+        .expect("the interrupted model's current cell is a string");
+    assert!(
+        current.len() == 10 && current.as_bytes()[4] == b'-' && current.as_bytes()[7] == b'-',
+        "the interrupted model's current cell carries the date its files hold, not a state word: {interrupted}"
     );
     assert_eq!(
         interrupted["latest"],

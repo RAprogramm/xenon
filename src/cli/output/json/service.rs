@@ -68,18 +68,23 @@ pub fn version_document(facts: &VersionFacts) -> Value {
 
 /// One component row of the update report.
 ///
-/// Every cell of the row carries a value the machine or the upstream states:
-/// `current` the version the component carries now, `latest` the version or
-/// date the upstream publishes for it, `status` the verdict of the row.
+/// Every cell of the row carries a value the machine or the upstream states,
+/// never an empty string and never a verdict word: `current` the version or
+/// the date the component carries now, `latest` the version or the date the
+/// upstream publishes for it, `status` the comparison of the two columns. A
+/// component reports the version it carries — the CLI, the engine — and a
+/// model reports the date its own files carry in `current` and the date the
+/// upstream publishes in `latest`, so both value columns read as dates for a
+/// model row.
 pub struct UpdateRow {
     /// The component the row names.
     pub component:  String,
-    /// The version the component carries now.
+    /// The version or the date the component carries now.
     pub current:    String,
     /// The newest version or the update date the upstream states.
     pub latest:     String,
-    /// The verdict of the row: the comparison of the two columns, or the
-    /// fact the report reads for the component when the columns match.
+    /// The comparison of the two columns, or the fact the report reads for
+    /// the component when the columns match or one of them carries no value.
     pub status:     String,
     /// Whether the component carries an update to apply.
     pub up_to_date: bool

@@ -4,17 +4,18 @@
 
 //! The update report: the table that states what the upstream has — the CLI,
 //! the engine, the installed models, and the local upstream research. Every
-//! cell of a row carries a value: CURRENT the version the component carries,
-//! LATEST the version or the date the upstream states for it, and STATUS the
-//! comparison of those two. The CLI row reads CURRENT as the installed CLI's
-//! version and LATEST as the repository's.
+//! cell of a row carries a value: CURRENT the version or the date the
+//! component carries, LATEST the version or the date the upstream states for
+//! it, and STATUS the comparison of those two. The CLI row reads CURRENT as
+//! the installed CLI's version and LATEST as the repository's; a model row
+//! reads CURRENT as the date its own files carry and LATEST as the date the
+//! upstream publishes.
 
 use std::{
     cmp::Ordering,
     fs::read_to_string,
     io::{Write, stdout},
-    process::Command,
-    thread
+    process::Command
 };
 
 use comfy_table::{Cell, Color, ContentArrangement, Table, presets};
@@ -44,7 +45,7 @@ use crate::{
     },
     repo::repo_root,
     time::{now_secs, short_date},
-    weights::{freshness_for, update_date_for}
+    weights::{folder_date, update_date_for}
 };
 
 /// The next-step hint the report closes with.
@@ -63,8 +64,6 @@ const BEHIND_REPO: &str = "older than the repository";
 const NOT_INSTALLED: &str = "not installed";
 /// The answer of a component the machine holds no value for.
 const NOT_SET: &str = "not set";
-/// The answer of a model whose files on disk are whole.
-const INSTALLED: &str = "installed";
 /// The answer of a model the files on disk are not complete.
 const PARTIAL: &str = "partial";
 /// The answer of a model the upstream publishes a newer set of files for.
@@ -351,22 +350,17 @@ fn engine_row(versions: &EngineVersions, action_hints: &mut Vec<String>) -> (Upd
     )
 }
 
-/// Check every installed model against the catalog, all checks running at
+/// Check every installed model against the upstream, all checks running at
 /// once, and name the model on the line as each check lands. The line
 /// always names a model the checks still run for, so it never pretends a
-/// parallel check finished in order. The state is read here, after the
-/// registry refresh, so the rows never argue with the freshness the same
-/// table prints. Every row carries the upstream update date of its model
-/// as well, fetched in the same task as the freshness check and at the
-/// same time, so a catalog that stays silent costs one timeout per model
-/// instead of two.
+/// parallel check finished in order.
 ///
-/// CURRENT carries the state the files on disk hold — `installed` while the
-/// install is whole, `partial` while it runs short — and LATEST the update
-/// date the upstream publishes for the model. STATUS reads the two: the
-/// upstream publishes files the folder does not hold, the install is
-/// incomplete, the two agree, or the upstream stayed silent and holds no date
-/// to compare against.
+/// CURRENT carries the date the model's own folder states — the newest
+/// modification time among its files, the day the model was last fetched or
+/// updated — and LATEST the update date the upstream publishes for the
+/// model. STATUS reads the two: the upstream publishes a date newer than the
+/// folder holds, the install is incomplete, the two agree, or the upstream
+/// stayed silent and holds no date to compare against.
 ///
 /// The rows come back in the order the models were given.
 ///
@@ -402,45 +396,36 @@ async fn model_rows(
         }
         let config = config.clone();
         set.spawn_blocking(move || {
-            let (freshness, date) = thread::scope(|scope| {
-                let date = scope.spawn(move || update_date_for(key));
-                let freshness = if partial {
-                    Ok(None)
-                } else {
-                    freshness_for(&config, key, model_dir(key, &config).as_path())
-                };
-                let date = date.join().map_err(|error| AppError::Generic {
-                    message: format!("the model date check was interrupted: {error:?}")
-                });
-                (freshness, date)
-            });
-            (index, key, freshness, date, partial)
+            let date = update_date_for(key);
+            let local = folder_date(model_dir(key, &config).as_path());
+            (index, key, local, date, partial)
         });
     }
     while let Some(joined) = set.join_next().await {
-        let (index, key, freshness, date, partial) =
-            joined.map_err(|error| AppError::Generic {
-                message: format!("the model check was interrupted: {error}")
-            })?;
-        let freshness = freshness?;
-        let date = date?;
-        let current = if partial { PARTIAL } else { INSTALLED };
-        let (status, color, up_to_date) = match (freshness.as_deref(), &date, partial) {
-            (Some("changed"), _, _) => {
-                action_hints.push(changed_model_line(key));
-                (CHANGED, Color::Yellow, false)
+        let (index, key, local, date, partial) = joined.map_err(|error| AppError::Generic {
+            message: format!("the model check was interrupted: {error}")
+        })?;
+        let (status, color, up_to_date) = if partial {
+            (PARTIAL, Color::Yellow, false)
+        } else {
+            match (&local, &date) {
+                (_, None) => (NOT_PUBLISHED, Color::DarkGrey, true),
+                (Some(local), Some(latest)) if local < latest => {
+                    action_hints.push(changed_model_line(key));
+                    (CHANGED, Color::Yellow, false)
+                }
+                _ => (UP_TO_DATE, Color::Green, true)
             }
-            (Some(_) | None, None, _) => (NOT_PUBLISHED, Color::DarkGrey, true),
-            (None, Some(_), true) => (PARTIAL, Color::Yellow, false),
-            _ => (UP_TO_DATE, Color::Green, true)
         };
+        let current = local.unwrap_or_else(|| String::from(NOT_PUBLISHED));
+        let latest = date.unwrap_or_else(|| String::from(NOT_PUBLISHED));
         rows.push((
             index,
             key,
             UpdateRow {
                 component: key.to_string(),
-                current: String::from(current),
-                latest: date.unwrap_or_else(|| String::from(NOT_PUBLISHED)),
+                current,
+                latest,
                 status: String::from(status),
                 up_to_date
             },

@@ -2,14 +2,21 @@
 //
 // SPDX-License-Identifier: MIT
 
-//! How current a model folder is against the listing its catalog names.
+//! How current a model folder is against the listing its catalog names, the
+//! date the folder's own files carry, and the update date a repository
+//! publishes.
 
-use std::path::Path;
+use std::{
+    fs::{metadata, read_dir},
+    path::Path,
+    time::{SystemTime, UNIX_EPOCH}
+};
 
 use super::{checkpoint::selected_checkpoint, hf_api::HfApi};
 use crate::{
     config::Config,
-    registry::{models::ModelKey, upstream::current}
+    registry::{models::ModelKey, upstream::current},
+    time::short_date
 };
 
 /// How current the files in a folder are, when the listing answers.
@@ -85,8 +92,70 @@ pub fn freshness_for(
 pub fn update_date_for(model: ModelKey) -> Option<String> {
     let catalog = current();
     let entry = catalog.model(model.upstream_key())?;
-    HfApi::with_repo(&entry.hf_repo)
-        .fetch_last_modified()
-        .ok()
-        .flatten()
+    repo_update_date(&entry.hf_repo)
+}
+
+/// The upstream update date of one Hugging Face repository: the
+/// `lastModified` stamp the model info endpoint publishes for it.
+///
+/// The endpoint answers the date of the repository's newest commit. A
+/// repository that stays silent carries no date, and the caller answers
+/// that silence instead of inventing a date.
+///
+/// # Arguments
+///
+/// * `repo` — the repository on Hugging Face.
+///
+/// # Returns
+///
+/// The date in short form, as `2026-12-29`, or `None` when no answer
+/// arrives.
+#[must_use]
+pub fn repo_update_date(repo: &str) -> Option<String> {
+    HfApi::with_repo(repo).fetch_last_modified().ok().flatten()
+}
+
+/// The date the files of a folder carry: the newest modification time among
+/// them, as the short date.
+///
+/// A folder states no version and no date of its own; the files it holds
+/// state when they were written. The newest of those times is the day the
+/// folder last changed — the day the model was fetched or updated. A folder
+/// that holds no file answers the folder's own modification time; a folder
+/// that cannot be read answers no date.
+///
+/// # Arguments
+///
+/// * `dir` — the folder whose files state the date.
+///
+/// # Returns
+///
+/// The date in short form, as `2026-12-29`, or `None` when the folder names
+/// no moment.
+#[must_use]
+pub fn folder_date(dir: &Path) -> Option<String> {
+    let mut newest: Option<SystemTime> = None;
+    newest_mtime(dir, &mut newest);
+    let newest = newest.or_else(|| metadata(dir).ok().and_then(|meta| meta.modified().ok()))?;
+    let secs = newest.duration_since(UNIX_EPOCH).ok()?.as_secs();
+    short_date(secs)
+}
+
+/// Track the newest modification time inside a directory tree.
+fn newest_mtime(dir: &Path, newest: &mut Option<SystemTime>) {
+    let Ok(entries) = read_dir(dir) else {
+        return;
+    };
+    for entry in entries.flatten() {
+        let Ok(meta) = entry.metadata() else {
+            continue;
+        };
+        if meta.is_dir() {
+            newest_mtime(&entry.path(), newest);
+        } else if let Ok(mtime) = meta.modified()
+            && newest.is_none_or(|current| mtime > current)
+        {
+            *newest = Some(mtime);
+        }
+    }
 }
