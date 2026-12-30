@@ -3,11 +3,14 @@
 // SPDX-License-Identifier: MIT
 
 //! The update report: the table that states what the upstream has — the CLI,
-//! the engine, the installed models, and the local upstream research.
+//! the engine, the installed models, and the local upstream research. The
+//! CLI row reads CURRENT as the installed CLI's version and LATEST as the
+//! repository's.
 
 use std::{
     fs::read_to_string,
     io::{Write, stdout},
+    process::Command,
     thread
 };
 
@@ -24,7 +27,7 @@ use crate::{
     },
     config::Config,
     error::{AppError, AppResult},
-    install::staleness,
+    install::{installed_path, staleness},
     knowledge::{
         self, community,
         upstream::{Step, refresh_if_stale}
@@ -245,13 +248,33 @@ fn repo_version() -> Option<String> {
         .map(String::from)
 }
 
-/// The CLI row: the binary's version, the repository's version, and the
-/// staleness verdict.
+/// The version the installed CLI prints for `--version`, when the binary
+/// answers. The binary at `installed_path()` prints `xenon <version>`; the
+/// second word is the version. A machine with no installed CLI — or a binary
+/// that fails — has no version to state, and the cell stays a dash.
+fn installed_version() -> Option<String> {
+    let output = Command::new(installed_path())
+        .arg("--version")
+        .output()
+        .ok()?;
+    if !output.status.success() {
+        return None;
+    }
+    String::from_utf8_lossy(&output.stdout)
+        .split_whitespace()
+        .nth(1)
+        .map(String::from)
+}
+
+/// The CLI row: the installed CLI's version, the repository's version, and
+/// the staleness verdict.
 ///
 /// `staleness()` measures the installed binary against the local repository
 /// and the last release build, never against a published version. The
-/// latest column carries the repository's own version when a repository
-/// answers, and a staleness reason names the command that resolves it; the
+/// current column carries the installed CLI's own version — the binary at
+/// the install path, not the binary the report runs from — and the latest
+/// column carries the repository's own version when a repository answers.
+/// A staleness reason names the command that resolves it; the
 /// report pushes it under the subject `The CLI is`, so the warning line
 /// under the table reads on its own rather than as a bare fragment.
 ///
@@ -274,7 +297,7 @@ fn cli_row(action_hints: &mut Vec<String>) -> (UpdateRow, Color) {
     (
         UpdateRow {
             component: String::from("CLI"),
-            current: env!("CARGO_PKG_VERSION").to_string(),
+            current: installed_version().unwrap_or_else(|| UNKNOWN.to_string()),
             latest: repo_version().unwrap_or_else(|| UNKNOWN.to_string()),
             status,
             up_to_date
