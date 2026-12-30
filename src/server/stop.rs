@@ -23,9 +23,9 @@ use crate::{
 /// run. The container's checkpoint decides the name instead.
 fn stop_label(key: ModelKey, container: &str) -> String {
     if container == MAIN_CONTAINER {
-        resolve_shared_container_model().label().to_string()
+        resolve_shared_container_model().display_label()
     } else {
-        key.label().to_string()
+        key.display_label()
     }
 }
 
@@ -63,10 +63,7 @@ pub async fn stop_server() -> AppResult<()> {
         stop_search_service();
     }
     let mut found = false;
-    let labels: Vec<String> = MODEL_KEYS
-        .iter()
-        .map(|key| key.label().to_string())
-        .collect();
+    let labels: Vec<String> = MODEL_KEYS.iter().map(ModelKey::display_label).collect();
     for (key, container) in model_containers() {
         if container_running(container) {
             found = true;
@@ -124,6 +121,14 @@ pub fn all_model_labels() -> Vec<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_stop_label_reads_the_catalog_the_machine_holds() {
+        assert_eq!(
+            stop_label(ModelKey::Inkling, "halogen-inkling"),
+            "Inkling-2-Mini"
+        );
+    }
 
     #[test]
     fn test_all_model_labels() {

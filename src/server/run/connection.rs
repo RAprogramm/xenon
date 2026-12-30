@@ -49,7 +49,7 @@ pub fn print_connection_info(
     };
     let version_display = image_display(&spec.image);
     let title = package.map_or_else(
-        || crate::registry::models::ModelLabel::Qwen38FlashNext.to_string(),
+        || crate::registry::models::ModelKey::Qwen.display_label(),
         |dir| loom_package_name(config, dir)
     );
     crate::term_err!();

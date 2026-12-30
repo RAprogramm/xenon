@@ -357,6 +357,33 @@ fn stop_reports_the_stopped_server() {
 }
 
 #[test]
+fn stop_names_the_stopped_model_with_the_catalog_label() {
+    let sandbox = Sandbox::new("stop-catalog-label");
+    write(sandbox.state_file(), "halogen-inkling running -\n").expect("state");
+    let output = sandbox.run(&["stop"]);
+    assert!(
+        holds(&output, "Stopping Inkling-2-Mini..."),
+        "{}",
+        text(&output)
+    );
+}
+
+#[test]
+fn stop_lists_every_model_with_its_catalog_label() {
+    let sandbox = Sandbox::new("stop-catalog-list");
+    let output = sandbox.run(&["stop"]);
+    let rendered = text(&output);
+    assert!(
+        holds(&output, "No running Halogen Flash found (models:"),
+        "{rendered}"
+    );
+    assert!(
+        holds(&output, "Inkling-2-Mini"),
+        "the model list must carry the catalog label: {rendered}"
+    );
+}
+
+#[test]
 fn stop_clears_the_search_service_before_the_model() {
     let sandbox = Sandbox::new("stop-search");
     write(

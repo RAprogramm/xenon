@@ -66,12 +66,14 @@ pub async fn init(config: &Config, lowvram: bool, yes: bool) -> AppResult<()> {
     } else {
         warn("There are no settings yet");
     }
-    let qwen_dir = model_dir(crate::registry::models::ModelKey::Qwen, config);
+    let qwen_key = crate::registry::models::ModelKey::Qwen;
+    let qwen_label = qwen_key.display_label();
+    let qwen_dir = model_dir(qwen_key, config);
     let weights_ready = qwen_dir.exists();
     if weights_ready {
-        ok(&format!("Qwen3.8-Flash-Next is in {}", qwen_dir.display()));
+        ok(&format!("{qwen_label} is in {}", qwen_dir.display()));
     } else {
-        warn("Qwen3.8-Flash-Next is not here yet");
+        warn(&format!("{qwen_label} is not here yet"));
     }
     if server_running() {
         ok("Halogen Flash runs");
