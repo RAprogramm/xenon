@@ -200,6 +200,14 @@ mod tests {
     }
 
     #[test]
+    fn the_catalog_label_names_the_running_model_when_none_was_added() {
+        assert_eq!(
+            main_model_names(ModelKey::Inkling, None),
+            ("inkling".to_string(), "Inkling-2-Mini".to_string())
+        );
+    }
+
+    #[test]
     fn a_status_without_a_model_carries_no_label() {
         let mut status = StatusOutput::idle(8731);
         status.container_status = "Up 3 hours".to_string();
@@ -411,14 +419,14 @@ impl StatusOutput {
 }
 
 /// The id and the label of the model that runs: the added model's own when
-/// the machine runs one it was handed, the key's otherwise.
+/// the machine runs one it was handed, the key's display label otherwise.
 fn main_model_names(
     key: ModelKey,
     added: Option<&(String, String, std::path::PathBuf)>
 ) -> (String, String) {
     match added {
         Some((id, label, _)) => (id.clone(), label.clone()),
-        None => (key.to_string(), key.label().to_string())
+        None => (key.to_string(), key.display_label())
     }
 }
 

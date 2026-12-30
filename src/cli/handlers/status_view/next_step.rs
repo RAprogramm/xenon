@@ -29,7 +29,7 @@ impl StatusOutput {
             if !config_exists() {
                 println!(
                     "This machine is not set up yet. Run `xenon init` to fetch the server and {}.",
-                    ModelKey::Qwen.label()
+                    ModelKey::Qwen.display_label()
                 );
                 return;
             }

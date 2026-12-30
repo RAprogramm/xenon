@@ -335,7 +335,7 @@ async fn detail_model(config: &Config, model: ModelKey) -> AppResult<()> {
     let _ = writeln!(
         out,
         "Model — {}",
-        colors.colorize("bold", &registry.label.to_string())
+        colors.colorize("bold", &model.display_label())
     );
     let _ = out.flush();
     field("Key", model.as_str());

@@ -86,7 +86,7 @@ async fn show_available(config: &Config) -> AppResult<()> {
         } else {
             colors.colorize("dim", "○ installed")
         };
-        crate::term_out!("{key:<12} {state}  {}", key.label());
+        crate::term_out!("{key:<12} {state}  {}", key.display_label());
     }
     for entry in load().unwrap_or_default() {
         if !entry.dir(config).exists() {

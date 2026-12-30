@@ -56,7 +56,7 @@ async fn ensure_port_free(config: &Config) -> AppResult<bool> {
             return Err(AppError::Generic {
                 message: format!(
                     "The {} model already holds port {port}. Run `xenon stop` first.",
-                    key.label()
+                    key.display_label()
                 )
             });
         }

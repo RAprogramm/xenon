@@ -114,7 +114,7 @@ pub async fn start(config: &Config) -> AppResult<()> {
     if let Some(key) = start_autoload_model(config).await? {
         info(&format!(
             "Autoload: the server starts with {} — the last used model.",
-            key.label()
+            key.display_label()
         ));
         return run(
             config,
@@ -154,7 +154,7 @@ async fn start_autoload_model(config: &Config) -> AppResult<Option<crate::regist
         if state == crate::registry::ModelState::Missing {
             warn(&format!(
                 "The last used model ({}) is not installed, so the server starts without it.",
-                key.label()
+                key.display_label()
             ));
             hint(&format!("Install it: `xenon model install {key}`"));
             return Ok(None);
@@ -162,7 +162,7 @@ async fn start_autoload_model(config: &Config) -> AppResult<Option<crate::regist
         if state == crate::registry::ModelState::Partial {
             warn(&format!(
                 "The last used model ({}) misses a file the upstream lists; it starts with what is on disk.",
-                key.label()
+                key.display_label()
             ));
             hint(&format!(
                 "`xenon model install {key}` finishes the set when you want it complete."
