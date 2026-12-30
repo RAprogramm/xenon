@@ -24,7 +24,7 @@ const PARTIAL: &str = "partial";
 const UP_TO_DATE: &str = "up to date";
 /// The answer of a model the upstream publishes a date newer than the folder
 /// holds.
-const CHANGED: &str = "changed upstream";
+const OUTDATED: &str = "update available";
 /// The answer of a name the manifest of the configured image holds no entry
 /// for.
 const ABSENT: &str = "not in the manifest";
@@ -38,14 +38,16 @@ const NOT_FETCHED: &str = "not fetched";
 /// CURRENT carries the date the model's own folder states — the newest
 /// modification time among its files, the day the model was fetched — and
 /// LATEST the update date the upstream publishes for the model's repository.
-/// STATUS reads the two: the upstream publishes a date newer than the folder
-/// holds, the fetch is incomplete, the two agree, or the upstream stayed
-/// silent and holds no date to compare against. A model the machine holds no
-/// files for states `not fetched` in CURRENT. A name the manifest does not
-/// carry keeps the row and states `not in the manifest` in every cell instead
-/// of disappearing from the report. A manifest that cannot be read is named
-/// in a warning, and the rows carry the rest. Every model is checked at once
-/// on its own thread, and the line names the model whose check runs.
+/// STATUS reads the two on the table's comparison vocabulary:
+/// `update available` when the upstream publishes a date newer than the
+/// folder holds, `partial` when the fetch is incomplete, `up to date` when
+/// the two agree, and `not published` when the upstream stayed silent and
+/// holds no date to compare against. A model the machine holds no files for
+/// states `not fetched` in CURRENT. A name the manifest does not carry keeps
+/// the row and states `not in the manifest` in every cell instead of
+/// disappearing from the report. A manifest that cannot be read is named in
+/// a warning, and the rows carry the rest. Every model is checked at once on
+/// its own thread, and the line names the model whose check runs.
 ///
 /// # Arguments
 ///
@@ -53,7 +55,7 @@ const NOT_FETCHED: &str = "not fetched";
 /// * `spin` — the guard the check names its stage on and steps forward.
 /// * `ids` — the model ids the configuration names.
 /// * `action_hints` — collects the fetch command of every incomplete model and
-///   the update command of every model the upstream changed.
+///   the update command of every model behind the upstream date.
 pub(super) async fn npu_model_rows(
     config: &Config,
     spin: &Spinner,
@@ -144,9 +146,9 @@ fn npu_row(
                 (_, None) => (NOT_PUBLISHED, Color::DarkGrey, true),
                 (Some(local), Some(latest)) if local < latest => {
                     action_hints.push(format!(
-                        "`{id}` changed upstream. Run `xenon upgrade --npu` to update it."
+                        "`{id}` is older than the date the upstream publishes. Run `xenon upgrade --npu` to update it."
                     ));
-                    (CHANGED, Color::Yellow, false)
+                    (OUTDATED, Color::Yellow, false)
                 }
                 _ => (UP_TO_DATE, Color::Green, true)
             };
@@ -227,7 +229,7 @@ mod tests {
     }
 
     #[test]
-    fn a_whole_model_behind_the_upstream_reads_changed_and_carries_a_line() {
+    fn a_whole_model_behind_the_upstream_reads_update_available_and_carries_a_line() {
         let mut hints = Vec::new();
         let (row, _) = npu_row(
             "model",
@@ -236,7 +238,7 @@ mod tests {
             Some(String::from("2026-12-21")),
             &mut hints
         );
-        assert_eq!(row.status, CHANGED);
+        assert_eq!(row.status, OUTDATED);
         assert!(!row.up_to_date);
         assert_eq!(hints.len(), 1, "one finding, one line: {hints:?}");
         assert!(

@@ -66,8 +66,6 @@ const NOT_INSTALLED: &str = "not installed";
 const NOT_SET: &str = "not set";
 /// The answer of a model the files on disk are not complete.
 const PARTIAL: &str = "partial";
-/// The answer of a model the upstream publishes a newer set of files for.
-const CHANGED: &str = "changed upstream";
 /// The answer of a model the upstream publishes no date for.
 const NOT_PUBLISHED: &str = "not published";
 
@@ -358,9 +356,11 @@ fn engine_row(versions: &EngineVersions, action_hints: &mut Vec<String>) -> (Upd
 /// CURRENT carries the date the model's own folder states — the newest
 /// modification time among its files, the day the model was last fetched or
 /// updated — and LATEST the update date the upstream publishes for the
-/// model. STATUS reads the two: the upstream publishes a date newer than the
-/// folder holds, the install is incomplete, the two agree, or the upstream
-/// stayed silent and holds no date to compare against.
+/// model. STATUS reads the two on the table's comparison vocabulary:
+/// `update available` when the upstream publishes a date newer than the
+/// folder holds, `partial` when the install is incomplete, `up to date` when
+/// the two agree, and `not published` when the upstream stayed silent and
+/// holds no date to compare against.
 ///
 /// The rows come back in the order the models were given.
 ///
@@ -370,7 +370,7 @@ fn engine_row(versions: &EngineVersions, action_hints: &mut Vec<String>) -> (Upd
 /// * `installed` — the models on disk, in table order.
 /// * `spin` — the guard the check names its stage on.
 /// * `action_hints` — collects the finish command of every partial model and
-///   the update command of every model the upstream changed.
+///   the update command of every model behind the upstream date.
 ///
 /// # Errors
 ///
@@ -411,8 +411,8 @@ async fn model_rows(
             match (&local, &date) {
                 (_, None) => (NOT_PUBLISHED, Color::DarkGrey, true),
                 (Some(local), Some(latest)) if local < latest => {
-                    action_hints.push(changed_model_line(key));
-                    (CHANGED, Color::Yellow, false)
+                    action_hints.push(model_update_line(key));
+                    (OUTDATED, Color::Yellow, false)
                 }
                 _ => (UP_TO_DATE, Color::Green, true)
             }
@@ -443,10 +443,13 @@ async fn model_rows(
         .collect())
 }
 
-/// The line under the table a model the upstream changed needs: the model by
-/// its name and the command that brings its files up to date.
-fn changed_model_line(key: crate::registry::models::ModelKey) -> String {
-    format!("`{key}` changed upstream. Run `xenon upgrade --models` to update it.")
+/// The line under the table a model behind the upstream date needs: the model
+/// by its name, the relation the STATUS cell states, and the command that
+/// brings its files up to date.
+fn model_update_line(key: crate::registry::models::ModelKey) -> String {
+    format!(
+        "`{key}` is older than the date the upstream publishes. Run `xenon upgrade --models` to update it."
+    )
 }
 
 /// Refresh the local upstream research when its facts grew stale.
@@ -575,11 +578,11 @@ mod tests {
     }
 
     #[test]
-    fn the_changed_model_line_names_the_model_and_the_command() {
-        let line = changed_model_line(crate::registry::models::ModelKey::Qwen27B);
+    fn the_model_update_line_names_the_model_and_the_command() {
+        let line = model_update_line(crate::registry::models::ModelKey::Qwen27B);
         assert_eq!(
             line,
-            "`qwen27b` changed upstream. Run `xenon upgrade --models` to update it."
+            "`qwen27b` is older than the date the upstream publishes. Run `xenon upgrade --models` to update it."
         );
     }
 
