@@ -182,6 +182,35 @@ fn lacks(output: &Output, unexpected: &str) -> bool {
     !holds(output, unexpected)
 }
 
+/// Every cell of the report table: the lines between the header rule and the
+/// closing rule, split on the cell separator.
+///
+/// The table is the only place the report states values, so a dash placeholder
+/// is looked for in the cells and nowhere else: a line under the table is prose
+/// and carries its own dashes.
+fn report_cells(output: &Output) -> Vec<String> {
+    let mut cells = Vec::new();
+    let mut inside = false;
+    for line in text(output).lines() {
+        let line = line.trim();
+        if line.starts_with("╞") {
+            inside = true;
+            continue;
+        }
+        if line.starts_with("└") {
+            break;
+        }
+        if inside && line.starts_with('│') {
+            cells.extend(
+                line.trim_matches('│')
+                    .split('┆')
+                    .map(|cell| cell.trim().to_string())
+            );
+        }
+    }
+    cells
+}
+
 #[test]
 fn status_reports_a_stopped_server() {
     let sandbox = Sandbox::new("status");
@@ -936,10 +965,10 @@ fn an_upgrade_with_a_stale_cache_never_claims_up_to_date() {
     );
 }
 
-/// The update report over a fresh seeded cache closes on the fresh line: the
-/// refresh answers from the cache and never claims more than it holds.
+/// The update report over a fresh seeded cache closes on the date the facts
+/// were read: the report carries a value, never a verdict of the check.
 #[test]
-fn update_over_a_fresh_cache_reports_fresh() {
+fn update_over_a_fresh_cache_reports_the_date_it_read() {
     let sandbox = Sandbox::new("update-fresh-cache");
     let proxy = closed_proxy();
     let output = sandbox.run_with_env(&["update"], &[("HTTPS_PROXY", &proxy), ("NO_PROXY", "")]);
@@ -949,10 +978,31 @@ fn update_over_a_fresh_cache_reports_fresh() {
         text(&output)
     );
     assert!(
-        holds(&output, "Registry fresh, checked"),
-        "the fresh cache closes on one line that carries the verdict and the age: {}",
+        holds(&output, "Registry facts read on"),
+        "the report closes on the date it read: {}",
         text(&output)
     );
+    for cell in report_cells(&output) {
+        assert!(
+            !cell.contains('—'),
+            "no report cell carries a dash placeholder: {cell:?}"
+        );
+    }
+    for verdict in [
+        "Registry fresh",
+        "never checked",
+        "not checked",
+        "changed upstream",
+        "the upstream did not answer",
+        "stored catalog",
+        "built into this binary"
+    ] {
+        assert!(
+            lacks(&output, verdict),
+            "the report carries no check verdict, {verdict:?}: {}",
+            text(&output)
+        );
+    }
     assert!(
         lacks(&output, "The upstream did not answer"),
         "a fresh cache never warns: {}",
@@ -961,8 +1011,8 @@ fn update_over_a_fresh_cache_reports_fresh() {
 }
 
 /// An update over an unreachable upstream answers from the stale cache: it
-/// warns, prints the table, and exits 0; the fresh line stays out, and the
-/// warning names what answered in the upstream's place.
+/// warns about the failure and prints the table with a value in every cell;
+/// no verdict line and no dash appears anywhere.
 #[test]
 fn an_offline_update_answers_from_the_stale_cache() {
     let sandbox = Sandbox::new("update-offline");
@@ -990,20 +1040,23 @@ fn an_offline_update_answers_from_the_stale_cache() {
         text(&output)
     );
     assert!(
-        holds(&output, "stored catalog"),
-        "the closing warning names what answered: {}",
+        lacks(&output, "Registry facts read on"),
+        "a registry that never answered carries no date to print: {}",
         text(&output)
     );
-    assert!(
-        lacks(&output, "Registry fresh"),
-        "the stale cache never claims fresh: {}",
-        text(&output)
-    );
-    assert!(
-        lacks(&output, "\nchecked "),
-        "the age travels inside the closing line alone: {}",
-        text(&output)
-    );
+    for cell in report_cells(&output) {
+        assert!(
+            !cell.contains('—'),
+            "no report cell carries a dash placeholder: {cell:?}"
+        );
+    }
+    for verdict in ["Registry fresh", "never checked", "not checked"] {
+        assert!(
+            lacks(&output, verdict),
+            "the report carries no check verdict, {verdict:?}: {}",
+            text(&output)
+        );
+    }
 }
 
 /// The update document over a cache that names a newer Halogen Flash: one
@@ -1099,8 +1152,9 @@ fn sandbox_with_model_rows() -> Sandbox {
 }
 
 /// The update report lists the models that sit on disk: the interrupted one
-/// with its `partial` verdict and the finish hint, the checked one with its
-/// verdict. Every installed model carries its own row.
+/// with its `partial` state and the finish hint, the whole one with the state
+/// of its files. Every installed model carries its own row, and every cell
+/// carries a value.
 #[test]
 fn the_update_report_lists_the_models_on_disk() {
     let sandbox = sandbox_with_model_rows();
@@ -1132,10 +1186,16 @@ fn the_update_report_lists_the_models_on_disk() {
         text(&output)
     );
     assert!(
-        holds(&output, "not checked"),
-        "the checked model carries its verdict: {}",
+        holds(&output, "not published"),
+        "the model whose upstream stayed silent states that no date arrived: {}",
         text(&output)
     );
+    for cell in report_cells(&output) {
+        assert!(
+            !cell.contains('—'),
+            "no report cell carries a dash placeholder: {cell:?}"
+        );
+    }
 }
 
 /// The update document keeps every model row, as the text table does.
@@ -1156,6 +1216,21 @@ fn the_update_json_keeps_every_model_row() {
     let components = document["components"]
         .as_array()
         .expect("the components are an array");
+    assert!(
+        document["checked"].is_string(),
+        "the document carries the date the facts were read: {document}"
+    );
+    for component in components {
+        for field in ["current", "latest", "status"] {
+            let value = component[field].as_str().unwrap_or_default();
+            assert!(
+                !value.contains('—'),
+                "no cell carries a dash, {} is {value:?}: {component}",
+                component["component"]
+            );
+            assert!(!value.is_empty(), "no cell stays empty: {component}");
+        }
+    }
     let names: Vec<&str> = components
         .iter()
         .filter_map(|component| component["component"].as_str())
@@ -1172,7 +1247,16 @@ fn the_update_json_keeps_every_model_row() {
         .iter()
         .find(|component| component["component"] == "qwen27b")
         .expect("the interrupted model row");
-    assert_eq!(interrupted["status"], serde_json::json!("partial"));
+    assert_eq!(
+        interrupted["current"],
+        serde_json::json!("partial"),
+        "the interrupted model states the state of its files: {interrupted}"
+    );
+    assert_eq!(
+        interrupted["latest"],
+        serde_json::json!("not published"),
+        "the interrupted model carries the date column: {interrupted}"
+    );
     let hints = document["action_hints"]
         .as_array()
         .expect("the interrupted model carries a hint, so the hints travel");
@@ -1189,8 +1273,23 @@ fn the_update_json_keeps_every_model_row() {
             .expect("the model row");
         assert_eq!(
             row["latest"],
-            serde_json::json!("—"),
-            "the closed proxy answers no date, so the row keeps the dash: {row}"
+            serde_json::json!("not published"),
+            "the closed proxy answers no date, so the row states that the date never arrived: {row}"
+        );
+    }
+    let document_text = document.to_string();
+    for verdict in [
+        "Registry fresh",
+        "never checked",
+        "not checked",
+        "changed upstream",
+        "the upstream did not answer",
+        "stored catalog",
+        "built into this binary"
+    ] {
+        assert!(
+            !document_text.contains(verdict),
+            "the document carries no check verdict, {verdict:?}: {document_text}"
         );
     }
 }

@@ -17,17 +17,26 @@ use crate::{
     registry::npu::npu_dir
 };
 
+/// The answer of a model the files on disk are not complete.
+const PARTIAL: &str = "partial";
+/// The answer of a model whose files match the revision the manifest states.
+const UP_TO_DATE: &str = "up to date";
+/// The answer of a name the manifest of the configured image holds no entry
+/// for.
+const ABSENT: &str = "not in the manifest";
+
 /// The row of an NPU model the configuration names, with its disk state.
 ///
-/// The manifest of the configured Halogen Flash decides what a complete
-/// model is; a name the manifest does not carry is reported as such instead
-/// of disappearing from the report. The LATEST column stays a dash — an
-/// NPU model carries no upstream date of its own — and the status is the
-/// short verdict. A model whose files are incomplete gets the `partial`
-/// verdict, and the fetch command travels as a warning line under the
-/// table, not inside the verdict cell. A manifest that cannot be read is
-/// named in a warning, and the rows carry the rest. Every model is checked
-/// at once on its own thread, and the line names the model whose check runs.
+/// The manifest of the configured Halogen Flash states the revision every
+/// model is pinned to, and both value columns carry it: LATEST the revision
+/// the manifest states, CURRENT the revision the files on disk carry. The two
+/// read the same revision while every file the manifest lists is whole, and
+/// CURRENT reads `partial` while the fetch of the rest is outstanding; STATUS
+/// reads the comparison of the two. A name the manifest does not carry keeps
+/// the row and states `not in the manifest` in every cell instead of
+/// disappearing from the report. A manifest that cannot be read is named in a
+/// warning, and the rows carry the rest. Every model is checked at once on its
+/// own thread, and the line names the model whose check runs.
 ///
 /// # Arguments
 ///
@@ -54,32 +63,35 @@ pub(super) async fn npu_model_rows(
             return Vec::new();
         }
     };
-    let results = checked_in_parallel(manifest, ids, npu_dir(), spin).await;
+    let results = checked_in_parallel(manifest.clone(), ids, npu_dir(), spin).await;
     ids.iter()
         .zip(results)
         .map(|(id, result)| {
-            let (status, color, up_to_date) = match result {
+            let revision = manifest.models.get(id).map_or(ABSENT, |model| {
+                if model.revision.is_empty() {
+                    ABSENT
+                } else {
+                    model.revision.as_str()
+                }
+            });
+            let (current, status, color, up_to_date) = match result {
                 Some(result) if result.missing == 0 && result.wrong == 0 => {
-                    ("up to date".to_string(), Color::Green, true)
+                    (revision, UP_TO_DATE, Color::Green, true)
                 }
                 Some(_) => {
                     action_hints.push(format!(
                         "`{id}` is partial. Run `xenon upgrade --npu` to fetch."
                     ));
-                    ("partial".to_string(), Color::Yellow, false)
+                    (PARTIAL, PARTIAL, Color::Yellow, false)
                 }
-                None => (
-                    "not in the Halogen Flash manifest".to_string(),
-                    Color::DarkGrey,
-                    true
-                )
+                None => (ABSENT, ABSENT, Color::DarkGrey, true)
             };
             (
                 UpdateRow {
                     component: id.clone(),
-                    current: String::from("installed"),
-                    latest: String::from("—"),
-                    status,
+                    current: String::from(current),
+                    latest: String::from(revision),
+                    status: String::from(status),
                     up_to_date
                 },
                 color

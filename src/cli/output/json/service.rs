@@ -67,14 +67,18 @@ pub fn version_document(facts: &VersionFacts) -> Value {
 }
 
 /// One component row of the update report.
+///
+/// Every cell of the row carries a value the machine or the upstream states:
+/// `current` the version the component carries now, `latest` the version or
+/// date the upstream publishes for it, `status` the comparison of the two.
 pub struct UpdateRow {
     /// The component the row names.
     pub component:  String,
     /// The version the component carries now.
     pub current:    String,
-    /// The newest version the upstream publishes, when it answers one.
+    /// The newest version or the update date the upstream states.
     pub latest:     String,
-    /// The verdict the report shows for the component.
+    /// The comparison of the two columns, read from them.
     pub status:     String,
     /// Whether the component carries an update to apply.
     pub up_to_date: bool
@@ -88,20 +92,23 @@ pub struct UpdateRow {
 /// the boolean, not the exit code, is the signal. `action_hints` carries
 /// the resolve command of every finding that needs one — the ▲ lines the
 /// text report prints under the table — and stays out of the document when
-/// no finding needs a command.
+/// no finding needs a command. `checked` carries the date the report ran on,
+/// the day the facts it compares were read.
 ///
 /// # Arguments
 ///
 /// * `rows` — every component row of the report, in table order.
 /// * `hints` — the resolve lines the report collected, in collection order.
+/// * `checked_at` — the `fetched_at` of the registry the report read.
 #[must_use]
-pub fn update_document(rows: &[UpdateRow], hints: &[String]) -> Value {
+pub fn update_document(rows: &[UpdateRow], hints: &[String], checked_at: u64) -> Value {
     let mut document = json!({
         "updates_available": rows.iter().any(|row| !row.up_to_date),
         "components": rows
             .iter()
             .map(component_object)
-            .collect::<Vec<_>>()
+            .collect::<Vec<_>>(),
+        "checked": crate::time::short_date(checked_at).unwrap_or_default()
     });
     if !hints.is_empty() {
         document["action_hints"] = json!(hints);
@@ -128,12 +135,15 @@ mod tests {
     };
     use crate::config::search::{SearchFacts, SearchState};
 
+    /// The clock the date the document carries is read against.
+    const CHECKED: u64 = 1_800_000_000;
+
     /// One component row of the shape the report builds.
     fn row(component: &str, status: &str, up_to_date: bool) -> UpdateRow {
         UpdateRow {
             component: component.to_string(),
             current: String::from("1.0.0"),
-            latest: String::from("—"),
+            latest: String::from("1.0.0"),
             status: status.to_string(),
             up_to_date
         }
@@ -146,7 +156,8 @@ mod tests {
                 row("CLI", "up to date", true),
                 row("Halogen Flash", "update available", false)
             ],
-            &[]
+            &[],
+            CHECKED
         );
         assert_eq!(document["updates_available"], json!(true));
         let components = document["components"]
@@ -163,7 +174,7 @@ mod tests {
 
     #[test]
     fn the_update_document_is_false_when_every_row_is_current() {
-        let document = update_document(&[row("CLI", "up to date", true)], &[]);
+        let document = update_document(&[row("CLI", "up to date", true)], &[], CHECKED);
         assert_eq!(document["updates_available"], json!(false));
     }
 
@@ -173,7 +184,7 @@ mod tests {
             "The CLI is older than the last release. Run `xenon upgrade --cli`.".to_string(),
             "`qwen27b` is partial. Run `xenon model install qwen27b` to finish.".to_string()
         ];
-        let document = update_document(&[row("CLI", "update available", false)], &hints);
+        let document = update_document(&[row("CLI", "update available", false)], &hints, CHECKED);
         assert_eq!(
             document["action_hints"],
             json!(hints),
@@ -183,11 +194,17 @@ mod tests {
 
     #[test]
     fn a_document_without_hints_carries_no_hints_field() {
-        let document = update_document(&[row("CLI", "up to date", true)], &[]);
+        let document = update_document(&[row("CLI", "up to date", true)], &[], CHECKED);
         assert!(
             document.get("action_hints").is_none(),
             "the empty list stays out of the document: {document}"
         );
+    }
+
+    #[test]
+    fn the_document_carries_the_date_the_facts_were_read() {
+        let document = update_document(&[row("CLI", "up to date", true)], &[], CHECKED);
+        assert_eq!(document["checked"], json!("2027-01-15"));
     }
 
     #[test]

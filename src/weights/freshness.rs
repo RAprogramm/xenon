@@ -70,8 +70,8 @@ pub fn freshness_for(
 ///
 /// The catalog names the repository of the model; the endpoint answers
 /// the date. A model the catalog does not name, or an endpoint that stays
-/// silent, carries no date — the report leaves the cell a dash and never
-/// invents one.
+/// silent, carries no date, and the caller answers that silence instead of
+/// inventing a date.
 ///
 /// # Arguments
 ///

@@ -3,9 +3,11 @@
 // SPDX-License-Identifier: MIT
 
 //! The update report: the table that states what the upstream has — the CLI,
-//! the engine, the installed models, and the local upstream research. The
-//! CLI row reads CURRENT as the installed CLI's version and LATEST as the
-//! repository's.
+//! the engine, the installed models, and the local upstream research. Every
+//! cell of a row carries a value: CURRENT the version the component carries,
+//! LATEST the version or the date the upstream states for it, and STATUS the
+//! comparison of those two. The CLI row reads CURRENT as the installed CLI's
+//! version and LATEST as the repository's.
 
 use std::{
     fs::read_to_string,
@@ -20,8 +22,7 @@ use super::npu_rows::npu_model_rows;
 use crate::{
     cli::{
         output::{
-            UpdateRow, ago_text, hint, hint_stderr, ok, print_json_result, scheme,
-            update_document, warn
+            UpdateRow, hint, hint_stderr, info, print_json_result, scheme, update_document, warn
         },
         spinner::Spinner
     },
@@ -37,19 +38,35 @@ use crate::{
         model_dir, model_state,
         upstream::{
             EngineUpdate, EngineVersions, UpstreamRegistry, embedded, engine_versions, load_cache,
-            needs_refresh_at, refresh
+            refresh
         }
     },
     repo::repo_root,
-    time::now_secs,
+    time::{now_secs, short_date},
     weights::{freshness_for, update_date_for}
 };
 
-/// The dash a version cell carries when nothing answers it.
-const UNKNOWN: &str = "—";
-
 /// The next-step hint the report closes with.
 const NEXT_STEP: &str = "Next: apply what is new. Run `xenon upgrade`, or name one scope: `xenon upgrade --engine --yes`";
+
+/// The answer of a component that carries an update to apply.
+const OUTDATED: &str = "update available";
+/// The answer of a component that carries nothing newer than its latest.
+const UP_TO_DATE: &str = "up to date";
+/// The answer of a component whose current value is newer than its latest.
+const AHEAD: &str = "ahead of the latest";
+/// The answer of a CLI the machine holds no binary for.
+const NOT_INSTALLED: &str = "not installed";
+/// The answer of a component the machine holds no value for.
+const NOT_SET: &str = "not set";
+/// The answer of a model whose files on disk are whole.
+const INSTALLED: &str = "installed";
+/// The answer of a model the files on disk are not complete.
+const PARTIAL: &str = "partial";
+/// The answer of a model the upstream publishes a newer set of files for.
+const CHANGED: &str = "changed upstream";
+/// The answer of a model the upstream publishes no date for.
+const NOT_PUBLISHED: &str = "not published";
 
 /// The four header cells of the update table.
 fn header() -> Vec<Cell> {
@@ -67,24 +84,24 @@ fn header() -> Vec<Cell> {
 /// sidecars for updates.
 ///
 /// The upstream registry cache is refreshed; the report reads it and states
-/// what is new. Every model that sits on disk is listed with its verdict —
-/// current, or changed upstream — and the update date the upstream
-/// publishes for it. The NPU models the configuration names are listed
-/// with their disk state; they carry no upstream date of their own, so
-/// their LATEST column stays a dash. Every installed component carries its
-/// own row: the text table and the `json` document both list them all.
-/// Models that are not installed are not listed: the command reports the
-/// machine, not the catalog. Nothing on the machine is replaced. The knowledge
-/// base keeps itself current here: the local upstream research and the official
+/// what is new. Every model that sits on disk is listed with the update date
+/// the upstream publishes for it, and every NPU model the configuration names
+/// with the revision the manifest states for it. Every row carries the two
+/// values the report compares and the comparison of those two in STATUS; no
+/// cell carries a placeholder. Every installed component carries its own row:
+/// the text table and the `json` document both list them all. Models that are
+/// not installed are not listed: the command reports the machine, not the
+/// catalog. Nothing on the machine is replaced. The knowledge base keeps
+/// itself current here: the local upstream research and the official
 /// documentation pages refresh when they grew stale, and the cards of the
 /// added models are digested again, so the notes the table shows are
 /// current.
 ///
 /// When the upstream cannot be reached, the failure warns and the report
 /// answers from the stored cache or the snapshot built into the binary; the
-/// closing line states the verdict of the answer the report used and how old
-/// it is, once. With `json`, one document prints instead of the report:
-/// every component row, the `updates_available` boolean, and the
+/// line the report closes with carries the date of the facts it read. With
+/// `json`, one document prints instead of the report: every component row,
+/// the `updates_available` boolean, the `checked` date, and the
 /// `action_hints` resolve lines. The command exits 0 when the report prints,
 /// updates or not — the boolean is the signal.
 ///
@@ -100,14 +117,14 @@ pub async fn update(config: &Config, json: bool) -> AppResult<()> {
         .collect();
     let npu_ids = configured_npu_ids(config);
     let spin = Spinner::start("Refreshing the registry...");
-    let (registry, refreshed) = match refresh().await {
-        Ok(registry) => (registry, true),
+    let registry = match refresh().await {
+        Ok(registry) => registry,
         Err(error) => {
             warn(&format!(
                 "The upstream did not answer: {error}. The report answers from the facts this machine holds."
             ));
             match fallback_registry(load_cache(), embedded()) {
-                Some(registry) => (registry, false),
+                Some(registry) => registry,
                 None => return Err(error)
             }
         }
@@ -118,8 +135,9 @@ pub async fn update(config: &Config, json: bool) -> AppResult<()> {
     let step = |message: &str| spin.stage(message);
     refresh_upstream_research(config, now, Some(&step)).await;
     let mut action_hints: Vec<String> = Vec::new();
+    let versions = engine_versions(config);
     let cli = cli_row(&mut action_hints);
-    let engine = engine_row(engine_versions(config), &mut action_hints);
+    let engine = engine_row(&versions, &mut action_hints);
     let models = model_rows(config, installed, &spin, &mut action_hints).await?;
     let npu = npu_model_rows(config, &spin, &npu_ids, &mut action_hints).await;
     drop(spin);
@@ -127,7 +145,11 @@ pub async fn update(config: &Config, json: bool) -> AppResult<()> {
         let mut documents: Vec<UpdateRow> = vec![cli.0, engine.0];
         documents.extend(models.into_iter().map(|(row, _)| row));
         documents.extend(npu.into_iter().map(|(row, _)| row));
-        print_json_result(Ok(update_document(&documents, &action_hints)))?;
+        print_json_result(Ok(update_document(
+            &documents,
+            &action_hints,
+            registry.fetched_at
+        )))?;
         hint_stderr(NEXT_STEP);
         return Ok(());
     }
@@ -156,72 +178,11 @@ pub async fn update(config: &Config, json: bool) -> AppResult<()> {
     for text in &action_hints {
         warn(text);
     }
-    let (fresh, line) = registry_freshness(
-        refreshed,
-        load_cache().map(|cache| cache.fetched_at),
-        registry.fetched_at,
-        now_secs()
-    );
-    if fresh {
-        ok(&line);
-    } else {
-        warn(&line);
+    if let Some(date) = short_date(registry.fetched_at) {
+        info(&format!("Registry facts read on {date}."));
     }
     hint(NEXT_STEP);
     Ok(())
-}
-
-/// One line for the report's registry: the verdict of the answer the report
-/// used, and how old it is, stated once.
-///
-/// The verdict reads fresh only when the refresh call answered and its answer
-/// sits inside the fresh window. The line never infers the source of the
-/// report from the cache: a refresh that answered keeps its verdict even when
-/// the store step failed to save, and the store step reports its own
-/// failure. A timestamp of zero reads as never checked — the machine holds no
-/// record of when a check answered.
-///
-/// # Arguments
-///
-/// * `refreshed` — whether the refresh call returned an answer.
-/// * `stored` — the timestamp of the stored answer, `None` when no cache is
-///   stored on this machine.
-/// * `used` — the `fetched_at` of the registry the report answers from.
-/// * `now` — the clock the age is measured against.
-///
-/// # Returns
-///
-/// The line, and whether it reads as good news: `true` for the `ok` marker,
-/// `false` for the `warn` marker.
-#[must_use]
-fn registry_freshness(
-    refreshed: bool,
-    stored: Option<u64>,
-    used: u64,
-    now: u64
-) -> (bool, String) {
-    if refreshed && !needs_refresh_at(Some(used), now) {
-        return (
-            true,
-            format!(
-                "Registry fresh, checked {}.",
-                ago_text(now.saturating_sub(used) / 60)
-            )
-        );
-    }
-    let checked = stored.filter(|at| *at > 0).map_or_else(
-        || String::from("never checked"),
-        |at| format!("checked {}", ago_text(now.saturating_sub(at) / 60))
-    );
-    let answer = if stored.is_some() {
-        "The upstream did not answer fully; the stored catalog filled the gaps."
-    } else {
-        "The upstream did not answer; the snapshot built into this binary answered instead."
-    };
-    (
-        false,
-        format!("{answer} The registry was {checked}. Run `xenon update` again later.")
-    )
 }
 
 /// The registry the report falls back to when the refresh failed: the
@@ -236,8 +197,8 @@ fn fallback_registry(
 }
 
 /// The version the repository's `Cargo.toml` carries, when a repository
-/// answers. A machine with no repository has no source for a published
-/// latest, and the cell stays a dash.
+/// answers. A machine with no repository answers nothing for the latest
+/// column, and the row reads the answer of the comparison instead.
 fn repo_version() -> Option<String> {
     let manifest = read_to_string(repo_root().join("Cargo.toml")).ok()?;
     let parsed: toml::Value = toml::from_str(&manifest).ok()?;
@@ -251,7 +212,8 @@ fn repo_version() -> Option<String> {
 /// The version the installed CLI prints for `--version`, when the binary
 /// answers. The binary at `installed_path()` prints `xenon <version>`; the
 /// second word is the version. A machine with no installed CLI — or a binary
-/// that fails — has no version to state, and the cell stays a dash.
+/// that fails — answers nothing for the current column, and the row reads the
+/// answer of the comparison instead.
 fn installed_version() -> Option<String> {
     let output = Command::new(installed_path())
         .arg("--version")
@@ -267,38 +229,54 @@ fn installed_version() -> Option<String> {
 }
 
 /// The CLI row: the installed CLI's version, the repository's version, and
-/// the staleness verdict.
+/// the comparison of the two.
 ///
-/// `staleness()` measures the installed binary against the local repository
-/// and the last release build, never against a published version. The
-/// current column carries the installed CLI's own version — the binary at
+/// The current column carries the installed CLI's own version — the binary at
 /// the install path, not the binary the report runs from — and the latest
-/// column carries the repository's own version when a repository answers.
-/// A staleness reason names the command that resolves it; the
-/// report pushes it under the subject `The CLI is`, so the warning line
-/// under the table reads on its own rather than as a bare fragment.
+/// column carries the repository's own version. The repository measures the
+/// installed binary against its sources and the last release build, so a
+/// binary that is behind reads `update available` whatever versions the two
+/// columns hold; the resolve command travels under the subject `The CLI is`,
+/// and the warning line under the table reads on its own rather than as a
+/// bare fragment. A machine with no installed binary states `not installed` in
+/// all three cells.
 ///
 /// # Arguments
 ///
 /// * `action_hints` — collects the resolve command when the binary is stale.
 fn cli_row(action_hints: &mut Vec<String>) -> (UpdateRow, Color) {
+    let (Some(current), Some(latest)) = (installed_version(), repo_version()) else {
+        return (
+            UpdateRow {
+                component:  String::from("CLI"),
+                current:    String::from(NOT_INSTALLED),
+                latest:     String::from(NOT_INSTALLED),
+                status:     String::from(NOT_INSTALLED),
+                up_to_date: false
+            },
+            Color::Yellow
+        );
+    };
     let (status, color, up_to_date) = staleness().map_or_else(
-        || (String::from("up to date"), Color::Green, true),
+        || (String::from(UP_TO_DATE), Color::Green, true),
         |reason| {
             action_hints.push(format!("The CLI is {reason}"));
-            let short = if reason.starts_with("not installed") {
-                "not installed"
-            } else {
-                "older than the repository"
-            };
-            (short.to_string(), Color::Yellow, false)
+            (
+                if reason.starts_with("not installed") {
+                    String::from(NOT_INSTALLED)
+                } else {
+                    String::from(OUTDATED)
+                },
+                Color::Yellow,
+                false
+            )
         }
     );
     (
         UpdateRow {
             component: String::from("CLI"),
-            current: installed_version().unwrap_or_else(|| UNKNOWN.to_string()),
-            latest: repo_version().unwrap_or_else(|| UNKNOWN.to_string()),
+            current,
+            latest,
             status,
             up_to_date
         },
@@ -309,30 +287,44 @@ fn cli_row(action_hints: &mut Vec<String>) -> (UpdateRow, Color) {
 /// The Halogen Flash row: the configured image and the newest version the
 /// upstream publishes.
 ///
-/// A verdict that names a newer image carries the command that applies it,
-/// and the row hands it to the report as a line under the table like every
-/// other finding that needs a command. The other verdicts ask for nothing:
-/// the configured image is current, ahead, or not checked.
+/// Both columns hold a version and STATUS reads the comparison of the two: a
+/// newer release reads `update available` and carries the command that applies
+/// it as a line under the table like every other finding that needs one; the
+/// configured image reading newer reads `ahead of the latest`. A machine
+/// whose settings name no image, or whose cache holds no newest version,
+/// states `not set` in every cell it cannot read a value for.
 ///
 /// # Arguments
 ///
-/// * `versions` — the two versions the verdict reads.
+/// * `versions` — the two versions the comparison reads.
 /// * `action_hints` — collects the engine command when an update is available.
-fn engine_row(versions: EngineVersions, action_hints: &mut Vec<String>) -> (UpdateRow, Color) {
-    let (status, color, up_to_date) = match versions.verdict() {
-        EngineUpdate::Current => ("up to date".to_string(), Color::Green, true),
+fn engine_row(versions: &EngineVersions, action_hints: &mut Vec<String>) -> (UpdateRow, Color) {
+    let (Some(current), Some(latest)) = (&versions.current, &versions.latest) else {
+        return (
+            UpdateRow {
+                component:  String::from("Halogen Flash"),
+                current:    String::from(NOT_SET),
+                latest:     String::from(NOT_SET),
+                status:     String::from(NOT_SET),
+                up_to_date: true
+            },
+            Color::DarkGrey
+        );
+    };
+    let (status, color, up_to_date) = match versions.verdict_for(current, latest) {
+        EngineUpdate::Current => (String::from(UP_TO_DATE), Color::Green, true),
         EngineUpdate::Available(text) => {
             action_hints.push(text);
-            ("update available".to_string(), Color::Yellow, false)
+            (String::from(OUTDATED), Color::Yellow, false)
         }
-        EngineUpdate::Ahead(text) => (text, Color::Green, true),
-        EngineUpdate::NotChecked => ("not checked".to_string(), Color::DarkGrey, true)
+        EngineUpdate::Ahead(_) => (String::from(AHEAD), Color::Green, true),
+        EngineUpdate::NotChecked => (String::from(NOT_SET), Color::DarkGrey, true)
     };
     (
         UpdateRow {
             component: String::from("Halogen Flash"),
-            current: versions.current.unwrap_or_else(|| UNKNOWN.to_string()),
-            latest: versions.latest.unwrap_or_else(|| UNKNOWN.to_string()),
+            current: current.clone(),
+            latest: latest.clone(),
             status,
             up_to_date
         },
@@ -348,7 +340,14 @@ fn engine_row(versions: EngineVersions, action_hints: &mut Vec<String>) -> (Upda
 /// table prints. Every row carries the upstream update date of its model
 /// as well, fetched in the same task as the freshness check and at the
 /// same time, so a catalog that stays silent costs one timeout per model
-/// instead of two; a date that does not arrive stays a dash.
+/// instead of two.
+///
+/// CURRENT carries the state the files on disk hold — `installed` while the
+/// install is whole, `partial` while it runs short — and LATEST the update
+/// date the upstream publishes for the model. STATUS reads the two: the
+/// upstream publishes files the folder does not hold, the install is
+/// incomplete, the two agree, or the upstream stayed silent and holds no date
+/// to compare against.
 ///
 /// The rows come back in the order the models were given.
 ///
@@ -406,26 +405,24 @@ async fn model_rows(
             })?;
         let freshness = freshness?;
         let date = date?;
-        let (status, color, up_to_date) = if partial {
-            (String::from("partial"), Color::Yellow, false)
-        } else {
-            match freshness.as_deref() {
-                Some("changed") => {
-                    action_hints.push(changed_model_line(key));
-                    ("changed upstream".to_string(), Color::Yellow, false)
-                }
-                Some("current") => ("up to date".to_string(), Color::Green, true),
-                _ => ("not checked".to_string(), Color::DarkGrey, true)
+        let current = if partial { PARTIAL } else { INSTALLED };
+        let (status, color, up_to_date) = match (freshness.as_deref(), &date, partial) {
+            (Some("changed"), _, _) => {
+                action_hints.push(changed_model_line(key));
+                (CHANGED, Color::Yellow, false)
             }
+            (Some(_) | None, None, _) => (NOT_PUBLISHED, Color::DarkGrey, true),
+            (None, Some(_), true) => (PARTIAL, Color::Yellow, false),
+            _ => (UP_TO_DATE, Color::Green, true)
         };
         rows.push((
             index,
             key,
             UpdateRow {
                 component: key.to_string(),
-                current: String::from("installed"),
-                latest: date.unwrap_or_else(|| UNKNOWN.to_string()),
-                status,
+                current: String::from(current),
+                latest: date.unwrap_or_else(|| String::from(NOT_PUBLISHED)),
+                status: String::from(status),
                 up_to_date
             },
             color
@@ -488,9 +485,6 @@ async fn refresh_knowledge(config: &Config, now: u64, spin: &Spinner) {
 mod tests {
     use super::*;
 
-    /// The clock the freshness tests measure the age against.
-    const NOW: u64 = 1_000_000;
-
     /// The two engine versions of one case under test.
     fn versions(current: &str, latest: &str) -> EngineVersions {
         EngineVersions {
@@ -501,9 +495,10 @@ mod tests {
 
     #[test]
     fn a_newer_image_carries_the_command_that_applies_it() {
+        let versions = versions("0.23.0", "0.24.0");
         let mut hints = Vec::new();
-        let (row, color) = engine_row(versions("0.23.0", "0.24.0"), &mut hints);
-        assert_eq!(row.status, "update available");
+        let (row, color) = engine_row(&versions, &mut hints);
+        assert_eq!(row.status, OUTDATED);
         assert_eq!(color, Color::Yellow);
         assert_eq!(hints.len(), 1, "one finding, one line: {hints:?}");
         assert!(
@@ -515,10 +510,31 @@ mod tests {
 
     #[test]
     fn an_engine_with_nothing_to_apply_carries_no_line() {
+        let versions = versions("0.24.0", "0.24.0");
         let mut hints = Vec::new();
-        let (row, _) = engine_row(versions("0.24.0", "0.24.0"), &mut hints);
-        assert_eq!(row.status, "up to date");
+        let (row, _) = engine_row(&versions, &mut hints);
+        assert_eq!(row.status, UP_TO_DATE);
         assert!(hints.is_empty(), "no finding, no line: {hints:?}");
+    }
+
+    #[test]
+    fn an_image_newer_than_the_upstream_reads_ahead() {
+        let versions = versions("0.25.0", "0.24.0");
+        let mut hints = Vec::new();
+        let (row, color) = engine_row(&versions, &mut hints);
+        assert_eq!(row.status, AHEAD);
+        assert_eq!(color, Color::Green);
+        assert!(hints.is_empty(), "no finding, no line: {hints:?}");
+    }
+
+    #[test]
+    fn an_engine_with_no_version_carries_a_value_in_every_cell() {
+        let versions = EngineVersions::default();
+        let mut hints = Vec::new();
+        let (row, _) = engine_row(&versions, &mut hints);
+        assert_ne!(row.current, "", "the current cell carries a value");
+        assert_ne!(row.latest, "", "the latest cell carries a value");
+        assert_eq!(row.status, NOT_SET);
     }
 
     #[test]
@@ -528,71 +544,6 @@ mod tests {
             line,
             "`qwen27b` changed upstream. Run `xenon upgrade --models` to update it."
         );
-    }
-
-    #[test]
-    fn the_fresh_line_carries_the_verdict_and_the_age() {
-        let checked = NOW - 3 * 60 * 60;
-        let (fresh, line) = registry_freshness(true, Some(checked), checked, NOW);
-        assert!(fresh);
-        assert_eq!(line, "Registry fresh, checked 3 hours ago.");
-    }
-
-    #[test]
-    fn a_fresh_answer_checked_just_now_reads_fresh() {
-        let (fresh, line) = registry_freshness(true, Some(NOW), NOW, NOW);
-        assert!(fresh);
-        assert_eq!(line, "Registry fresh, checked just now.");
-    }
-
-    /// The refresh answered and the store step failed: the report still
-    /// answers from the live fetch, and the line never claims the
-    /// snapshot answered instead.
-    #[test]
-    fn a_live_answer_reads_fresh_even_when_no_cache_stored() {
-        let (fresh, line) = registry_freshness(true, None, NOW, NOW);
-        assert!(fresh);
-        assert_eq!(line, "Registry fresh, checked just now.");
-        assert!(!line.contains("snapshot"), "{line}");
-        assert!(!line.contains("did not answer"), "{line}");
-    }
-
-    /// The refresh call failed, so the report answers from a fallback
-    /// fact — however fresh it looks, the line never reads as good news.
-    #[test]
-    fn a_failed_refresh_never_claims_fresh_even_over_a_fresh_answer() {
-        let (fresh, line) = registry_freshness(false, None, NOW, NOW);
-        assert!(!fresh);
-        assert!(line.contains("built into this binary"), "{line}");
-    }
-
-    #[test]
-    fn the_stored_answer_warning_never_claims_fresh() {
-        let stale = NOW - (24 * 60 * 60 + 1);
-        let (fresh, line) = registry_freshness(false, Some(stale), stale, NOW);
-        assert!(!fresh);
-        assert!(line.contains("stored catalog"), "{line}");
-        assert!(line.contains("checked 1 day ago"), "{line}");
-        assert!(line.contains("xenon update"), "{line}");
-        assert!(!line.contains("fresh"), "{line}");
-    }
-
-    #[test]
-    fn the_snapshot_answer_warning_never_claims_fresh() {
-        let (fresh, line) = registry_freshness(false, None, 0, NOW);
-        assert!(!fresh);
-        assert!(line.contains("built into this binary"), "{line}");
-        assert!(line.contains("never checked"), "{line}");
-        assert!(line.contains("xenon update"), "{line}");
-        assert!(!line.contains("fresh"), "{line}");
-    }
-
-    #[test]
-    fn an_epoch_timestamp_reads_never_checked() {
-        let (fresh, line) = registry_freshness(true, Some(0), 0, NOW);
-        assert!(!fresh);
-        assert!(line.contains("never checked"), "{line}");
-        assert!(!line.contains("days ago"), "{line}");
     }
 
     #[test]

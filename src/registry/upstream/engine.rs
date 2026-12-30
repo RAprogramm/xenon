@@ -58,6 +58,30 @@ pub struct EngineVersions {
 }
 
 impl EngineVersions {
+    /// The verdict the two versions carry.
+    ///
+    /// A latest that is newer reads [`EngineUpdate::Available`] and names the
+    /// version and the command that applies it; a current that is newer reads
+    /// [`EngineUpdate::Ahead`]; the two reading equal reads
+    /// [`EngineUpdate::Current`].
+    ///
+    /// # Arguments
+    ///
+    /// * `current` — the version the component carries.
+    /// * `latest` — the newest version the upstream states.
+    #[must_use]
+    pub fn verdict_for(&self, current: &str, latest: &str) -> EngineUpdate {
+        if version_compare(latest, current).is_gt() {
+            EngineUpdate::Available(format!(
+                "{latest} available — run `xenon upgrade --engine` to update"
+            ))
+        } else if version_compare(current, latest).is_gt() {
+            EngineUpdate::Ahead(format!("ahead of stable (v{current})"))
+        } else {
+            EngineUpdate::Current
+        }
+    }
+
     /// The verdict these versions carry.
     ///
     /// A verdict needs both versions: without either one the answer says the
@@ -65,15 +89,7 @@ impl EngineVersions {
     #[must_use]
     pub fn verdict(&self) -> EngineUpdate {
         match (&self.current, &self.latest) {
-            (Some(current), Some(latest)) if version_compare(latest, current).is_gt() => {
-                EngineUpdate::Available(format!(
-                    "{latest} available — run `xenon upgrade --engine` to update"
-                ))
-            }
-            (Some(current), Some(latest)) if version_compare(current, latest).is_gt() => {
-                EngineUpdate::Ahead(format!("ahead of stable (v{current})"))
-            }
-            (Some(_), Some(_)) => EngineUpdate::Current,
+            (Some(current), Some(latest)) => self.verdict_for(current, latest),
             _ => EngineUpdate::NotChecked
         }
     }
