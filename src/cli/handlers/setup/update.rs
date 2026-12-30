@@ -262,7 +262,12 @@ fn cli_row(action_hints: &mut Vec<String>) -> (UpdateRow, Color) {
         || (String::from("up to date"), Color::Green, true),
         |reason| {
             action_hints.push(format!("The CLI is {reason}"));
-            (String::from("update available"), Color::Yellow, false)
+            let short = if reason.starts_with("not installed") {
+                "not installed"
+            } else {
+                "older than the repository"
+            };
+            (short.to_string(), Color::Yellow, false)
         }
     );
     (
