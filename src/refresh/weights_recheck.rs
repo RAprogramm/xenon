@@ -4,19 +4,26 @@
 
 //! Weights re-check after refresh.
 
+use std::path::Path;
+
 use crate::{
     config::Config,
     error::{AppError, AppResult},
     registry::{
-        ModelState, model_dir, model_state,
+        LocalModel, ModelState,
+        local::load,
+        model_dir, model_state,
         models::{MODEL_KEYS, ModelKey},
-        upstream::current
+        on_disk,
+        upstream::{UpstreamModel, current}
     },
     weights::{
         downloader::{download_repo, download_weights},
-        freshness_for, loom_package_dir,
+        freshness_for,
+        hf_api::HfApi,
+        loom_package_dir,
         progress::reporter,
-        report_download, selected_checkpoint, weights_check_auto, weights_fresh
+        report_download, selected_checkpoint, sizes_agree, weights_check_auto, weights_fresh
     }
 };
 
@@ -71,12 +78,15 @@ pub async fn recheck_weights(config: &Config, yes: bool) -> AppResult<()> {
     Ok(())
 }
 
-/// Re-check the installed catalog models against their upstream listing.
+/// Re-check the installed catalog models and the added models against their
+/// upstream listing.
 ///
 /// The main model is answered by [`recheck_weights`]; every other model that
 /// sits on disk is measured here: a partial install finishes, and a folder
-/// the upstream lists other files for is fetched again. Nothing downloads
-/// when the disk and the listing agree.
+/// the upstream lists other files for is fetched again. An added model is
+/// measured against the repository it came from and the files its own record
+/// names, so the recheck covers the models beyond the stock catalog too.
+/// Nothing downloads when the disk and the listing agree.
 ///
 /// # Errors
 ///
@@ -88,25 +98,29 @@ pub async fn recheck_installed_models(config: &Config, yes: bool) -> AppResult<(
         if *key == ModelKey::Qwen {
             continue;
         }
-        let on_disk = model_state(*key, config);
-        if !on_disk.on_disk() {
+        let disk_state = model_state(*key, config);
+        if !disk_state.on_disk() {
             continue;
         }
         let changed = freshness_for(config, *key, model_dir(*key, config).as_path())?.as_deref()
             == Some("changed");
-        if changed || on_disk == ModelState::Partial {
+        if changed || disk_state == ModelState::Partial {
             stale.push(*key);
         }
     }
-    if stale.is_empty() {
+    let added = added_models_with_changed_files(config);
+    if stale.is_empty() && added.is_empty() {
         return Ok(());
     }
-    let named = stale
+    let named: Vec<String> = stale
         .iter()
-        .map(ModelKey::as_str)
-        .collect::<Vec<_>>()
-        .join(", ");
-    warn(&format!("The upstream lists other files for: {named}"));
+        .map(|key| key.as_str().to_string())
+        .chain(added.iter().map(|entry| entry.model.hf_repo.clone()))
+        .collect();
+    warn(&format!(
+        "The upstream lists other files for: {}",
+        named.join(", ")
+    ));
     if !yes && !ask_yes_no("Download the changed model files now?", true)? {
         info("Xenon skips the download. Run `xenon upgrade --models` to fetch them later.");
         return Ok(());
@@ -114,7 +128,54 @@ pub async fn recheck_installed_models(config: &Config, yes: bool) -> AppResult<(
     for key in stale {
         download_catalog_model(config, key).await?;
     }
+    for entry in added {
+        let dir = entry.dir(config);
+        download_model(config, &entry.model, &dir).await?;
+    }
     Ok(())
+}
+
+/// The added models whose folder holds files the upstream lists differently.
+///
+/// A catalog that cannot be read is named in a warning and answers no added
+/// model: the stock models still re-check.
+///
+/// # Arguments
+///
+/// * `config` — the configuration the model folders come from.
+fn added_models_with_changed_files(config: &Config) -> Vec<LocalModel> {
+    use crate::cli::output::warn;
+    let added = match load() {
+        Ok(models) => on_disk(config, &models),
+        Err(error) => {
+            warn(&format!(
+                "Xenon could not read the added-model catalog: {error}. The added models are not re-checked."
+            ));
+            return Vec::new();
+        }
+    };
+    added
+        .into_iter()
+        .filter(|entry| listing_changed(entry, config))
+        .collect()
+}
+
+/// Whether the upstream lists other files for one added model than the
+/// folder holds: the files its record names against the listing of the
+/// repository it came from.
+///
+/// A repository the listing stays silent for measures nothing and reads as
+/// unchanged, as a catalog model the catalog lists no files for does.
+///
+/// # Arguments
+///
+/// * `entry` — the added model and the record it carries.
+/// * `config` — the configuration the model folders come from.
+fn listing_changed(entry: &LocalModel, config: &Config) -> bool {
+    let Ok(listing) = HfApi::with_repo(&entry.model.hf_repo).fetch_tree() else {
+        return false;
+    };
+    !sizes_agree(&entry.model.files, &listing, &entry.dir(config))
 }
 
 /// Fetch the files of one catalog model again.
@@ -124,8 +185,6 @@ pub async fn recheck_installed_models(config: &Config, yes: bool) -> AppResult<(
 /// Returns an error when the catalog holds no entry for the model or the
 /// download fails.
 async fn download_catalog_model(config: &Config, key: ModelKey) -> AppResult<()> {
-    use crate::cli::output::info;
-    let dir = model_dir(key, config);
     let entry = current()
         .model(key.upstream_key())
         .cloned()
@@ -134,14 +193,29 @@ async fn download_catalog_model(config: &Config, key: ModelKey) -> AppResult<()>
                 "Xenon can't download {key}: the catalog has no entry for it. Run xenon update and try again."
             )
         })?;
-    info(&format!("Downloading the {key} model files..."));
-    let progress = Some(reporter(
-        entry.checkpoint.as_deref().unwrap_or(key.as_str())
-    ));
+    let dir = model_dir(key, config);
+    download_model(config, &entry, &dir).await
+}
+
+/// Fetch the files of one model again into the folder its record names.
+///
+/// # Arguments
+///
+/// * `config` — the configuration the engine image comes from.
+/// * `entry` — the record of the model: its repository, checkpoint, and files.
+/// * `dir` — the folder the files land in.
+///
+/// # Errors
+///
+/// Returns an error when the download fails.
+async fn download_model(config: &Config, entry: &UpstreamModel, dir: &Path) -> AppResult<()> {
+    use crate::cli::output::info;
+    info(&format!("Downloading the {} model files...", entry.key));
+    let progress = Some(reporter(entry.checkpoint.as_deref().unwrap_or(&entry.key)));
     report_download(
         "model files",
         download_repo(
-            &dir,
+            dir,
             &entry.hf_repo,
             &entry.files,
             config.halogen_image.as_deref(),

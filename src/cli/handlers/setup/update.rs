@@ -20,7 +20,10 @@ use std::{
 
 use comfy_table::{Cell, Color, ContentArrangement, Table, presets};
 
-use super::npu_rows::npu_model_rows;
+use super::{
+    added_rows::{added_model_rows, added_models},
+    npu_rows::npu_model_rows
+};
 use crate::{
     cli::{
         output::{
@@ -62,7 +65,7 @@ const NEXT_STEP: &str = "Next: apply what is new. Run `xenon upgrade`, or name o
 const DATE_LEGEND: &str = "Model rows: CURRENT is the date of the model revision this machine holds, LATEST the date the upstream last published. CURRENT is never after LATEST.";
 
 /// The answer of a component that carries an update to apply.
-const OUTDATED: &str = "update available";
+pub(super) const OUTDATED: &str = "update available";
 /// The answer of a component that carries nothing newer than its latest.
 const UP_TO_DATE: &str = "up to date";
 /// The answer of a component whose current value is newer than its latest.
@@ -108,14 +111,17 @@ fn display_component(component: &str) -> String {
 /// what is new. Every model that sits on disk is listed with the date of the
 /// revision the machine holds and the date the upstream publishes for it, and
 /// every NPU model the configuration names with the revision the manifest
-/// states for it. Every row carries the two values the report compares and
-/// the comparison of those two in STATUS; no cell carries a placeholder.
-/// Every installed component carries its own row: the text table and the
-/// `json` document both list them all. Models that are not installed are not
-/// listed: the command reports the machine, not the catalog. Nothing on the
-/// machine is replaced. When the table holds a model row, one dim line under
-/// it names what CURRENT and LATEST read for that row and states that CURRENT
-/// is never after LATEST. The knowledge base keeps
+/// states for it. A model the user added is named by the repository it came
+/// from, author and all, so the table separates the added models of one
+/// account from the stock catalog; a catalog that cannot be read is named in
+/// a warning and the rest of the report still prints. Every row carries the two
+/// values the report compares and the comparison of those two in STATUS; no
+/// cell carries a placeholder. Every installed component carries its own row:
+/// the text table and the `json` document both list them all. Models that are
+/// not installed are not listed: the command reports the machine, not the
+/// catalog. Nothing on the machine is replaced. When the table holds a model
+/// row, one dim line under it names what CURRENT and LATEST read for that row
+/// and states that CURRENT is never after LATEST. The knowledge base keeps
 /// itself current here: the local upstream research and the official
 /// documentation pages refresh when they grew stale, and the cards of the
 /// added models are digested again, so the notes the table shows are
@@ -144,6 +150,7 @@ pub async fn update(config: &Config, json: bool) -> AppResult<()> {
         .copied()
         .filter(|key| model_state(*key, config).on_disk())
         .collect();
+    let added = added_models(config);
     let npu_ids = configured_npu_ids(config);
     let spin = Spinner::unbounded("Refreshing the registry...");
     let report = |message: &str| {
@@ -182,7 +189,8 @@ pub async fn update(config: &Config, json: bool) -> AppResult<()> {
     let cli = cli_row(&mut action_hints);
     let engine = engine_row(&versions, &mut action_hints);
     report(&format!("Checked Halogen Flash: {}.", engine.0.status));
-    let models = model_rows(config, installed, &spin, &report, &mut action_hints).await?;
+    let mut models = model_rows(config, installed, &spin, &report, &mut action_hints).await?;
+    models.extend(added_model_rows(config, added, &spin, &report, &mut action_hints).await?);
     let npu = npu_model_rows(config, &spin, &report, &npu_ids, &mut action_hints).await;
     if json {
         drop(spin);
@@ -458,7 +466,7 @@ async fn model_rows(
         let (row, color, _) =
             model_row(&repo, &key.to_string(), &remote, &local, partial, &mut hint);
         if row.status == OUTDATED {
-            hint(model_update_line(key));
+            hint(model_update_line(&key.display_label()));
         }
         step(&format!(
             "Checked the model files for {}: {}.",
@@ -491,7 +499,7 @@ async fn model_rows(
 /// * `local` — the SHA the machine holds and the day its files landed.
 /// * `partial` — whether the install is incomplete.
 /// * `hint` — collects the command that brings a trailing model up to date.
-fn model_row(
+pub(super) fn model_row(
     repo: &str,
     component: &str,
     remote: &RemoteInfo,
@@ -612,10 +620,17 @@ fn local_revision_date(
 /// needs: the model by its name, the fact the STATUS cell states — the held
 /// revision trails the newest, whatever the two dates read — and the command
 /// that brings its files up to date.
-fn model_update_line(key: crate::registry::models::ModelKey) -> String {
+///
+/// A stock model is named by its label; an added model by the repository it
+/// came from, author and all, because the label alone does not say which
+/// account published it.
+///
+/// # Arguments
+///
+/// * `component` — the name the model carries in the report.
+pub(super) fn model_update_line(component: &str) -> String {
     format!(
-        "{} is behind the newest revision the upstream publishes. Run `xenon upgrade --models` to update it.",
-        key.display_label()
+        "{component} is behind the newest revision the upstream publishes. Run `xenon upgrade --models` to update it."
     )
 }
 
@@ -769,10 +784,19 @@ mod tests {
 
     #[test]
     fn the_model_update_line_names_the_model_and_the_command() {
-        let line = model_update_line(crate::registry::models::ModelKey::Qwen27B);
+        let line = model_update_line(&crate::registry::models::ModelKey::Qwen27B.display_label());
         assert_eq!(
             line,
             "Qwen3.8-27B is behind the newest revision the upstream publishes. Run `xenon upgrade --models` to update it."
+        );
+    }
+
+    #[test]
+    fn the_added_model_update_line_names_the_repository_and_the_command() {
+        let line = model_update_line("johnlockejrr/Swift-Qwen4-35B-A3B-ht4-HGN");
+        assert_eq!(
+            line,
+            "johnlockejrr/Swift-Qwen4-35B-A3B-ht4-HGN is behind the newest revision the upstream publishes. Run `xenon upgrade --models` to update it."
         );
     }
 
@@ -783,6 +807,19 @@ mod tests {
         assert_eq!(display_component("CLI"), "CLI");
         assert_eq!(display_component("Halogen Flash"), "Halogen Flash");
         assert_eq!(display_component("decider-0.8b"), "decider-0.8b");
+    }
+
+    #[test]
+    fn the_table_names_an_added_model_by_its_repository() {
+        assert_eq!(
+            display_component("johnlockejrr/Swift-Qwen4-35B-A3B-ht4-HGN"),
+            "johnlockejrr/Swift-Qwen4-35B-A3B-ht4-HGN",
+            "an added model carries its author in the table"
+        );
+        assert_eq!(
+            display_component("peonist-ai/halogen-qwen4-35b-a3b-ht5"),
+            "peonist-ai/halogen-qwen4-35b-a3b-ht5"
+        );
     }
 
     /// A repository for the fixtures that name no real one.

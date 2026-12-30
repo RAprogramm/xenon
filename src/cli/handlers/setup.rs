@@ -19,6 +19,7 @@ use crate::{
     system::report::detect_and_check
 };
 
+mod added_rows;
 mod npu_rows;
 mod update;
 

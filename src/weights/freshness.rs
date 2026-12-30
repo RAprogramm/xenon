@@ -14,11 +14,14 @@ use std::{
 
 use super::{
     checkpoint::selected_checkpoint,
-    hf_api::{HfApi, RemoteInfo}
+    hf_api::{HfApi, RemoteFileInfo, RemoteInfo}
 };
 use crate::{
     config::Config,
-    registry::{models::ModelKey, upstream::current},
+    registry::{
+        models::ModelKey,
+        upstream::{UpstreamFile, current}
+    },
     time::short_date
 };
 
@@ -63,16 +66,33 @@ pub fn freshness_for(
     let Ok(table) = api.fetch_tree() else {
         return Ok(None);
     };
-    let changed = entry.files.iter().any(|file| {
-        let local = dir.join(&file.path).metadata().map_or(0, |m| m.len());
-        table
-            .iter()
-            .find(|remote| remote.path == file.path)
-            .map_or(local != file.size, |remote| remote.size != local)
-    });
+    let changed = !sizes_agree(&entry.files, &table, dir);
     Ok(Some(
         if changed { "changed" } else { "current" }.to_string()
     ))
+}
+
+/// Whether every file a record names sits in the folder at the size that
+/// governs it.
+///
+/// The listing gives the size for a file the upstream still lists, and the
+/// record's own size for a file it dropped. A file the folder lost reads as
+/// changed, because the size on disk is zero.
+///
+/// # Arguments
+///
+/// * `expected` — the files the folder must hold, as the record lists them.
+/// * `listing` — the files the upstream lists for the folder.
+/// * `dir` — the folder the files sit in.
+#[must_use]
+pub fn sizes_agree(expected: &[UpstreamFile], listing: &[RemoteFileInfo], dir: &Path) -> bool {
+    expected.iter().all(|file| {
+        let local = dir.join(&file.path).metadata().map_or(0, |m| m.len());
+        listing
+            .iter()
+            .find(|remote| remote.path == file.path)
+            .map_or(local == file.size, |remote| remote.size == local)
+    })
 }
 
 /// The revision the machine holds for a model: the SHA of the commit the
@@ -238,5 +258,74 @@ fn newest_mtime(dir: &Path, newest: &mut Option<SystemTime>) {
         {
             *newest = Some(mtime);
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::fs::write;
+
+    use super::*;
+
+    /// One file the record of a model names.
+    fn record(path: &str, size: u64) -> UpstreamFile {
+        UpstreamFile {
+            path: String::from(path),
+            size,
+            sha256: None
+        }
+    }
+
+    /// One file the upstream lists for a model.
+    fn file(path: &str, size: u64) -> RemoteFileInfo {
+        RemoteFileInfo {
+            path: String::from(path),
+            sha256: String::new(),
+            size
+        }
+    }
+
+    /// A folder of its own holding one file of four bytes.
+    fn folder() -> (tempfile::TempDir, std::path::PathBuf) {
+        let dir = tempfile::TempDir::new().expect("a folder of its own");
+        write(dir.path().join("model.hgn"), b"1234").expect("the file");
+        let path = dir.path().to_path_buf();
+        (dir, path)
+    }
+
+    #[test]
+    fn a_folder_holding_every_listed_file_at_its_size_agrees() {
+        let (_dir, path) = folder();
+        assert!(sizes_agree(
+            &[record("model.hgn", 4)],
+            &[file("model.hgn", 4)],
+            &path
+        ));
+    }
+
+    #[test]
+    fn a_file_the_upstream_grew_reads_as_changed() {
+        let (_dir, path) = folder();
+        assert!(!sizes_agree(
+            &[record("model.hgn", 4)],
+            &[file("model.hgn", 9)],
+            &path
+        ));
+    }
+
+    #[test]
+    fn a_file_the_folder_lost_reads_as_changed() {
+        let dir = tempfile::TempDir::new().expect("a folder of its own");
+        assert!(!sizes_agree(
+            &[record("model.hgn", 4)],
+            &[file("model.hgn", 4)],
+            dir.path()
+        ));
+    }
+
+    #[test]
+    fn a_folder_with_nothing_to_check_agrees() {
+        let dir = tempfile::TempDir::new().expect("a folder of its own");
+        assert!(sizes_agree(&[], &[file("model.hgn", 4)], dir.path()));
     }
 }

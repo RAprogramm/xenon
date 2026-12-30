@@ -184,7 +184,7 @@ async fn checked_with_dates(
 }
 
 /// The answer of an endpoint that stays silent: no SHA and no date.
-const fn silent_remote() -> RemoteInfo {
+pub(super) const fn silent_remote() -> RemoteInfo {
     RemoteInfo {
         sha:           String::new(),
         last_modified: None

@@ -105,6 +105,25 @@ pub fn load() -> AppResult<Vec<LocalModel>> {
         })
 }
 
+/// The added models whose files sit on disk whole, in file order.
+///
+/// An added model the download never finished, or one whose folder is gone,
+/// is not on this machine and stays out: a report answers for the machine,
+/// not for the catalog.
+///
+/// # Arguments
+///
+/// * `config` — the configuration the models root comes from.
+/// * `models` — every added model the catalog file lists.
+#[must_use]
+pub fn on_disk(config: &Config, models: &[LocalModel]) -> Vec<LocalModel> {
+    models
+        .iter()
+        .filter(|entry| entry.is_downloaded(config))
+        .cloned()
+        .collect()
+}
+
 /// Write every added model, replacing the file.
 ///
 /// # Errors
@@ -214,6 +233,7 @@ mod tests {
         scan::{derive_key, is_sidecar, model_from_repo, task_of, tree_files_tolerant},
         *
     };
+    use crate::registry::upstream::UpstreamFile;
 
     fn remote(path: &str, size: u64) -> crate::weights::RemoteFileInfo {
         crate::weights::RemoteFileInfo {
@@ -292,6 +312,62 @@ mod tests {
         assert!(is_sidecar("qwen4-drafter-v2.hgn"));
         assert!(is_sidecar("qwen4-vision.hgn"));
         assert!(!is_sidecar("qwen4-ht4.hgn"));
+    }
+
+    /// One file the record of an added model names.
+    fn record_file(path: &str, size: u64) -> UpstreamFile {
+        UpstreamFile {
+            path: String::from(path),
+            size,
+            sha256: None
+        }
+    }
+
+    /// An added model record carrying the given files.
+    fn record_of(hf_repo: &str, files: Vec<UpstreamFile>) -> LocalModel {
+        LocalModel {
+            task:  Task::Chat,
+            model: UpstreamModel {
+                key: "swift".to_string(),
+                label: "Swift".to_string(),
+                hf_repo: hf_repo.to_string(),
+                image_tag: None,
+                checkpoint: None,
+                context: None,
+                serve_model: None,
+                files
+            }
+        }
+    }
+
+    /// A configuration whose models root is the `halogen` folder of a
+    /// temporary directory.
+    fn rooted_config() -> (tempfile::TempDir, Config) {
+        let root = tempfile::TempDir::new().expect("a folder of its own");
+        let config = Config {
+            models_dir: Some(root.path().join("halogen/main.hgn")),
+            ..Config::default()
+        };
+        (root, config)
+    }
+
+    #[test]
+    fn only_the_added_models_whose_files_are_whole_are_on_disk() {
+        let (root, config) = rooted_config();
+        let whole = root.path().join("halogen/whole/swift");
+        create_dir_all(&whole).expect("the folder");
+        write(whole.join("model.hgn"), b"1234").expect("the file");
+        let listed = [
+            record_of("whole/Swift", vec![record_file("model.hgn", 4)]),
+            record_of("short/Swift", vec![record_file("model.hgn", 999)]),
+            record_of("absent/Swift", vec![record_file("model.hgn", 4)])
+        ];
+        let taken = on_disk(&config, &listed);
+        assert_eq!(
+            taken.iter().map(LocalModel::publisher).collect::<Vec<_>>(),
+            ["whole"],
+            "an added model whose files are short, or whose folder is gone, is not on disk"
+        );
     }
 
     fn model_of(hf_repo: &str) -> UpstreamModel {
