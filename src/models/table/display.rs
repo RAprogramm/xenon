@@ -21,9 +21,14 @@ use crate::{
 /// Model display info — populated from manifests
 #[derive(Debug, Clone)]
 pub struct ModelDisplay {
-    /// The name the MODEL column prints: the key for the registry models,
-    /// the manifest id for the NPU sidecars.
+    /// The machine name of the row: the key for the registry models, the
+    /// manifest id for the NPU sidecars, the catalog key for the added ones.
+    /// The name order, `--names-only`, and the `json` document read this.
     pub name:        String,
+    /// The name the MODEL column prints: the human label of the model — the
+    /// catalog label for the registry models, the manifest id for the NPU
+    /// sidecars, the record label for the added ones.
+    pub label:       String,
     pub group:       ModelGroup,
     pub state:       ModelState,
     pub running:     bool,
@@ -135,6 +140,7 @@ fn display_for_key(
     let context = held_context(&registry, config);
     ModelDisplay {
         name: key.to_string(),
+        label: key.display_label(),
         group,
         state,
         running: running == Some(key),
@@ -239,6 +245,7 @@ fn npu_model_displays(config: &Config) -> Vec<ModelDisplay> {
             };
             ModelDisplay {
                 name: id.clone(),
+                label: id.clone(),
                 group: ModelGroup::NpuSidecar,
                 state,
                 running: false,
@@ -274,6 +281,7 @@ fn local_model_displays(config: &Config) -> Vec<ModelDisplay> {
             let downloaded = entry.is_downloaded(config);
             ModelDisplay {
                 name:        entry.model.key.clone(),
+                label:       entry.model.label.clone(),
                 group:       ModelGroup::Local,
                 state:       if downloaded {
                     ModelState::Complete
@@ -351,6 +359,7 @@ mod tests {
     fn row(name: &str) -> ModelDisplay {
         ModelDisplay {
             name:        name.to_string(),
+            label:       name.to_string(),
             group:       ModelGroup::NpuSidecar,
             state:       ModelState::Missing,
             running:     false,

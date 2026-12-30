@@ -81,6 +81,16 @@ fn header() -> Vec<Cell> {
         .collect()
 }
 
+/// The name the table shows for a component: a model row names the model in
+/// human words, and every other row names its component as the report built
+/// it. The row itself keeps the machine name for the `json` document.
+#[must_use]
+fn display_component(component: &str) -> String {
+    component
+        .parse::<crate::registry::models::ModelKey>()
+        .map_or_else(|_| component.to_string(), |key| key.display_label())
+}
+
 /// Check the CLI itself, the engine, the installed models, and the NPU
 /// sidecars for updates.
 ///
@@ -189,7 +199,7 @@ pub async fn update(config: &Config, json: bool) -> AppResult<()> {
         rows.extend(npu);
         for (row, color) in &rows {
             table.add_row(vec![
-                Cell::new(&row.component).fg(Color::White),
+                Cell::new(display_component(&row.component)).fg(Color::White),
                 Cell::new(&row.current).fg(Color::DarkGrey),
                 Cell::new(&row.latest).fg(Color::DarkGrey),
                 Cell::new(&row.status).fg(*color),
@@ -406,7 +416,10 @@ async fn model_rows(
 ) -> AppResult<Vec<(UpdateRow, Color)>> {
     let mut pending: Vec<crate::registry::models::ModelKey> = installed;
     if let Some(first) = pending.first() {
-        spin.stage(&format!("Checking the model files for {first}..."));
+        spin.stage(&format!(
+            "Checking the model files for {}...",
+            first.display_label()
+        ));
     }
     let mut set = tokio::task::JoinSet::new();
     let mut rows: Vec<(usize, crate::registry::models::ModelKey, UpdateRow, Color)> = Vec::new();
@@ -414,7 +427,8 @@ async fn model_rows(
         let partial = model_state(key, config) == crate::registry::ModelState::Partial;
         if partial {
             action_hints.push(format!(
-                "`{key}` is partial. Run `xenon model install {key}` to finish."
+                "{} is partial. Run `xenon model install {key}` to finish.",
+                key.display_label()
             ));
         }
         let config = config.clone();
@@ -442,9 +456,15 @@ async fn model_rows(
         };
         pending.retain(|pending_key| *pending_key != key);
         if let Some(next) = pending.first() {
-            spin.stage(&format!("Checking the model files for {next}..."));
+            spin.stage(&format!(
+                "Checking the model files for {}...",
+                next.display_label()
+            ));
         }
-        step(&format!("Checked the model files for {key}: {status}."));
+        step(&format!(
+            "Checked the model files for {}: {status}.",
+            key.display_label()
+        ));
         let current = local.unwrap_or_else(|| String::from(NOT_PUBLISHED));
         let latest = date.unwrap_or_else(|| String::from(NOT_PUBLISHED));
         rows.push((
@@ -472,7 +492,8 @@ async fn model_rows(
 /// brings its files up to date.
 fn model_update_line(key: crate::registry::models::ModelKey) -> String {
     format!(
-        "`{key}` is older than the date the upstream publishes. Run `xenon upgrade --models` to update it."
+        "{} is older than the date the upstream publishes. Run `xenon upgrade --models` to update it.",
+        key.display_label()
     )
 }
 
@@ -629,8 +650,17 @@ mod tests {
         let line = model_update_line(crate::registry::models::ModelKey::Qwen27B);
         assert_eq!(
             line,
-            "`qwen27b` is older than the date the upstream publishes. Run `xenon upgrade --models` to update it."
+            "Qwen3.8-27B is older than the date the upstream publishes. Run `xenon upgrade --models` to update it."
         );
+    }
+
+    #[test]
+    fn the_table_names_a_model_row_by_its_label_and_the_rest_as_built() {
+        assert_eq!(display_component("qwen3.8"), "Qwen3.8-Flash-Next");
+        assert_eq!(display_component("inkling"), "Inkling-2-Mini");
+        assert_eq!(display_component("CLI"), "CLI");
+        assert_eq!(display_component("Halogen Flash"), "Halogen Flash");
+        assert_eq!(display_component("decider-0.8b"), "decider-0.8b");
     }
 
     #[test]

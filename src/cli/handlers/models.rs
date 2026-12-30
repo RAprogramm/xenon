@@ -260,14 +260,14 @@ async fn show_status(config: &Config) -> AppResult<()> {
         "Running",
         &status.running.map_or_else(
             || "none — the server runs without a model or is down".to_string(),
-            |key| format!("{key} — {}", key.label())
+            |key| format!("{key} — {}", key.display_label())
         )
     );
     field(
         "Last used",
         &status
             .last_used
-            .map_or_else(|| "none".to_string(), |key| key.to_string())
+            .map_or_else(|| "none".to_string(), |key| key.display_label())
     );
     if let Some(freshness) = status.freshness {
         let line = match freshness.as_str() {

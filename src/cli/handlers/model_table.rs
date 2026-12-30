@@ -237,7 +237,7 @@ fn print_single_table(models: &[&ModelDisplay], title: Option<&str>, colors: &Co
         let location = format_location_cell(m);
         let details = format_details_cell(m);
         table.add_row(vec![
-            Cell::new(m.name.clone()).fg(Color::White),
+            Cell::new(m.label.clone()).fg(Color::White),
             status,
             size,
             location,

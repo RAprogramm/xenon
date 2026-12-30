@@ -273,7 +273,7 @@ fn init_lists_the_machine_requirements() {
 fn model_list_shows_the_main_models() {
     let sandbox = Sandbox::new("models");
     let output = sandbox.run(&["model", "list"]);
-    assert!(holds(&output, "qwen"), "{}", text(&output));
+    assert!(holds(&output, "Qwen3.8-Flash-Next"), "{}", text(&output));
     assert!(holds(&output, "MODEL"), "{}", text(&output));
 }
 
@@ -479,7 +479,7 @@ fn the_system_command_reports_the_machine_and_the_requirements() {
 fn the_model_list_does_not_claim_a_running_model() {
     let sandbox = Sandbox::new("model-running");
     let output = sandbox.run(&["model", "list"]);
-    assert!(holds(&output, "qwen"), "{}", text(&output));
+    assert!(holds(&output, "Qwen3.8-Flash-Next"), "{}", text(&output));
     assert!(lacks(&output, "RUNNING"), "{}", text(&output));
 }
 
@@ -1185,12 +1185,12 @@ fn the_update_report_lists_the_models_on_disk() {
         text(&output)
     );
     assert!(
-        holds(&output, "qwen3.8"),
+        holds(&output, "Qwen3.8-Flash-Next"),
         "the main model prints: {}",
         text(&output)
     );
     assert!(
-        holds(&output, "qwen27b"),
+        holds(&output, "Qwen3.8-27B"),
         "the interrupted model prints: {}",
         text(&output)
     );
@@ -1200,7 +1200,7 @@ fn the_update_report_lists_the_models_on_disk() {
         text(&output)
     );
     assert!(
-        holds(&output, "`qwen27b` is partial"),
+        holds(&output, "Qwen3.8-27B is partial"),
         "the finish hint travels under the table: {}",
         text(&output)
     );
@@ -1289,7 +1289,7 @@ fn the_update_json_keeps_every_model_row() {
     assert!(
         hints.iter().any(|hint| hint
             .as_str()
-            .is_some_and(|hint| hint.starts_with("`qwen27b` is partial"))),
+            .is_some_and(|hint| hint.starts_with("Qwen3.8-27B is partial"))),
         "the finish hint reaches the document: {hints:?}"
     );
     for name in ["qwen3.8", "qwen27b"] {
