@@ -52,21 +52,25 @@ pub(crate) async fn checked_on_disk(
 ) -> AppResult<Vec<ModelCheckResult>> {
     let spin = Spinner::start("Reading the NPU manifest...");
     let manifest = load_manifest(config).await?;
-    spin.stage("Checking the files on disk...");
     let results = checked_in_parallel(manifest, ids, npu_dir(), &spin).await;
     Ok(results.into_iter().flatten().collect())
 }
 
 /// Check the named models against the manifest, every check on its own
 /// blocking task, and step the guard forward as each check lands. The
-/// results keep the order of the ids; a name the manifest does not carry
-/// stays `None`.
+/// guard names the model whose check runs, so no stage sits silent for
+/// longer than one check. The results keep the order of the ids; a name the
+/// manifest does not carry stays `None`.
 pub(crate) async fn checked_in_parallel(
     manifest: NpuManifest,
     ids: &[String],
     npu_dir: PathBuf,
     spin: &Spinner
 ) -> Vec<Option<ModelCheckResult>> {
+    let mut pending: Vec<String> = ids.to_vec();
+    if let Some(first) = pending.first() {
+        spin.stage(&format!("Checking the NPU model files for {first}..."));
+    }
     let manifest = Arc::new(manifest);
     let dir = Arc::new(npu_dir);
     let mut set = tokio::task::JoinSet::new();
@@ -84,6 +88,12 @@ pub(crate) async fn checked_in_parallel(
         if let Ok((index, result)) = joined {
             placed[index] = result;
             spin.advance();
+            if let Some(landed) = ids.get(index) {
+                pending.retain(|id| id != landed);
+            }
+            if let Some(next) = pending.first() {
+                spin.stage(&format!("Checking the NPU model files for {next}..."));
+            }
         }
     }
     placed
