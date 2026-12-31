@@ -20,7 +20,7 @@ use crate::{
     error::{AppError, AppResult},
     knowledge::upstream::Step,
     registry::{LocalModel, local::load, on_disk},
-    weights::{HfApi, LocalRevision}
+    weights::{HfApi, LocalRevision, sizes_agree}
 };
 
 /// The added models whose files sit on disk whole, in file order.
@@ -48,10 +48,12 @@ pub(super) fn added_models(config: &Config) -> Vec<LocalModel> {
 ///
 /// The row reads like a stock model row: CURRENT carries the date of the
 /// revision the machine holds, LATEST the date the upstream publishes for the
-/// repository, and CURRENT is never after LATEST. The component cell carries
-/// the repository, author and all, so the table names the account that
-/// published the model beside the stock catalog; a repository is no stock
-/// model key, so the table shows it as it is.
+/// repository, and CURRENT is never after LATEST. STATUS reads the files the
+/// folder holds against the files the repository lists, so the verdict matches
+/// what `xenon upgrade --models` can apply. The component cell carries the
+/// repository, author and all, so the table names the account that published
+/// the model beside the stock catalog; a repository is no stock model key, so
+/// the table shows it as it is.
 ///
 /// The guard names the model whose check runs now, and each check ends with
 /// its own line naming the repository and its result before the guard names
@@ -80,20 +82,26 @@ pub(super) async fn added_model_rows(
     for entry in added {
         spin.stage(&checking_stage("the model files", &entry.model.hf_repo));
         let config = config.clone();
-        let (remote, repo, local) = tokio::task::spawn_blocking(move || {
+        let (remote, repo, local, files_agree) = tokio::task::spawn_blocking(move || {
             let repo = entry.model.hf_repo.clone();
             let remote = HfApi::with_repo(&repo)
                 .fetch_info()
                 .unwrap_or_else(|_| silent_remote());
-            let local = LocalRevision::for_repo(&repo, entry.dir(&config).as_path());
-            (remote, repo, local)
+            let dir = entry.dir(&config);
+            let local = LocalRevision::for_repo(&repo, &dir);
+            let files_agree = HfApi::with_repo(&repo)
+                .fetch_tree()
+                .ok()
+                .map(|table| sizes_agree(&entry.model.files, &table, &dir));
+            (remote, repo, local, files_agree)
         })
         .await
         .map_err(|error| AppError::Generic {
             message: format!("the model check was interrupted: {error}")
         })?;
         let mut hint = |line: String| action_hints.push(line);
-        let (row, color, _) = model_row(&repo, &repo, &remote, &local, false, &mut hint);
+        let (row, color, _) =
+            model_row(&repo, &repo, &remote, &local, files_agree, false, &mut hint);
         if row.status == OUTDATED {
             hint(model_update_line(&repo));
         }
