@@ -7,8 +7,6 @@ use std::{
     io::{BufWriter, Write, stderr, stdout}
 };
 
-use comfy_table::{Cell, Color};
-
 use crate::{
     cli::{
         output::{
@@ -20,7 +18,10 @@ use crate::{
     config::Config,
     error::{AppError, AppResult},
     models::table::{
-        cells::{format_details_cell, format_location_cell, format_size_cell, format_status_cell},
+        cells::{
+            format_details_cell, format_location_cell, format_name_cell, format_size_cell,
+            format_status_cell
+        },
         display::{ModelDisplay, ModelGroup, collect_model_displays, matches_filter, sort_models}
     },
     registry::upstream::{fetch_catalog, refresh}
@@ -236,13 +237,7 @@ fn print_single_table(models: &[&ModelDisplay], title: Option<&str>, colors: &Co
         let size = format_size_cell(m);
         let location = format_location_cell(m);
         let details = format_details_cell(m);
-        table.add_row(vec![
-            Cell::new(m.label.clone()).fg(Color::White),
-            status,
-            size,
-            location,
-            details,
-        ]);
+        table.add_row(vec![format_name_cell(m), status, size, location, details]);
     }
     if let Some(title) = title {
         println!();

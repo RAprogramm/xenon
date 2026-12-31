@@ -23,11 +23,14 @@ use crate::{
 pub struct ModelDisplay {
     /// The machine name of the row: the key for the registry models, the
     /// manifest id for the NPU sidecars, the catalog key for the added ones.
-    /// The name order, `--names-only`, and the `json` document read this.
+    /// `xenon model install` takes the two keys, never the manifest id. The
+    /// name order, `--names-only`, and the `json` document read this.
     pub name:        String,
-    /// The name the MODEL column prints: the human label of the model — the
-    /// catalog label for the registry models, the manifest id for the NPU
-    /// sidecars, the record label for the added ones.
+    /// The human label of the model — the catalog label for the registry
+    /// models, the manifest id for the NPU sidecars, the record label for the
+    /// added ones. The MODEL column prints it with the key the model commands
+    /// take beside it; the name order, `--names-only`, and the `json` document
+    /// read the two apart.
     pub label:       String,
     pub group:       ModelGroup,
     pub state:       ModelState,

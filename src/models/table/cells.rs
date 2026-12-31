@@ -28,6 +28,31 @@ pub fn format_status_cell(model: &ModelDisplay) -> Cell {
     }
 }
 
+/// The name text the model column carries, without its colour.
+///
+/// The row reads the model two ways: the label the catalog gives it, and the
+/// key the model commands take — the registry key for the stock models, the
+/// catalog key for the added ones. The text carries both, so the name on the
+/// screen is the name the terminal accepts. A row whose label already is that
+/// key, the NPU sidecars, carries the name once and never twice.
+///
+/// # Arguments
+///
+/// * `model` — the row the name prints for.
+#[must_use]
+pub fn name_text(model: &ModelDisplay) -> String {
+    if model.name == model.label {
+        model.label.clone()
+    } else {
+        format!("{} ({})", model.label, model.name)
+    }
+}
+
+#[must_use]
+pub fn format_name_cell(model: &ModelDisplay) -> Cell {
+    Cell::new(name_text(model)).fg(Color::White)
+}
+
 /// The size text the size column carries, without its colour.
 ///
 /// # Arguments
@@ -153,10 +178,72 @@ fn image_tag(image: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::{
+        models::table::display::ModelGroup,
+        registry::{
+            ModelState,
+            models::{MODEL_KEYS, ModelKey}
+        }
+    };
+
+    /// A row that carries only what the name column reads.
+    fn row(name: &str, label: &str) -> ModelDisplay {
+        ModelDisplay {
+            name:        name.to_string(),
+            label:       label.to_string(),
+            group:       ModelGroup::GpuMain,
+            state:       ModelState::Missing,
+            running:     false,
+            last_used:   false,
+            size:        String::new(),
+            local_path:  None,
+            remote_url:  String::new(),
+            image:       None,
+            context:     None,
+            description: String::new(),
+            npu_info:    None
+        }
+    }
 
     #[test]
     fn test_format_context() {
         assert_eq!(format_context(262_144), "262K");
         assert_eq!(format_context(1_048_576), "1M");
+    }
+
+    #[test]
+    fn the_name_cell_reads_the_label_with_the_key_beside_it() {
+        assert_eq!(
+            name_text(&row("qwen3.8", "Qwen3.8-Flash-Next")),
+            "Qwen3.8-Flash-Next (qwen3.8)"
+        );
+        assert_eq!(
+            name_text(&row("gpt-oss-20b", "GPT-OSS-20B")),
+            "GPT-OSS-20B (gpt-oss-20b)"
+        );
+    }
+
+    #[test]
+    fn the_name_cell_never_repeats_a_label_that_is_its_own_key() {
+        assert_eq!(
+            name_text(&row("whisper-0.6b", "whisper-0.6b")),
+            "whisper-0.6b"
+        );
+    }
+
+    #[test]
+    fn the_key_the_name_cell_shows_is_one_the_parser_takes() {
+        for key in MODEL_KEYS {
+            let shown = name_text(&row(&key.to_string(), &key.display_label()));
+            let key_shown = shown
+                .strip_suffix(')')
+                .and_then(|rest| rest.rsplit_once(" ("))
+                .map_or("", |(_, key)| key);
+            assert_eq!(key_shown, key.as_str(), "{shown}");
+            assert!(
+                key_shown.parse::<ModelKey>().is_ok(),
+                "{key_shown} is no key the parser takes"
+            );
+        }
     }
 }
