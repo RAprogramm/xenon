@@ -118,6 +118,14 @@ fn recorded_model_key() -> ModelKey {
     }
 }
 
+/// The health probe waits this long for the engine's answer.
+///
+/// The engine answers its first probe after an idle stretch in about a
+/// second; a bound under that turns a live engine into a false "not
+/// running" on every probe of an idle server. A server that is down
+/// refuses the connection at once, so the bound costs nothing there.
+const HEALTH_PROBE_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(5);
+
 /// The `/health` body the engine returns, when it answers.
 ///
 /// `ureq` reads it because the answer is needed from code that runs inside the
@@ -127,7 +135,7 @@ fn health_body() -> Option<serde_json::Value> {
     let config = load_machine_settings()?;
     let url = format!("http://127.0.0.1:{}/health", config.server_port());
     let agent: ureq::Agent = ureq::Agent::config_builder()
-        .timeout_global(Some(std::time::Duration::from_millis(600)))
+        .timeout_global(Some(HEALTH_PROBE_TIMEOUT))
         .build()
         .into();
     let mut response = agent.get(&url).call().ok()?;
