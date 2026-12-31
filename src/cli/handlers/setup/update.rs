@@ -726,15 +726,16 @@ where
 /// reads the files the folder holds against the files the upstream lists:
 /// when they agree — the held revision is the upstream's newest, or the
 /// upstream moved without changing a model file — both columns carry the
-/// published date and the row reads `up to date`. When the comparison could
-/// not run, the SHA evidence answers in its place, so a row never claims
-/// `up to date` with no evidence on either side. When the files differ,
+/// published date and the row reads `up to date`. When the files differ,
 /// CURRENT carries the date of the revision the machine holds — read from
 /// the commits endpoint — or the day the files landed when the machine
-/// records no revision, degraded to the published date with a warning when
-/// the date does not arrive, and the row reads `update available`. A model
-/// the upstream publishes no date for reads `not published` in both columns.
-/// A partial install reads `partial` in STATUS whatever the dates say.
+/// records no revision, degraded to the published date with a note when
+/// the date does not arrive, and the row reads `update available`. When the
+/// file listing could not be read, STATUS reads `unknown` with no update
+/// claim and no upgrade hint, keeping the local folder date in CURRENT when
+/// it is not after LATEST. A model the upstream publishes no date for reads
+/// `not published` in both columns. A partial install reads `partial` in
+/// STATUS whatever the dates say.
 ///
 /// # Arguments
 ///
@@ -743,9 +744,9 @@ where
 /// * `remote` — the SHA and the date the upstream publishes.
 /// * `local` — the SHA the machine holds and the day its files landed.
 /// * `files_agree` — whether the folder holds the files the upstream lists;
-///   `None` when the comparison could not run and the SHA evidence answers.
+///   `None` when the comparison could not run and STATUS reads `unknown`.
 /// * `partial` — whether the install is incomplete.
-/// * `hint` — collects the command that brings a trailing model up to date.
+/// * `note` — collects informational notes about missing or clamped facts.
 pub(super) fn model_row(
     repo: &str,
     component: &str,
@@ -753,7 +754,7 @@ pub(super) fn model_row(
     local: &LocalRevision,
     files_agree: Option<bool>,
     partial: bool,
-    mut hint: impl FnMut(String)
+    mut note: impl FnMut(String)
 ) -> (UpdateRow, Color, bool) {
     if partial {
         return (
@@ -788,9 +789,8 @@ pub(super) fn model_row(
             true
         );
     };
-    let same_revision = !remote.sha.is_empty() && local.sha == remote.sha;
-    if files_agree.unwrap_or(same_revision) {
-        return (
+    match files_agree {
+        Some(true) => (
             UpdateRow {
                 component: component.to_string(),
                 current: latest.clone(),
@@ -800,20 +800,42 @@ pub(super) fn model_row(
             },
             Color::Green,
             true
-        );
+        ),
+        Some(false) => {
+            let current = local_revision_date(repo, component, remote, local, &mut note);
+            (
+                UpdateRow {
+                    component: component.to_string(),
+                    current,
+                    latest,
+                    status: String::from(OUTDATED),
+                    up_to_date: false
+                },
+                Color::Yellow,
+                false
+            )
+        }
+        None => {
+            let current = match local.fetched_on.as_deref() {
+                Some(date) if date <= latest.as_str() => date.to_string(),
+                _ => String::from(UNKNOWN)
+            };
+            note(format!(
+                "The upstream file listing for {component} did not arrive; the update status is unknown."
+            ));
+            (
+                UpdateRow {
+                    component: component.to_string(),
+                    current,
+                    latest,
+                    status: String::from(UNKNOWN),
+                    up_to_date: true
+                },
+                Color::DarkGrey,
+                true
+            )
+        }
     }
-    let current = local_revision_date(repo, component, remote, local, &mut hint);
-    (
-        UpdateRow {
-            component: component.to_string(),
-            current,
-            latest,
-            status: String::from(OUTDATED),
-            up_to_date: false
-        },
-        Color::Yellow,
-        false
-    )
 }
 
 /// The CURRENT cell of a model the machine holds trailing files of: the date
@@ -1240,8 +1262,8 @@ mod tests {
 
     #[test]
     fn a_model_row_never_reads_current_after_latest() {
-        let mut hints: Vec<String> = Vec::new();
-        let mut hint = |line: String| hints.push(line);
+        let mut notes: Vec<String> = Vec::new();
+        let mut note = |line: String| notes.push(line);
         let remote = RemoteInfo {
             sha:           String::from("a1"),
             last_modified: Some(String::from("2026-10-21"))
@@ -1255,17 +1277,64 @@ mod tests {
             "decider-0.8b",
             &remote,
             &local,
-            None,
+            Some(true),
             false,
-            &mut hint
+            &mut note
         );
-        assert_eq!(row.current, "2026-10-21", "the held revision is the newest");
+        assert_eq!(row.current, "2026-10-21", "the held files agree");
         assert_eq!(row.latest, "2026-10-21");
         assert_eq!(row.status, UP_TO_DATE);
-        assert!(
-            hints.is_empty(),
-            "an up-to-date model needs no line: {hints:?}"
+        assert_eq!(
+            notes,
+            [] as [String; 0],
+            "an up-to-date model needs no note"
         );
+    }
+
+    #[test]
+    fn a_matching_sha_does_not_mark_an_unchecked_model_up_to_date() {
+        let mut notes: Vec<String> = Vec::new();
+        let mut note = |line: String| notes.push(line);
+        let remote = RemoteInfo {
+            sha:           String::from("a1"),
+            last_modified: Some(String::from("2026-12-29"))
+        };
+        let local = LocalRevision {
+            sha:        String::from("a1"),
+            fetched_on: Some(String::from("2026-12-05"))
+        };
+        let (row, color, up_to_date) = model_row(
+            TEST_REPO, "inkling", &remote, &local, None, false, &mut note
+        );
+        assert_eq!(row.status, UNKNOWN, "no file listing means unknown status");
+        assert_eq!(row.current, "2026-12-05");
+        assert_eq!(row.latest, "2026-12-29");
+        assert_eq!(color, Color::DarkGrey);
+        assert!(up_to_date, "an unknown check reports no false update");
+        assert_eq!(notes.len(), 1);
+    }
+
+    #[test]
+    fn an_unchecked_model_with_fetched_on_after_latest_shows_unknown() {
+        let mut notes: Vec<String> = Vec::new();
+        let mut note = |line: String| notes.push(line);
+        let remote = RemoteInfo {
+            sha:           String::from("a1"),
+            last_modified: Some(String::from("2026-10-21"))
+        };
+        let local = LocalRevision {
+            sha:        String::new(),
+            fetched_on: Some(String::from("2026-12-05"))
+        };
+        let (row, color, up_to_date) = model_row(
+            TEST_REPO, "inkling", &remote, &local, None, false, &mut note
+        );
+        assert_eq!(row.current, UNKNOWN, "current is never after latest");
+        assert_eq!(row.latest, "2026-10-21");
+        assert_eq!(row.status, UNKNOWN);
+        assert_eq!(color, Color::DarkGrey);
+        assert!(up_to_date);
+        assert_eq!(notes.len(), 1);
     }
 
     #[test]
@@ -1327,7 +1396,8 @@ mod tests {
 
     #[test]
     fn a_model_with_no_evidence_on_either_side_never_reads_up_to_date() {
-        let mut hint = |_line: String| {};
+        let mut notes = Vec::new();
+        let mut note = |line: String| notes.push(line);
         let remote = RemoteInfo {
             sha:           String::from("remote-sha"),
             last_modified: Some(String::from("2026-12-29"))
@@ -1336,13 +1406,15 @@ mod tests {
             sha:        String::new(),
             fetched_on: Some(String::from("2026-11-01"))
         };
-        let (row, _, up_to_date) = model_row(
-            TEST_REPO, "inkling", &remote, &local, None, false, &mut hint
+        let (row, color, up_to_date) = model_row(
+            TEST_REPO, "inkling", &remote, &local, None, false, &mut note
         );
         assert_ne!(row.status, UP_TO_DATE, "no evidence states up to date");
-        assert_eq!(row.status, OUTDATED);
+        assert_eq!(row.status, UNKNOWN, "an unread listing states unknown");
         assert_eq!(row.current, "2026-11-01", "the day the files landed");
-        assert!(!up_to_date, "the row carries no up-to-date claim");
+        assert_eq!(color, Color::DarkGrey);
+        assert!(up_to_date, "an unknown check claims no false update");
+        assert_eq!(notes.len(), 1);
     }
 
     #[test]

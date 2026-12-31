@@ -11,7 +11,7 @@
 //! under the models root.
 
 use std::{
-    fs::{create_dir_all, read_to_string, write},
+    fs::{create_dir_all, read_to_string},
     path::PathBuf
 };
 
@@ -21,6 +21,7 @@ use xenon_models::catalog::Task;
 use crate::{
     config::{Config, base_config_dir},
     error::{AppError, AppResult},
+    paths::write_atomic,
     registry::{dir::models_root, upstream::UpstreamModel}
 };
 
@@ -140,7 +141,7 @@ pub fn save(models: &[LocalModel]) -> AppResult<()> {
     .map_err(|error| AppError::Generic {
         message: format!("the added-model catalog cannot be written: {error}")
     })?;
-    write(&path, text)?;
+    write_atomic(&path, &text)?;
     Ok(())
 }
 
@@ -229,6 +230,8 @@ struct LocalFile {
 
 #[cfg(test)]
 mod tests {
+    use std::fs::write;
+
     use super::{
         scan::{derive_key, is_sidecar, model_from_repo, task_of},
         *

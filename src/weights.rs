@@ -40,8 +40,8 @@ pub use constants::{
 pub use downloader::{DownloadResult, download_repo, download_weights, report_download};
 pub use facts::{Facts, Sampling};
 pub use freshness::{
-    LocalRevision, folder_date, freshness_for, refs_main_sha, remote_info_for, revision_date_for,
-    sizes_agree
+    LocalRevision, folder_date, freshness_for, local_dir_sha, refs_main_sha, remote_info_for,
+    revision_date_for, sizes_agree
 };
 pub use hf_api::{HfApi, RemoteFileInfo, RemoteInfo, resolve_url};
 pub use loom::{

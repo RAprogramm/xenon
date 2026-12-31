@@ -107,38 +107,100 @@ pub struct LocalRevision {
 }
 
 impl LocalRevision {
-    /// The revision the Hugging Face cache records for a repository: the
-    /// SHA under `refs/main`, and the day the folder of the model last
-    /// changed as the day the files landed.
+    /// The revision recorded for a standalone model folder: the commit SHA
+    /// from the folder's own Hugging Face download metadata
+    /// (`.cache/huggingface/download/**/*.metadata`), and the day the folder
+    /// last changed as the day the files landed.
     ///
-    /// The cache keeps one ref file per branch of a repository, and the ref
-    /// file names the revision the files were fetched from. A repository the
-    /// cache holds no ref for records no SHA, and the caller answers that
-    /// silence instead of inventing one.
+    /// A folder downloaded without Hugging Face metadata (for example through
+    /// `curl`) or with removed metadata records no SHA instead of borrowing
+    /// the shared global `~/.cache/huggingface/hub` ref, which is not bound
+    /// to this folder.
     ///
     /// # Arguments
     ///
-    /// * `repo` — the repository on Hugging Face.
+    /// * `_repo` — retained for callers; revision evidence comes from `dir`.
     /// * `dir` — the folder that holds the model's files.
     ///
     /// # Returns
     ///
-    /// The revision the cache states for the repository.
+    /// The revision recorded inside the folder, with an empty SHA when none
+    /// exists.
     #[must_use]
-    pub fn for_repo(repo: &str, dir: &Path) -> Self {
+    pub fn for_repo(_repo: &str, dir: &Path) -> Self {
         Self {
-            sha:        refs_main_sha(repo),
+            sha:        local_dir_sha(dir),
             fetched_on: folder_date(dir)
         }
     }
 }
 
-/// The SHA the Hugging Face cache records for the `main` ref of a
+/// The newest commit SHA recorded by Hugging Face inside a standalone
+/// `local_dir`: line 1 of `.cache/huggingface/download/**/*.metadata`.
+///
+/// Only well-formed 40-character ASCII hex commit hashes are accepted, and
+/// when several metadata files exist the one with the newest modification
+/// time wins. Returns an empty string when the folder carries no valid
+/// metadata.
+#[must_use]
+pub fn local_dir_sha(dir: &Path) -> String {
+    let download_dir = dir.join(".cache/huggingface/download");
+    let mut best: Option<(SystemTime, String)> = None;
+    newest_metadata_sha(&download_dir, &mut best);
+    best.map_or_else(String::new, |(_, sha)| sha)
+}
+
+/// Walk a Hugging Face `download/` metadata tree and track the newest valid
+/// 40-character commit hash.
+fn newest_metadata_sha(dir: &Path, best: &mut Option<(SystemTime, String)>) {
+    let Ok(entries) = read_dir(dir) else {
+        return;
+    };
+    for entry in entries.flatten() {
+        let Ok(meta) = entry.metadata() else {
+            continue;
+        };
+        let path = entry.path();
+        if meta.is_dir() {
+            newest_metadata_sha(&path, best);
+            continue;
+        }
+        if path.extension().and_then(|ext| ext.to_str()) != Some("metadata") {
+            continue;
+        }
+        let Ok(content) = read_to_string(&path) else {
+            continue;
+        };
+        let Some(first_line) = content.lines().next() else {
+            continue;
+        };
+        let sha = first_line.trim().to_ascii_lowercase();
+        if !is_commit_sha(&sha) {
+            continue;
+        }
+        let Ok(mtime) = meta.modified() else {
+            continue;
+        };
+        if best
+            .as_ref()
+            .is_none_or(|(best_mtime, _)| mtime > *best_mtime)
+        {
+            *best = Some((mtime, sha));
+        }
+    }
+}
+
+/// Whether `sha` is a 40-character lower-case ASCII hex Git commit hash.
+fn is_commit_sha(sha: &str) -> bool {
+    sha.len() == 40 && sha.bytes().all(|byte| byte.is_ascii_hexdigit())
+}
+
+/// The SHA the shared Hugging Face hub cache records for the `main` ref of a
 /// repository.
 ///
-/// The cache keeps the ref under `~/.cache/huggingface/hub/`, in a folder
-/// named `models--{org}--{name}` with the organization and the name joined
-/// by two dashes, and the `refs/main` file holds the SHA and nothing else.
+/// This ref belongs to the centralized content-addressed hub cache
+/// (`~/.cache/huggingface/hub/`), not to standalone `local_dir` folders. For
+/// a standalone model folder, use [`local_dir_sha`] instead.
 ///
 /// # Arguments
 ///
@@ -263,7 +325,7 @@ fn newest_mtime(dir: &Path, newest: &mut Option<SystemTime>) {
 
 #[cfg(test)]
 mod tests {
-    use std::fs::write;
+    use std::fs::{create_dir_all, write};
 
     use super::*;
 
@@ -327,5 +389,29 @@ mod tests {
     fn a_folder_with_nothing_to_check_agrees() {
         let dir = tempfile::TempDir::new().expect("a folder of its own");
         assert!(sizes_agree(&[], &[file("model.hgn", 4)], dir.path()));
+    }
+
+    #[test]
+    fn local_dir_sha_reads_commit_hash_from_nested_metadata() {
+        let dir = tempfile::TempDir::new().expect("a folder of its own");
+        let meta_dir = dir.path().join(".cache/huggingface/download/tokenizer");
+        create_dir_all(&meta_dir).expect("the metadata folder");
+        let sha = "a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2";
+        write(
+            meta_dir.join("tokenizer.json.metadata"),
+            format!("{sha}\netag123\n1712656091.123\n")
+        )
+        .expect("the metadata file");
+        assert_eq!(local_dir_sha(dir.path()), sha);
+    }
+
+    #[test]
+    fn local_dir_sha_ignores_invalid_and_missing_metadata() {
+        let dir = tempfile::TempDir::new().expect("a folder of its own");
+        assert_eq!(local_dir_sha(dir.path()), "");
+        let meta_dir = dir.path().join(".cache/huggingface/download");
+        create_dir_all(&meta_dir).expect("the metadata folder");
+        write(meta_dir.join("model.hgn.metadata"), "not-a-sha\n").expect("bad metadata");
+        assert_eq!(local_dir_sha(dir.path()), "");
     }
 }
