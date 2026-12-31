@@ -11,16 +11,16 @@ use crate::{
     error::{AppError, AppResult},
     registry::{
         LocalModel, ModelState,
-        local::load,
+        local::{load, save},
         model_dir, model_state,
         models::{MODEL_KEYS, ModelKey},
         on_disk,
-        upstream::{UpstreamModel, current}
+        upstream::{UpstreamFile, UpstreamModel, current}
     },
     weights::{
         downloader::{download_repo, download_weights},
         freshness_for,
-        hf_api::HfApi,
+        hf_api::{HfApi, RemoteFileInfo},
         loom_package_dir,
         progress::reporter,
         report_download, selected_checkpoint, sizes_agree, weights_check_auto, weights_fresh
@@ -86,11 +86,15 @@ pub async fn recheck_weights(config: &Config, yes: bool) -> AppResult<()> {
 /// the upstream lists other files for is fetched again. An added model is
 /// measured against the repository it came from and the files its own record
 /// names, so the recheck covers the models beyond the stock catalog too.
-/// Nothing downloads when the disk and the listing agree.
+/// Nothing downloads when the disk and the listing agree. When an added
+/// model downloads, the refreshed files the listing states replace the ones
+/// its record holds, and the record is saved only once the download has
+/// succeeded, so the folder and the saved record stay in agreement.
 ///
 /// # Errors
 ///
-/// Returns an error when the download fails.
+/// Returns an error when the download fails or the refreshed record cannot
+/// be saved.
 pub async fn recheck_installed_models(config: &Config, yes: bool) -> AppResult<()> {
     use crate::cli::output::{ask_yes_no, info, warn};
     let mut stale = Vec::new();
@@ -115,7 +119,7 @@ pub async fn recheck_installed_models(config: &Config, yes: bool) -> AppResult<(
     let named: Vec<String> = stale
         .iter()
         .map(|key| key.as_str().to_string())
-        .chain(added.iter().map(|entry| entry.model.hf_repo.clone()))
+        .chain(added.iter().map(|(entry, _)| entry.model.hf_repo.clone()))
         .collect();
     warn(&format!(
         "The upstream lists other files for: {}",
@@ -128,22 +132,45 @@ pub async fn recheck_installed_models(config: &Config, yes: bool) -> AppResult<(
     for key in stale {
         download_catalog_model(config, key).await?;
     }
-    for entry in added {
+    for (mut entry, files) in added {
+        entry.model.files = files;
         let dir = entry.dir(config);
         download_model(config, &entry.model, &dir).await?;
+        save_refreshed(&entry)?;
     }
     Ok(())
 }
 
-/// The added models whose folder holds files the upstream lists differently.
+/// Write the refreshed record of one added model into the catalog file,
+/// replacing the record the file holds under the same key.
+///
+/// # Errors
+///
+/// Returns an error when the catalog cannot be read or written.
+fn save_refreshed(entry: &LocalModel) -> AppResult<()> {
+    let mut models = load()?;
+    if let Some(slot) = models
+        .iter()
+        .position(|held| held.model.key == entry.model.key)
+    {
+        models[slot] = entry.clone();
+        save(&models)?;
+    }
+    Ok(())
+}
+
+/// The added models whose folder holds files the upstream lists differently,
+/// each with the files the refreshed listing states for it.
 ///
 /// A catalog that cannot be read is named in a warning and answers no added
-/// model: the stock models still re-check.
+/// model: the stock models still re-check. A repository the listing stays
+/// silent for measures nothing and reads as unchanged, as a catalog model
+/// the catalog lists no files for does.
 ///
 /// # Arguments
 ///
 /// * `config` — the configuration the model folders come from.
-fn added_models_with_changed_files(config: &Config) -> Vec<LocalModel> {
+fn added_models_with_changed_files(config: &Config) -> Vec<(LocalModel, Vec<UpstreamFile>)> {
     use crate::cli::output::warn;
     let added = match load() {
         Ok(models) => on_disk(config, &models),
@@ -156,26 +183,29 @@ fn added_models_with_changed_files(config: &Config) -> Vec<LocalModel> {
     };
     added
         .into_iter()
-        .filter(|entry| listing_changed(entry, config))
+        .filter_map(|entry| {
+            let listing = HfApi::with_repo(&entry.model.hf_repo).fetch_tree().ok()?;
+            if sizes_agree(&entry.model.files, &listing, &entry.dir(config)) {
+                return None;
+            }
+            Some((entry, refreshed_files(&listing)))
+        })
         .collect()
 }
 
-/// Whether the upstream lists other files for one added model than the
-/// folder holds: the files its record names against the listing of the
-/// repository it came from.
-///
-/// A repository the listing stays silent for measures nothing and reads as
-/// unchanged, as a catalog model the catalog lists no files for does.
-///
-/// # Arguments
-///
-/// * `entry` — the added model and the record it carries.
-/// * `config` — the configuration the model folders come from.
-fn listing_changed(entry: &LocalModel, config: &Config) -> bool {
-    let Ok(listing) = HfApi::with_repo(&entry.model.hf_repo).fetch_tree() else {
-        return false;
-    };
-    !sizes_agree(&entry.model.files, &listing, &entry.dir(config))
+/// The files of an added model as the refreshed listing states them, built
+/// the way the record was built when the model was added: dotfiles and empty
+/// files stay out, and a checksum the listing hides stays absent.
+fn refreshed_files(listing: &[RemoteFileInfo]) -> Vec<UpstreamFile> {
+    listing
+        .iter()
+        .filter(|file| !file.path.starts_with('.') && file.size > 0)
+        .map(|file| UpstreamFile {
+            path:   file.path.clone(),
+            size:   file.size,
+            sha256: Some(file.sha256.clone()).filter(|sha| !sha.is_empty())
+        })
+        .collect()
 }
 
 /// Fetch the files of one catalog model again.
@@ -230,8 +260,32 @@ async fn download_model(config: &Config, entry: &UpstreamModel, dir: &Path) -> A
 mod tests {
     use std::fs::write;
 
-    use super::recheck_weights;
-    use crate::config::Config;
+    use super::{recheck_weights, refreshed_files};
+    use crate::{config::Config, weights::hf_api::RemoteFileInfo};
+
+    /// One file the upstream listing states.
+    fn listed(path: &str, sha256: &str, size: u64) -> RemoteFileInfo {
+        RemoteFileInfo {
+            path: path.to_string(),
+            sha256: sha256.to_string(),
+            size
+        }
+    }
+
+    #[test]
+    fn the_refreshed_files_carry_what_the_listing_states() {
+        let sha = "a".repeat(64);
+        let files = refreshed_files(&[
+            listed("model.hgn", &sha, 4),
+            listed(".gitattributes", "", 2),
+            listed("empty.hgn", "", 0),
+            listed("notes.md", "", 3)
+        ]);
+        let paths: Vec<&str> = files.iter().map(|file| file.path.as_str()).collect();
+        assert_eq!(paths, ["model.hgn", "notes.md"]);
+        assert_eq!(files[0].sha256.as_deref(), Some(sha.as_str()));
+        assert_eq!(files[1].sha256, None);
+    }
 
     /// A Loom program package folder holding the manifest.
     fn package_dir() -> tempfile::TempDir {
