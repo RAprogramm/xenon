@@ -15,7 +15,8 @@ use std::{
     cmp::Ordering,
     fs::read_to_string,
     io::{Write, stdout},
-    process::Command
+    process::Command,
+    sync::Arc
 };
 
 use comfy_table::{Cell, Color, ContentArrangement, Table, presets};
@@ -479,10 +480,11 @@ fn engine_row(versions: &EngineVersions, action_hints: &mut Vec<String>) -> (Upd
     )
 }
 
-/// Check every installed model against the upstream one at a time, in the
-/// order the models were given: the guard names the model whose check runs
-/// now, and each check ends with its own line naming the model and its
-/// result before the guard names the next model.
+/// Check every installed model against the upstream with a bounded number of
+/// checks in flight: each check runs on its own blocking task, and a check
+/// that stalls on a network timeout never keeps the checks behind it waiting.
+/// The guard names a model whose check is in flight, and each check ends with
+/// its own line naming the model and its result as the result arrives.
 ///
 /// CURRENT carries the date of the revision the machine holds and LATEST the
 /// date the upstream publishes for the model. STATUS reads the files: when
@@ -516,53 +518,135 @@ async fn model_rows(
     step: Step<'_>,
     action_hints: &mut Vec<String>
 ) -> AppResult<Vec<(UpdateRow, Color)>> {
-    let mut rows: Vec<(UpdateRow, Color)> = Vec::new();
-    for key in installed {
-        spin.stage(&checking_stage("the model files", &key.display_label()));
-        let partial = model_state(key, config) == crate::registry::ModelState::Partial;
-        if partial {
-            action_hints.push(format!(
-                "{} is partial. Run `xenon model install {key}` to finish.",
-                key.display_label()
-            ));
-        }
-        let config = config.clone();
-        let (remote, repo, local, files_agree) = tokio::task::spawn_blocking(move || {
-            let remote = remote_info_for(key);
-            let repo = key.source_repo().unwrap_or_default();
-            let dir = model_dir(key, &config);
-            let local = LocalRevision::for_repo(&repo, &dir);
-            let files_agree = freshness_for(&config, key, &dir)
-                .ok()
-                .flatten()
-                .map(|state| state == "current");
-            (remote, repo, local, files_agree)
+    let config = Arc::new(config.clone());
+    let labels: Vec<String> = installed
+        .iter()
+        .map(crate::registry::models::ModelKey::display_label)
+        .collect();
+    let mut pending: Vec<usize> = (0..labels.len()).collect();
+    if let Some(first) = pending.first().copied() {
+        spin.stage(&checking_stage("the model files", &labels[first]));
+    }
+    let checks: Vec<(usize, ModelCheck)> = installed
+        .into_iter()
+        .enumerate()
+        .map(|(index, key)| {
+            let config = Arc::clone(&config);
+            (
+                index,
+                Box::new(move || {
+                    let remote = remote_info_for(key);
+                    let repo = key.source_repo().unwrap_or_default();
+                    let dir = model_dir(key, &config);
+                    let local = LocalRevision::for_repo(&repo, &dir);
+                    let files_agree = freshness_for(&config, key, &dir)
+                        .ok()
+                        .flatten()
+                        .map(|state| state == "current");
+                    let partial =
+                        model_state(key, &config) == crate::registry::ModelState::Partial;
+                    let mut hints = Vec::new();
+                    let mut hint = |line: String| hints.push(line);
+                    if partial {
+                        hint(format!(
+                            "{} is partial. Run `xenon model install {key}` to finish.",
+                            key.display_label()
+                        ));
+                    }
+                    let (row, color, _) = model_row(
+                        &repo,
+                        &key.to_string(),
+                        &remote,
+                        &local,
+                        files_agree,
+                        partial,
+                        &mut hint
+                    );
+                    if row.status == OUTDATED {
+                        hint(model_update_line(&key.display_label()));
+                    }
+                    (row, color, hints)
+                }) as ModelCheck
+            )
         })
-        .await
-        .map_err(|error| AppError::Generic {
-            message: format!("the model check was interrupted: {error}")
-        })?;
-        let mut hint = |line: String| action_hints.push(line);
-        let (row, color, _) = model_row(
-            &repo,
-            &key.to_string(),
-            &remote,
-            &local,
-            files_agree,
-            partial,
-            &mut hint
-        );
-        if row.status == OUTDATED {
-            hint(model_update_line(&key.display_label()));
+        .collect();
+    checked(checks, |index, (row, color, hints)| {
+        action_hints.extend(hints);
+        pending.retain(|pending_index| *pending_index != index);
+        if let Some(next) = pending.first().copied() {
+            spin.stage(&checking_stage("the model files", &labels[next]));
         }
         step(&format!(
             "Checked the model files for {}: {}.",
-            key.display_label(),
-            row.status
+            labels[index], row.status
         ));
-        rows.push((row, color));
+        (row, color)
+    })
+    .await
+}
+
+/// The number of model checks that stay in flight at once: a small fixed
+/// bound keeps the machine from a flood of parallel fetches, and a check holds
+/// its permit until its blocking work ends, so a stalled check never lets more
+/// work start than the bound allows.
+const CHECKS_IN_FLIGHT: usize = 8;
+
+/// One model check paired with the position it fills: the work runs on its
+/// own blocking task and answers the result the position holds — the row it
+/// built and the lines it carries.
+pub(super) type ModelCheck = Box<dyn FnOnce() -> (UpdateRow, Color, Vec<String>) + Send>;
+
+/// Run the model checks with a bound on the number in flight, and place each
+/// result by the position the check was given, so the results come back in
+/// the order the checks were given whatever order the checks land in.
+///
+/// Each check runs on its own blocking task and holds one of the
+/// [`CHECKS_IN_FLIGHT`] permits until its work ends, so a check that stalls
+/// on a network timeout never keeps the checks behind it waiting. Each result
+/// is reported to `landed` as it arrives — the position and the value the
+/// check produced — and `landed` answers the value the position holds.
+///
+/// # Arguments
+///
+/// * `checks` — the checks, each paired with the position it fills.
+/// * `landed` — receives each result as it arrives and answers its placed
+///   value.
+///
+/// # Errors
+///
+/// Returns an error when a check is interrupted.
+pub(super) async fn checked<T, U, F>(
+    checks: impl IntoIterator<Item = (usize, Box<dyn FnOnce() -> T + Send>)>,
+    mut landed: F
+) -> AppResult<Vec<U>>
+where
+    F: FnMut(usize, T) -> U,
+    T: Send + 'static
+{
+    let checks: Vec<(usize, Box<dyn FnOnce() -> T + Send>)> = checks.into_iter().collect();
+    let permits = Arc::new(tokio::sync::Semaphore::new(CHECKS_IN_FLIGHT));
+    let count = checks.len();
+    let mut set = tokio::task::JoinSet::new();
+    for (index, check) in checks {
+        let permit = Arc::clone(&permits)
+            .acquire_owned()
+            .await
+            .map_err(|error| AppError::Generic {
+                message: format!("the model check could not start: {error}")
+            })?;
+        set.spawn_blocking(move || {
+            let _permit = permit;
+            (index, check())
+        });
     }
-    Ok(rows)
+    let mut placed: Vec<Option<U>> = (0..count).map(|_| None).collect();
+    while let Some(joined) = set.join_next().await {
+        let (index, value) = joined.map_err(|error| AppError::Generic {
+            message: format!("the model check was interrupted: {error}")
+        })?;
+        placed[index] = Some(landed(index, value));
+    }
+    Ok(placed.into_iter().flatten().collect())
 }
 
 /// Build the row of one model from the facts the check reads.
@@ -796,6 +880,8 @@ async fn refresh_knowledge(config: &Config, now: u64, step: Step<'_>) {
 
 #[cfg(test)]
 mod tests {
+    use std::sync::atomic::{AtomicUsize, Ordering as AtomicOrdering};
+
     use super::*;
 
     /// The two engine versions of one case under test.
@@ -804,6 +890,66 @@ mod tests {
             current: Some(current.to_string()),
             latest:  Some(latest.to_string())
         }
+    }
+
+    /// A check whose result is the value it was paired with, delayed so the
+    /// first check lands last: the gathered order must not follow the landing
+    /// order.
+    #[tokio::test(flavor = "multi_thread")]
+    async fn the_gathered_checks_keep_the_order_the_input_gave() {
+        let checks: Vec<(usize, Box<dyn FnOnce() -> usize + Send>)> = (0..4)
+            .map(|index| {
+                (
+                    index,
+                    Box::new(move || {
+                        std::thread::sleep(std::time::Duration::from_millis(if index == 0 {
+                            60
+                        } else {
+                            0
+                        }));
+                        index * index
+                    }) as Box<dyn FnOnce() -> usize + Send>
+                )
+            })
+            .collect();
+        let rows = checked(checks, |_, value| value)
+            .await
+            .expect("the checks run");
+        assert_eq!(
+            rows,
+            vec![0, 1, 4, 9],
+            "the rows come back in the order the checks were given, whatever order they land in"
+        );
+    }
+
+    /// More checks than the bound allows: the peak of checks in flight must
+    /// stay within the bound, so a stalled check never lets the machine run
+    /// more work at once than [`CHECKS_IN_FLIGHT`] permits.
+    #[tokio::test(flavor = "multi_thread")]
+    async fn no_more_checks_than_the_bound_run_at_once() {
+        let in_flight = Arc::new(AtomicUsize::new(0));
+        let peak = Arc::new(AtomicUsize::new(0));
+        let checks: Vec<(usize, Box<dyn FnOnce() -> usize + Send>)> = (0..CHECKS_IN_FLIGHT + 4)
+            .map(|index| {
+                let in_flight = Arc::clone(&in_flight);
+                let peak = Arc::clone(&peak);
+                (
+                    index,
+                    Box::new(move || {
+                        let now = in_flight.fetch_add(1, AtomicOrdering::SeqCst) + 1;
+                        peak.fetch_max(now, AtomicOrdering::SeqCst);
+                        std::thread::sleep(std::time::Duration::from_millis(20));
+                        in_flight.fetch_sub(1, AtomicOrdering::SeqCst)
+                    }) as Box<dyn FnOnce() -> usize + Send>
+                )
+            })
+            .collect();
+        checked(checks, |_, _| ()).await.expect("the checks run");
+        assert!(
+            peak.load(AtomicOrdering::SeqCst) <= CHECKS_IN_FLIGHT,
+            "the checks stay within the bound of {CHECKS_IN_FLIGHT}: the peak was {}",
+            peak.load(AtomicOrdering::SeqCst)
+        );
     }
 
     #[test]
