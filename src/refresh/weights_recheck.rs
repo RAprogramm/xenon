@@ -95,7 +95,8 @@ pub async fn recheck_weights(config: &Config, yes: bool) -> AppResult<()> {
 /// from the refreshed listing the way the add derives it: the files become
 /// the ones the listing states, the checkpoint becomes the largest plain
 /// `.hgn` among them, and the files the listing no longer names leave the
-/// folder, so the saved record always names a checkpoint its own files hold.
+/// folder once the download succeeds, so a failed download keeps the folder
+/// intact and the saved record always names a checkpoint its own files hold.
 /// The record is saved only once the download has succeeded, so the folder
 /// and the saved record stay in agreement.
 ///
@@ -152,8 +153,8 @@ pub async fn recheck_installed_models(config: &Config, yes: bool) -> AppResult<(
         };
         entry.model.checkpoint = Some(checkpoint);
         let dir = entry.dir(config);
-        prune_unlisted_files(&dir, &entry.model.files)?;
         download_model(config, &entry.model, &dir).await?;
+        prune_unlisted_files(&dir, &entry.model.files)?;
         save_refreshed(&entry)?;
     }
     Ok(())

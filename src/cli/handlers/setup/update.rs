@@ -43,13 +43,16 @@ use crate::{
     registry::{
         model_dir, model_state,
         upstream::{
-            EngineUpdate, EngineVersions, UpstreamRegistry, embedded, engine_versions, load_cache,
-            refresh
+            EngineUpdate, EngineVersions, UpstreamRegistry, embedded, engine_versions_from,
+            load_cache, refresh
         }
     },
     repo::repo_root,
     time::{now_secs, short_date},
-    weights::{LocalRevision, RemoteInfo, freshness_for, remote_info_for, revision_date_for}
+    weights::{
+        LocalRevision, RemoteInfo, freshness_for, loom_package_dir, remote_info_for,
+        revision_date_for
+    }
 };
 
 /// The next-step hint the report closes with.
@@ -156,11 +159,9 @@ fn display_component(component: &str) -> String {
 /// Returns an error when the registry cannot be reached and neither the
 /// cache nor the snapshot answers in its place.
 pub async fn update(config: &Config, json: bool) -> AppResult<()> {
-    let installed: Vec<crate::registry::models::ModelKey> = crate::registry::MODEL_KEYS
-        .iter()
-        .copied()
-        .filter(|key| model_state(*key, config).on_disk())
-        .collect();
+    let is_loom_package = loom_package_dir(config).is_some();
+    let installed: Vec<(crate::registry::models::ModelKey, bool)> =
+        installed_models(config, is_loom_package);
     let added = added_models(config);
     let npu_ids = configured_npu_ids(config);
     let spin = Spinner::unbounded("Refreshing the registry...");
@@ -195,16 +196,38 @@ pub async fn update(config: &Config, json: bool) -> AppResult<()> {
     spin.stage("Updating the upstream research...");
     refresh_upstream_research(config, now, &spin, &report).await;
     let mut action_hints: Vec<String> = Vec::new();
+    let mut notes: Vec<String> = Vec::new();
     spin.stage("Checking Halogen Flash...");
-    let versions = engine_versions(config);
+    let versions = engine_versions_from(config, &registry);
     let cli = cli_row(&mut action_hints);
     let engine = engine_row(&versions, &mut action_hints);
     report(&format!("Checked Halogen Flash: {}.", engine.0.status));
-    let mut models = model_rows(config, installed, &spin, &report, &mut action_hints).await?;
-    models.extend(added_model_rows(config, added, &spin, &report, &mut action_hints).await?);
-    let npu = npu_model_rows(config, &spin, &report, &npu_ids, &mut action_hints).await;
+    let mut models = model_rows(
+        config,
+        installed,
+        &spin,
+        &report,
+        &mut action_hints,
+        &mut notes
+    )
+    .await?;
+    models.extend(
+        added_model_rows(config, added, &spin, &report, &mut action_hints, &mut notes).await?
+    );
+    let npu = npu_model_rows(
+        config,
+        &spin,
+        &report,
+        &npu_ids,
+        &mut action_hints,
+        &mut notes
+    )
+    .await;
     if json {
         drop(spin);
+        for note in &notes {
+            warn(note);
+        }
         let mut documents: Vec<UpdateRow> = vec![cli.0, engine.0];
         documents.extend(models.into_iter().map(|(row, _)| row));
         documents.extend(npu.into_iter().map(|(row, _)| row));
@@ -216,6 +239,30 @@ pub async fn update(config: &Config, json: bool) -> AppResult<()> {
         hint_stderr(NEXT_STEP);
         return Ok(());
     }
+    let dated = !models.is_empty() || !npu.is_empty();
+    let mut rows: Vec<(UpdateRow, Color)> = vec![cli, engine];
+    rows.extend(models);
+    rows.extend(npu);
+    print_update_report(
+        spin,
+        &rows,
+        dated,
+        &notes,
+        &action_hints,
+        registry.fetched_at
+    );
+    Ok(())
+}
+
+/// Print the text update table, legend, notes, action hints, and closing line.
+fn print_update_report(
+    spin: Spinner,
+    rows: &[(UpdateRow, Color)],
+    dated: bool,
+    notes: &[String],
+    action_hints: &[String],
+    fetched_at: u64
+) {
     spin.stage("Building the update report...");
     let colors = scheme();
     {
@@ -226,11 +273,7 @@ pub async fn update(config: &Config, json: bool) -> AppResult<()> {
             .load_style(presets::UTF8_FULL_CONDENSED)
             .set_content_arrangement(ContentArrangement::Dynamic)
             .set_header(header());
-        let dated = !models.is_empty() || !npu.is_empty();
-        let mut rows: Vec<(UpdateRow, Color)> = vec![cli, engine];
-        rows.extend(models);
-        rows.extend(npu);
-        for (row, color) in &rows {
+        for (row, color) in rows {
             table.add_row(vec![
                 Cell::new(display_component(&row.component)).fg(Color::White),
                 Cell::new(&row.current).fg(Color::DarkGrey),
@@ -244,14 +287,16 @@ pub async fn update(config: &Config, json: bool) -> AppResult<()> {
         }
     }
     drop(spin);
-    for text in &action_hints {
+    for note in notes {
+        warn(note);
+    }
+    for text in action_hints {
         warn(text);
     }
-    if let Some(date) = short_date(registry.fetched_at) {
+    if let Some(date) = short_date(fetched_at) {
         info(&format!("Registry facts read on {date}."));
     }
     hint(NEXT_STEP);
-    Ok(())
 }
 
 /// The registry the report falls back to when the refresh failed: the
@@ -402,10 +447,12 @@ fn cli_row_from(
             Color::DarkGrey
         );
     };
-    if let Some(reason) = stale {
+    let (status, color, up_to_date) = cli_status(&installed, &latest, stale);
+    if matches!(status, OUTDATED | BEHIND_REPO)
+        && let Some(reason) = stale
+    {
         action_hints.push(format!("The CLI is {reason}"));
     }
-    let (status, color, up_to_date) = cli_status(&installed, &latest, stale);
     if status == OUTDATED && stale.is_none() {
         action_hints.push(format!(
             "The CLI is behind the repository version {latest}. Run `xenon upgrade --cli` to update it."
@@ -481,6 +528,26 @@ fn engine_row(versions: &EngineVersions, action_hints: &mut Vec<String>) -> (Upd
     )
 }
 
+/// The stock models present on disk paired with whether each install is
+/// partial. A Loom program package serves from its folder as-is, so the
+/// main model stays out when one is configured.
+fn installed_models(
+    config: &Config,
+    is_loom_package: bool
+) -> Vec<(crate::registry::models::ModelKey, bool)> {
+    crate::registry::MODEL_KEYS
+        .iter()
+        .copied()
+        .filter(|key| !(is_loom_package && *key == crate::registry::models::ModelKey::Qwen))
+        .filter_map(|key| {
+            let state = model_state(key, config);
+            state
+                .on_disk()
+                .then_some((key, state == crate::registry::ModelState::Partial))
+        })
+        .collect()
+}
+
 /// Check every installed model against the upstream with a bounded number of
 /// checks in flight: each check runs on its own blocking task, and a check
 /// that stalls on a network timeout never keeps the checks behind it waiting.
@@ -514,15 +581,16 @@ fn engine_row(versions: &EngineVersions, action_hints: &mut Vec<String>) -> (Upd
 /// Returns an error when a check cannot run.
 async fn model_rows(
     config: &Config,
-    installed: Vec<crate::registry::models::ModelKey>,
+    installed: Vec<(crate::registry::models::ModelKey, bool)>,
     spin: &Spinner,
     step: Step<'_>,
-    action_hints: &mut Vec<String>
+    action_hints: &mut Vec<String>,
+    notes: &mut Vec<String>
 ) -> AppResult<Vec<(UpdateRow, Color)>> {
     let config = Arc::new(config.clone());
     let labels: Vec<String> = installed
         .iter()
-        .map(crate::registry::models::ModelKey::display_label)
+        .map(|(key, _)| key.display_label())
         .collect();
     let mut pending: Vec<usize> = (0..labels.len()).collect();
     if let Some(first) = pending.first().copied() {
@@ -531,7 +599,7 @@ async fn model_rows(
     let checks: Vec<(usize, ModelCheck)> = installed
         .into_iter()
         .enumerate()
-        .map(|(index, key)| {
+        .map(|(index, (key, partial))| {
             let config = Arc::clone(&config);
             (
                 index,
@@ -544,12 +612,11 @@ async fn model_rows(
                         .ok()
                         .flatten()
                         .map(|state| state == "current");
-                    let partial =
-                        model_state(key, &config) == crate::registry::ModelState::Partial;
                     let mut hints = Vec::new();
-                    let mut hint = |line: String| hints.push(line);
+                    let mut row_notes = Vec::new();
+                    let mut note = |line: String| row_notes.push(line);
                     if partial {
-                        hint(format!(
+                        hints.push(format!(
                             "{} is partial. Run `xenon model install {key}` to finish.",
                             key.display_label()
                         ));
@@ -561,18 +628,19 @@ async fn model_rows(
                         &local,
                         files_agree,
                         partial,
-                        &mut hint
+                        &mut note
                     );
                     if row.status == OUTDATED {
-                        hint(model_update_line(&key.display_label()));
+                        hints.push(model_update_line(&key.display_label()));
                     }
-                    (row, color, hints)
+                    (row, color, hints, row_notes)
                 }) as ModelCheck
             )
         })
         .collect();
-    checked(checks, |index, (row, color, hints)| {
+    checked(checks, |index, (row, color, hints, row_notes)| {
         action_hints.extend(hints);
+        notes.extend(row_notes);
         pending.retain(|pending_index| *pending_index != index);
         if let Some(next) = pending.first().copied() {
             spin.stage(&checking_stage("the model files", &labels[next]));
@@ -594,8 +662,9 @@ const CHECKS_IN_FLIGHT: usize = 8;
 
 /// One model check paired with the position it fills: the work runs on its
 /// own blocking task and answers the result the position holds — the row it
-/// built and the lines it carries.
-pub(super) type ModelCheck = Box<dyn FnOnce() -> (UpdateRow, Color, Vec<String>) + Send>;
+/// built, its actionable hints, and its informational notes.
+pub(super) type ModelCheck =
+    Box<dyn FnOnce() -> (UpdateRow, Color, Vec<String>, Vec<String>) + Send>;
 
 /// Run the model checks with a bound on the number in flight, and place each
 /// result by the position the check was given, so the results come back in
@@ -882,6 +951,7 @@ async fn refresh_knowledge(config: &Config, now: u64, step: Step<'_>) {
 #[cfg(test)]
 mod tests {
     use std::{
+        fs::{create_dir_all, write},
         sync::atomic::{AtomicUsize, Ordering as AtomicOrdering},
         thread::sleep
     };
@@ -1351,6 +1421,61 @@ mod tests {
         assert!(
             !DATE_LEGEND.contains("A CURRENT after LATEST is still up to date"),
             "the legend drops the false reading: {DATE_LEGEND}"
+        );
+    }
+
+    #[test]
+    fn an_ahead_cli_ignores_staleness_warnings() {
+        let mut hints = Vec::new();
+        let (row, color) = cli_row_from(
+            Some(String::from("0.11.0")),
+            Some(String::from("0.10.1")),
+            Some("older than the repository. Run `xenon upgrade --cli`"),
+            &mut hints
+        );
+        assert_eq!(row.status, AHEAD);
+        assert_eq!(color, Color::Green);
+        assert!(row.up_to_date);
+        assert!(
+            hints.is_empty(),
+            "an ahead CLI must not emit a behind-repo hint: {hints:?}"
+        );
+    }
+
+    #[test]
+    fn engine_versions_from_reads_a_fallback_registry_without_fresh_cache() {
+        let mut registry = embedded().expect("the snapshot parses");
+        registry.fetched_at = 0;
+        registry.image.tags = vec![String::from("99.0.0")];
+        let config = Config {
+            halogen_image: Some(String::from(
+                "ghcr.io/peonist-ai/halogen-flash-server:0.1.0"
+            )),
+            ..Config::default()
+        };
+        let versions = engine_versions_from(&config, &registry);
+        assert_eq!(versions.current.as_deref(), Some("0.1.0"));
+        assert_eq!(versions.latest.as_deref(), Some("99.0.0"));
+    }
+
+    #[test]
+    fn a_loom_package_skips_the_main_model_in_installed_models() {
+        let dir = tempfile::TempDir::new().expect("a folder of its own");
+        write(dir.path().join("model.json"), "{}").expect("the manifest");
+        let qwen_dir = dir.path().join("qwen");
+        create_dir_all(&qwen_dir).expect("the qwen folder");
+        write(qwen_dir.join("qwen38-flash-next-v2.hgn"), b"x").expect("a file");
+        let config = Config {
+            halogen_checkpoint: Some(dir.path().display().to_string()),
+            models_dir: Some(qwen_dir),
+            ..Config::default()
+        };
+        let listed = installed_models(&config, true);
+        assert!(
+            !listed
+                .iter()
+                .any(|(key, _)| *key == crate::registry::models::ModelKey::Qwen),
+            "a Loom package must not treat the main model folder as a stock install: {listed:?}"
         );
     }
 

@@ -79,7 +79,8 @@ pub(super) async fn added_model_rows(
     added: Vec<LocalModel>,
     spin: &Spinner,
     step: Step<'_>,
-    action_hints: &mut Vec<String>
+    action_hints: &mut Vec<String>,
+    notes: &mut Vec<String>
 ) -> AppResult<Vec<(UpdateRow, Color)>> {
     let config = Arc::new(config.clone());
     let names: Vec<String> = added
@@ -105,23 +106,25 @@ pub(super) async fn added_model_rows(
                     let dir = entry.dir(&config);
                     let local = LocalRevision::for_repo(&repo, &dir);
                     let files_agree = HfApi::with_repo(&repo)
-                        .fetch_tree()
+                        .fetch_tree_tolerant()
                         .ok()
                         .map(|table| sizes_agree(&entry.model.files, &table, &dir));
                     let mut hints = Vec::new();
-                    let mut hint = |line: String| hints.push(line);
+                    let mut row_notes = Vec::new();
+                    let mut note = |line: String| row_notes.push(line);
                     let (row, color, _) =
-                        model_row(&repo, &repo, &remote, &local, files_agree, false, &mut hint);
+                        model_row(&repo, &repo, &remote, &local, files_agree, false, &mut note);
                     if row.status == OUTDATED {
-                        hint(model_update_line(&repo));
+                        hints.push(model_update_line(&repo));
                     }
-                    (row, color, hints)
+                    (row, color, hints, row_notes)
                 }) as ModelCheck
             )
         })
         .collect();
-    checked(checks, |index, (row, color, hints)| {
+    checked(checks, |index, (row, color, hints, row_notes)| {
         action_hints.extend(hints);
+        notes.extend(row_notes);
         pending.retain(|pending_index| *pending_index != index);
         if let Some(next) = pending.first().copied() {
             spin.stage(&checking_stage("the model files", &names[next]));
@@ -133,4 +136,55 @@ pub(super) async fn added_model_rows(
         (row, color)
     })
     .await
+}
+
+#[cfg(test)]
+mod tests {
+    use std::fs::{create_dir_all, write};
+
+    use xenon_models::catalog::Task;
+
+    use super::*;
+    use crate::{
+        registry::upstream::{UpstreamFile, UpstreamModel},
+        weights::hf_api::tree_files_tolerant
+    };
+
+    #[test]
+    fn a_masked_checksum_in_a_tree_still_detects_a_changed_size() {
+        let dir = tempfile::TempDir::new().expect("a folder of its own");
+        let model_dir = dir.path().join("model");
+        create_dir_all(&model_dir).expect("the model folder");
+        write(model_dir.join("model.hgn"), b"1234").expect("the local file");
+        let entry = LocalModel {
+            task:  Task::Chat,
+            model: UpstreamModel {
+                key:         String::from("swift"),
+                label:       String::from("Swift"),
+                hf_repo:     String::from("author/Swift"),
+                image_tag:   None,
+                checkpoint:  Some(String::from("model.hgn")),
+                context:     None,
+                serve_model: None,
+                files:       vec![UpstreamFile {
+                    path:   String::from("model.hgn"),
+                    size:   4,
+                    sha256: None
+                }]
+            }
+        };
+        let tree = serde_json::json!([
+            {
+                "type": "file",
+                "path": "model.hgn",
+                "size": 99,
+                "lfs": {"oid": "****************************************************************", "size": 99}
+            }
+        ]);
+        let listing = tree_files_tolerant(&tree);
+        assert!(
+            !sizes_agree(&entry.model.files, &listing, &model_dir),
+            "a masked checksum must still detect the upstream size change"
+        );
+    }
 }

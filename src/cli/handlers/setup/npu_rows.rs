@@ -71,7 +71,8 @@ pub(super) async fn npu_model_rows(
     spin: &Spinner,
     step: Step<'_>,
     ids: &[String],
-    action_hints: &mut Vec<String>
+    action_hints: &mut Vec<String>,
+    notes: &mut Vec<String>
 ) -> Vec<(UpdateRow, Color)> {
     if ids.is_empty() {
         return Vec::new();
@@ -90,7 +91,7 @@ pub(super) async fn npu_model_rows(
             return Vec::new();
         }
     };
-    checked_with_dates(manifest, ids, npu_dir(), spin, step, action_hints).await
+    checked_with_dates(manifest, ids, npu_dir(), spin, step, action_hints, notes).await
 }
 
 /// Check each named NPU model against the manifest and fetch its upstream
@@ -117,7 +118,8 @@ async fn checked_with_dates(
     npu_root: PathBuf,
     spin: &Spinner,
     step: Step<'_>,
-    action_hints: &mut Vec<String>
+    action_hints: &mut Vec<String>,
+    notes: &mut Vec<String>
 ) -> Vec<(UpdateRow, Color)> {
     let manifest = Arc::new(manifest);
     let dir = Arc::new(npu_root);
@@ -145,7 +147,7 @@ async fn checked_with_dates(
                     .unwrap_or_else(|_| silent_remote())
             };
             let local = folder_date(&dir.join(&task_id));
-            let revision_date = if revision.is_empty() {
+            let revision_date = if repo.is_empty() || revision.is_empty() {
                 None
             } else {
                 revision_date_for(&repo, &revision)
@@ -161,7 +163,8 @@ async fn checked_with_dates(
                     &remote,
                     local.as_deref(),
                     revision_date.as_deref(),
-                    action_hints
+                    action_hints,
+                    notes
                 );
                 step(&format!(
                     "Checked the NPU model files for {id}: {}.",
@@ -206,7 +209,8 @@ fn npu_row(
     remote: &RemoteInfo,
     fetched_on: Option<&str>,
     revision_date: Option<&str>,
-    action_hints: &mut Vec<String>
+    action_hints: &mut Vec<String>,
+    notes: &mut Vec<String>
 ) -> (UpdateRow, Color) {
     match result {
         None => (
@@ -232,10 +236,16 @@ fn npu_row(
                     Color::DarkGrey
                 );
             };
-            let current = match (revision_date, fetched_on) {
-                (Some(date), _) if !date.is_empty() => date.to_string(),
+            let current = match revision_date {
+                Some(date) if !date.is_empty() && date <= latest.as_str() => date.to_string(),
+                Some(date) if !date.is_empty() => {
+                    notes.push(format!(
+                        "`{id}` states a revision date after the published date; the published date is shown."
+                    ));
+                    latest.clone()
+                }
                 _ => {
-                    action_hints.push(format!(
+                    notes.push(format!(
                         "The date of the revision `{id}` holds did not arrive; the published date is shown."
                     ));
                     latest.clone()
@@ -303,41 +313,56 @@ mod tests {
     #[test]
     fn a_name_the_manifest_lacks_reads_absent_in_every_cell() {
         let mut hints = Vec::new();
-        let (row, _) = npu_row("model", None, &remote("", None), None, None, &mut hints);
+        let mut notes = Vec::new();
+        let (row, _) = npu_row(
+            "model",
+            None,
+            &remote("", None),
+            None,
+            None,
+            &mut hints,
+            &mut notes
+        );
         assert_eq!(row.current, ABSENT);
         assert_eq!(row.latest, ABSENT);
         assert_eq!(row.status, ABSENT);
         assert!(hints.is_empty(), "an absent model needs no line: {hints:?}");
+        assert!(notes.is_empty(), "an absent model needs no note: {notes:?}");
     }
 
     #[test]
     fn a_whole_model_reads_up_to_date_with_the_date_of_the_pinned_revision() {
         let mut hints = Vec::new();
+        let mut notes = Vec::new();
         let (row, color) = npu_row(
             "model",
             Some(check(0, 0)),
             &remote("rev-a", Some("2026-10-21")),
             Some("2026-12-05"),
             Some("2026-10-21"),
-            &mut hints
+            &mut hints,
+            &mut notes
         );
         assert_eq!(row.current, "2026-10-21");
         assert_eq!(row.latest, "2026-10-21");
         assert_eq!(row.status, UP_TO_DATE);
         assert_eq!(color, Color::Green);
         assert!(hints.is_empty(), "no finding, no line: {hints:?}");
+        assert!(notes.is_empty(), "no note: {notes:?}");
     }
 
     #[test]
     fn a_head_that_moved_past_the_pin_reads_informational_and_contradicts_no_cell() {
         let mut hints = Vec::new();
+        let mut notes = Vec::new();
         let (row, color) = npu_row(
             "model",
             Some(check(0, 0)),
             &remote("rev-b", Some("2026-10-22")),
             Some("2026-10-01"),
             Some("2026-10-22"),
-            &mut hints
+            &mut hints,
+            &mut notes
         );
         assert_eq!(row.status, UP_TO_DATE, "the folder holds the pinned files");
         assert!(
@@ -355,13 +380,15 @@ mod tests {
     #[test]
     fn a_head_that_moved_with_an_older_pin_keeps_current_before_latest() {
         let mut hints = Vec::new();
+        let mut notes = Vec::new();
         let (row, _) = npu_row(
             "model",
             Some(check(0, 0)),
             &remote("rev-b", Some("2026-12-21")),
             Some("2026-10-01"),
             Some("2026-10-01"),
-            &mut hints
+            &mut hints,
+            &mut notes
         );
         assert_eq!(row.status, UP_TO_DATE);
         assert_eq!(row.current, "2026-10-01", "the date of the pinned revision");
@@ -370,15 +397,17 @@ mod tests {
     }
 
     #[test]
-    fn a_whole_model_with_no_revision_date_keeps_the_published_date() {
+    fn a_whole_model_with_no_revision_date_keeps_the_published_date_and_no_action_hint() {
         let mut hints = Vec::new();
+        let mut notes = Vec::new();
         let (row, _) = npu_row(
             "model",
             Some(check(0, 0)),
             &remote("rev-b", Some("2026-12-21")),
             Some("2026-10-01"),
             None,
-            &mut hints
+            &mut hints,
+            &mut notes
         );
         assert_eq!(
             row.current, "2026-12-21",
@@ -387,18 +416,45 @@ mod tests {
         assert_eq!(row.latest, "2026-12-21");
         assert_eq!(row.status, UP_TO_DATE);
         assert!(row.up_to_date);
+        assert!(
+            hints.is_empty(),
+            "a missing revision date is a note, not an action hint: {hints:?}"
+        );
+        assert_eq!(notes.len(), 1, "the fallback note is recorded: {notes:?}");
+    }
+
+    #[test]
+    fn a_revision_date_after_the_published_date_clamps_to_latest() {
+        let mut hints = Vec::new();
+        let mut notes = Vec::new();
+        let (row, _) = npu_row(
+            "model",
+            Some(check(0, 0)),
+            &remote("rev-a", Some("2026-12-21")),
+            Some("2026-10-01"),
+            Some("2026-12-25"),
+            &mut hints,
+            &mut notes
+        );
+        assert_eq!(row.current, "2026-12-21", "current is never after latest");
+        assert_eq!(row.latest, "2026-12-21");
+        assert_eq!(row.status, UP_TO_DATE);
+        assert_eq!(hints, [] as [String; 0]);
+        assert_eq!(notes.len(), 1);
     }
 
     #[test]
     fn a_pin_the_folder_no_longer_holds_reads_an_update_to_fetch() {
         let mut hints = Vec::new();
+        let mut notes = Vec::new();
         let (row, color) = npu_row(
             "model",
             Some(check(1, 1)),
             &remote("rev-b", Some("2026-12-21")),
             Some("2026-10-01"),
             Some("2026-12-21"),
-            &mut hints
+            &mut hints,
+            &mut notes
         );
         assert_eq!(row.status, PARTIAL);
         assert_eq!(color, Color::Yellow);
@@ -417,13 +473,15 @@ mod tests {
     #[test]
     fn a_model_with_no_upstream_date_reads_not_published() {
         let mut hints = Vec::new();
+        let mut notes = Vec::new();
         let (row, _) = npu_row(
             "model",
             Some(check(0, 0)),
             &remote("rev-a", None),
             Some("2026-12-05"),
             None,
-            &mut hints
+            &mut hints,
+            &mut notes
         );
         assert_eq!(row.latest, NOT_PUBLISHED);
         assert_eq!(row.status, NOT_PUBLISHED);
@@ -432,13 +490,15 @@ mod tests {
     #[test]
     fn a_short_fetch_reads_partial_and_carries_the_fetch_line() {
         let mut hints = Vec::new();
+        let mut notes = Vec::new();
         let (row, _) = npu_row(
             "model",
             Some(check(2, 0)),
             &remote("rev-a", Some("2026-10-21")),
             Some("2026-12-05"),
             None,
-            &mut hints
+            &mut hints,
+            &mut notes
         );
         assert_eq!(row.status, PARTIAL);
         assert!(!row.up_to_date);
@@ -453,13 +513,15 @@ mod tests {
     #[test]
     fn a_model_with_no_local_files_reads_not_fetched() {
         let mut hints = Vec::new();
+        let mut notes = Vec::new();
         let (row, _) = npu_row(
             "model",
             Some(check(3, 0)),
             &remote("rev-a", Some("2026-10-21")),
             None,
             None,
-            &mut hints
+            &mut hints,
+            &mut notes
         );
         assert_eq!(row.current, NOT_FETCHED);
         assert_eq!(row.status, PARTIAL);

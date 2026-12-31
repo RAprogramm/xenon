@@ -95,6 +95,33 @@ impl EngineVersions {
     }
 }
 
+/// The engine versions read from one upstream registry answer: what the
+/// configured image carries and what that registry publishes.
+///
+/// Either side stays `None` when nothing answers it: the local image when
+/// the image carries no readable version, the latest when the registry
+/// publishes no stable tag.
+///
+/// # Arguments
+///
+/// * `config` — the configuration the image reference comes from.
+/// * `registry` — the upstream registry answer to read the latest tag from.
+#[must_use]
+pub fn engine_versions_from(
+    config: &crate::config::Config,
+    registry: &super::model::UpstreamRegistry
+) -> EngineVersions {
+    let current = config.halogen_image.as_deref().and_then(|image| {
+        image_version_local(image)
+            .ok()
+            .or_else(|| image_version(image).ok())
+    });
+    EngineVersions {
+        current,
+        latest: registry.latest_stable_version()
+    }
+}
+
 /// The engine versions: what the configured image carries and what the
 /// upstream publishes.
 ///

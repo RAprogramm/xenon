@@ -12,7 +12,7 @@ use std::{
 };
 
 use super::{
-    cache::{current, fresh_cache, has_cache, load_cache, needs_refresh, save_cache, store},
+    cache::{fresh_cache, has_cache, load_cache, needs_refresh, save_cache, store},
     docs::{
         DOCS_ROOT, MODEL_PAGES, find_checkpoint, find_context, find_hf_repo, find_image_tag,
         find_preview_suffix, find_serve_model
@@ -146,9 +146,10 @@ async fn refresh_reported(notice: Notice) -> AppResult<UpstreamRegistry> {
         }
     }
     let previous = load_cache();
-    let failed_and_uncached = incomplete && previous.is_none();
-    if failed_and_uncached {
-        return Ok(current());
+    if incomplete && previous.is_none() {
+        return Err(AppError::NetworkError {
+            message: "the upstream model catalog could not be refreshed completely".to_string()
+        });
     }
     if incomplete && let Some(cached) = &previous {
         for (key, model) in &cached.models {
