@@ -317,6 +317,30 @@ mod tests {
         assert!(!is_sidecar("qwen4-ht4.hgn"));
     }
 
+    /// The sidecar match runs over the file name and the exact directory
+    /// components: a directory whose name carries a marker as a substring
+    /// (`revisions` carries `vision`) keeps its plain checkpoint a
+    /// checkpoint, and the sidecar directories keep their files out.
+    #[test]
+    fn the_sidecar_directories_are_matched_exactly() {
+        assert!(
+            !is_sidecar("revisions/model.hgn"),
+            "a plain checkpoint under `revisions/` is the checkpoint"
+        );
+        assert!(
+            is_sidecar("vision/model.hgn"),
+            "the vision directory holds sidecars"
+        );
+        assert!(
+            is_sidecar("drafter/model.hgn"),
+            "the drafter directory holds sidecars"
+        );
+        assert!(
+            !is_sidecar("tokenizer/tokenizer.json"),
+            "an ordinary nested file is not a sidecar"
+        );
+    }
+
     /// One file the record of an added model names.
     fn record_file(path: &str, size: u64) -> UpstreamFile {
         UpstreamFile {

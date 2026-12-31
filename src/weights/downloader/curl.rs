@@ -2,22 +2,39 @@
 //
 // SPDX-License-Identifier: MIT
 
-//! The `curl` fallback: the resumable walks of the weights and the catalog.
+//! The `curl` fallback: the verified walks of the weights and the catalog.
+//!
+//! Every file lands in a temp beside its destination, is verified there
+//! against what the listing states, and is renamed into place only when it
+//! matches; a failed or mismatched fetch leaves the destination untouched.
 
 use std::{
-    fs::{create_dir_all, remove_file},
-    path::Path
+    ffi::{OsStr, OsString},
+    fs::{create_dir_all, read_to_string, remove_file, rename},
+    path::{Path, PathBuf}
 };
 
+use serde::{Deserialize, Serialize};
 use tokio::process::Command;
 
 use super::ladder::{DownloadResult, ProgressCallback};
 use crate::{
     error::{AppError, AppResult},
     hash::verify_file_sha256,
+    paths::write_atomic,
     weights::{HF_RESOLVE_URL, VISION_FILE, quant_files_for_checkpoint, resolve_url}
 };
 
+/// Walk the weights of one checkpoint with the verified fetch: every file
+/// lands in a temp beside its destination, is verified there against the
+/// catalog, and is renamed into place only when it matches.
+///
+/// A file already on disk is skipped only when the catalog proves it: its
+/// size matches and, when the catalog states a checksum, it hashes to that
+/// checksum. A file the catalog states no checksum for is fetched again from
+/// byte zero, because the size cannot show that its bytes belong to the
+/// listed revision.
+///
 /// # Notes
 ///
 /// - The catalog read is synchronous `ureq`; it runs off the async runtime, and
@@ -47,13 +64,14 @@ pub async fn download_with_curl(
         let entry = remote_table
             .as_ref()
             .and_then(|t| t.iter().find(|f| f.path == file));
-        let expected_size = entry.map(|f| f.size);
-        if let Some(expected) = expected_size
-            && dest.exists()
-            && let Ok(meta) = dest.metadata()
-            && meta.len() == expected
-        {
-            if let Some(cb) = &progress {
+        let identity = ListedIdentity {
+            size:   entry.map(|f| f.size),
+            sha256: entry.and_then(|f| (!f.sha256.is_empty()).then(|| f.sha256.clone()))
+        };
+        if proven_on_disk(&dest, &identity).await? {
+            if let Some(cb) = &progress
+                && let Some(expected) = identity.size
+            {
                 cb(expected, expected);
             }
             continue;
@@ -62,32 +80,27 @@ pub async fn download_with_curl(
         if let Some(parent) = dest.parent() {
             create_dir_all(parent)?;
         }
-        if !curl_download(&dest, &url).await? {
-            return Ok(DownloadResult::Failed(format!("curl failed for {file}")));
-        }
-        if let Some(expected) = expected_size
-            && let Ok(meta) = dest.metadata()
-            && meta.len() != expected
-        {
-            return Ok(DownloadResult::Failed(format!(
-                "Size mismatch for {file}: got {got}, expected {expected}",
-                got = meta.len()
-            )));
-        }
-        if let Some(expected_sha) = entry.map(|f| f.sha256.as_str()) {
-            let actual = tokio::task::spawn_blocking(move || verify_file_sha256(&dest))
-                .await
-                .map_err(|_| AppError::Generic {
-                    message: "the checksum read was interrupted".to_string()
-                })??;
-            if actual != expected_sha {
+        match fetch_verified(&dest, &url, &identity).await? {
+            FetchVerdict::Landed => {}
+            FetchVerdict::CurlFailed => {
+                return Ok(DownloadResult::Failed(format!("curl failed for {file}")));
+            }
+            FetchVerdict::SizeMismatch {
+                got,
+                expected
+            } => {
+                return Ok(DownloadResult::Failed(format!(
+                    "Size mismatch for {file}: got {got}, expected {expected}"
+                )));
+            }
+            FetchVerdict::ChecksumMismatch => {
                 return Ok(DownloadResult::Failed(format!(
                     "Checksum mismatch for {file}"
                 )));
             }
         }
         if let Some(cb) = &progress
-            && let Some(expected) = expected_size
+            && let Some(expected) = identity.size
         {
             cb(expected, expected);
         }
@@ -101,7 +114,7 @@ pub async fn download_with_curl(
         if let Some(parent) = dest.parent() {
             create_dir_all(parent)?;
         }
-        if !curl_download(&dest, &url).await? {
+        if !curl_download(&dest, &url, true).await? {
             let _ = remove_file(&dest);
             return Ok(DownloadResult::Failed(format!(
                 "curl failed for tokenizer {file}"
@@ -111,11 +124,14 @@ pub async fn download_with_curl(
     Ok(DownloadResult::Success)
 }
 
-/// Copy every catalog file of a repository with a resumable `curl`.
+/// Copy every catalog file of a repository with the verified fetch.
 ///
-/// A file already on disk at the catalog size is skipped without further
-/// checks. A file downloaded now fails the download when its size or
-/// checksum disagrees with the catalog.
+/// A file already on disk is skipped only when the listing proves it: its
+/// size matches and, when the listing states a checksum, it hashes to that
+/// checksum. A file the listing states no checksum for is fetched again from
+/// byte zero. A file downloaded now fails the download when its size or
+/// checksum disagrees with the listing, and the destination keeps its old
+/// bytes.
 ///
 /// A listing path that is empty, absolute, a Windows drive or UNC form,
 /// or carries a `..` component is refused before it reaches the sink:
@@ -136,35 +152,38 @@ pub async fn download_repo_with_curl(
             )));
         }
         let dest = dir.join(&file.path);
-        if dest.metadata().is_ok_and(|meta| meta.len() == file.size) {
+        let identity = ListedIdentity {
+            size:   Some(file.size),
+            sha256: file.sha256.clone().filter(|sha| !sha.is_empty())
+        };
+        if proven_on_disk(&dest, &identity).await? {
+            if let Some(cb) = &progress {
+                cb(file.size, file.size);
+            }
             continue;
         }
         if let Some(parent) = dest.parent() {
             create_dir_all(parent)?;
         }
         let url = resolve_url(repo, "main", &encode_path(&file.path));
-        if !curl_download(&dest, &url).await? {
-            return Ok(DownloadResult::Failed(format!(
-                "curl failed for {}",
-                file.path
-            )));
-        }
-        let meta = dest.metadata()?;
-        if meta.len() != file.size {
-            return Ok(DownloadResult::Failed(format!(
-                "Size mismatch for {path}: got {got}, expected {size}",
-                path = file.path,
-                got = meta.len(),
-                size = file.size
-            )));
-        }
-        if let Some(expected) = &file.sha256 {
-            let actual = tokio::task::spawn_blocking(move || verify_file_sha256(&dest))
-                .await
-                .map_err(|_| AppError::Generic {
-                    message: "the checksum read was interrupted".to_string()
-                })??;
-            if actual != *expected {
+        match fetch_verified(&dest, &url, &identity).await? {
+            FetchVerdict::Landed => {}
+            FetchVerdict::CurlFailed => {
+                return Ok(DownloadResult::Failed(format!(
+                    "curl failed for {}",
+                    file.path
+                )));
+            }
+            FetchVerdict::SizeMismatch {
+                got,
+                expected
+            } => {
+                return Ok(DownloadResult::Failed(format!(
+                    "Size mismatch for {path}: got {got}, expected {expected}",
+                    path = file.path
+                )));
+            }
+            FetchVerdict::ChecksumMismatch => {
                 return Ok(DownloadResult::Failed(format!(
                     "Checksum mismatch for {}",
                     file.path
@@ -218,12 +237,191 @@ fn encode_path(path: &str) -> String {
     encoded
 }
 
-/// Run one resumable `curl` download.
+/// What the listing states for one file: its size and, when the listing
+/// carries one, its checksum. The identity a temp file must carry to be
+/// resumed, and the proof a file on disk must carry to be skipped.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+struct ListedIdentity {
+    /// The size the listing states, `None` when it carries no entry.
+    size:   Option<u64>,
+    /// The checksum the listing states, when it carries one.
+    sha256: Option<String>
+}
+
+/// The outcome of one verified fetch: the temp verified and was renamed
+/// into place, or the download failed and the destination stayed untouched.
+#[derive(Debug, PartialEq, Eq)]
+enum FetchVerdict {
+    /// The bytes matched the listed size and, when one was stated, checksum.
+    Landed,
+    /// curl did not exit successfully; the temp stays for the next resume.
+    CurlFailed,
+    /// The fetched bytes carry another size than the listing states.
+    SizeMismatch { got: u64, expected: u64 },
+    /// The fetched bytes hash to another checksum than the listing states.
+    ChecksumMismatch
+}
+
+/// Whether the file on disk is proven to hold the listed bytes: its size
+/// matches, and when the listing states a checksum it hashes to that
+/// checksum. A file the listing states no checksum for is never proven —
+/// the size cannot show that its bytes belong to the listed revision — so
+/// it is fetched again from byte zero.
+fn is_proven(dest: &Path, identity: &ListedIdentity) -> bool {
+    let Some(size) = identity.size else {
+        return false;
+    };
+    let Ok(meta) = dest.metadata() else {
+        return false;
+    };
+    if meta.len() != size {
+        return false;
+    }
+    let Some(expected) = identity.sha256.as_deref() else {
+        return false;
+    };
+    verify_file_sha256(dest).is_ok_and(|actual| actual == expected)
+}
+
+/// Whether the file on disk is proven, on a blocking thread: the checksum
+/// read hashes the whole file, and the check runs from code inside the
+/// async runtime.
+///
+/// # Errors
+///
+/// Returns an error when the blocking task is interrupted.
+async fn proven_on_disk(dest: &Path, identity: &ListedIdentity) -> AppResult<bool> {
+    let dest = dest.to_path_buf();
+    let identity = identity.clone();
+    tokio::task::spawn_blocking(move || is_proven(&dest, &identity))
+        .await
+        .map_err(|_| AppError::Generic {
+            message: "the file check was interrupted".to_string()
+        })
+}
+
+/// The path of the temp file a download lands in: beside the destination,
+/// so the rename into place stays within one filesystem.
+fn temp_path(dest: &Path) -> PathBuf {
+    let mut name = dest
+        .file_name()
+        .map_or_else(OsString::new, OsStr::to_os_string);
+    name.push(".part");
+    dest.with_file_name(name)
+}
+
+/// The path of the meta file that records the identity a temp was written
+/// for.
+fn meta_path(temp: &Path) -> PathBuf {
+    let mut name = temp
+        .file_name()
+        .map_or_else(OsString::new, OsStr::to_os_string);
+    name.push(".meta");
+    temp.with_file_name(name)
+}
+
+/// Whether the meta beside a temp records the identity the listing states
+/// now: only then was the temp written for this revision, and only then may
+/// the download resume it.
+fn meta_matches(meta: &Path, identity: &ListedIdentity) -> bool {
+    read_to_string(meta)
+        .ok()
+        .and_then(|content| serde_json::from_str::<ListedIdentity>(&content).ok())
+        .is_some_and(|stored| stored == *identity)
+}
+
+/// Whether a temp may resume: it exists, its meta records the identity the
+/// listing states now, and it holds no more bytes than the listing states —
+/// a temp longer than the file cannot resume into a mix of old and new bytes.
+fn resumable(temp: &Path, identity: &ListedIdentity) -> bool {
+    let Ok(meta) = temp.metadata() else {
+        return false;
+    };
+    let Some(size) = identity.size else {
+        return meta_matches(&meta_path(temp), identity);
+    };
+    meta.len() <= size && meta_matches(&meta_path(temp), identity)
+}
+
+/// Verify the bytes a fetch landed in the temp against the identity: the
+/// size, and the checksum when the listing states one.
+///
+/// # Errors
+///
+/// Returns an error when the temp cannot be read or hashed.
+fn verify_landed(temp: &Path, identity: &ListedIdentity) -> AppResult<FetchVerdict> {
+    let meta = temp.metadata()?;
+    if let Some(expected) = identity.size
+        && meta.len() != expected
+    {
+        return Ok(FetchVerdict::SizeMismatch {
+            got: meta.len(),
+            expected
+        });
+    }
+    if let Some(expected) = &identity.sha256 {
+        let actual = verify_file_sha256(temp)?;
+        if actual != *expected {
+            return Ok(FetchVerdict::ChecksumMismatch);
+        }
+    }
+    Ok(FetchVerdict::Landed)
+}
+
+/// Fetch one file into a temp beside `dest`, verify it there, and rename it
+/// into place. A failed or mismatched download leaves `dest` untouched.
+///
+/// The temp resumes only when it was written for the identity the listing
+/// states now; otherwise the fetch starts from byte zero. A mismatch
+/// discards the temp, so corrupted bytes never reach the destination, and
+/// the destination is never removed before the download — a failed fetch
+/// keeps the working file it replaces.
+///
+/// # Arguments
+///
+/// * `dest` — the file the download replaces.
+/// * `url` — the address the file is fetched from.
+/// * `identity` — what the listing states for the file.
+///
+/// # Errors
+///
+/// Returns an error when the temp or the meta cannot be written, read, or
+/// hashed.
+async fn fetch_verified(
+    dest: &Path,
+    url: &str,
+    identity: &ListedIdentity
+) -> AppResult<FetchVerdict> {
+    let temp = temp_path(dest);
+    let resume = resumable(&temp, identity);
+    if !resume {
+        let _ = remove_file(&temp);
+    }
+    write_atomic(&meta_path(&temp), &serde_json::to_string(identity)?)?;
+    if !curl_download(&temp, url, resume).await? {
+        return Ok(FetchVerdict::CurlFailed);
+    }
+    match verify_landed(&temp, identity)? {
+        FetchVerdict::Landed => {}
+        mismatch => {
+            let _ = remove_file(&temp);
+            let _ = remove_file(meta_path(&temp));
+            return Ok(mismatch);
+        }
+    }
+    rename(&temp, dest)?;
+    let _ = remove_file(meta_path(&temp));
+    Ok(FetchVerdict::Landed)
+}
+
+/// Run one `curl` download.
 ///
 /// # Arguments
 ///
 /// * `dest` — the file the download lands in.
 /// * `url` — the address the file is fetched from.
+/// * `resume` — whether curl continues an existing file at its size; a fresh
+///   fetch starts from byte zero.
 ///
 /// # Returns
 ///
@@ -232,28 +430,182 @@ fn encode_path(path: &str) -> String {
 /// # Errors
 ///
 /// Returns an error when curl cannot be started.
-async fn curl_download(dest: &Path, url: &str) -> AppResult<bool> {
-    let status = Command::new("curl")
-        .args([
-            "-fL",
-            "-C",
-            "-",
-            "--retry",
-            "3",
-            "--retry-delay",
-            "5",
-            "-o",
-            &dest.to_string_lossy(),
-            url
-        ])
-        .status()
-        .await?;
+async fn curl_download(dest: &Path, url: &str, resume: bool) -> AppResult<bool> {
+    let status = if resume {
+        Command::new("curl")
+            .args([
+                "-fL",
+                "-C",
+                "-",
+                "--retry",
+                "3",
+                "--retry-delay",
+                "5",
+                "-o",
+                &dest.to_string_lossy(),
+                url
+            ])
+            .status()
+            .await?
+    } else {
+        Command::new("curl")
+            .args([
+                "-fL",
+                "--retry",
+                "3",
+                "--retry-delay",
+                "5",
+                "-o",
+                &dest.to_string_lossy(),
+                url
+            ])
+            .status()
+            .await?
+    };
     Ok(status.success())
 }
 
 #[cfg(test)]
 mod tests {
+    use std::{fs::write, path::Path};
+
     use super::*;
+
+    /// The sha256 of the one-byte file `b"1"`, a known constant the tests
+    /// write and verify.
+    const ONE_SHA: &str = "6b86b273ff34fce19d6b804eff5a3f5747ada4eaa22f1d49c01e52ddb7875b4b";
+
+    /// A file on disk is proven only when its size matches and, when the
+    /// listing states a checksum, it hashes to that checksum: a file with no
+    /// listed checksum is never proven, however its size reads.
+    #[test]
+    fn a_file_is_proven_only_by_size_and_stated_checksum() {
+        let dir = tempfile::tempdir().expect("a folder of its own");
+        let dest = dir.path().join("model.hgn");
+        write(&dest, b"1").expect("the file");
+        let proven = ListedIdentity {
+            size:   Some(1),
+            sha256: Some(ONE_SHA.to_string())
+        };
+        assert!(
+            is_proven(&dest, &proven),
+            "the size and checksum both match"
+        );
+        let wrong_sha = ListedIdentity {
+            size:   Some(1),
+            sha256: Some(String::from("deadbeef"))
+        };
+        assert!(
+            !is_proven(&dest, &wrong_sha),
+            "a wrong checksum is not proven"
+        );
+        let wrong_size = ListedIdentity {
+            size:   Some(2),
+            sha256: Some(ONE_SHA.to_string())
+        };
+        assert!(!is_proven(&dest, &wrong_size), "a wrong size is not proven");
+        let no_sha = ListedIdentity {
+            size:   Some(1),
+            sha256: None
+        };
+        assert!(
+            !is_proven(&dest, &no_sha),
+            "a file with no listed checksum is never proven"
+        );
+    }
+
+    /// The verify step reads the verdict of the landed bytes: the size, and
+    /// the checksum when the listing states one.
+    #[test]
+    fn the_landed_bytes_are_verified_against_the_identity() {
+        let dir = tempfile::tempdir().expect("a folder of its own");
+        let temp = dir.path().join("model.hgn.part");
+        write(&temp, b"1").expect("the temp");
+        let identity = ListedIdentity {
+            size:   Some(1),
+            sha256: Some(ONE_SHA.to_string())
+        };
+        assert_eq!(
+            verify_landed(&temp, &identity).expect("the verify"),
+            FetchVerdict::Landed
+        );
+        let wrong_size = ListedIdentity {
+            size:   Some(2),
+            sha256: None
+        };
+        assert_eq!(
+            verify_landed(&temp, &wrong_size).expect("the verify"),
+            FetchVerdict::SizeMismatch {
+                got:      1,
+                expected: 2
+            }
+        );
+        let wrong_sha = ListedIdentity {
+            size:   Some(1),
+            sha256: Some(String::from("deadbeef"))
+        };
+        assert_eq!(
+            verify_landed(&temp, &wrong_sha).expect("the verify"),
+            FetchVerdict::ChecksumMismatch
+        );
+    }
+
+    /// A temp resumes only when its meta records the identity the listing
+    /// states now and holds no more bytes than the listing states.
+    #[test]
+    fn a_temp_resumes_only_for_the_identity_it_was_written_for() {
+        let dir = tempfile::tempdir().expect("a folder of its own");
+        let temp = dir.path().join("model.hgn.part");
+        write(&temp, b"1").expect("the temp");
+        let identity = ListedIdentity {
+            size:   Some(1),
+            sha256: Some(String::from("sha"))
+        };
+        assert!(
+            !resumable(&temp, &identity),
+            "no meta means no proof of the revision"
+        );
+        write(
+            meta_path(&temp),
+            serde_json::to_string(&identity).expect("the meta")
+        )
+        .expect("the meta");
+        assert!(resumable(&temp, &identity), "the meta carries the identity");
+        let grown = ListedIdentity {
+            size:   Some(1),
+            sha256: Some(String::from("other"))
+        };
+        assert!(
+            !resumable(&temp, &grown),
+            "another revision starts from zero"
+        );
+        let shrunk = ListedIdentity {
+            size:   Some(0),
+            sha256: Some(String::from("sha"))
+        };
+        write(
+            meta_path(&temp),
+            serde_json::to_string(&shrunk).expect("the meta")
+        )
+        .expect("the meta");
+        assert!(
+            !resumable(&temp, &shrunk),
+            "a temp longer than the listed size cannot resume"
+        );
+    }
+
+    /// The temp lands beside the destination and its meta beside the temp,
+    /// so the rename into place stays within one filesystem.
+    #[test]
+    fn the_temp_lands_beside_the_destination() {
+        let dest = Path::new("/models/qwen4-35b-a3b-ht4.hgn");
+        let temp = temp_path(dest);
+        assert_eq!(temp, Path::new("/models/qwen4-35b-a3b-ht4.hgn.part"));
+        assert_eq!(
+            meta_path(&temp),
+            Path::new("/models/qwen4-35b-a3b-ht4.hgn.part.meta")
+        );
+    }
 
     #[test]
     fn unsafe_listing_paths_are_refused() {

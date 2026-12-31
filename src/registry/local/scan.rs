@@ -173,11 +173,35 @@ pub fn checkpoint_of(files: &[UpstreamFile]) -> Option<String> {
     Some(checkpoints[0].path.clone())
 }
 
+/// The names that mark a sidecar: a file whose own name carries one of them,
+/// or a file that sits under a directory named exactly one of them. The
+/// directory match is the exact component, so a directory such as
+/// `revisions/` — which carries `vision` as a substring — stays out, and a
+/// plain checkpoint under it names the checkpoint.
+const SIDECAR_MARKERS: [&str; 5] = ["ngram", "drafter", "vision", "overlay", "dflash"];
+
 /// Whether a repository file is a sidecar rather than the checkpoint.
+///
+/// The substring match runs over the file name only, so a parent directory
+/// whose name carries a marker as a substring cannot reject a plain
+/// checkpoint; the directory match runs over the exact path components, so
+/// the sidecar directories (`vision/`, `drafter/`, …) keep their files out.
 pub(super) fn is_sidecar(path: &str) -> bool {
-    ["ngram", "drafter", "vision", "overlay", "dflash"]
-        .iter()
-        .any(|part| path.contains(part))
+    let path = std::path::Path::new(path);
+    let file_name = path
+        .file_name()
+        .and_then(|name| name.to_str())
+        .unwrap_or_default();
+    let file_carries_marker = SIDECAR_MARKERS.iter().any(|part| file_name.contains(part));
+    let under_sidecar_dir = path.parent().is_some_and(|parent| {
+        parent.components().any(|component| {
+            component
+                .as_os_str()
+                .to_str()
+                .is_some_and(|name| SIDECAR_MARKERS.contains(&name))
+        })
+    });
+    file_carries_marker || under_sidecar_dir
 }
 
 /// The task a repository serves, read from its name.
