@@ -14,7 +14,6 @@ use crate::{
         local::{load, save},
         model_dir, model_state,
         models::{MODEL_KEYS, ModelKey},
-        on_disk,
         upstream::{UpstreamFile, UpstreamModel, current}
     },
     weights::{
@@ -86,10 +85,13 @@ pub async fn recheck_weights(config: &Config, yes: bool) -> AppResult<()> {
 /// the upstream lists other files for is fetched again. An added model is
 /// measured against the repository it came from and the files its own record
 /// names, so the recheck covers the models beyond the stock catalog too.
-/// Nothing downloads when the disk and the listing agree. When an added
-/// model downloads, the refreshed files the listing states replace the ones
-/// its record holds, and the record is saved only once the download has
-/// succeeded, so the folder and the saved record stay in agreement.
+/// Nothing downloads when the disk and the listing agree: a folder the
+/// machine does not hold stays out, and a folder that sits on this machine
+/// without holding its record whole downloads again, even when the listing
+/// says nothing new. When an added model downloads, the refreshed files the
+/// listing states replace the ones its record holds, and the record is saved
+/// only once the download has succeeded, so the folder and the saved record
+/// stay in agreement.
 ///
 /// # Errors
 ///
@@ -112,7 +114,7 @@ pub async fn recheck_installed_models(config: &Config, yes: bool) -> AppResult<(
             stale.push(*key);
         }
     }
-    let added = added_models_with_changed_files(config);
+    let added = added_models_needing_download(config);
     if stale.is_empty() && added.is_empty() {
         return Ok(());
     }
@@ -159,8 +161,8 @@ fn save_refreshed(entry: &LocalModel) -> AppResult<()> {
     Ok(())
 }
 
-/// The added models whose folder holds files the upstream lists differently,
-/// each with the files the refreshed listing states for it.
+/// The added models whose folder the machine downloads again, each with the
+/// files the refreshed listing states for it.
 ///
 /// A catalog that cannot be read is named in a warning and answers no added
 /// model: the stock models still re-check. A repository the listing stays
@@ -170,10 +172,10 @@ fn save_refreshed(entry: &LocalModel) -> AppResult<()> {
 /// # Arguments
 ///
 /// * `config` — the configuration the model folders come from.
-fn added_models_with_changed_files(config: &Config) -> Vec<(LocalModel, Vec<UpstreamFile>)> {
+fn added_models_needing_download(config: &Config) -> Vec<(LocalModel, Vec<UpstreamFile>)> {
     use crate::cli::output::warn;
     let added = match load() {
-        Ok(models) => on_disk(config, &models),
+        Ok(models) => models,
         Err(error) => {
             warn(&format!(
                 "Xenon could not read the added-model catalog: {error}. The added models are not re-checked."
@@ -185,12 +187,23 @@ fn added_models_with_changed_files(config: &Config) -> Vec<(LocalModel, Vec<Upst
         .into_iter()
         .filter_map(|entry| {
             let listing = HfApi::with_repo(&entry.model.hf_repo).fetch_tree().ok()?;
-            if sizes_agree(&entry.model.files, &listing, &entry.dir(config)) {
+            if !folder_needs_download(&entry, config, &listing) {
                 return None;
             }
             Some((entry, refreshed_files(&listing)))
         })
         .collect()
+}
+
+/// Whether the folder of an added model downloads its files again.
+///
+/// A folder the upstream lists other files for downloads them again, and so
+/// does a folder that sits on this machine without holding its record whole:
+/// an install that never finished completes even when the listing says
+/// nothing new. A folder the machine does not hold stays out.
+fn folder_needs_download(entry: &LocalModel, config: &Config, listing: &[RemoteFileInfo]) -> bool {
+    let dir = entry.dir(config);
+    dir.exists() && !sizes_agree(&entry.model.files, listing, &dir)
 }
 
 /// The files of an added model as the refreshed listing states them, built
@@ -258,10 +271,19 @@ async fn download_model(config: &Config, entry: &UpstreamModel, dir: &Path) -> A
 
 #[cfg(test)]
 mod tests {
-    use std::fs::write;
+    use std::fs::{create_dir_all, write};
 
-    use super::{recheck_weights, refreshed_files};
-    use crate::{config::Config, weights::hf_api::RemoteFileInfo};
+    use xenon_models::catalog::Task;
+
+    use super::{folder_needs_download, recheck_weights, refreshed_files};
+    use crate::{
+        config::Config,
+        registry::{
+            LocalModel,
+            upstream::{UpstreamFile, UpstreamModel}
+        },
+        weights::hf_api::RemoteFileInfo
+    };
 
     /// One file the upstream listing states.
     fn listed(path: &str, sha256: &str, size: u64) -> RemoteFileInfo {
@@ -316,5 +338,60 @@ mod tests {
             .await
             .expect_err("the recheck runs and needs the models directory");
         assert!(error.to_string().contains("MODELS_DIR"), "{error}");
+    }
+
+    /// A configuration whose models root is the `halogen` folder of a
+    /// temporary directory.
+    fn rooted_config() -> (tempfile::TempDir, Config) {
+        let root = tempfile::TempDir::new().expect("a folder of its own");
+        let config = Config {
+            models_dir: Some(root.path().join("halogen/main.hgn")),
+            ..Config::default()
+        };
+        (root, config)
+    }
+
+    /// An added model whose record names one file of four bytes.
+    fn added_model() -> LocalModel {
+        LocalModel {
+            task:  Task::Chat,
+            model: UpstreamModel {
+                key:         "swift".to_string(),
+                label:       "Swift".to_string(),
+                hf_repo:     "author/Swift".to_string(),
+                image_tag:   None,
+                checkpoint:  None,
+                context:     None,
+                serve_model: None,
+                files:       vec![UpstreamFile {
+                    path:   String::from("model.hgn"),
+                    size:   4,
+                    sha256: None
+                }]
+            }
+        }
+    }
+
+    #[test]
+    fn an_incomplete_folder_downloads_again_while_an_absent_one_stays_out() {
+        let (_root, config) = rooted_config();
+        let entry = added_model();
+        let dir = entry.dir(&config);
+        let listing = [listed("model.hgn", "", 4)];
+        assert!(
+            !folder_needs_download(&entry, &config, &listing),
+            "a folder the machine does not hold stays out"
+        );
+        create_dir_all(&dir).expect("the folder");
+        write(dir.join("model.hgn"), b"1").expect("the short file");
+        assert!(
+            folder_needs_download(&entry, &config, &listing),
+            "an install that never finished downloads again, the listing unchanged"
+        );
+        write(dir.join("model.hgn"), b"1234").expect("the whole file");
+        assert!(
+            !folder_needs_download(&entry, &config, &listing),
+            "a folder whole against the record and the listing stays out"
+        );
     }
 }
