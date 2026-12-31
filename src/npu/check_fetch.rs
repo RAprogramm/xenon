@@ -247,7 +247,56 @@ pub async fn fetch_npu_models(config: &Config, ids: &[String]) -> AppResult<Fetc
     })
 }
 
+const HEX_DIGITS: &[u8; 16] = b"0123456789ABCDEF";
+
+/// Whether a manifest file path is safe to write under the model folder.
+///
+/// The manifest is remote content: the file paths arrive here exactly as
+/// the parsed text carries them, with no constraint upstream. The path
+/// must be non-empty, relative, carry no `..` component, and not be a
+/// Windows drive (`C:`) or UNC (`\\`) form, so the joined destination
+/// stays inside the model folder — the gate the model download sink
+/// applies to remote listing paths.
+fn is_safe_task_path(path: &str) -> bool {
+    if path.is_empty() || path.starts_with('/') || path.starts_with('\\') {
+        return false;
+    }
+    let bytes = path.as_bytes();
+    if bytes.len() >= 2 && bytes[1] == b':' && bytes[0].is_ascii_alphabetic() {
+        return false;
+    }
+    !path.split(['/', '\\']).any(|component| component == "..")
+}
+
+/// Percent-encode a task path for the fetch URL: each `/`-separated
+/// segment keeps only the unreserved characters and turns every other
+/// byte into `%XX`, so a manifest name cannot steer the query with `?`
+/// or `#`.
+fn encode_path(path: &str) -> String {
+    let mut encoded = String::with_capacity(path.len());
+    for segment in path.split('/') {
+        if !encoded.is_empty() {
+            encoded.push('/');
+        }
+        for byte in segment.bytes() {
+            if byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_' | b'.' | b'~') {
+                encoded.push(char::from(byte));
+            } else {
+                encoded.push('%');
+                encoded.push(HEX_DIGITS[usize::from(byte >> 4)] as char);
+                encoded.push(HEX_DIGITS[usize::from(byte & 0x0F)] as char);
+            }
+        }
+    }
+    encoded
+}
+
 /// Download one file and check it.
+///
+/// A manifest path that is not safe to write under the model folder is
+/// refused before any directory is created or request sent, so the
+/// refusal fails the fetch through [`FetchOutcome::Failed`], never a
+/// silent skip.
 ///
 /// # Arguments
 ///
@@ -262,10 +311,17 @@ pub async fn fetch_npu_models(config: &Config, ids: &[String]) -> AppResult<Fetc
 ///
 /// Returns an error when the download fails.
 async fn fetch_one(task: &FetchTask) -> AppResult<FetchOutcome> {
+    if !is_safe_task_path(&task.path) {
+        return Ok(FetchOutcome::Failed(format!(
+            "  unsafe path refused {model}/{path}: it must stay inside the model folder",
+            model = task.model_id,
+            path = task.path
+        )));
+    }
     if let Some(parent) = task.dest.parent() {
         tokio::fs::create_dir_all(parent).await?;
     }
-    let url = resolve_url(&task.repo, &task.revision, &task.path);
+    let url = resolve_url(&task.repo, &task.revision, &encode_path(&task.path));
     let part_path = task.dest.with_extension("part");
     let client = download_client()?;
     let mut resume_from = part_path.metadata().map_or(0_u64, |meta| meta.len());
@@ -349,6 +405,24 @@ mod tests {
         assert!(!must_restart_download(1024, 206));
         assert!(!must_restart_download(1024, 404));
         assert!(must_restart_download(1024, 200));
+    }
+
+    #[test]
+    fn unsafe_manifest_paths_are_refused_and_safe_paths_encoded() {
+        assert!(!is_safe_task_path(""));
+        assert!(!is_safe_task_path("/etc/passwd"));
+        assert!(!is_safe_task_path("../escape"));
+        assert!(!is_safe_task_path("a/../../escape"));
+        assert!(!is_safe_task_path("C:\\Windows\\system32"));
+        assert!(is_safe_task_path("sub dir/model quant.gguf"));
+        assert_eq!(
+            resolve_url(
+                "org/repo",
+                "main",
+                &encode_path("sub dir/model quant?.gguf")
+            ),
+            "https://huggingface.co/org/repo/resolve/main/sub%20dir/model%20quant%3F.gguf"
+        );
     }
 
     #[test]
