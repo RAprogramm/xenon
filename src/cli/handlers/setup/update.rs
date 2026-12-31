@@ -703,13 +703,6 @@ where
     let mut set = tokio::task::JoinSet::new();
     let mut checks = checks.into_iter().peekable();
     let mut placed: Vec<Option<U>> = (0..count).map(|_| None).collect();
-
-    // Launch and poll as one loop: a permit is released when a check ends —
-    // before its result is consumed below — so the next check is launched the
-    // moment a slot frees, and the loop never waits for the whole set to finish
-    // before scheduling. Spawning a check is the only await that can park,
-    // and it parks only while every permit is held, so landing is polled the
-    // instant any check finishes.
     while let Some(&(_, _)) = checks.peek() {
         let Ok(permit) = Arc::clone(&permits).acquire_owned().await else {
             break;
@@ -721,9 +714,6 @@ where
             let _permit = permit;
             (index, check())
         });
-
-        // Drain the finished checks before the next acquire parks this task,
-        // so an early result reaches `landed` while checks still run.
         while let Some(joined) = set.try_join_next() {
             let (index, value) = joined.map_err(|error| AppError::Generic {
                 message: format!("the model check was interrupted: {error}")
@@ -1067,8 +1057,6 @@ mod tests {
                         let now = in_flight.fetch_add(1, AtomicOrdering::SeqCst) + 1;
                         peak.fetch_max(now, AtomicOrdering::SeqCst);
                         if index >= CHECKS_IN_FLIGHT {
-                            // The stalled tail: it holds its permit for the
-                            // whole wait so the bound must hold regardless.
                             sleep(std::time::Duration::from_millis(300));
                         } else {
                             sleep(std::time::Duration::from_millis(20));

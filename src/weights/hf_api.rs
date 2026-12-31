@@ -15,7 +15,7 @@ use std::time::Duration;
 use serde::{Deserialize, Serialize};
 use ureq::Agent;
 
-use crate::{error::AppResult, weights::HF_REPO_ID};
+use crate::{error::AppResult, registry::upstream::link_next_url, weights::HF_REPO_ID};
 
 /// How long one catalog request may take.
 const CATALOG_TIMEOUT: Duration = Duration::from_secs(30);
@@ -157,7 +157,7 @@ impl HfApi {
                 .headers()
                 .get("link")
                 .and_then(|value| value.to_str().ok())
-                .and_then(crate::registry::upstream::link_next_url);
+                .and_then(link_next_url);
             let body = response.body_mut().read_to_string().map_err(|error| {
                 crate::error::AppError::NetworkError {
                     message: format!("the model catalog cannot be read: {error}")

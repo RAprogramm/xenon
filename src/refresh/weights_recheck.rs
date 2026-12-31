@@ -359,7 +359,10 @@ async fn download_model(config: &Config, entry: &UpstreamModel, dir: &Path) -> A
 
 #[cfg(test)]
 mod tests {
-    use std::fs::{create_dir_all, write};
+    use std::{
+        fs::{create_dir_all, write},
+        os::unix::fs::symlink
+    };
 
     use xenon_models::catalog::Task;
 
@@ -542,7 +545,7 @@ mod tests {
         let dir = tempfile::TempDir::new().expect("a folder of its own");
         let outside = tempfile::TempDir::new().expect("a folder outside the model");
         write(outside.path().join("precious.hgn"), b"1").expect("the outside file");
-        std::os::unix::fs::symlink(outside.path(), dir.path().join("link")).expect("the symlink");
+        symlink(outside.path(), dir.path().join("link")).expect("the symlink");
         write(dir.path().join("drop.hgn"), b"1").expect("the dropped file");
         let files = refreshed_files(&[]);
         prune_unlisted_files(dir.path(), &files).expect("the prune");
