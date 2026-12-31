@@ -881,7 +881,10 @@ async fn refresh_knowledge(config: &Config, now: u64, step: Step<'_>) {
 
 #[cfg(test)]
 mod tests {
-    use std::sync::atomic::{AtomicUsize, Ordering as AtomicOrdering};
+    use std::{
+        sync::atomic::{AtomicUsize, Ordering as AtomicOrdering},
+        thread::sleep
+    };
 
     use super::*;
 
@@ -903,7 +906,7 @@ mod tests {
                 (
                     index,
                     Box::new(move || {
-                        std::thread::sleep(std::time::Duration::from_millis(if index == 0 {
+                        sleep(std::time::Duration::from_millis(if index == 0 {
                             60
                         } else {
                             0
@@ -939,7 +942,7 @@ mod tests {
                     Box::new(move || {
                         let now = in_flight.fetch_add(1, AtomicOrdering::SeqCst) + 1;
                         peak.fetch_max(now, AtomicOrdering::SeqCst);
-                        std::thread::sleep(std::time::Duration::from_millis(20));
+                        sleep(std::time::Duration::from_millis(20));
                         in_flight.fetch_sub(1, AtomicOrdering::SeqCst)
                     }) as Box<dyn FnOnce() -> usize + Send>
                 )
