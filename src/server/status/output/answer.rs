@@ -141,6 +141,24 @@ pub fn container_status_with_drift(status: String) -> (String, bool) {
     }
 }
 
+/// Whether the engine answers its own `/health` at this moment.
+///
+/// An empty Podman status reads as drift only while the engine still runs: a
+/// model that stopped between the discovery and this query fails the check,
+/// and the report keeps the stopped result instead of naming a dead engine as
+/// running.
+///
+/// # Arguments
+///
+/// * `port` — the port the engine answers on.
+/// * `api_key` — the key the routes read.
+async fn engine_answers(port: u16, api_key: &str) -> bool {
+    let Ok(client) = client() else {
+        return false;
+    };
+    query_health(&client, port, api_key).await.is_ok()
+}
+
 /// The status of a server that runs the NPU models alone.
 pub fn npu_only_status(
     key: ModelKey,
@@ -310,6 +328,14 @@ pub async fn server_status(config: &Config) -> AppResult<StatusOutput> {
     };
     let container = key.container_name();
     let (status, drift) = container_status_with_drift(container_status(container).await?);
+    if drift && !engine_answers(port, &api_key).await {
+        let mut output = stopped_report(config, port, installed_version);
+        output.search_status = search;
+        output.loom_kind = loom_kind;
+        output.loom_name = loom_name;
+        output.loom_refusals = loom_refusals;
+        return Ok(output);
+    }
     let alone = tokio::task::spawn_blocking(move || server_without_checkpoint(container))
         .await
         .map_err(|error| AppError::Generic {

@@ -9,6 +9,7 @@ use std::{path::PathBuf, sync::Arc};
 
 use comfy_table::Color;
 
+use super::update::checked;
 use crate::{
     cli::{
         output::{UpdateRow, warn},
@@ -37,6 +38,20 @@ const NOT_PUBLISHED: &str = "not published";
 /// The answer of a model the machine holds no files for.
 const NOT_FETCHED: &str = "not fetched";
 
+/// The facts one NPU model check gathers: its disk state, the upstream info,
+/// the day the folder's files landed, and the day of the revision the
+/// manifest pins.
+type NpuFacts = (
+    Option<ModelCheckResult>,
+    RemoteInfo,
+    Option<String>,
+    Option<String>
+);
+
+/// One NPU model check paired with the position it fills: the work runs on
+/// its own blocking task and answers the facts the position holds.
+type NpuCheck = Box<dyn FnOnce() -> NpuFacts + Send>;
+
 /// The row of an NPU model the configuration names, with its disk state.
 ///
 /// CURRENT carries the date of the revision the manifest pins for the model —
@@ -54,10 +69,10 @@ const NOT_FETCHED: &str = "not fetched";
 /// manifest does not carry keeps the row and states `not in the manifest` in
 /// every cell instead of disappearing from the report. A manifest that
 /// cannot be read is named in a warning, and the rows carry the rest. Every
-/// model runs its disk check and its upstream date as one task at a time, in
-/// the order the configuration names them: the guard names the model whose
-/// check runs now, and its line prints as the pair completes, before the guard
-/// names the next model.
+/// model runs its disk check and its upstream date as one task with a bound
+/// on the number in flight: the rows come back in the order the configuration
+/// names them whatever order the checks land in, and the guard names a model
+/// the run still waits for as the others land.
 ///
 /// # Arguments
 ///
@@ -95,11 +110,11 @@ pub(super) async fn npu_model_rows(
 }
 
 /// Check each named NPU model against the manifest and fetch its upstream
-/// date, one model at a time in the order the ids name them, and print the
-/// model's line as its pair completes. The guard names the model whose check
-/// runs now, so every line follows the model the guard named and none arrives
-/// for a model the guard never named. A check the runtime interrupts is named
-/// in a warning.
+/// date, with a bound on the number of checks in flight. The rows come back
+/// in the order the ids name them whatever order the checks land in, and the
+/// guard names a model the run still waits for as the others land. A check
+/// the runtime interrupts names a warning and leaves the NPU models
+/// unlisted.
 ///
 /// A model the manifest names no repository for, or an endpoint that stays
 /// silent, carries no date.
@@ -109,7 +124,7 @@ pub(super) async fn npu_model_rows(
 /// * `manifest` — the manifest the files are checked against.
 /// * `ids` — the model ids the configuration names.
 /// * `npu_root` — the folder the model files sit in.
-/// * `spin` — the guard that names the model whose check runs now.
+/// * `spin` — the guard that names a model the run still waits for.
 /// * `step` — the hook each finished model names its line on.
 /// * `action_hints` — collects the fetch command of every incomplete model.
 async fn checked_with_dates(
@@ -123,63 +138,78 @@ async fn checked_with_dates(
 ) -> Vec<(UpdateRow, Color)> {
     let manifest = Arc::new(manifest);
     let dir = Arc::new(npu_root);
-    let mut rows: Vec<(UpdateRow, Color)> = Vec::new();
-    for id in ids {
-        spin.stage(&checking_stage("the NPU model files", id));
-        let manifest = Arc::clone(&manifest);
-        let dir = Arc::clone(&dir);
-        let task_id = id.clone();
-        let joined = tokio::task::spawn_blocking(move || {
-            let result = manifest.check_model(&task_id, &dir);
-            let repo = manifest
-                .models
-                .get(&task_id)
-                .map_or_else(String::new, |model| model.repo.clone());
-            let revision = manifest
-                .models
-                .get(&task_id)
-                .map_or_else(String::new, |model| model.revision.clone());
-            let remote = if repo.is_empty() {
-                silent_remote()
-            } else {
-                HfApi::with_repo(&repo)
-                    .fetch_info()
-                    .unwrap_or_else(|_| silent_remote())
-            };
-            let local = folder_date(&dir.join(&task_id));
-            let revision_date = if repo.is_empty() || revision.is_empty() {
-                None
-            } else {
-                revision_date_for(&repo, &revision)
-            };
-            (result, remote, local, revision_date)
+    let checks: Vec<(usize, NpuCheck)> = ids
+        .iter()
+        .enumerate()
+        .map(|(index, id)| {
+            let manifest = Arc::clone(&manifest);
+            let dir = Arc::clone(&dir);
+            let task_id = id.clone();
+            (
+                index,
+                Box::new(move || {
+                    let result = manifest.check_model(&task_id, &dir);
+                    let repo = manifest
+                        .models
+                        .get(&task_id)
+                        .map_or_else(String::new, |model| model.repo.clone());
+                    let revision = manifest
+                        .models
+                        .get(&task_id)
+                        .map_or_else(String::new, |model| model.revision.clone());
+                    let remote = if repo.is_empty() {
+                        silent_remote()
+                    } else {
+                        HfApi::with_repo(&repo)
+                            .fetch_info()
+                            .unwrap_or_else(|_| silent_remote())
+                    };
+                    let local = folder_date(&dir.join(&task_id));
+                    let revision_date = if repo.is_empty() || revision.is_empty() {
+                        None
+                    } else {
+                        revision_date_for(&repo, &revision)
+                    };
+                    (result, remote, local, revision_date)
+                }) as NpuCheck
+            )
         })
-        .await;
-        match joined {
-            Ok((result, remote, local, revision_date)) => {
-                let (row, color) = npu_row(
-                    id,
-                    result,
-                    &remote,
-                    local.as_deref(),
-                    revision_date.as_deref(),
-                    action_hints,
-                    notes
-                );
-                step(&format!(
-                    "Checked the NPU model files for {id}: {}.",
-                    row.status
-                ));
-                rows.push((row, color));
-            }
-            Err(error) => {
-                warn(&format!(
-                    "The NPU model check for {id} was interrupted: {error}. The model is not listed."
-                ));
-            }
+        .collect();
+    let mut pending: Vec<usize> = (0..ids.len()).collect();
+    if let Some(first) = pending.first().copied() {
+        spin.stage(&checking_stage("the NPU model files", &ids[first]));
+    }
+    match checked(checks, |index, (result, remote, local, revision_date)| {
+        let id = &ids[index];
+        let (row, color) = npu_row(
+            id,
+            result,
+            &remote,
+            local.as_deref(),
+            revision_date.as_deref(),
+            action_hints,
+            notes
+        );
+        step(&format!(
+            "Checked the NPU model files for {id}: {}.",
+            row.status
+        ));
+        pending.retain(|pending_index| *pending_index != index);
+        if let Some(next) = pending.first().copied() {
+            spin.stage(&checking_stage("the NPU model files", &ids[next]));
+        }
+        (row, color)
+    })
+    .await
+    {
+        Ok(rows) => rows,
+        Err(error) => {
+            warn(&format!(
+                "The NPU model checks were interrupted: {error}. The NPU models are not listed."
+            ));
+            Vec::new()
         }
     }
-    rows
 }
 
 /// The answer of an endpoint that stays silent: no SHA and no date.

@@ -991,7 +991,7 @@ async fn refresh_knowledge(config: &Config, now: u64, step: Step<'_>) {
 mod tests {
     use std::{
         fs::{create_dir_all, write},
-        sync::atomic::{AtomicUsize, Ordering as AtomicOrdering},
+        sync::atomic::{AtomicBool, AtomicUsize, Ordering as AtomicOrdering},
         thread::sleep
     };
 
@@ -1045,12 +1045,13 @@ mod tests {
     async fn no_more_checks_than_the_bound_run_at_once() {
         let in_flight = Arc::new(AtomicUsize::new(0));
         let peak = Arc::new(AtomicUsize::new(0));
-        let landed_while_stalled = Arc::new(AtomicUsize::new(0));
+        let tail_done = Arc::new(AtomicBool::new(false));
+        let delivered_while_stalled = Arc::new(AtomicUsize::new(0));
         let checks: Vec<(usize, Box<dyn FnOnce() -> usize + Send>)> = (0..CHECKS_IN_FLIGHT + 4)
             .map(|index| {
                 let in_flight = Arc::clone(&in_flight);
                 let peak = Arc::clone(&peak);
-                let landed_while_stalled = Arc::clone(&landed_while_stalled);
+                let tail_done = Arc::clone(&tail_done);
                 (
                     index,
                     Box::new(move || {
@@ -1058,25 +1059,31 @@ mod tests {
                         peak.fetch_max(now, AtomicOrdering::SeqCst);
                         if index >= CHECKS_IN_FLIGHT {
                             sleep(std::time::Duration::from_millis(300));
+                            tail_done.store(true, AtomicOrdering::SeqCst);
                         } else {
                             sleep(std::time::Duration::from_millis(20));
-                            landed_while_stalled.fetch_add(1, AtomicOrdering::SeqCst);
                         }
                         in_flight.fetch_sub(1, AtomicOrdering::SeqCst)
                     }) as Box<dyn FnOnce() -> usize + Send>
                 )
             })
             .collect();
-        checked(checks, |_, _| ()).await.expect("the checks run");
+        checked(checks, |index, _| {
+            if index < CHECKS_IN_FLIGHT && !tail_done.load(AtomicOrdering::SeqCst) {
+                delivered_while_stalled.fetch_add(1, AtomicOrdering::SeqCst);
+            }
+        })
+        .await
+        .expect("the checks run");
         assert!(
             peak.load(AtomicOrdering::SeqCst) <= CHECKS_IN_FLIGHT,
             "the checks stay within the bound of {CHECKS_IN_FLIGHT}: the peak was {}",
             peak.load(AtomicOrdering::SeqCst)
         );
         assert_eq!(
-            landed_while_stalled.load(AtomicOrdering::SeqCst),
+            delivered_while_stalled.load(AtomicOrdering::SeqCst),
             CHECKS_IN_FLIGHT,
-            "the fast checks finish and are reported while the stalled tail still holds permits"
+            "the fast results reach the report callback while the stalled tail still holds permits"
         );
     }
 

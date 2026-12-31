@@ -150,6 +150,14 @@ fn model_key_from_health(body: &serde_json::Value) -> Option<ModelKey> {
         .and_then(ModelKey::from_served_name)
 }
 
+/// The evidence a `/health` body carries that marks it as the machine's own
+/// engine: the `checkpoint_format` field, which only a Halogen Flash engine
+/// states. A different service on the port answers without it, and the model
+/// name it carries is not a fact about this machine.
+fn health_is_halogen(body: &serde_json::Value) -> bool {
+    body.get("checkpoint_format").is_some()
+}
+
 /// The model the server names for itself, when it answers.
 fn served_model_key() -> Option<ModelKey> {
     health_body().as_ref().and_then(model_key_from_health)
@@ -179,7 +187,10 @@ fn running_container_names() -> AppResult<Vec<String>> {
 ///
 /// The engine's own `/health` answer is the truth when Podman's container state
 /// has drifted from the processes it still runs: a live engine that names a
-/// model is running even when `podman ps` omits the container.
+/// model is running even when `podman ps` omits the container. The answer
+/// counts as the engine's only when it carries Halogen's evidence, so a
+/// different service on the port cannot name a model the machine does not
+/// run.
 ///
 /// # Errors
 ///
@@ -196,6 +207,7 @@ pub fn running_model_key() -> AppResult<Option<ModelKey>> {
         }
     }
     if let Some(body) = health_body()
+        && health_is_halogen(&body)
         && body
             .get("model")
             .and_then(serde_json::Value::as_str)
@@ -335,6 +347,26 @@ mod tests {
         assert_eq!(model_key_from_health(&npu), None);
         let bare = serde_json::json!({"context": 262_144});
         assert_eq!(model_key_from_health(&bare), None);
+    }
+
+    /// A `/health` answer without the engine's own evidence is not the
+    /// machine's engine: a different service on the port names a model the
+    /// machine does not run, and its answer must not reach the records.
+    #[test]
+    fn a_health_body_without_halogen_evidence_is_not_the_engine() {
+        let foreign = serde_json::json!({"model": "other"});
+        assert!(
+            !health_is_halogen(&foreign),
+            "a bare model name carries no engine evidence"
+        );
+        let engine = serde_json::json!({
+            "model": "halogen-qwen4-35b-a3b",
+            "checkpoint_format": "hgn"
+        });
+        assert!(
+            health_is_halogen(&engine),
+            "the checkpoint format marks the engine"
+        );
     }
 
     #[test]

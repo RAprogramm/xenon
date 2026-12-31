@@ -24,16 +24,19 @@ mod plan;
 ///
 /// The run opens with the full refresh of the upstream registry the update
 /// command runs. The engine, model, and NPU scopes read that answer and stop
-/// when it could not be gathered; the dry-run description and the CLI rebuild
-/// run regardless, so a model listing that keeps failing never blocks a
-/// description or a CLI rebuild that needs no catalog. The engine pull, the
-/// model quants, the NPU sidecars, and the CLI rebuild run as the scopes the
-/// command names. A full upgrade — the command named no scope flags — warns
-/// when the CLI rebuild fails and finishes; a run that names the CLI scope
-/// alone fails with it. A scope that fails after others already landed names
-/// them and the command that continues, then the error travels on unchanged.
-/// Under `--dry-run` the description prints before any of them touches the
-/// machine and nothing runs.
+/// the run when it could not be gathered, and the dry-run description prints
+/// regardless, so a model listing that keeps failing never blocks a
+/// description that needs no catalog. A run that names a catalog-dependent
+/// scope before the CLI rebuild never reaches the rebuild, because the run
+/// stops at the failed scope; `xenon upgrade --cli` alone is unaffected, as
+/// the CLI rebuild needs no catalog. The engine pull, the model quants, the
+/// NPU sidecars, and the CLI rebuild run as the scopes the command names. A
+/// full upgrade — the command named no scope flags — warns when the CLI
+/// rebuild fails and finishes; a run that names the CLI scope alone fails
+/// with it. A scope that fails after others already landed names them and the
+/// command that continues, then the error travels on unchanged. Under
+/// `--dry-run` the description prints before any of them touches the machine
+/// and nothing runs.
 ///
 /// # Errors
 ///

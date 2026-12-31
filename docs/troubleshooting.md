@@ -22,8 +22,21 @@ Podman's state can drift from the processes it still runs, for example after
 `podman system refresh`. `podman ps` then omits `halogen-flash` while `/health`
 still answers. Xenon reads the live engine first: `xenon status` reports
 `running (podman state out of sync)` with the `container_state_drift` warning,
-and the Mandara widget keeps showing `RUNNING=1` with the served model. Run
-`xenon model use <model>` to start a fresh container and clear the drift.
+and the Mandara widget keeps showing `RUNNING=1` with the served model.
+
+To clear the drift, remove the container Podman lost track of and start a
+fresh one:
+
+```bash
+xenon stop
+xenon model use <model>
+```
+
+`xenon stop` removes the drifted container record — `podman ps -a` still lists
+it while `podman ps` omits it — and the server restarts under a fresh
+container. `xenon model use <model>` alone does not recreate it: the switch
+skips the stop because Podman reports the container as not running, and
+startup rejects the container that already exists.
 
 ## The server will not start
 

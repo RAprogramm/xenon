@@ -132,7 +132,11 @@ pub async fn recheck_installed_models(config: &Config, yes: bool) -> AppResult<(
     let named: Vec<String> = stale
         .iter()
         .map(|key| key.as_str().to_string())
-        .chain(added.iter().map(|(entry, _)| entry.model.hf_repo.clone()))
+        .chain(
+            added
+                .iter()
+                .map(|(entry, _, _)| entry.model.hf_repo.clone())
+        )
         .collect();
     warn(&format!(
         "The upstream lists other files for: {}",
@@ -145,7 +149,7 @@ pub async fn recheck_installed_models(config: &Config, yes: bool) -> AppResult<(
     for key in stale {
         download_catalog_model(config, key).await?;
     }
-    for (mut entry, files) in added {
+    for (mut entry, files, listing) in added {
         entry.model.files = files;
         let Some(checkpoint) = checkpoint_of(&entry.model.files) else {
             return Err(AppError::Generic {
@@ -166,26 +170,34 @@ pub async fn recheck_installed_models(config: &Config, yes: bool) -> AppResult<(
                 )
             });
         }
-        prune_unlisted_files(&dir, &entry.model.files)?;
+        prune_unlisted_files(&dir, &listing)?;
         save_refreshed(&entry)?;
     }
     Ok(())
 }
 
-/// Remove from the folder every file the refreshed listing no longer names.
+/// Remove from the folder every file the upstream listing no longer names.
 ///
-/// The download owns the folder: after it runs, the folder holds exactly the
-/// files the refreshed record names, so a file the upstream dropped or renamed
+/// The keep-list is the full listing, not the refreshed record: a dotfile or
+/// an empty file the upstream still publishes stays in the folder even though
+/// the record leaves it out, because record eligibility and deletion
+/// eligibility are separate questions. A file the upstream dropped or renamed
 /// leaves the folder instead of lingering behind the record. Directories that
-/// become empty stay; they hold nothing the record names. Symlinks are left
+/// become empty stay; they hold nothing the listing names. Symlinks are left
 /// alone and never followed, so a link out of the folder cannot drag the
 /// files it points at into the prune, and the downloader-owned `.cache`
 /// metadata survives, so the recorded revision stays readable.
 ///
+/// # Arguments
+///
+/// * `dir` — the folder the files sit in.
+/// * `listing` — the full upstream listing for the repository, the prune
+///   keep-list.
+///
 /// # Errors
 ///
 /// Returns an error when the folder cannot be read or a stale file removed.
-fn prune_unlisted_files(dir: &Path, files: &[UpstreamFile]) -> AppResult<()> {
+fn prune_unlisted_files(dir: &Path, listing: &[RemoteFileInfo]) -> AppResult<()> {
     let mut folders = vec![dir.to_path_buf()];
     while let Some(folder) = folders.pop() {
         for entry in read_dir(&folder)? {
@@ -200,7 +212,7 @@ fn prune_unlisted_files(dir: &Path, files: &[UpstreamFile]) -> AppResult<()> {
                 continue;
             }
             let relative = path.strip_prefix(dir).unwrap_or(path.as_path());
-            let listed = files.iter().any(|file| Path::new(&file.path) == relative);
+            let listed = listing.iter().any(|file| Path::new(&file.path) == relative);
             if !listed && !relative.starts_with(".cache") {
                 remove_file(&path)?;
             }
@@ -231,7 +243,8 @@ fn save_refreshed(entry: &LocalModel) -> AppResult<()> {
 }
 
 /// The added models whose folder the machine downloads again, each with the
-/// files the refreshed listing states for it.
+/// files the refreshed listing states for its record and the full listing the
+/// prune keeps.
 ///
 /// The listing is read the recursive tolerant way: every file entry counts at
 /// any depth, an ordinary one whose checksum the listing hides or masks alike,
@@ -250,7 +263,9 @@ fn save_refreshed(entry: &LocalModel) -> AppResult<()> {
 /// # Arguments
 ///
 /// * `config` — the configuration the model folders come from.
-fn added_models_needing_download(config: &Config) -> Vec<(LocalModel, Vec<UpstreamFile>)> {
+fn added_models_needing_download(
+    config: &Config
+) -> Vec<(LocalModel, Vec<UpstreamFile>, Vec<RemoteFileInfo>)> {
     use crate::cli::output::warn;
     let added = match load() {
         Ok(models) => models,
@@ -273,7 +288,7 @@ fn added_models_needing_download(config: &Config) -> Vec<(LocalModel, Vec<Upstre
             if !folder_needs_download(&entry, config, &listing) {
                 return None;
             }
-            Some((entry, refreshed_files(&listing)))
+            Some((entry, refreshed_files(&listing), listing))
         })
         .collect()
 }
@@ -529,8 +544,8 @@ mod tests {
         create_dir_all(dir.path().join("sub")).expect("the subfolder");
         write(dir.path().join("sub/keep.json"), b"1").expect("the kept nested file");
         write(dir.path().join("sub/drop.json"), b"1").expect("the dropped nested file");
-        let files = refreshed_files(&[listed("keep.hgn", "", 1), listed("sub/keep.json", "", 1)]);
-        prune_unlisted_files(dir.path(), &files).expect("the prune");
+        let listing = [listed("keep.hgn", "", 1), listed("sub/keep.json", "", 1)];
+        prune_unlisted_files(dir.path(), &listing).expect("the prune");
         assert!(dir.path().join("keep.hgn").exists());
         assert!(dir.path().join("sub/keep.json").exists());
         assert!(!dir.path().join("drop.hgn").exists());
@@ -547,8 +562,7 @@ mod tests {
         write(outside.path().join("precious.hgn"), b"1").expect("the outside file");
         symlink(outside.path(), dir.path().join("link")).expect("the symlink");
         write(dir.path().join("drop.hgn"), b"1").expect("the dropped file");
-        let files = refreshed_files(&[]);
-        prune_unlisted_files(dir.path(), &files).expect("the prune");
+        prune_unlisted_files(dir.path(), &[]).expect("the prune");
         assert!(
             outside.path().join("precious.hgn").exists(),
             "the symlink target survives the prune"
@@ -572,12 +586,40 @@ mod tests {
         create_dir_all(cache.parent().expect("the metadata folder")).expect("the cache folder");
         write(&cache, b"metadata").expect("the metadata");
         write(dir.path().join("drop.hgn"), b"1").expect("the dropped file");
-        let files = refreshed_files(&[]);
-        prune_unlisted_files(dir.path(), &files).expect("the prune");
+        prune_unlisted_files(dir.path(), &[]).expect("the prune");
         assert!(cache.exists(), "the downloader metadata survives");
         assert!(
             !dir.path().join("drop.hgn").exists(),
             "the unlisted file leaves"
+        );
+    }
+
+    /// The prune keeps the dotfiles and empty files the listing still
+    /// publishes: the keep-list is the full listing, and the record's
+    /// eligibility filter stays out of the deletion decision.
+    #[test]
+    fn the_prune_keeps_the_dotfiles_and_empty_files_the_listing_publishes() {
+        let dir = tempfile::TempDir::new().expect("a folder of its own");
+        write(dir.path().join("model.hgn"), b"1").expect("the model file");
+        write(dir.path().join(".gitattributes"), b"1").expect("the dotfile");
+        write(dir.path().join("empty.txt"), b"").expect("the empty file");
+        let listing = [
+            listed("model.hgn", "", 1),
+            listed(".gitattributes", "", 1),
+            listed("empty.txt", "", 0)
+        ];
+        prune_unlisted_files(dir.path(), &listing).expect("the prune");
+        assert!(
+            dir.path().join("model.hgn").exists(),
+            "the model file stays"
+        );
+        assert!(
+            dir.path().join(".gitattributes").exists(),
+            "the published dotfile survives the prune"
+        );
+        assert!(
+            dir.path().join("empty.txt").exists(),
+            "the published empty file survives the prune"
         );
     }
 

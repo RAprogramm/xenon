@@ -17,7 +17,7 @@ use crate::{
         local::{LocalModel, Source},
         upstream::{UpstreamFile, UpstreamModel, account_repos}
     },
-    weights::hf_api::tree_files_tolerant
+    weights::hf_api::HfApi
 };
 
 /// Every model of the source that carries halogen weights.
@@ -86,30 +86,22 @@ pub async fn scan(source: &Source) -> AppResult<Vec<LocalModel>> {
     Ok(found)
 }
 
-/// The file listing of one repository, retried once when the first read fails.
+/// The file listing of one repository, read the recursive way and retried
+/// once when the first read fails.
 ///
-/// The parse is the tolerant one the added models also read their listing
-/// with: a file counts even when the listing carries no usable checksum,
-/// because the checksums of the new storage backends are not always the git
-/// sha256 the stock parser insists on.
+/// The listing is the recursive tolerant read the added-model refresh uses:
+/// every file entry counts at any depth, so the record names the nested files
+/// (such as `tokenizer/tokenizer.json`) the refresh later compares the folder
+/// against, and pagination walks a repository too large for one page. A file
+/// counts even when the listing carries no usable checksum, because the
+/// checksums of the new storage backends are not always the git sha256 the
+/// stock parser insists on.
 pub(super) fn fetch_tree_with_retry(repo: &str) -> AppResult<Vec<crate::weights::RemoteFileInfo>> {
-    let url = format!("https://huggingface.co/api/models/{repo}/tree/main");
-    let read = || {
-        ureq::agent()
-            .get(&url)
-            .call()
-            .and_then(|response| response.into_body().read_to_string())
-    };
-    let body = read()
-        .or_else(|_| {
-            sleep(std::time::Duration::from_secs(1));
-            read()
-        })
-        .map_err(|error| AppError::NetworkError {
-            message: format!("the file listing of {repo} cannot be read: {error}")
-        })?;
-    let json: serde_json::Value = serde_json::from_str(&body)?;
-    Ok(tree_files_tolerant(&json))
+    let read = || HfApi::with_repo(repo).fetch_tree_recursive_tolerant();
+    read().or_else(|_| {
+        sleep(std::time::Duration::from_secs(1));
+        read()
+    })
 }
 
 /// Build the catalog entry of one repository, when it carries weights.
