@@ -133,8 +133,9 @@ pub fn stale_secs(now: u64) -> u64 {
 /// keeps the base it has, and its address joins the manifest's failed list.
 /// The run fetches every page the map lists when it is forced, or when the
 /// last complete refresh has grown stale; otherwise it is a targeted retry
-/// of the failed pages and the map pages the manifest does not carry, so
-/// the base heals without re-downloading what already landed. The failed
+/// of the failed pages, the map pages the manifest does not carry, and the
+/// pages whose cached file is gone, so the base heals without re-downloading
+/// what already landed. The failed
 /// list keeps the base from reading fresh: a full refresh stores the current
 /// time, a targeted retry preserves the stamp of the last complete refresh,
 /// so a page that keeps failing does not push the next full refresh further
@@ -166,8 +167,12 @@ pub async fn refresh(now: u64, force: bool) -> AppResult<Vec<Page>> {
         .iter()
         .map(|page| page.file.clone())
         .collect::<Vec<String>>();
+    let map_urls = pages
+        .iter()
+        .map(|page| page.url.clone())
+        .collect::<Vec<String>>();
     let previous = manifest();
-    let targets = retry_targets(pages, &previous, now, force);
+    let targets = retry_targets(pages, &previous, &dir, now, force);
     let mut stored = Vec::new();
     let mut failed = Vec::new();
     for mut page in targets {
@@ -190,6 +195,7 @@ pub async fn refresh(now: u64, force: bool) -> AppResult<Vec<Page>> {
         refresh_stamp(previous.fetched_at, now, force),
         stored.clone(),
         &listed,
+        &map_urls,
         &failed,
         &dir,
         &manifest_path()
@@ -205,12 +211,19 @@ const fn full_refresh(previous: u64, now: u64, force: bool) -> bool {
 }
 
 /// The pages a run downloads: every page the map lists on a full refresh,
-/// and on a targeted retry the pages the last run failed together with the
-/// pages the current map lists that the manifest does not carry, so a page
-/// the map gained while the base heals does not wait for the next full
-/// refresh. A failed page the current map no longer lists leaves the retry
-/// on its own.
-fn retry_targets(pages: Vec<Page>, previous: &Manifest, now: u64, force: bool) -> Vec<Page> {
+/// and on a targeted retry the pages the last run failed, the pages the
+/// current map lists that the manifest does not carry, and the pages whose
+/// cached file is gone from the knowledge directory, so a page deleted
+/// outside the refresh is fetched again instead of waiting for the next full
+/// refresh. A page the map gained while the base heals does not wait either.
+/// A failed page the current map no longer lists leaves the retry on its own.
+fn retry_targets(
+    pages: Vec<Page>,
+    previous: &Manifest,
+    dir: &Path,
+    now: u64,
+    force: bool
+) -> Vec<Page> {
     if full_refresh(previous.fetched_at, now, force) {
         return pages;
     }
@@ -219,6 +232,7 @@ fn retry_targets(pages: Vec<Page>, previous: &Manifest, now: u64, force: bool) -
         .filter(|page| {
             previous.failed.contains(&page.url)
                 || !previous.pages.iter().any(|known| known.url == page.url)
+                || !dir.join(&page.file).exists()
         })
         .collect()
 }
@@ -281,6 +295,7 @@ fn store_manifest(
     fetched_at: u64,
     stored: Vec<Page>,
     listed: &[String],
+    map_urls: &[String],
     failed: &[String],
     dir: &Path,
     path: &Path
@@ -290,6 +305,7 @@ fn store_manifest(
         fetched_at,
         stored,
         listed,
+        map_urls,
         failed.to_vec(),
         read_manifest(path),
         dir
@@ -319,21 +335,43 @@ fn official(page: &Page) -> bool {
 /// can ask for. A page whose file was deleted outside the refresh leaves
 /// the manifest too, because `read_page` cannot answer for a file that is
 /// not there.
+///
+/// The failed list keeps the addresses the stored manifest left unresolved
+/// that this run did not fetch and the current map still lists, so a
+/// concurrent refresh's failure is not dropped, and adds this run's own
+/// failures. A failure the map no longer lists leaves the list with its
+/// page.
 fn merged(
     fetched_at: u64,
     stored: Vec<Page>,
     listed: &[String],
-    failed: Vec<String>,
+    map_urls: &[String],
+    run_failed: Vec<String>,
     previous: Manifest,
     dir: &Path
 ) -> Manifest {
-    let carried = previous
-        .pages
+    let Manifest {
+        pages: previous_pages,
+        failed: previous_failed,
+        ..
+    } = previous;
+    let carried = previous_pages
         .into_iter()
         .filter(|known| !stored.iter().any(|page| page.file == known.file))
         .filter(|known| !official(known) || listed.contains(&known.file))
         .filter(|known| dir.join(&known.file).exists())
         .collect::<Vec<Page>>();
+    let stored_urls: Vec<String> = stored.iter().map(|page| page.url.clone()).collect();
+    let mut failed: Vec<String> = previous_failed
+        .into_iter()
+        .filter(|url| !stored_urls.contains(url))
+        .filter(|url| map_urls.contains(url))
+        .collect();
+    for url in run_failed {
+        if !failed.contains(&url) {
+            failed.push(url);
+        }
+    }
     let mut pages = stored;
     pages.extend(carried);
     Manifest {
@@ -535,6 +573,7 @@ mod tests {
             2,
             vec![page("FLAGS.md"), page("api.md")],
             &[listed("FLAGS.md"), listed("api.md")],
+            &[],
             Vec::new(),
             previous,
             &path
@@ -563,6 +602,7 @@ mod tests {
             2,
             vec![page("api.md")],
             &[listed("api.md")],
+            &[],
             Vec::new(),
             previous,
             &path
@@ -582,6 +622,7 @@ mod tests {
             2,
             vec![],
             &[listed("FLAGS.md")],
+            &[],
             Vec::new(),
             previous,
             &path
@@ -597,7 +638,7 @@ mod tests {
             failed:     Vec::new(),
             pages:      vec![page("upstream.md"), page("gone.md")]
         };
-        let manifest = merged(2, vec![], &[], Vec::new(), previous, &path);
+        let manifest = merged(2, vec![], &[], &[], Vec::new(), previous, &path);
         assert_eq!(files(&manifest), ["upstream.md".to_string()]);
     }
 
@@ -630,6 +671,7 @@ mod tests {
             vec![page("FLAGS.md")],
             &[listed("FLAGS.md")],
             &[],
+            &[],
             &path,
             &manifest_path
         )
@@ -658,7 +700,7 @@ mod tests {
     fn a_clean_run_downloads_every_listed_page() {
         let pages = vec![page("FLAGS.md"), page("api.md")];
         assert_eq!(
-            retry_targets(pages, &Manifest::default(), NOW, false).len(),
+            retry_targets(pages, &Manifest::default(), Path::new(""), NOW, false).len(),
             2
         );
     }
@@ -674,7 +716,8 @@ mod tests {
             vec![official_url("api.md")],
             vec![official_page("FLAGS.md"), official_page("guide.md")]
         );
-        let targets = retry_targets(pages, &previous, NOW, false);
+        let (_dir, path) = knowledge_dir_with(&["FLAGS.md", "guide.md"]);
+        let targets = retry_targets(pages, &previous, &path, NOW, false);
         assert_eq!(files_targets(&targets), ["api.md".to_string()]);
     }
 
@@ -683,7 +726,8 @@ mod tests {
         let pages = vec![official_page("api.md")];
         let previous =
             recent_manifest(vec![official_url("gone.md")], vec![official_page("api.md")]);
-        let targets = retry_targets(pages, &previous, NOW, false);
+        let (_dir, path) = knowledge_dir_with(&["api.md"]);
+        let targets = retry_targets(pages, &previous, &path, NOW, false);
         assert!(targets.is_empty());
     }
 
@@ -694,7 +738,7 @@ mod tests {
             vec![official_url("api.md")],
             vec![official_page("FLAGS.md")]
         );
-        let targets = retry_targets(pages, &previous, NOW, true);
+        let targets = retry_targets(pages, &previous, Path::new(""), NOW, true);
         assert_eq!(
             files_targets(&targets),
             ["FLAGS.md".to_string(), "api.md".to_string()]
@@ -709,7 +753,7 @@ mod tests {
             failed:     vec![official_url("api.md")],
             pages:      vec![official_page("FLAGS.md")]
         };
-        let targets = retry_targets(pages, &previous, NOW, false);
+        let targets = retry_targets(pages, &previous, Path::new(""), NOW, false);
         assert_eq!(
             files_targets(&targets),
             ["FLAGS.md".to_string(), "api.md".to_string()]
@@ -720,8 +764,24 @@ mod tests {
     fn a_retry_fetches_a_map_page_the_manifest_does_not_carry() {
         let pages = vec![official_page("FLAGS.md"), official_page("guide.md")];
         let previous = recent_manifest(Vec::new(), vec![official_page("FLAGS.md")]);
-        let targets = retry_targets(pages, &previous, NOW, false);
+        let (_dir, path) = knowledge_dir_with(&["FLAGS.md"]);
+        let targets = retry_targets(pages, &previous, &path, NOW, false);
         assert_eq!(files_targets(&targets), ["guide.md".to_string()]);
+    }
+
+    /// A page the manifest carries but whose cached file is gone is fetched
+    /// again on a targeted retry, so a page deleted outside the refresh is
+    /// repaired without waiting for the next full refresh.
+    #[test]
+    fn a_retry_fetches_a_carried_page_whose_file_is_gone() {
+        let pages = vec![official_page("FLAGS.md"), official_page("api.md")];
+        let previous = recent_manifest(
+            Vec::new(),
+            vec![official_page("FLAGS.md"), official_page("api.md")]
+        );
+        let (_dir, path) = knowledge_dir_with(&["FLAGS.md"]);
+        let targets = retry_targets(pages, &previous, &path, NOW, false);
+        assert_eq!(files_targets(&targets), ["api.md".to_string()]);
     }
 
     #[test]
@@ -747,6 +807,7 @@ mod tests {
             2,
             vec![],
             &[listed("FLAGS.md")],
+            &[],
             &[official_url("api.md")],
             &path,
             &manifest_path
@@ -754,5 +815,54 @@ mod tests {
         .expect("the store");
         assert_eq!(stored.failed, vec![official_url("api.md")]);
         assert_eq!(read_manifest(&manifest_path).failed.len(), 1);
+    }
+
+    /// A failure the stored manifest left unresolved survives a run that did
+    /// not fetch it, while the map still lists the page, so a concurrent
+    /// refresh's failure is not dropped.
+    #[test]
+    fn a_retained_failure_survives_a_run_that_did_not_fetch_it() {
+        let (_dir, path) = knowledge_dir_with(&["FLAGS.md"]);
+        let previous = Manifest {
+            fetched_at: 1,
+            failed:     vec![official_url("api.md")],
+            pages:      vec![official_page("FLAGS.md")]
+        };
+        let manifest = merged(
+            2,
+            vec![official_page("FLAGS.md")],
+            &[listed("FLAGS.md"), listed("api.md")],
+            &[official_url("FLAGS.md"), official_url("api.md")],
+            Vec::new(),
+            previous,
+            &path
+        );
+        assert_eq!(manifest.failed, vec![official_url("api.md")]);
+    }
+
+    /// A failure whose page the map no longer lists leaves the failed list
+    /// with its page.
+    #[test]
+    fn a_failure_the_map_no_longer_lists_leaves_the_failed_list() {
+        let (_dir, path) = knowledge_dir_with(&[]);
+        let previous = Manifest {
+            fetched_at: 1,
+            failed:     vec![official_url("gone.md")],
+            pages:      vec![]
+        };
+        let manifest = merged(
+            2,
+            vec![],
+            &[listed("FLAGS.md")],
+            &[official_url("FLAGS.md")],
+            Vec::new(),
+            previous,
+            &path
+        );
+        assert!(
+            manifest.failed.is_empty(),
+            "the map dropped the page: {:?}",
+            manifest.failed
+        );
     }
 }

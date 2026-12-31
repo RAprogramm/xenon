@@ -10,7 +10,7 @@ use std::fs::read_dir;
 use crate::{
     cli::output::{hint, warn},
     config::{Config, state::set_last_upgrade},
-    error::AppResult,
+    error::{AppError, AppResult},
     install::run as run_install,
     paths,
     refresh::{prompt_prune_stale_folders, upgrade_engine, upgrade_models, upgrade_npu},
@@ -23,9 +23,11 @@ mod plan;
 /// Apply the updates the update command found.
 ///
 /// The run opens with the full refresh of the upstream registry the update
-/// command runs, so every scope reads the upstream the update saw and never
-/// a cache the upstream did not answer for. The engine pull, the model
-/// quants, the NPU sidecars, and the CLI rebuild run as the scopes the
+/// command runs. The engine, model, and NPU scopes read that answer and stop
+/// when it could not be gathered; the dry-run description and the CLI rebuild
+/// run regardless, so a model listing that keeps failing never blocks a
+/// description or a CLI rebuild that needs no catalog. The engine pull, the
+/// model quants, the NPU sidecars, and the CLI rebuild run as the scopes the
 /// command names. A full upgrade — the command named no scope flags — warns
 /// when the CLI rebuild fails and finishes; a run that names the CLI scope
 /// alone fails with it. A scope that fails after others already landed names
@@ -35,9 +37,9 @@ mod plan;
 ///
 /// # Errors
 ///
-/// Returns an error when the upstream cannot be reached, when a scope of
-/// the refresh fails and the run does not treat it as a warning, or when
-/// the upgrade cannot write its state file.
+/// Returns an error when a catalog-dependent scope runs without a refreshed
+/// catalog, when a scope of the refresh fails and the run does not treat it
+/// as a warning, or when the upgrade cannot write its state file.
 pub async fn run_up(
     config: &mut Config,
     options: crate::refresh::UpgradeOptions
@@ -46,7 +48,7 @@ pub async fn run_up(
         cli::output::{ok, scheme},
         refresh::UpgradeScope
     };
-    refresh().await?;
+    let catalog = refresh().await;
     let everything = options.all_scopes;
     let scopes = options.scopes.clone();
     if options.dry_run {
@@ -59,15 +61,24 @@ pub async fn run_up(
     for scope in &scopes {
         tracing::info!(scope = ?scope, "the upgrade scope begins");
         let outcome = match scope {
-            UpgradeScope::Engine => {
-                let image_override = options.image_override.clone();
-                upgrade_engine(config, image_override, options.yes).await
-            }
-            UpgradeScope::Models => {
-                let image = config.halogen_image.clone().unwrap_or_default();
-                upgrade_models(config, &image, options.yes).await
-            }
-            UpgradeScope::Npu => upgrade_npu(config).await,
+            UpgradeScope::Engine => match &catalog {
+                Ok(_) => {
+                    let image_override = options.image_override.clone();
+                    upgrade_engine(config, image_override, options.yes).await
+                }
+                Err(error) => Err(catalog_unavailable(error))
+            },
+            UpgradeScope::Models => match &catalog {
+                Ok(_) => {
+                    let image = config.halogen_image.clone().unwrap_or_default();
+                    upgrade_models(config, &image, options.yes).await
+                }
+                Err(error) => Err(catalog_unavailable(error))
+            },
+            UpgradeScope::Npu => match &catalog {
+                Ok(_) => upgrade_npu(config).await,
+                Err(error) => Err(catalog_unavailable(error))
+            },
             UpgradeScope::Cli => match run_install() {
                 Ok(()) => Ok(()),
                 Err(error) if everything => {
@@ -105,6 +116,18 @@ const fn name_of(scope: crate::refresh::UpgradeScope) -> &'static str {
         crate::refresh::UpgradeScope::Models => "models",
         crate::refresh::UpgradeScope::Npu => "npu",
         crate::refresh::UpgradeScope::Cli => "cli"
+    }
+}
+
+/// The error a catalog-dependent scope returns when the upstream catalog
+/// could not be gathered.
+///
+/// # Arguments
+///
+/// * `error` — the refresh failure that left the catalog unavailable.
+fn catalog_unavailable(error: &AppError) -> AppError {
+    AppError::NetworkError {
+        message: format!("the upstream catalog could not be gathered: {error}")
     }
 }
 

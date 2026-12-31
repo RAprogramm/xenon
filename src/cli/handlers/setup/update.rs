@@ -160,8 +160,6 @@ fn display_component(component: &str) -> String {
 /// cache nor the snapshot answers in its place.
 pub async fn update(config: &Config, json: bool) -> AppResult<()> {
     let is_loom_package = loom_package_dir(config).is_some();
-    let installed: Vec<(crate::registry::models::ModelKey, bool)> =
-        installed_models(config, is_loom_package);
     let added = added_models(config);
     let npu_ids = configured_npu_ids(config);
     let spin = Spinner::unbounded("Refreshing the registry...");
@@ -190,6 +188,8 @@ pub async fn update(config: &Config, json: bool) -> AppResult<()> {
             }
         }
     };
+    let installed: Vec<(crate::registry::models::ModelKey, bool)> =
+        installed_models(config, is_loom_package);
     let now = now_secs();
     spin.stage("Refreshing the knowledge base...");
     refresh_knowledge(config, now, &report).await;
@@ -530,7 +530,9 @@ fn engine_row(versions: &EngineVersions, action_hints: &mut Vec<String>) -> (Upd
 
 /// The stock models present on disk paired with whether each install is
 /// partial. A Loom program package serves from its folder as-is, so the
-/// main model stays out when one is configured.
+/// main model stays out when one is configured. The partial flag reads the
+/// catalog the caller holds, so a command that refreshes the registry
+/// measures the models after the refresh, against the facts it just read.
 fn installed_models(
     config: &Config,
     is_loom_package: bool
@@ -742,19 +744,17 @@ where
 ///
 /// CURRENT carries the date of the revision the machine holds and LATEST the
 /// date the upstream publishes, so CURRENT is never after LATEST. STATUS
-/// reads the files the folder holds against the files the upstream lists:
-/// when they agree — the held revision is the upstream's newest, or the
-/// upstream moved without changing a model file — both columns carry the
-/// published date and the row reads `up to date`. When the files differ,
-/// CURRENT carries the date of the revision the machine holds — read from
-/// the commits endpoint — or the day the files landed when the machine
-/// records no revision, degraded to the published date with a note when
-/// the date does not arrive, and the row reads `update available`. When the
-/// file listing could not be read, STATUS reads `unknown` with no update
-/// claim and no upgrade hint, keeping the local folder date in CURRENT when
-/// it is not after LATEST. A model the upstream publishes no date for reads
-/// `not published` in both columns. A partial install reads `partial` in
-/// STATUS whatever the dates say.
+/// takes its verdict from the files the folder holds against the files the
+/// upstream lists: when they agree the row reads `up to date`, when they
+/// differ it reads `update available` — a confirmed difference outranks a
+/// missing date, so a failed model-info call cannot hide an update the file
+/// listing already confirmed. A missing published date degrades only the date
+/// columns, which read `not published`. When the file listing could not be
+/// read, STATUS reads `unknown` with no update claim and no upgrade hint,
+/// keeping the local folder date in CURRENT when it is not after LATEST, or
+/// `not published` when the upstream publishes no date either. A partial
+/// install reads `partial` in STATUS whatever the dates say, and its CURRENT
+/// never runs past LATEST.
 ///
 /// # Arguments
 ///
@@ -776,18 +776,20 @@ pub(super) fn model_row(
     mut note: impl FnMut(String)
 ) -> (UpdateRow, Color, bool) {
     if partial {
+        let current = match (local.fetched_on.as_deref(), remote.last_modified.as_deref()) {
+            (Some(date), Some(latest)) if date > latest => String::from(UNKNOWN),
+            (Some(date), _) => date.to_string(),
+            (None, _) => String::from(NOT_PUBLISHED)
+        };
         return (
             UpdateRow {
-                component:  component.to_string(),
-                current:    local
-                    .fetched_on
-                    .clone()
-                    .unwrap_or_else(|| String::from(NOT_PUBLISHED)),
-                latest:     remote
+                component: component.to_string(),
+                current,
+                latest: remote
                     .last_modified
                     .clone()
                     .unwrap_or_else(|| String::from(NOT_PUBLISHED)),
-                status:     String::from(PARTIAL),
+                status: String::from(PARTIAL),
                 up_to_date: false
             },
             Color::Yellow,
@@ -795,26 +797,17 @@ pub(super) fn model_row(
         );
     }
     let latest = remote.last_modified.clone();
-    let Some(latest) = latest else {
-        return (
-            UpdateRow {
-                component:  component.to_string(),
-                current:    String::from(NOT_PUBLISHED),
-                latest:     String::from(NOT_PUBLISHED),
-                status:     String::from(NOT_PUBLISHED),
-                up_to_date: true
-            },
-            Color::DarkGrey,
-            true
-        );
-    };
     match files_agree {
         Some(true) => (
             UpdateRow {
-                component: component.to_string(),
-                current: latest.clone(),
-                latest,
-                status: String::from(UP_TO_DATE),
+                component:  component.to_string(),
+                current:    latest
+                    .clone()
+                    .unwrap_or_else(|| String::from(NOT_PUBLISHED)),
+                latest:     latest
+                    .clone()
+                    .unwrap_or_else(|| String::from(NOT_PUBLISHED)),
+                status:     String::from(UP_TO_DATE),
                 up_to_date: true
             },
             Color::Green,
@@ -826,7 +819,7 @@ pub(super) fn model_row(
                 UpdateRow {
                     component: component.to_string(),
                     current,
-                    latest,
+                    latest: latest.unwrap_or_else(|| String::from(NOT_PUBLISHED)),
                     status: String::from(OUTDATED),
                     up_to_date: false
                 },
@@ -835,6 +828,19 @@ pub(super) fn model_row(
             )
         }
         None => {
+            let Some(latest) = latest else {
+                return (
+                    UpdateRow {
+                        component:  component.to_string(),
+                        current:    String::from(NOT_PUBLISHED),
+                        latest:     String::from(NOT_PUBLISHED),
+                        status:     String::from(NOT_PUBLISHED),
+                        up_to_date: true
+                    },
+                    Color::DarkGrey,
+                    true
+                );
+            };
             let current = match local.fetched_on.as_deref() {
                 Some(date) if date <= latest.as_str() => date.to_string(),
                 _ => String::from(UNKNOWN)
@@ -956,14 +962,16 @@ async fn refresh_upstream_research(config: &Config, now: u64, spin: &Spinner, re
 ///
 /// The pages fetch only when the base grew stale, and a fresh base costs one
 /// read of the manifest. A failure is a warning and the table prints: the
-/// pages and the digests the last run stored stay. The step hook names the
-/// line the step ends with.
+/// pages and the digests the last run stored stay. A refresh that leaves the
+/// base not fresh — a page that failed to download — reads as not refreshed,
+/// so the closing line never claims a refresh that did not land. The step
+/// hook names the line the step ends with.
 async fn refresh_knowledge(config: &Config, now: u64, step: Step<'_>) {
     let pages_ok = if knowledge::is_fresh(now) {
         true
     } else {
         match knowledge::refresh(now, false).await {
-            Ok(_) => true,
+            Ok(_) => knowledge::is_fresh(now),
             Err(error) => {
                 warn(&format!(
                     "The knowledge pages did not update: {error}. The stored pages stay."
@@ -1518,6 +1526,62 @@ mod tests {
         assert_eq!(row.status, PARTIAL);
         assert_eq!(color, Color::Yellow);
         assert!(!up_to_date);
+    }
+
+    /// A confirmed difference in the files reads `update available` even when
+    /// the upstream publishes no date, so a failed model-info call cannot
+    /// hide an update the file listing already confirmed.
+    #[test]
+    fn a_confirmed_file_difference_reads_update_available_without_a_date() {
+        let mut hint = |_line: String| {};
+        let remote = RemoteInfo {
+            sha:           String::from("remote-sha"),
+            last_modified: None
+        };
+        let local = LocalRevision {
+            sha:        String::new(),
+            fetched_on: Some(String::from("2026-12-20"))
+        };
+        let (row, color, up_to_date) = model_row(
+            TEST_REPO,
+            "inkling",
+            &remote,
+            &local,
+            Some(false),
+            false,
+            &mut hint
+        );
+        assert_eq!(
+            row.status, OUTDATED,
+            "the files confirm an update without a date"
+        );
+        assert_eq!(
+            row.latest, NOT_PUBLISHED,
+            "the missing date degrades the column"
+        );
+        assert_eq!(color, Color::Yellow);
+        assert!(!up_to_date);
+    }
+
+    /// A partial install's CURRENT never runs past LATEST, even when the
+    /// folder date sits after the published date.
+    #[test]
+    fn a_partial_row_never_reads_current_past_latest() {
+        let mut hint = |_line: String| {};
+        let remote = RemoteInfo {
+            sha:           String::from("remote-sha"),
+            last_modified: Some(String::from("2026-10-21"))
+        };
+        let local = LocalRevision {
+            sha:        String::from("local-sha"),
+            fetched_on: Some(String::from("2026-12-05"))
+        };
+        let (row, _, _) = model_row(TEST_REPO, "qwen3.8", &remote, &local, None, true, &mut hint);
+        assert_eq!(row.status, PARTIAL);
+        assert_eq!(
+            row.current, UNKNOWN,
+            "the folder date after LATEST degrades to unknown, never past it"
+        );
     }
 
     #[test]

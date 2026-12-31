@@ -200,9 +200,10 @@ pub(super) const fn silent_remote() -> RemoteInfo {
 /// no line. A model whose fetch runs short — the folder no longer holds the
 /// pinned files, which is what a pin an available image changed reads —
 /// reads `partial` and carries the fetch command. CURRENT is never after
-/// LATEST: the pinned revision's date is never after the published date, and
-/// when that date does not arrive the cell carries the published date with a
-/// warning instead.
+/// LATEST: a whole model's pinned revision date and a partial model's folder
+/// date are both bounded by the published date, clamping to it with a warning
+/// when they run past, and when a date does not arrive the cell carries the
+/// published date with a warning instead.
 fn npu_row(
     id: &str,
     result: Option<ModelCheckResult>,
@@ -266,11 +267,18 @@ fn npu_row(
             action_hints.push(format!(
                 "`{id}` is partial. Run `xenon upgrade --npu` to fetch."
             ));
-            let current = fetched_on.map_or_else(|| String::from(NOT_FETCHED), String::from);
-            let latest = remote
-                .last_modified
-                .clone()
-                .unwrap_or_else(|| String::from(NOT_PUBLISHED));
+            let published = remote.last_modified.clone();
+            let current = match (fetched_on, published.as_deref()) {
+                (Some(date), Some(latest)) if date > latest => {
+                    notes.push(format!(
+                        "`{id}` states a folder date after the published date; the published date is shown."
+                    ));
+                    latest.to_string()
+                }
+                (Some(date), _) => date.to_string(),
+                (None, _) => String::from(NOT_FETCHED)
+            };
+            let latest = published.unwrap_or_else(|| String::from(NOT_PUBLISHED));
             (
                 UpdateRow {
                     component: id.to_string(),
@@ -508,6 +516,27 @@ mod tests {
             "the line names the state: {}",
             hints[0]
         );
+    }
+
+    /// A partial model's folder date never runs past the published date, so a
+    /// folder touched after the pin reads the published date in CURRENT.
+    #[test]
+    fn a_partial_row_bounds_its_folder_date_to_latest() {
+        let mut hints = Vec::new();
+        let mut notes = Vec::new();
+        let (row, _) = npu_row(
+            "model",
+            Some(check(1, 0)),
+            &remote("rev-a", Some("2026-10-21")),
+            Some("2026-12-05"),
+            None,
+            &mut hints,
+            &mut notes
+        );
+        assert_eq!(row.status, PARTIAL);
+        assert_eq!(row.current, "2026-10-21", "CURRENT never runs past LATEST");
+        assert_eq!(row.latest, "2026-10-21");
+        assert_eq!(notes.len(), 1, "the clamp is recorded: {notes:?}");
     }
 
     #[test]

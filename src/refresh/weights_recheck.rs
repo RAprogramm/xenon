@@ -20,12 +20,13 @@ use crate::{
         upstream::{UpstreamFile, UpstreamModel, current}
     },
     weights::{
+        added_sizes_agree,
         downloader::{download_repo, download_weights},
         freshness_for,
         hf_api::{HfApi, RemoteFileInfo},
         loom_package_dir,
         progress::reporter,
-        report_download, selected_checkpoint, sizes_agree, weights_check_auto, weights_fresh
+        report_download, selected_checkpoint, weights_check_auto, weights_fresh
     }
 };
 
@@ -97,8 +98,11 @@ pub async fn recheck_weights(config: &Config, yes: bool) -> AppResult<()> {
 /// `.hgn` among them, and the files the listing no longer names leave the
 /// folder once the download succeeds, so a failed download keeps the folder
 /// intact and the saved record always names a checkpoint its own files hold.
-/// The record is saved only once the download has succeeded, so the folder
-/// and the saved record stay in agreement.
+/// Before the prune runs, the folder is verified to hold the files the
+/// listing names, so a download that landed a different revision leaves the
+/// folder intact instead of being pruned away. The record is saved only once
+/// the download has succeeded, so the folder and the saved record stay in
+/// agreement.
 ///
 /// # Errors
 ///
@@ -154,6 +158,14 @@ pub async fn recheck_installed_models(config: &Config, yes: bool) -> AppResult<(
         entry.model.checkpoint = Some(checkpoint);
         let dir = entry.dir(config);
         download_model(config, &entry.model, &dir).await?;
+        if !entry.model.files_complete(&dir) {
+            return Err(AppError::Generic {
+                message: format!(
+                    "Xenon refuses to refresh {}: the folder does not hold the files the refreshed listing names, so the download landed a different revision. The folder keeps what it holds and the record is unchanged.",
+                    entry.model.key
+                )
+            });
+        }
         prune_unlisted_files(&dir, &entry.model.files)?;
         save_refreshed(&entry)?;
     }
@@ -165,7 +177,10 @@ pub async fn recheck_installed_models(config: &Config, yes: bool) -> AppResult<(
 /// The download owns the folder: after it runs, the folder holds exactly the
 /// files the refreshed record names, so a file the upstream dropped or renamed
 /// leaves the folder instead of lingering behind the record. Directories that
-/// become empty stay; they hold nothing the record names.
+/// become empty stay; they hold nothing the record names. Symlinks are left
+/// alone and never followed, so a link out of the folder cannot drag the
+/// files it points at into the prune, and the downloader-owned `.cache`
+/// metadata survives, so the recorded revision stays readable.
 ///
 /// # Errors
 ///
@@ -174,13 +189,19 @@ fn prune_unlisted_files(dir: &Path, files: &[UpstreamFile]) -> AppResult<()> {
     let mut folders = vec![dir.to_path_buf()];
     while let Some(folder) = folders.pop() {
         for entry in read_dir(&folder)? {
-            let path = entry?.path();
-            if path.is_dir() {
+            let entry = entry?;
+            let path = entry.path();
+            let file_type = entry.file_type()?;
+            if file_type.is_symlink() {
+                continue;
+            }
+            if file_type.is_dir() {
                 folders.push(path);
-            } else if !files.iter().any(|file| {
-                path.strip_prefix(dir)
-                    .is_ok_and(|rel| Path::new(&file.path) == rel)
-            }) {
+                continue;
+            }
+            let relative = path.strip_prefix(dir).unwrap_or(path.as_path());
+            let listed = files.iter().any(|file| Path::new(&file.path) == relative);
+            if !listed && !relative.starts_with(".cache") {
                 remove_file(&path)?;
             }
         }
@@ -189,7 +210,10 @@ fn prune_unlisted_files(dir: &Path, files: &[UpstreamFile]) -> AppResult<()> {
 }
 
 /// Write the refreshed record of one added model into the catalog file,
-/// replacing the record the file holds under the same key.
+/// replacing the record the file holds for the same repository.
+///
+/// The repository is the identity the add path deduplicates by, so two adds
+/// that share a key but differ in repository never overwrite each other.
 ///
 /// # Errors
 ///
@@ -198,7 +222,7 @@ fn save_refreshed(entry: &LocalModel) -> AppResult<()> {
     let mut models = load()?;
     if let Some(slot) = models
         .iter()
-        .position(|held| held.model.key == entry.model.key)
+        .position(|held| held.model.hf_repo == entry.model.hf_repo)
     {
         models[slot] = entry.clone();
         save(&models)?;
@@ -209,10 +233,14 @@ fn save_refreshed(entry: &LocalModel) -> AppResult<()> {
 /// The added models whose folder the machine downloads again, each with the
 /// files the refreshed listing states for it.
 ///
-/// The listing is read the tolerant way the added-model discovery reads it:
-/// every file entry counts, an ordinary one whose checksum the listing hides
-/// or masks alike, so a recorded file the upstream republishes at another
-/// size is measured and the folder downloads again.
+/// The listing is read the recursive tolerant way: every file entry counts at
+/// any depth, an ordinary one whose checksum the listing hides or masks alike,
+/// so a recorded file the upstream republishes at another size is measured and
+/// the folder downloads again. Nested files (such as
+/// `tokenizer/tokenizer.json`) stay in the result, so the refresh never treats
+/// subfolder files as unlisted. A folder the machine does not hold is left out
+/// before the listing is fetched at all, so an uninstalled model costs no
+/// request.
 ///
 /// A catalog that cannot be read is named in a warning and answers no added
 /// model: the stock models still re-check. A repository the listing stays
@@ -236,8 +264,11 @@ fn added_models_needing_download(config: &Config) -> Vec<(LocalModel, Vec<Upstre
     added
         .into_iter()
         .filter_map(|entry| {
+            if !entry.dir(config).exists() {
+                return None;
+            }
             let listing = HfApi::with_repo(&entry.model.hf_repo)
-                .fetch_tree_tolerant()
+                .fetch_tree_recursive_tolerant()
                 .ok()?;
             if !folder_needs_download(&entry, config, &listing) {
                 return None;
@@ -252,10 +283,15 @@ fn added_models_needing_download(config: &Config) -> Vec<(LocalModel, Vec<Upstre
 /// A folder the upstream lists other files for downloads them again, and so
 /// does a folder that sits on this machine without holding its record whole:
 /// an install that never finished completes even when the listing says
-/// nothing new. A folder the machine does not hold stays out.
+/// nothing new. The listing comparison weighs the eligible path sets and the
+/// sizes, so an addition, removal, or rename is caught, and the record
+/// comparison catches a folder that drifted from a record a failed refresh
+/// left behind. A folder the machine does not hold stays out.
 fn folder_needs_download(entry: &LocalModel, config: &Config, listing: &[RemoteFileInfo]) -> bool {
     let dir = entry.dir(config);
-    dir.exists() && !sizes_agree(&entry.model.files, listing, &dir)
+    dir.exists()
+        && (!entry.model.files_complete(&dir)
+            || !added_sizes_agree(&entry.model.files, listing, &dir))
 }
 
 /// The files of an added model as the refreshed listing states them, built
@@ -496,6 +532,67 @@ mod tests {
         assert!(dir.path().join("sub/keep.json").exists());
         assert!(!dir.path().join("drop.hgn").exists());
         assert!(!dir.path().join("sub/drop.json").exists());
+    }
+
+    /// A symlink out of the folder is left alone and never followed, so the
+    /// files it points at stay untouched by the prune.
+    #[cfg(unix)]
+    #[test]
+    fn the_prune_leaves_a_symlink_alone_and_never_follows_it() {
+        let dir = tempfile::TempDir::new().expect("a folder of its own");
+        let outside = tempfile::TempDir::new().expect("a folder outside the model");
+        write(outside.path().join("precious.hgn"), b"1").expect("the outside file");
+        std::os::unix::fs::symlink(outside.path(), dir.path().join("link")).expect("the symlink");
+        write(dir.path().join("drop.hgn"), b"1").expect("the dropped file");
+        let files = refreshed_files(&[]);
+        prune_unlisted_files(dir.path(), &files).expect("the prune");
+        assert!(
+            outside.path().join("precious.hgn").exists(),
+            "the symlink target survives the prune"
+        );
+        assert!(
+            dir.path().join("link").symlink_metadata().is_ok(),
+            "the symlink itself stays"
+        );
+        assert!(
+            !dir.path().join("drop.hgn").exists(),
+            "the unlisted file leaves"
+        );
+    }
+
+    /// The downloader-owned `.cache` metadata survives the prune, so the
+    /// revision the download recorded stays readable.
+    #[test]
+    fn the_prune_keeps_the_downloader_cache_metadata() {
+        let dir = tempfile::TempDir::new().expect("a folder of its own");
+        let cache = dir.path().join(".cache/huggingface/download/model.hgn");
+        create_dir_all(cache.parent().expect("the metadata folder")).expect("the cache folder");
+        write(&cache, b"metadata").expect("the metadata");
+        write(dir.path().join("drop.hgn"), b"1").expect("the dropped file");
+        let files = refreshed_files(&[]);
+        prune_unlisted_files(dir.path(), &files).expect("the prune");
+        assert!(cache.exists(), "the downloader metadata survives");
+        assert!(
+            !dir.path().join("drop.hgn").exists(),
+            "the unlisted file leaves"
+        );
+    }
+
+    /// A folder whose file the upstream republished at another size downloads
+    /// again: the stale record catches the drift the listing comparison alone
+    /// misses, so a refresh that failed to save cannot strand the folder.
+    #[test]
+    fn a_record_stale_against_a_republished_size_downloads_again() {
+        let (_root, config) = rooted_config();
+        let entry = added_model();
+        let dir = entry.dir(&config);
+        create_dir_all(&dir).expect("the folder");
+        write(dir.join("model.hgn"), b"12345").expect("the republished file");
+        let listing = [listed("model.hgn", "", 5)];
+        assert!(
+            folder_needs_download(&entry, &config, &listing),
+            "the record's own size catches a republished file"
+        );
     }
 
     /// A tree answer whose checksums the repository hides: one masked LFS

@@ -22,7 +22,7 @@ use crate::{
     error::AppResult,
     knowledge::upstream::Step,
     registry::{LocalModel, local::load, on_disk},
-    weights::{HfApi, LocalRevision, sizes_agree}
+    weights::{HfApi, LocalRevision, added_sizes_agree}
 };
 
 /// The added models whose files sit on disk whole, in file order.
@@ -106,9 +106,9 @@ pub(super) async fn added_model_rows(
                     let dir = entry.dir(&config);
                     let local = LocalRevision::for_repo(&repo, &dir);
                     let files_agree = HfApi::with_repo(&repo)
-                        .fetch_tree_tolerant()
+                        .fetch_tree_recursive_tolerant()
                         .ok()
-                        .map(|table| sizes_agree(&entry.model.files, &table, &dir));
+                        .map(|table| added_sizes_agree(&entry.model.files, &table, &dir));
                     let mut hints = Vec::new();
                     let mut row_notes = Vec::new();
                     let mut note = |line: String| row_notes.push(line);
@@ -147,7 +147,7 @@ mod tests {
     use super::*;
     use crate::{
         registry::upstream::{UpstreamFile, UpstreamModel},
-        weights::hf_api::tree_files_tolerant
+        weights::{hf_api::tree_files_tolerant, sizes_agree}
     };
 
     #[test]
