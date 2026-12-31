@@ -61,12 +61,13 @@ const NEXT_STEP: &str = "Next: apply what is new. Run `xenon upgrade`, or name o
 /// and LATEST as the date the upstream last published, so CURRENT is never
 /// after LATEST: the revision the machine holds is never newer than the
 /// newest revision the upstream publishes. STATUS reads the files, not the
-/// dates: `update available` means the files the upstream lists differ from
-/// the folder the machine holds, and equal dates with agreeing files read
-/// `up to date`. The line names both readings and states the invariant, so
-/// the table reads as the comparison it is. It prints only when the table
-/// holds a model row.
-const DATE_LEGEND: &str = "Model rows: CURRENT is the date of the model revision this machine holds, LATEST the date the upstream last published. CURRENT is never after LATEST. STATUS reads the files: an update is available only when the files the upstream lists differ from the folder.";
+/// dates: an update is available only when the files the machine should hold
+/// differ from the folder — the files the upstream lists for a model, the
+/// files the image manifest pins for an NPU model — so a revision the
+/// upstream publishes past the pin reads no update for an NPU row. The line
+/// names both readings and states the invariant, so the table reads as the
+/// comparison it is. It prints only when the table holds a model row.
+const DATE_LEGEND: &str = "Model rows: CURRENT is the date of the model revision this machine holds, LATEST the date the upstream last published. CURRENT is never after LATEST. STATUS reads the files: an update is available only when the files the machine should hold differ from the folder — the files the upstream lists for a model, the files the image manifest pins for an NPU model.";
 
 /// The answer of a component that carries an update to apply.
 pub(super) const OUTDATED: &str = "update available";

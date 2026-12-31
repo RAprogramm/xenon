@@ -29,9 +29,6 @@ use crate::{
 const PARTIAL: &str = "partial";
 /// The answer of a model whose files match the revision the manifest states.
 const UP_TO_DATE: &str = "up to date";
-/// The answer of a model the upstream publishes a date newer than the folder
-/// holds.
-const OUTDATED: &str = "update available";
 /// The answer of a name the manifest of the configured image holds no entry
 /// for.
 const ABSENT: &str = "not in the manifest";
@@ -45,20 +42,22 @@ const NOT_FETCHED: &str = "not fetched";
 /// CURRENT carries the date of the revision the manifest pins for the model —
 /// the revision the fetched files were verified against — and LATEST the
 /// update date the upstream publishes for the model's repository, so CURRENT
-/// is never after LATEST. A model whose pinned revision is the upstream's
-/// newest reads CURRENT as that date and `up to date`; a model whose pinned
-/// revision trails the newest reads CURRENT as the date of the pinned
-/// revision and `update available`. STATUS reads the two on the table's
-/// comparison vocabulary, with `partial` when the fetch is incomplete and
-/// `not published` when the upstream stayed silent and holds no date to
-/// compare against. A model the machine holds no files for states
-/// `not fetched` in CURRENT. A name the manifest does not carry keeps the row
-/// and states `not in the manifest` in every cell instead of disappearing
-/// from the report. A manifest that cannot be read is named in a warning,
-/// and the rows carry the rest. Every model runs its disk check and its
-/// upstream date as one task at a time, in the order the configuration names
-/// them: the guard names the model whose check runs now, and its line prints
-/// as the pair completes, before the guard names the next model.
+/// is never after LATEST. A model whose folder holds the pinned files reads
+/// `up to date`: the manifest this row reads ships in the image the machine
+/// holds, so a revision the upstream publishes past the pin is a fact about
+/// the upstream and nothing this row can apply. An NPU model updates only
+/// when an available image changes the pin, and then the folder no longer
+/// holds the pinned files, which reads `partial` until the fetch brings them.
+/// STATUS reads the table's comparison vocabulary, with `not published` when
+/// the upstream stayed silent and holds no date to compare against. A model
+/// the machine holds no files for states `not fetched` in CURRENT. A name the
+/// manifest does not carry keeps the row and states `not in the manifest` in
+/// every cell instead of disappearing from the report. A manifest that
+/// cannot be read is named in a warning, and the rows carry the rest. Every
+/// model runs its disk check and its upstream date as one task at a time, in
+/// the order the configuration names them: the guard names the model whose
+/// check runs now, and its line prints as the pair completes, before the guard
+/// names the next model.
 ///
 /// # Arguments
 ///
@@ -66,8 +65,7 @@ const NOT_FETCHED: &str = "not fetched";
 /// * `spin` — the guard that names the model whose check runs now.
 /// * `step` — the hook each finished model names its line on.
 /// * `ids` — the model ids the configuration names.
-/// * `action_hints` — collects the fetch command of every incomplete model and
-///   the update command of every model behind the upstream date.
+/// * `action_hints` — collects the fetch command of every incomplete model.
 pub(super) async fn npu_model_rows(
     config: &Config,
     spin: &Spinner,
@@ -112,8 +110,7 @@ pub(super) async fn npu_model_rows(
 /// * `npu_root` — the folder the model files sit in.
 /// * `spin` — the guard that names the model whose check runs now.
 /// * `step` — the hook each finished model names its line on.
-/// * `action_hints` — collects the fetch command of every incomplete model and
-///   the update command of every model behind the upstream date.
+/// * `action_hints` — collects the fetch command of every incomplete model.
 async fn checked_with_dates(
     manifest: NpuManifest,
     ids: &[String],
@@ -153,17 +150,16 @@ async fn checked_with_dates(
             } else {
                 revision_date_for(&repo, &revision)
             };
-            (result, remote, local, revision, revision_date)
+            (result, remote, local, revision_date)
         })
         .await;
         match joined {
-            Ok((result, remote, local, revision, revision_date)) => {
+            Ok((result, remote, local, revision_date)) => {
                 let (row, color) = npu_row(
                     id,
                     result,
                     &remote,
                     local.as_deref(),
-                    &revision,
                     revision_date.as_deref(),
                     action_hints
                 );
@@ -192,11 +188,14 @@ pub(super) const fn silent_remote() -> RemoteInfo {
 }
 
 /// The row of one NPU model, built from its disk check, the remote facts,
-/// and the revision the manifest pins.
+/// and the date of the revision the manifest pins.
 ///
 /// A name the manifest does not carry reads `not in the manifest` in every
-/// cell. A model whose files are whole reads the comparison of the pinned
-/// revision's date and the published date; a model whose fetch runs short
+/// cell. A model whose files are whole reads `up to date`: the row states
+/// what the manifest pins and not where the repository head sits, so a
+/// revision the upstream publishes past the pin reads no update and carries
+/// no line. A model whose fetch runs short — the folder no longer holds the
+/// pinned files, which is what a pin an available image changed reads —
 /// reads `partial` and carries the fetch command. CURRENT is never after
 /// LATEST: the pinned revision's date is never after the published date, and
 /// when that date does not arrive the cell carries the published date with a
@@ -206,7 +205,6 @@ fn npu_row(
     result: Option<ModelCheckResult>,
     remote: &RemoteInfo,
     fetched_on: Option<&str>,
-    revision: &str,
     revision_date: Option<&str>,
     action_hints: &mut Vec<String>
 ) -> (UpdateRow, Color) {
@@ -234,19 +232,6 @@ fn npu_row(
                     Color::DarkGrey
                 );
             };
-            let held_is_newest = !remote.sha.is_empty() && revision == remote.sha;
-            if held_is_newest {
-                return (
-                    UpdateRow {
-                        component: id.to_string(),
-                        current: latest.clone(),
-                        latest,
-                        status: String::from(UP_TO_DATE),
-                        up_to_date: true
-                    },
-                    Color::Green
-                );
-            }
             let current = match (revision_date, fetched_on) {
                 (Some(date), _) if !date.is_empty() => date.to_string(),
                 _ => {
@@ -256,18 +241,15 @@ fn npu_row(
                     latest.clone()
                 }
             };
-            action_hints.push(format!(
-                "`{id}` is behind the newest revision the upstream publishes. Run `xenon upgrade --npu` to update it."
-            ));
             (
                 UpdateRow {
                     component: id.to_string(),
                     current,
                     latest,
-                    status: String::from(OUTDATED),
-                    up_to_date: false
+                    status: String::from(UP_TO_DATE),
+                    up_to_date: true
                 },
-                Color::Yellow
+                Color::Green
             )
         }
         Some(_) => {
@@ -321,7 +303,7 @@ mod tests {
     #[test]
     fn a_name_the_manifest_lacks_reads_absent_in_every_cell() {
         let mut hints = Vec::new();
-        let (row, _) = npu_row("model", None, &remote("", None), None, "", None, &mut hints);
+        let (row, _) = npu_row("model", None, &remote("", None), None, None, &mut hints);
         assert_eq!(row.current, ABSENT);
         assert_eq!(row.latest, ABSENT);
         assert_eq!(row.status, ABSENT);
@@ -329,56 +311,72 @@ mod tests {
     }
 
     #[test]
-    fn a_whole_model_holding_the_newest_revision_reads_up_to_date() {
+    fn a_whole_model_reads_up_to_date_with_the_date_of_the_pinned_revision() {
         let mut hints = Vec::new();
-        let (row, _) = npu_row(
+        let (row, color) = npu_row(
             "model",
             Some(check(0, 0)),
             &remote("rev-a", Some("2026-10-21")),
             Some("2026-12-05"),
-            "rev-a",
-            None,
+            Some("2026-10-21"),
             &mut hints
         );
         assert_eq!(row.current, "2026-10-21");
         assert_eq!(row.latest, "2026-10-21");
         assert_eq!(row.status, UP_TO_DATE);
+        assert_eq!(color, Color::Green);
         assert!(hints.is_empty(), "no finding, no line: {hints:?}");
     }
 
     #[test]
-    fn a_whole_model_behind_the_upstream_reads_update_available_and_carries_a_line() {
+    fn a_head_that_moved_past_the_pin_reads_informational_and_contradicts_no_cell() {
         let mut hints = Vec::new();
-        let (row, _) = npu_row(
+        let (row, color) = npu_row(
             "model",
             Some(check(0, 0)),
-            &remote("rev-b", Some("2026-12-21")),
+            &remote("rev-b", Some("2026-10-22")),
             Some("2026-10-01"),
-            "rev-a",
-            Some("2026-10-01"),
+            Some("2026-10-22"),
             &mut hints
         );
-        assert_eq!(row.current, "2026-10-01");
-        assert_eq!(row.latest, "2026-12-21");
-        assert_eq!(row.status, OUTDATED);
-        assert!(!row.up_to_date);
+        assert_eq!(row.status, UP_TO_DATE, "the folder holds the pinned files");
         assert!(
-            hints
-                .iter()
-                .any(|hint| hint.contains("`xenon upgrade --npu`")),
-            "the line names the command: {hints:?}"
+            row.up_to_date,
+            "a moved head is no update for this row to apply"
         );
+        assert_eq!(color, Color::Green);
+        assert_eq!(
+            row.current, row.latest,
+            "the two date columns and the status agree"
+        );
+        assert!(hints.is_empty(), "a moved head carries no line: {hints:?}");
     }
 
     #[test]
-    fn a_behind_model_with_no_revision_date_keeps_the_published_date() {
+    fn a_head_that_moved_with_an_older_pin_keeps_current_before_latest() {
         let mut hints = Vec::new();
         let (row, _) = npu_row(
             "model",
             Some(check(0, 0)),
             &remote("rev-b", Some("2026-12-21")),
             Some("2026-10-01"),
-            "rev-a",
+            Some("2026-10-01"),
+            &mut hints
+        );
+        assert_eq!(row.status, UP_TO_DATE);
+        assert_eq!(row.current, "2026-10-01", "the date of the pinned revision");
+        assert_eq!(row.latest, "2026-12-21");
+        assert!(hints.is_empty(), "a moved head carries no line: {hints:?}");
+    }
+
+    #[test]
+    fn a_whole_model_with_no_revision_date_keeps_the_published_date() {
+        let mut hints = Vec::new();
+        let (row, _) = npu_row(
+            "model",
+            Some(check(0, 0)),
+            &remote("rev-b", Some("2026-12-21")),
+            Some("2026-10-01"),
             None,
             &mut hints
         );
@@ -387,7 +385,33 @@ mod tests {
             "the revision date did not arrive"
         );
         assert_eq!(row.latest, "2026-12-21");
-        assert_eq!(row.status, OUTDATED);
+        assert_eq!(row.status, UP_TO_DATE);
+        assert!(row.up_to_date);
+    }
+
+    #[test]
+    fn a_pin_the_folder_no_longer_holds_reads_an_update_to_fetch() {
+        let mut hints = Vec::new();
+        let (row, color) = npu_row(
+            "model",
+            Some(check(1, 1)),
+            &remote("rev-b", Some("2026-12-21")),
+            Some("2026-10-01"),
+            Some("2026-12-21"),
+            &mut hints
+        );
+        assert_eq!(row.status, PARTIAL);
+        assert_eq!(color, Color::Yellow);
+        assert!(
+            !row.up_to_date,
+            "a pin the image changed is an update to apply"
+        );
+        assert!(
+            hints
+                .iter()
+                .any(|hint| hint.contains("`xenon upgrade --npu`")),
+            "the line names the command: {hints:?}"
+        );
     }
 
     #[test]
@@ -398,7 +422,6 @@ mod tests {
             Some(check(0, 0)),
             &remote("rev-a", None),
             Some("2026-12-05"),
-            "rev-a",
             None,
             &mut hints
         );
@@ -414,7 +437,6 @@ mod tests {
             Some(check(2, 0)),
             &remote("rev-a", Some("2026-10-21")),
             Some("2026-12-05"),
-            "rev-a",
             None,
             &mut hints
         );
@@ -436,7 +458,6 @@ mod tests {
             Some(check(3, 0)),
             &remote("rev-a", Some("2026-10-21")),
             None,
-            "rev-a",
             None,
             &mut hints
         );
