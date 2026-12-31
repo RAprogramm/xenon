@@ -16,6 +16,15 @@ Every command writes a structured journal to `~/.local/state/xenon/logs/xenon.js
 
 `xenon upgrade --cli` keeps the binary it replaces as `~/.local/bin/xenon.prev`. If the new build misbehaves, restore it: `cp ~/.local/bin/xenon.prev ~/.local/bin/xenon`.
 
+## Status reports the server stopped while it answers
+
+Podman's state can drift from the processes it still runs, for example after
+`podman system refresh`. `podman ps` then omits `halogen-flash` while `/health`
+still answers. Xenon reads the live engine first: `xenon status` reports
+`running (podman state out of sync)` with the `container_state_drift` warning,
+and the Mandara widget keeps showing `RUNNING=1` with the served model. Run
+`xenon model use <model>` to start a fresh container and clear the drift.
+
 ## The server will not start
 
 Run `xenon system`. It reads the machine at the moment of the call and lists

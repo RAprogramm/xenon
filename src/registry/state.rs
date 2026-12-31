@@ -96,9 +96,11 @@ pub fn model_state(key: ModelKey, config: &Config) -> ModelState {
 /// `HALOGEN_CHECKPOINT` stands in when the server does not answer, and the
 /// persisted last-used model when neither can be read.
 pub fn resolve_shared_container_model() -> ModelKey {
-    if let Some(key) = served_model_key() {
-        return key;
-    }
+    served_model_key().unwrap_or_else(recorded_model_key)
+}
+
+/// The model the machine's own records name when the engine does not.
+fn recorded_model_key() -> ModelKey {
     if let Some(checkpoint) = container_checkpoint(MAIN_CONTAINER) {
         let lower = checkpoint.to_ascii_lowercase();
         if lower.contains("27b") {
@@ -116,14 +118,12 @@ pub fn resolve_shared_container_model() -> ModelKey {
     }
 }
 
-/// The model the server names for itself, when it answers.
+/// The `/health` body the engine returns, when it answers.
 ///
 /// `ureq` reads it because the answer is needed from code that runs inside the
 /// async runtime and from code that runs outside it. A server that stays
-/// silent, or answers without a name, gives no answer here: the caller falls
-/// back to the records, which say what was last asked for rather than what
-/// answers.
-fn served_model_key() -> Option<ModelKey> {
+/// silent gives no answer here: the caller falls back to the records.
+fn health_body() -> Option<serde_json::Value> {
     let config = load_machine_settings()?;
     let url = format!("http://127.0.0.1:{}/health", config.server_port());
     let agent: ureq::Agent = ureq::Agent::config_builder()
@@ -132,12 +132,19 @@ fn served_model_key() -> Option<ModelKey> {
         .into();
     let mut response = agent.get(&url).call().ok()?;
     let body = response.body_mut().read_to_string().ok()?;
-    ModelKey::from_served_name(
-        serde_json::from_str::<serde_json::Value>(&body)
-            .ok()?
-            .get("model")
-            .and_then(serde_json::Value::as_str)?
-    )
+    serde_json::from_str(&body).ok()
+}
+
+/// The model a `/health` body names, when the name maps to a model key.
+fn model_key_from_health(body: &serde_json::Value) -> Option<ModelKey> {
+    body.get("model")
+        .and_then(serde_json::Value::as_str)
+        .and_then(ModelKey::from_served_name)
+}
+
+/// The model the server names for itself, when it answers.
+fn served_model_key() -> Option<ModelKey> {
+    health_body().as_ref().and_then(model_key_from_health)
 }
 
 /// Read the `HALOGEN_CHECKPOINT` of a running container, if any.
@@ -162,6 +169,10 @@ fn running_container_names() -> AppResult<Vec<String>> {
 
 /// Returns the model key of the running model, if any.
 ///
+/// The engine's own `/health` answer is the truth when Podman's container state
+/// has drifted from the processes it still runs: a live engine that names a
+/// model is running even when `podman ps` omits the container.
+///
 /// # Errors
 ///
 /// Returns an error when the operation fails.
@@ -175,6 +186,16 @@ pub fn running_model_key() -> AppResult<Option<ModelKey>> {
             }
             return Ok(Some(*key));
         }
+    }
+    if let Some(body) = health_body()
+        && body
+            .get("model")
+            .and_then(serde_json::Value::as_str)
+            .is_some()
+    {
+        return Ok(Some(
+            model_key_from_health(&body).unwrap_or_else(recorded_model_key)
+        ));
     }
     Ok(None)
 }
@@ -296,6 +317,16 @@ mod tests {
             models_dir: Some(root.path().join("qwen")),
             ..Config::default()
         }
+    }
+
+    #[test]
+    fn a_live_health_body_names_the_model_it_serves() {
+        let body = serde_json::json!({"model": "halogen-qwen4-35b-a3b"});
+        assert_eq!(model_key_from_health(&body), Some(ModelKey::Qwen4_35B));
+        let npu = serde_json::json!({"model": "qwen3-asr-0.6b"});
+        assert_eq!(model_key_from_health(&npu), None);
+        let bare = serde_json::json!({"context": 262_144});
+        assert_eq!(model_key_from_health(&bare), None);
     }
 
     #[test]

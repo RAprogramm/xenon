@@ -337,7 +337,8 @@ impl StatusOutput {
             weights_freshness: None,
             update_hint: None,
             search_status: SearchStatus::default(),
-            param_drift: ParamDrifts::default()
+            param_drift: ParamDrifts::default(),
+            container_state_drift: false
         }
     }
 

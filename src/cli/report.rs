@@ -45,6 +45,8 @@ pub enum WarningCode {
     KvCacheHigh,
     /// The model the server runs differs from the selected one.
     ModelMismatch,
+    /// Podman reports the container stopped while the engine still answers.
+    ContainerStateDrift,
     /// One machine requirement the engine needs is not met.
     RequirementUnmet
 }

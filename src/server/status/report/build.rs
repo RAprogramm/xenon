@@ -65,6 +65,13 @@ pub fn collect_warnings(
             Some(format!("xenon model use {selected}"))
         ));
     }
+    if status.container_state_drift {
+        warnings.push(Warning::new(
+            WarningCode::ContainerStateDrift,
+            "Podman reports the server stopped, but Halogen answers on the port".to_string(),
+            None
+        ));
+    }
     for requirement in &check.requirements {
         if requirement.state != State::Met {
             warnings.push(Warning::new(
