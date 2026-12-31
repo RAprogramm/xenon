@@ -150,7 +150,7 @@ pub async fn account_repos(client: &reqwest::Client, owner: &str) -> AppResult<V
 }
 
 /// The URL of the `rel="next"` page of a paginated answer, when there is one.
-fn link_next_url(header: &str) -> Option<String> {
+pub(crate) fn link_next_url(header: &str) -> Option<String> {
     header
         .split(',')
         .map(str::trim)

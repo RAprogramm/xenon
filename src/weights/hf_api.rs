@@ -133,6 +133,50 @@ impl HfApi {
         Ok(tree_files_tolerant(&self.get_json(&self.tree_api_url)?))
     }
 
+    /// Fetch the full recursive file listing of the repository with the
+    /// tolerant parser, following `Link: rel="next"` pagination until the
+    /// last page.
+    ///
+    /// Nested files (such as `tokenizer/tokenizer.json`) stay in the result,
+    /// so an added-model refresh never treats subfolder files as unlisted.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when any page cannot be read or parsed.
+    pub fn fetch_tree_recursive_tolerant(&self) -> AppResult<Vec<RemoteFileInfo>> {
+        const MAX_PAGES: usize = 100;
+        let mut files = Vec::new();
+        let mut url = format!("{}?recursive=true", self.tree_api_url);
+        for _ in 0..MAX_PAGES {
+            let mut response =
+                self.agent
+                    .get(&url)
+                    .call()
+                    .map_err(|error| crate::error::AppError::NetworkError {
+                        message: format!("the model catalog is unreachable: {error}")
+                    })?;
+            let next = response
+                .headers()
+                .get("link")
+                .and_then(|value| value.to_str().ok())
+                .and_then(crate::registry::upstream::link_next_url);
+            let body = response.body_mut().read_to_string().map_err(|error| {
+                crate::error::AppError::NetworkError {
+                    message: format!("the model catalog cannot be read: {error}")
+                }
+            })?;
+            let json: serde_json::Value = serde_json::from_str(&body)?;
+            files.extend(tree_files_tolerant(&json));
+            let Some(next) = next else {
+                return Ok(files);
+            };
+            url = next;
+        }
+        Err(crate::error::AppError::NetworkError {
+            message: "the model catalog exceeded the pagination limit".to_string()
+        })
+    }
+
     /// What the model info endpoint states for the repository: the SHA of
     /// its newest commit and that commit's date.
     ///

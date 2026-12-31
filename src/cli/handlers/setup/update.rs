@@ -672,9 +672,11 @@ pub(super) type ModelCheck =
 ///
 /// Each check runs on its own blocking task and holds one of the
 /// [`CHECKS_IN_FLIGHT`] permits until its work ends, so a check that stalls
-/// on a network timeout never keeps the checks behind it waiting. Each result
-/// is reported to `landed` as it arrives — the position and the value the
-/// check produced — and `landed` answers the value the position holds.
+/// on a network timeout never keeps the checks behind it waiting. Launch and
+/// consumption share one loop: each result reaches `landed` as it arrives,
+/// while checks still run, and the next check is launched the moment a slot
+/// frees — results are never consumed only after the last check was
+/// launched.
 ///
 /// # Arguments
 ///
@@ -697,19 +699,35 @@ where
     let permits = Arc::new(tokio::sync::Semaphore::new(CHECKS_IN_FLIGHT));
     let count = checks.len();
     let mut set = tokio::task::JoinSet::new();
-    for (index, check) in checks {
-        let permit = Arc::clone(&permits)
-            .acquire_owned()
-            .await
-            .map_err(|error| AppError::Generic {
-                message: format!("the model check could not start: {error}")
-            })?;
+    let mut checks = checks.into_iter().peekable();
+    let mut placed: Vec<Option<U>> = (0..count).map(|_| None).collect();
+
+    // Launch and poll as one loop: a permit is released when a check ends —
+    // before its result is consumed below — so the next check is launched the
+    // moment a slot frees, and the loop never waits for the whole set to finish
+    // before scheduling. Spawning a check is the only await that can park,
+    // and it parks only while every permit is held, so landing is polled the
+    // instant any check finishes.
+    while let Some((index, check)) = checks.peek_mut() {
+        let Ok(permit) = Arc::clone(&permits).acquire_owned().await else {
+            break;
+        };
+        let (index, check) = checks.next().expect("peeked above");
         set.spawn_blocking(move || {
             let _permit = permit;
             (index, check())
         });
+
+        // Drain the finished checks before the next acquire parks this task,
+        // so an early result reaches `landed` while checks still run.
+        while let Some(joined) = set.try_join_next() {
+            let (index, value) = joined
+                .map_err(|error| AppError::Generic {
+                    message: format!("the model check was interrupted: {error}")
+                })?;
+            placed[index] = Some(landed(index, value));
+        }
     }
-    let mut placed: Vec<Option<U>> = (0..count).map(|_| None).collect();
     while let Some(joined) = set.join_next().await {
         let (index, value) = joined.map_err(|error| AppError::Generic {
             message: format!("the model check was interrupted: {error}")
@@ -1020,21 +1038,33 @@ mod tests {
 
     /// More checks than the bound allows: the peak of checks in flight must
     /// stay within the bound, so a stalled check never lets the machine run
-    /// more work at once than [`CHECKS_IN_FLIGHT`] permits.
+    /// more work at once than [`CHECKS_IN_FLIGHT`] permits. The first
+    /// [`CHECKS_IN_FLIGHT`] checks are quick and a later one stalls: the
+    /// bound must hold and the fast results must still land while the stall
+    /// runs — consumption is not parked behind the whole set.
     #[tokio::test(flavor = "multi_thread")]
     async fn no_more_checks_than_the_bound_run_at_once() {
         let in_flight = Arc::new(AtomicUsize::new(0));
         let peak = Arc::new(AtomicUsize::new(0));
+        let landed_while_stalled = Arc::new(AtomicUsize::new(0));
         let checks: Vec<(usize, Box<dyn FnOnce() -> usize + Send>)> = (0..CHECKS_IN_FLIGHT + 4)
             .map(|index| {
                 let in_flight = Arc::clone(&in_flight);
                 let peak = Arc::clone(&peak);
+                let landed_while_stalled = Arc::clone(&landed_while_stalled);
                 (
                     index,
                     Box::new(move || {
                         let now = in_flight.fetch_add(1, AtomicOrdering::SeqCst) + 1;
                         peak.fetch_max(now, AtomicOrdering::SeqCst);
-                        sleep(std::time::Duration::from_millis(20));
+                        if index >= CHECKS_IN_FLIGHT {
+                            // The stalled tail: it holds its permit for the
+                            // whole wait so the bound must hold regardless.
+                            sleep(std::time::Duration::from_millis(300));
+                        } else {
+                            sleep(std::time::Duration::from_millis(20));
+                            landed_while_stalled.fetch_add(1, AtomicOrdering::SeqCst);
+                        }
                         in_flight.fetch_sub(1, AtomicOrdering::SeqCst)
                     }) as Box<dyn FnOnce() -> usize + Send>
                 )
@@ -1045,6 +1075,11 @@ mod tests {
             peak.load(AtomicOrdering::SeqCst) <= CHECKS_IN_FLIGHT,
             "the checks stay within the bound of {CHECKS_IN_FLIGHT}: the peak was {}",
             peak.load(AtomicOrdering::SeqCst)
+        );
+        assert_eq!(
+            landed_while_stalled.load(AtomicOrdering::SeqCst),
+            CHECKS_IN_FLIGHT,
+            "the fast checks finish and are reported while the stalled tail still holds permits"
         );
     }
 

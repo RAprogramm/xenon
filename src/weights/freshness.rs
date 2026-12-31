@@ -72,6 +72,40 @@ pub fn freshness_for(
     ))
 }
 
+/// Whether an added model's folder and saved record match the eligible
+/// files of an upstream listing.
+///
+/// Matches the exclusions of `refreshed_files` (dotfiles and empty files are
+/// excluded). Unlike [`sizes_agree`], this requires the saved path set and
+/// the eligible upstream path set to match — so additions, removals, and
+/// renames (such as `old.hgn` → `new.hgn`) are detected — and requires every
+/// eligible upstream file to sit on disk at its listed size.
+///
+/// # Arguments
+///
+/// * `expected` — the files recorded for the added model.
+/// * `listing` — the recursive upstream listing for the repository.
+/// * `dir` — the folder that holds the model's files.
+#[must_use]
+pub fn added_sizes_agree(
+    expected: &[UpstreamFile],
+    listing: &[RemoteFileInfo],
+    dir: &Path
+) -> bool {
+    let eligible: Vec<&RemoteFileInfo> = listing
+        .iter()
+        .filter(|file| !file.path.starts_with('.') && file.size > 0)
+        .collect();
+    if eligible.len() != expected.len() {
+        return false;
+    }
+    eligible.iter().all(|remote| {
+        let recorded = expected.iter().any(|file| file.path == remote.path);
+        let local = dir.join(&remote.path).metadata().map_or(0, |m| m.len());
+        recorded && local == remote.size
+    })
+}
+
 /// Whether every file a record names sits in the folder at the size that
 /// governs it.
 ///
@@ -389,6 +423,36 @@ mod tests {
     fn a_folder_with_nothing_to_check_agrees() {
         let dir = tempfile::TempDir::new().expect("a folder of its own");
         assert!(sizes_agree(&[], &[file("model.hgn", 4)], dir.path()));
+    }
+
+    #[test]
+    fn added_sizes_agree_detects_additions_and_removals() {
+        let (_dir, path) = folder();
+        assert!(added_sizes_agree(
+            &[record("model.hgn", 4)],
+            &[
+                file("model.hgn", 4),
+                file(".gitattributes", 2),
+                file("empty.hgn", 0)
+            ],
+            &path
+        ));
+        assert!(
+            !added_sizes_agree(&[record("model.hgn", 4)], &[file("new.hgn", 4)], &path),
+            "a renamed file must not agree"
+        );
+        assert!(
+            !added_sizes_agree(
+                &[record("model.hgn", 4)],
+                &[file("model.hgn", 4), file("extra.json", 2)],
+                &path
+            ),
+            "a newly added upstream file must not agree"
+        );
+        assert!(
+            !added_sizes_agree(&[record("model.hgn", 4)], &[], &path),
+            "a removed upstream file must not agree"
+        );
     }
 
     #[test]

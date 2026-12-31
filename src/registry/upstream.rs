@@ -37,6 +37,7 @@ pub use engine::{
     newer_stable_version, notify_due, notify_engine_update_if_new
 };
 pub use model::{IMAGE_REPOSITORY, UpstreamFile, UpstreamImage, UpstreamModel, UpstreamRegistry};
+pub(crate) use npu::link_next_url;
 pub use npu::{
     NPU_REPO_PREFIX, UpstreamNpu, account_repos, fetch as fetch_npu, repo_card, repo_gib
 };
