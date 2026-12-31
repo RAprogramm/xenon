@@ -708,11 +708,13 @@ where
     // before scheduling. Spawning a check is the only await that can park,
     // and it parks only while every permit is held, so landing is polled the
     // instant any check finishes.
-    while let Some((index, check)) = checks.peek_mut() {
+    while let Some(&(_, _)) = checks.peek() {
         let Ok(permit) = Arc::clone(&permits).acquire_owned().await else {
             break;
         };
-        let (index, check) = checks.next().expect("peeked above");
+        let (index, check) = checks.next().ok_or_else(|| AppError::Generic {
+            message: "peeked above".to_string()
+        })?;
         set.spawn_blocking(move || {
             let _permit = permit;
             (index, check())
@@ -721,10 +723,9 @@ where
         // Drain the finished checks before the next acquire parks this task,
         // so an early result reaches `landed` while checks still run.
         while let Some(joined) = set.try_join_next() {
-            let (index, value) = joined
-                .map_err(|error| AppError::Generic {
-                    message: format!("the model check was interrupted: {error}")
-                })?;
+            let (index, value) = joined.map_err(|error| AppError::Generic {
+                message: format!("the model check was interrupted: {error}")
+            })?;
             placed[index] = Some(landed(index, value));
         }
     }

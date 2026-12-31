@@ -148,13 +148,11 @@ impl HfApi {
         let mut files = Vec::new();
         let mut url = format!("{}?recursive=true", self.tree_api_url);
         for _ in 0..MAX_PAGES {
-            let mut response =
-                self.agent
-                    .get(&url)
-                    .call()
-                    .map_err(|error| crate::error::AppError::NetworkError {
-                        message: format!("the model catalog is unreachable: {error}")
-                    })?;
+            let mut response = self.agent.get(&url).call().map_err(|error| {
+                crate::error::AppError::NetworkError {
+                    message: format!("the model catalog is unreachable: {error}")
+                }
+            })?;
             let next = response
                 .headers()
                 .get("link")
