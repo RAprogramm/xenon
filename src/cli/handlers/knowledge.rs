@@ -40,7 +40,7 @@ pub async fn run(config: &Config, force: bool) -> AppResult<()> {
             manifest.pages.len()
         ));
     } else {
-        let stored = knowledge::refresh(now).await?;
+        let stored = knowledge::refresh(now, force).await?;
         ok(&format!(
             "Learned {} pages into {}.",
             stored.len(),

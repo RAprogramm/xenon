@@ -852,7 +852,7 @@ async fn refresh_knowledge(config: &Config, now: u64, step: Step<'_>) {
     let pages_ok = if knowledge::is_fresh(now) {
         true
     } else {
-        match knowledge::refresh(now).await {
+        match knowledge::refresh(now, false).await {
             Ok(_) => true,
             Err(error) => {
                 warn(&format!(

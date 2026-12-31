@@ -68,11 +68,13 @@ pub struct Page {
 /// The manifest of the knowledge base.
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
 pub struct Manifest {
-    /// When the base was last refreshed, in seconds since the epoch.
+    /// When the base was last fully refreshed, in seconds since the epoch.
+    /// A targeted retry preserves it: the stamp says when the base was last
+    /// complete, not the time of the last attempt.
     pub fetched_at: u64,
     /// The addresses of the pages the last run failed to download. They
-    /// keep the base from reading fresh, and the next run fetches only
-    /// them until they land.
+    /// keep the base from reading fresh, and the next run fetches them —
+    /// with the map pages the manifest does not carry — until they land.
     #[serde(default)]
     pub failed:     Vec<String>,
     /// The pages the base holds.
@@ -107,8 +109,9 @@ fn read_manifest(path: &Path) -> Manifest {
 /// Whether the base is fresh enough to answer without a refresh.
 ///
 /// A base whose last run left a page behind reads not fresh: the next
-/// refresh runs and fetches only the pages the last run failed, so the
-/// base heals without re-downloading what already landed.
+/// refresh runs and fetches the pages the last run failed, with the map
+/// pages the manifest does not carry, so the base heals without
+/// re-downloading what already landed.
 #[must_use]
 pub fn is_fresh(now: u64) -> bool {
     let manifest = manifest();
@@ -128,23 +131,28 @@ pub fn stale_secs(now: u64) -> u64 {
 ///
 /// A page that fails keeps the previous copy on disk, so an offline machine
 /// keeps the base it has, and its address joins the manifest's failed list.
-/// The stamp stays the current time — the base keeps what it has — while the
-/// failed list keeps the base from reading fresh: the next run downloads
-/// only the failed pages, never the whole base again. When the failed list
-/// empties, the base reads fresh until the next time the stamp grows stale.
-/// The manifest replaces the pages the map lists and keeps the ones the
-/// other writers own — the digests of the added models and the upstream
-/// research — because their files stay on disk and the search answers from
-/// the manifest.
+/// The run fetches every page the map lists when it is forced, or when the
+/// last complete refresh has grown stale; otherwise it is a targeted retry
+/// of the failed pages and the map pages the manifest does not carry, so
+/// the base heals without re-downloading what already landed. The failed
+/// list keeps the base from reading fresh: a full refresh stores the current
+/// time, a targeted retry preserves the stamp of the last complete refresh,
+/// so a page that keeps failing does not push the next full refresh further
+/// away — when the stamp grows stale, the base rebuilds from scratch. The
+/// manifest replaces the pages the map lists and keeps the ones the other
+/// writers own — the digests of the added models and the upstream research —
+/// because their files stay on disk and the search answers from the
+/// manifest.
 ///
 /// # Arguments
 ///
 /// * `now` — the current time in seconds since the epoch.
+/// * `force` — fetch every page even when the base is fresh.
 ///
 /// # Errors
 ///
 /// Returns an error when the agent map cannot be read.
-pub async fn refresh(now: u64) -> AppResult<Vec<Page>> {
+pub async fn refresh(now: u64, force: bool) -> AppResult<Vec<Page>> {
     let map = fetch_text(&llms_url()).await?;
     let pages = parse_map(&map);
     if pages.is_empty() {
@@ -158,7 +166,8 @@ pub async fn refresh(now: u64) -> AppResult<Vec<Page>> {
         .iter()
         .map(|page| page.file.clone())
         .collect::<Vec<String>>();
-    let targets = retry_targets(pages, &manifest().failed);
+    let previous = manifest();
+    let targets = retry_targets(pages, &previous, now, force);
     let mut stored = Vec::new();
     let mut failed = Vec::new();
     for mut page in targets {
@@ -178,7 +187,7 @@ pub async fn refresh(now: u64) -> AppResult<Vec<Page>> {
         }
     }
     store_manifest(
-        now,
+        refresh_stamp(previous.fetched_at, now, force),
         stored.clone(),
         &listed,
         &failed,
@@ -188,17 +197,42 @@ pub async fn refresh(now: u64) -> AppResult<Vec<Page>> {
     Ok(stored)
 }
 
-/// The pages a run downloads: the ones the last run failed, when it failed
-/// any, and every page the map lists otherwise. A failed page the current
-/// map no longer lists leaves the retry on its own.
-fn retry_targets(pages: Vec<Page>, failed: &[String]) -> Vec<Page> {
-    if failed.is_empty() {
+/// Whether the run is a full refresh: the forced run, and the run whose
+/// last complete refresh has grown stale. Otherwise the run is a targeted
+/// retry and preserves the stamp.
+const fn full_refresh(previous: u64, now: u64, force: bool) -> bool {
+    force || now.saturating_sub(previous) > KNOWLEDGE_TTL_SECS
+}
+
+/// The pages a run downloads: every page the map lists on a full refresh,
+/// and on a targeted retry the pages the last run failed together with the
+/// pages the current map lists that the manifest does not carry, so a page
+/// the map gained while the base heals does not wait for the next full
+/// refresh. A failed page the current map no longer lists leaves the retry
+/// on its own.
+fn retry_targets(pages: Vec<Page>, previous: &Manifest, now: u64, force: bool) -> Vec<Page> {
+    if full_refresh(previous.fetched_at, now, force) {
         return pages;
     }
     pages
         .into_iter()
-        .filter(|page| failed.contains(&page.url))
+        .filter(|page| {
+            previous.failed.contains(&page.url)
+                || !previous.pages.iter().any(|known| known.url == page.url)
+        })
         .collect()
+}
+
+/// The stamp the run stores: the current time on a full refresh, and the
+/// stamp of the last complete refresh on a targeted retry — a retry that
+/// stamped its own time would push the next full refresh further away with
+/// every failure.
+const fn refresh_stamp(previous: u64, now: u64, force: bool) -> u64 {
+    if full_refresh(previous, now, force) {
+        now
+    } else {
+        previous
+    }
 }
 
 /// The manifest lock: a sidecar file beside the manifest that serializes the
@@ -406,6 +440,9 @@ fn parse_map(map: &str) -> Vec<Page> {
 mod tests {
     use super::*;
 
+    /// The test clock: seconds since the epoch, far from zero.
+    const NOW: u64 = 200_000;
+
     #[test]
     fn the_map_parses_titles_urls_and_files() {
         let map = "- [Flags](https://raw.githubusercontent.com/x/main/docs/FLAGS.md): every flag\n\
@@ -608,10 +645,22 @@ mod tests {
         assert_eq!(read_manifest(&manifest_path).pages.len(), 3);
     }
 
+    /// A manifest of a base that landed complete one window ago.
+    fn recent_manifest(failed: Vec<String>, pages: Vec<Page>) -> Manifest {
+        Manifest {
+            fetched_at: NOW - 10,
+            failed,
+            pages
+        }
+    }
+
     #[test]
     fn a_clean_run_downloads_every_listed_page() {
         let pages = vec![page("FLAGS.md"), page("api.md")];
-        assert_eq!(retry_targets(pages, &[]).len(), 2);
+        assert_eq!(
+            retry_targets(pages, &Manifest::default(), NOW, false).len(),
+            2
+        );
     }
 
     #[test]
@@ -621,15 +670,65 @@ mod tests {
             official_page("api.md"),
             official_page("guide.md"),
         ];
-        let targets = retry_targets(pages, &[official_url("api.md")]);
+        let previous = recent_manifest(
+            vec![official_url("api.md")],
+            vec![official_page("FLAGS.md"), official_page("guide.md")]
+        );
+        let targets = retry_targets(pages, &previous, NOW, false);
         assert_eq!(files_targets(&targets), ["api.md".to_string()]);
     }
 
     #[test]
     fn a_failed_page_the_map_no_longer_lists_leaves_the_retry() {
         let pages = vec![official_page("api.md")];
-        let targets = retry_targets(pages, &[official_url("gone.md")]);
+        let previous =
+            recent_manifest(vec![official_url("gone.md")], vec![official_page("api.md")]);
+        let targets = retry_targets(pages, &previous, NOW, false);
         assert!(targets.is_empty());
+    }
+
+    #[test]
+    fn a_forced_run_fetches_every_page_even_with_failures() {
+        let pages = vec![official_page("FLAGS.md"), official_page("api.md")];
+        let previous = recent_manifest(
+            vec![official_url("api.md")],
+            vec![official_page("FLAGS.md")]
+        );
+        let targets = retry_targets(pages, &previous, NOW, true);
+        assert_eq!(
+            files_targets(&targets),
+            ["FLAGS.md".to_string(), "api.md".to_string()]
+        );
+    }
+
+    #[test]
+    fn an_expired_base_fetches_every_page_even_with_failures() {
+        let pages = vec![official_page("FLAGS.md"), official_page("api.md")];
+        let previous = Manifest {
+            fetched_at: NOW - KNOWLEDGE_TTL_SECS - 1,
+            failed:     vec![official_url("api.md")],
+            pages:      vec![official_page("FLAGS.md")]
+        };
+        let targets = retry_targets(pages, &previous, NOW, false);
+        assert_eq!(
+            files_targets(&targets),
+            ["FLAGS.md".to_string(), "api.md".to_string()]
+        );
+    }
+
+    #[test]
+    fn a_retry_fetches_a_map_page_the_manifest_does_not_carry() {
+        let pages = vec![official_page("FLAGS.md"), official_page("guide.md")];
+        let previous = recent_manifest(Vec::new(), vec![official_page("FLAGS.md")]);
+        let targets = retry_targets(pages, &previous, NOW, false);
+        assert_eq!(files_targets(&targets), ["guide.md".to_string()]);
+    }
+
+    #[test]
+    fn a_targeted_retry_preserves_the_complete_refresh_stamp() {
+        assert_eq!(refresh_stamp(NOW - 10, NOW, false), NOW - 10);
+        assert_eq!(refresh_stamp(NOW - KNOWLEDGE_TTL_SECS - 1, NOW, false), NOW);
+        assert_eq!(refresh_stamp(NOW - 10, NOW, true), NOW);
     }
 
     #[test]
