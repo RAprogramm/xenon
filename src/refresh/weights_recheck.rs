@@ -4,14 +4,17 @@
 
 //! Weights re-check after refresh.
 
-use std::path::Path;
+use std::{
+    fs::{read_dir, remove_file},
+    path::Path
+};
 
 use crate::{
     config::Config,
     error::{AppError, AppResult},
     registry::{
         LocalModel, ModelState,
-        local::{load, save},
+        local::{checkpoint_of, load, save},
         model_dir, model_state,
         models::{MODEL_KEYS, ModelKey},
         upstream::{UpstreamFile, UpstreamModel, current}
@@ -88,15 +91,18 @@ pub async fn recheck_weights(config: &Config, yes: bool) -> AppResult<()> {
 /// Nothing downloads when the disk and the listing agree: a folder the
 /// machine does not hold stays out, and a folder that sits on this machine
 /// without holding its record whole downloads again, even when the listing
-/// says nothing new. When an added model downloads, the refreshed files the
-/// listing states replace the ones its record holds, and the record is saved
-/// only once the download has succeeded, so the folder and the saved record
-/// stay in agreement.
+/// says nothing new. When an added model downloads, the record is recomputed
+/// from the refreshed listing the way the add derives it: the files become
+/// the ones the listing states, the checkpoint becomes the largest plain
+/// `.hgn` among them, and the files the listing no longer names leave the
+/// folder, so the saved record always names a checkpoint its own files hold.
+/// The record is saved only once the download has succeeded, so the folder
+/// and the saved record stay in agreement.
 ///
 /// # Errors
 ///
-/// Returns an error when the download fails or the refreshed record cannot
-/// be saved.
+/// Returns an error when the download fails, the refreshed listing carries no
+/// checkpoint to re-derive, or the refreshed record cannot be saved.
 pub async fn recheck_installed_models(config: &Config, yes: bool) -> AppResult<()> {
     use crate::cli::output::{ask_yes_no, info, warn};
     let mut stale = Vec::new();
@@ -136,9 +142,47 @@ pub async fn recheck_installed_models(config: &Config, yes: bool) -> AppResult<(
     }
     for (mut entry, files) in added {
         entry.model.files = files;
+        let Some(checkpoint) = checkpoint_of(&entry.model.files) else {
+            return Err(AppError::Generic {
+                message: format!(
+                    "Xenon refuses to refresh {}: the refreshed listing carries no checkpoint file. The record keeps the checkpoint it was added with.",
+                    entry.model.key
+                )
+            });
+        };
+        entry.model.checkpoint = Some(checkpoint);
         let dir = entry.dir(config);
+        prune_unlisted_files(&dir, &entry.model.files)?;
         download_model(config, &entry.model, &dir).await?;
         save_refreshed(&entry)?;
+    }
+    Ok(())
+}
+
+/// Remove from the folder every file the refreshed listing no longer names.
+///
+/// The download owns the folder: after it runs, the folder holds exactly the
+/// files the refreshed record names, so a file the upstream dropped or renamed
+/// leaves the folder instead of lingering behind the record. Directories that
+/// become empty stay; they hold nothing the record names.
+///
+/// # Errors
+///
+/// Returns an error when the folder cannot be read or a stale file removed.
+fn prune_unlisted_files(dir: &Path, files: &[UpstreamFile]) -> AppResult<()> {
+    let mut folders = vec![dir.to_path_buf()];
+    while let Some(folder) = folders.pop() {
+        for entry in read_dir(&folder)? {
+            let path = entry?.path();
+            if path.is_dir() {
+                folders.push(path);
+            } else if !files.iter().any(|file| {
+                path.strip_prefix(dir)
+                    .is_ok_and(|rel| Path::new(&file.path) == rel)
+            }) {
+                remove_file(&path)?;
+            }
+        }
     }
     Ok(())
 }
@@ -282,7 +326,10 @@ mod tests {
 
     use xenon_models::catalog::Task;
 
-    use super::{folder_needs_download, recheck_weights, refreshed_files};
+    use super::{
+        checkpoint_of, folder_needs_download, prune_unlisted_files, recheck_weights,
+        refreshed_files
+    };
     use crate::{
         config::Config,
         registry::{
@@ -400,6 +447,54 @@ mod tests {
             !folder_needs_download(&entry, &config, &listing),
             "a folder whole against the record and the listing stays out"
         );
+    }
+
+    /// The refreshed record re-derives its checkpoint from the refreshed
+    /// listing the way the add derives it: the largest plain `.hgn` wins.
+    #[test]
+    fn a_refreshed_listing_re_derives_the_checkpoint() {
+        let files = refreshed_files(&[
+            listed("old-checkpoint.hgn", "", 10),
+            listed("new-checkpoint.hgn", "", 20),
+            listed("old-checkpoint-ngram.hgn", "", 100)
+        ]);
+        assert_eq!(
+            checkpoint_of(&files).as_deref(),
+            Some("new-checkpoint.hgn"),
+            "the largest plain .hgn names the checkpoint; the sidecar stays out"
+        );
+    }
+
+    /// A refreshed listing that carries no plain `.hgn` names no checkpoint,
+    /// so the refresh refuses to save a record whose checkpoint is not among
+    /// its own files.
+    #[test]
+    fn a_listing_without_a_checkpoint_refuses_the_refresh() {
+        let files =
+            refreshed_files(&[listed("notes.md", "", 3), listed("model-ngram.hgn", "", 9)]);
+        assert_eq!(
+            checkpoint_of(&files),
+            None,
+            "no plain .hgn means no checkpoint the record could name"
+        );
+    }
+
+    /// The folder loses the files the refreshed listing no longer names, and
+    /// keeps the ones it states.
+    #[test]
+    fn the_folder_loses_the_files_the_listing_no_longer_names() {
+        let dir = tempfile::TempDir::new().expect("a folder of its own");
+        write(dir.path().join("keep.hgn"), b"1").expect("the kept file");
+        write(dir.path().join("drop.hgn"), b"1").expect("the dropped file");
+        create_dir_all(dir.path().join("sub")).expect("the subfolder");
+        write(dir.path().join("sub/keep.json"), b"1").expect("the kept nested file");
+        write(dir.path().join("sub/drop.json"), b"1").expect("the dropped nested file");
+        let files = refreshed_files(&[listed("keep.hgn", "", 1), listed("sub/keep.json", "", 1)]);
+        prune_unlisted_files(dir.path(), &files).expect("the prune");
+        assert!(dir.path().join("keep.hgn").exists());
+        assert!(dir.path().join("sub/keep.json").exists());
+        assert!(!dir.path().join("drop.hgn").exists());
+        assert!(!dir.path().join("sub/drop.json").exists());
     }
 
     /// A tree answer whose checksums the repository hides: one masked LFS

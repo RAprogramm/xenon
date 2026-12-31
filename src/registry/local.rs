@@ -27,7 +27,7 @@ use crate::{
 mod scan;
 mod watch;
 
-pub use scan::scan;
+pub use scan::{checkpoint_of, scan};
 pub use watch::{DEFAULT_AUTHORS, discover, watched};
 
 /// The file the added models live in.

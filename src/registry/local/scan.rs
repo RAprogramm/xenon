@@ -134,21 +134,14 @@ pub(super) fn model_from_repo(
             sha256: Some(file.sha256).filter(|sha| !sha.is_empty())
         })
         .collect();
-    let mut checkpoints: Vec<&UpstreamFile> = files
-        .iter()
-        .filter(|file| file.path.to_ascii_lowercase().ends_with(".hgn") && !is_sidecar(&file.path))
-        .collect();
-    if checkpoints.is_empty() {
-        return None;
-    }
-    checkpoints.sort_by_key(|file| std::cmp::Reverse(file.size));
+    let checkpoint = checkpoint_of(&files)?;
     let short = repo.rsplit('/').next().unwrap_or(repo);
     Some(UpstreamModel {
         key: derive_key(repo, taken),
         label: short.to_string(),
         hf_repo: repo.to_string(),
         image_tag: None,
-        checkpoint: Some(checkpoints[0].path.clone()),
+        checkpoint: Some(checkpoint),
         context: None,
         serve_model: None,
         files
@@ -168,6 +161,24 @@ pub(super) fn derive_key(repo: &str, taken: &impl Fn(&str) -> bool) -> String {
         return plain;
     }
     format!("{}-{}", repo.split('/').next().unwrap_or(""), plain)
+}
+
+/// The checkpoint a record of this repository names: the largest plain
+/// `.hgn` file, sidecars out. `None` when the files carry no checkpoint.
+///
+/// The refresh recomputes a record the same way the add derives it, so the
+/// checkpoint a saved record names is always one the files it holds carry.
+#[must_use]
+pub fn checkpoint_of(files: &[UpstreamFile]) -> Option<String> {
+    let mut checkpoints: Vec<&UpstreamFile> = files
+        .iter()
+        .filter(|file| file.path.to_ascii_lowercase().ends_with(".hgn") && !is_sidecar(&file.path))
+        .collect();
+    if checkpoints.is_empty() {
+        return None;
+    }
+    checkpoints.sort_by_key(|file| std::cmp::Reverse(file.size));
+    Some(checkpoints[0].path.clone())
 }
 
 /// Whether a repository file is a sidecar rather than the checkpoint.
