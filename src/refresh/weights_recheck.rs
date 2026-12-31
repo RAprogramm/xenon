@@ -164,6 +164,11 @@ fn save_refreshed(entry: &LocalModel) -> AppResult<()> {
 /// The added models whose folder the machine downloads again, each with the
 /// files the refreshed listing states for it.
 ///
+/// The listing is read the tolerant way the added-model discovery reads it:
+/// every file entry counts, an ordinary one whose checksum the listing hides
+/// or masks alike, so a recorded file the upstream republishes at another
+/// size is measured and the folder downloads again.
+///
 /// A catalog that cannot be read is named in a warning and answers no added
 /// model: the stock models still re-check. A repository the listing stays
 /// silent for measures nothing and reads as unchanged, as a catalog model
@@ -186,7 +191,9 @@ fn added_models_needing_download(config: &Config) -> Vec<(LocalModel, Vec<Upstre
     added
         .into_iter()
         .filter_map(|entry| {
-            let listing = HfApi::with_repo(&entry.model.hf_repo).fetch_tree().ok()?;
+            let listing = HfApi::with_repo(&entry.model.hf_repo)
+                .fetch_tree_tolerant()
+                .ok()?;
             if !folder_needs_download(&entry, config, &listing) {
                 return None;
             }
@@ -282,7 +289,7 @@ mod tests {
             LocalModel,
             upstream::{UpstreamFile, UpstreamModel}
         },
-        weights::hf_api::RemoteFileInfo
+        weights::hf_api::{RemoteFileInfo, tree_files_tolerant}
     };
 
     /// One file the upstream listing states.
@@ -392,6 +399,36 @@ mod tests {
         assert!(
             !folder_needs_download(&entry, &config, &listing),
             "a folder whole against the record and the listing stays out"
+        );
+    }
+
+    /// A tree answer whose checksums the repository hides: one masked LFS
+    /// oid, one ordinary file with no LFS entry at all, and a directory.
+    fn hidden_checksum_listing() -> serde_json::Value {
+        serde_json::json!([
+            {"type": "directory", "path": "tokenizer", "size": 0},
+            {"type": "file", "path": "model.hgn", "size": 4,
+             "lfs": {"oid": "****************************************************************", "size": 4}},
+            {"type": "file", "path": "tokenizer.json", "size": 3}
+        ])
+    }
+
+    #[test]
+    fn a_hidden_checksum_still_carries_the_size_into_the_check() {
+        let (_root, config) = rooted_config();
+        let entry = added_model();
+        let dir = entry.dir(&config);
+        create_dir_all(&dir).expect("the folder");
+        write(dir.join("model.hgn"), b"1").expect("the short file");
+        let listing = tree_files_tolerant(&hidden_checksum_listing());
+        let paths: Vec<&str> = listing.iter().map(|file| file.path.as_str()).collect();
+        assert_eq!(paths, ["model.hgn", "tokenizer.json"]);
+        assert_eq!(listing[0].size, 4);
+        assert_eq!(listing[0].sha256, "");
+        assert_eq!(listing[1].size, 3);
+        assert!(
+            folder_needs_download(&entry, &config, &listing),
+            "a masked checksum still measures the recorded file"
         );
     }
 }

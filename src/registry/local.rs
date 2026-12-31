@@ -230,10 +230,10 @@ struct LocalFile {
 #[cfg(test)]
 mod tests {
     use super::{
-        scan::{derive_key, is_sidecar, model_from_repo, task_of, tree_files_tolerant},
+        scan::{derive_key, is_sidecar, model_from_repo, task_of},
         *
     };
-    use crate::registry::upstream::UpstreamFile;
+    use crate::{registry::upstream::UpstreamFile, weights::hf_api::tree_files_tolerant};
 
     fn remote(path: &str, size: u64) -> crate::weights::RemoteFileInfo {
         crate::weights::RemoteFileInfo {

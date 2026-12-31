@@ -16,7 +16,8 @@ use crate::{
     registry::{
         local::{LocalModel, Source},
         upstream::{UpstreamFile, UpstreamModel, account_repos}
-    }
+    },
+    weights::hf_api::tree_files_tolerant
 };
 
 /// Every model of the source that carries halogen weights.
@@ -87,9 +88,10 @@ pub async fn scan(source: &Source) -> AppResult<Vec<LocalModel>> {
 
 /// The file listing of one repository, retried once when the first read fails.
 ///
-/// The parse is tolerant: a file counts even when the listing carries no
-/// usable checksum, because the checksums of the new storage backends are
-/// not always the git sha256 the stock parser insists on.
+/// The parse is the tolerant one the added models also read their listing
+/// with: a file counts even when the listing carries no usable checksum,
+/// because the checksums of the new storage backends are not always the git
+/// sha256 the stock parser insists on.
 pub(super) fn fetch_tree_with_retry(repo: &str) -> AppResult<Vec<crate::weights::RemoteFileInfo>> {
     let url = format!("https://huggingface.co/api/models/{repo}/tree/main");
     let read = || {
@@ -108,37 +110,6 @@ pub(super) fn fetch_tree_with_retry(repo: &str) -> AppResult<Vec<crate::weights:
         })?;
     let json: serde_json::Value = serde_json::from_str(&body)?;
     Ok(tree_files_tolerant(&json))
-}
-
-/// The file listings of a tree answer, keeping every file entry.
-pub(super) fn tree_files_tolerant(
-    json: &serde_json::Value
-) -> Vec<crate::weights::RemoteFileInfo> {
-    let Some(array) = json.as_array() else {
-        return Vec::new();
-    };
-    array
-        .iter()
-        .filter_map(|entry| {
-            if entry.get("type").and_then(|value| value.as_str()) == Some("directory") {
-                return None;
-            }
-            let path = entry.get("path")?.as_str()?;
-            let size = entry.get("size")?.as_u64()?;
-            let sha256 = entry
-                .get("lfs")
-                .and_then(|lfs| lfs.get("oid"))
-                .and_then(|oid| oid.as_str())
-                .filter(|oid| oid.len() == 64 && oid.chars().all(|c| c.is_ascii_hexdigit()))
-                .unwrap_or("")
-                .to_string();
-            Some(crate::weights::RemoteFileInfo {
-                path: path.to_string(),
-                sha256,
-                size
-            })
-        })
-        .collect()
 }
 
 /// Build the catalog entry of one repository, when it carries weights.

@@ -84,24 +84,53 @@ impl HfApi {
         }
     }
 
-    /// Fetch the full file listing from the HF tree API.
+    /// Read one address of the catalog as a JSON document.
     ///
     /// # Errors
     ///
-    /// Returns an error when the catalog cannot be read.
-    pub fn fetch_tree(&self) -> AppResult<Vec<RemoteFileInfo>> {
-        let mut response = self.agent.get(&self.tree_api_url).call().map_err(|error| {
-            crate::error::AppError::NetworkError {
-                message: format!("the model catalog is unreachable: {error}")
-            }
-        })?;
+    /// Returns an error when the catalog cannot be read or answers with no
+    /// document.
+    fn get_json(&self, url: &str) -> AppResult<serde_json::Value> {
+        let mut response =
+            self.agent
+                .get(url)
+                .call()
+                .map_err(|error| crate::error::AppError::NetworkError {
+                    message: format!("the model catalog is unreachable: {error}")
+                })?;
         let body = response.body_mut().read_to_string().map_err(|error| {
             crate::error::AppError::NetworkError {
                 message: format!("the model catalog cannot be read: {error}")
             }
         })?;
-        let json: serde_json::Value = serde_json::from_str(&body)?;
-        Ok(tree_files_from_json(&json))
+        Ok(serde_json::from_str(&body)?)
+    }
+
+    /// Fetch the file listing from the HF tree API.
+    ///
+    /// The stock checks measure the LFS files of a checkpoint, so this
+    /// listing keeps those alone. The added models read theirs with
+    /// [`HfApi::fetch_tree_tolerant`].
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the catalog cannot be read.
+    pub fn fetch_tree(&self) -> AppResult<Vec<RemoteFileInfo>> {
+        Ok(tree_files_from_json(&self.get_json(&self.tree_api_url)?))
+    }
+
+    /// Fetch the file listing the way the added-model discovery reads it.
+    ///
+    /// Every file entry counts, an ordinary one alike: the checksums of the
+    /// new storage backends are not always the git sha256 the stock parse
+    /// insists on, and an entry whose checksum the listing hides or masks
+    /// still carries its path and its size into the checks.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the catalog cannot be read.
+    pub fn fetch_tree_tolerant(&self) -> AppResult<Vec<RemoteFileInfo>> {
+        Ok(tree_files_tolerant(&self.get_json(&self.tree_api_url)?))
     }
 
     /// What the model info endpoint states for the repository: the SHA of
@@ -256,6 +285,48 @@ fn tree_files_from_json(json: &serde_json::Value) -> Vec<RemoteFileInfo> {
         }
     }
     files
+}
+
+/// The file entries of a tree JSON document, keeping every file entry.
+///
+/// A directory is not a file and stays out. A checksum the document hides or
+/// masks reads as empty, and an entry keeps its path and its size all the
+/// same: a record built from these entries leaves the checksum out.
+///
+/// # Arguments
+///
+/// * `json` — the parsed tree answer.
+///
+/// # Returns
+///
+/// One entry per file the document lists.
+#[must_use]
+pub fn tree_files_tolerant(json: &serde_json::Value) -> Vec<RemoteFileInfo> {
+    let Some(array) = json.as_array() else {
+        return Vec::new();
+    };
+    array
+        .iter()
+        .filter_map(|entry| {
+            if entry.get("type").and_then(|value| value.as_str()) == Some("directory") {
+                return None;
+            }
+            let path = entry.get("path")?.as_str()?;
+            let size = entry.get("size")?.as_u64()?;
+            let sha256 = entry
+                .get("lfs")
+                .and_then(|lfs| lfs.get("oid"))
+                .and_then(|oid| oid.as_str())
+                .filter(|oid| oid.len() == 64 && oid.chars().all(|c| c.is_ascii_hexdigit()))
+                .unwrap_or("")
+                .to_string();
+            Some(RemoteFileInfo {
+                path: path.to_string(),
+                sha256,
+                size
+            })
+        })
+        .collect()
 }
 
 #[cfg(test)]
