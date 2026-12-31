@@ -80,6 +80,12 @@ const BEHIND_REPO: &str = "older than the repository";
 const NOT_INSTALLED: &str = "not installed";
 /// The answer of a component the machine holds no value for.
 const NOT_SET: &str = "not set";
+/// The answer of a value the machine holds no answer for, and of the
+/// comparison it takes part in. A row whose one version is unread keeps the
+/// version it knows in its cell and reads `unknown` for the unknown side and
+/// for the comparison, so the STATUS cell never claims an update the machine
+/// cannot verify.
+const UNKNOWN: &str = "unknown";
 /// The answer of a model the files on disk are not complete.
 const PARTIAL: &str = "partial";
 /// The answer of a model the upstream publishes no date for.
@@ -325,33 +331,88 @@ fn cli_status(current: &str, latest: &str, stale: Option<&str>) -> (&'static str
 /// `update available` the two equal columns do not show. The resolve command
 /// travels under the subject `The CLI is`, and the warning line under the
 /// table reads on its own rather than as a bare fragment. A machine with no
-/// installed binary states `not installed` in all three cells.
+/// installed binary states `not installed` in the cells it cannot read a
+/// value for, and a version the machine holds no answer for is kept apart:
+/// the row keeps the version it knows and reads `unknown` for the rest, so
+/// the row never discards a known version and never claims an update the
+/// machine cannot verify.
 ///
 /// # Arguments
 ///
-/// * `action_hints` — collects the resolve command when the binary is stale.
+/// * `action_hints` — collects the resolve command when the binary is stale or
+///   the version comparison reads an update.
 fn cli_row(action_hints: &mut Vec<String>) -> (UpdateRow, Color) {
-    let (Some(current), Some(latest)) = (installed_version(), repo_version()) else {
+    let stale = staleness();
+    cli_row_from(
+        installed_version(),
+        repo_version(),
+        stale.as_deref(),
+        action_hints
+    )
+}
+
+/// The CLI row from the two versions and the staleness fact the machine
+/// answers.
+///
+/// A version the machine holds no answer for never discards the one it
+/// knows: with no installed binary the row reads `not installed` and keeps
+/// the repository version in the latest column when one answers; with the
+/// repository version unread — an offline run — the row keeps the installed
+/// version in the current column and reads `unknown` for the latest cell and
+/// the comparison, reporting no update it cannot verify. When both versions
+/// answer and the comparison reads an update the staleness fact does not
+/// already name, the row carries the command that applies it.
+///
+/// # Arguments
+///
+/// * `installed` — the installed CLI's version, when the binary answers.
+/// * `repo` — the repository's version, when a repository answers.
+/// * `stale` — what the repository measures the binary behind, when it does.
+/// * `action_hints` — collects the resolve command when the binary is stale or
+///   the version comparison reads an update.
+fn cli_row_from(
+    installed: Option<String>,
+    repo: Option<String>,
+    stale: Option<&str>,
+    action_hints: &mut Vec<String>
+) -> (UpdateRow, Color) {
+    let Some(installed) = installed else {
         return (
             UpdateRow {
                 component:  String::from("CLI"),
                 current:    String::from(NOT_INSTALLED),
-                latest:     String::from(NOT_INSTALLED),
+                latest:     repo.unwrap_or_else(|| String::from(NOT_INSTALLED)),
                 status:     String::from(NOT_INSTALLED),
                 up_to_date: false
             },
             Color::Yellow
         );
     };
-    let stale = staleness();
-    if let Some(reason) = &stale {
+    let Some(latest) = repo else {
+        return (
+            UpdateRow {
+                component:  String::from("CLI"),
+                current:    installed,
+                latest:     String::from(UNKNOWN),
+                status:     String::from(UNKNOWN),
+                up_to_date: true
+            },
+            Color::DarkGrey
+        );
+    };
+    if let Some(reason) = stale {
         action_hints.push(format!("The CLI is {reason}"));
     }
-    let (status, color, up_to_date) = cli_status(&current, &latest, stale.as_deref());
+    let (status, color, up_to_date) = cli_status(&installed, &latest, stale);
+    if status == OUTDATED && stale.is_none() {
+        action_hints.push(format!(
+            "The CLI is behind the repository version {latest}. Run `xenon upgrade --cli` to update it."
+        ));
+    }
     (
         UpdateRow {
             component: String::from("CLI"),
-            current,
+            current: installed,
             latest,
             status: String::from(status),
             up_to_date
@@ -367,8 +428,12 @@ fn cli_row(action_hints: &mut Vec<String>) -> (UpdateRow, Color) {
 /// newer release reads `update available` and carries the command that applies
 /// it as a line under the table like every other finding that needs one; the
 /// configured image reading newer reads `ahead of the latest`. A machine
-/// whose settings name no image, or whose cache holds no newest version,
-/// states `not set` in every cell it cannot read a value for.
+/// that reads no version on either side — settings name no image and the
+/// cache holds no newest version — states `not set` in every cell. A row
+/// with one version unread keeps the version it knows in its cell and reads
+/// `unknown` for the unknown side and the comparison, so the row never
+/// discards the known version and never claims an update the machine cannot
+/// verify.
 ///
 /// # Arguments
 ///
@@ -376,12 +441,18 @@ fn cli_row(action_hints: &mut Vec<String>) -> (UpdateRow, Color) {
 /// * `action_hints` — collects the engine command when an update is available.
 fn engine_row(versions: &EngineVersions, action_hints: &mut Vec<String>) -> (UpdateRow, Color) {
     let (Some(current), Some(latest)) = (&versions.current, &versions.latest) else {
+        let cell = |value: &Option<String>| value.clone().unwrap_or_else(|| String::from(UNKNOWN));
+        let status = if versions.current.is_some() || versions.latest.is_some() {
+            UNKNOWN
+        } else {
+            NOT_SET
+        };
         return (
             UpdateRow {
                 component:  String::from("Halogen Flash"),
-                current:    String::from(NOT_SET),
-                latest:     String::from(NOT_SET),
-                status:     String::from(NOT_SET),
+                current:    cell(&versions.current),
+                latest:     cell(&versions.latest),
+                status:     String::from(status),
                 up_to_date: true
             },
             Color::DarkGrey
@@ -810,6 +881,98 @@ mod tests {
         assert_eq!(status, AHEAD);
         assert_eq!(color, Color::Green);
         assert!(up_to_date);
+    }
+
+    #[test]
+    fn a_cli_with_an_unread_repository_version_keeps_the_installed_version() {
+        let mut hints = Vec::new();
+        let (row, _) = cli_row_from(Some(String::from("0.10.1")), None, None, &mut hints);
+        assert_eq!(
+            row.current, "0.10.1",
+            "the installed version stays in its cell"
+        );
+        assert_eq!(row.latest, UNKNOWN, "the unread side reads unknown");
+        assert_eq!(
+            row.status, UNKNOWN,
+            "the row claims no update the machine cannot verify"
+        );
+        assert!(
+            row.up_to_date,
+            "an unread version reports no update to apply"
+        );
+        assert!(hints.is_empty(), "no finding, no line: {hints:?}");
+    }
+
+    #[test]
+    fn a_cli_with_no_installed_binary_keeps_the_repository_version() {
+        let mut hints = Vec::new();
+        let (row, _) = cli_row_from(None, Some(String::from("0.11.0")), None, &mut hints);
+        assert_eq!(row.current, NOT_INSTALLED);
+        assert_eq!(row.latest, "0.11.0", "the known repository version stays");
+        assert_eq!(row.status, NOT_INSTALLED);
+        assert!(!row.up_to_date, "installing the CLI is an update to apply");
+    }
+
+    #[test]
+    fn a_version_only_cli_update_carries_the_upgrade_command() {
+        let mut hints = Vec::new();
+        let (row, _) = cli_row_from(
+            Some(String::from("0.10.1")),
+            Some(String::from("0.11.0")),
+            None,
+            &mut hints
+        );
+        assert_eq!(row.status, OUTDATED);
+        assert_eq!(hints.len(), 1, "one finding, one line: {hints:?}");
+        assert!(
+            hints[0].contains("`xenon upgrade --cli`"),
+            "the line names the command: {}",
+            hints[0]
+        );
+    }
+
+    #[test]
+    fn a_stale_cli_keeps_its_staleness_line_alone() {
+        let mut hints = Vec::new();
+        let (row, _) = cli_row_from(
+            Some(String::from("0.10.1")),
+            Some(String::from("0.11.0")),
+            Some("older than the repository. Run `xenon upgrade --cli`"),
+            &mut hints
+        );
+        assert_eq!(row.status, OUTDATED);
+        assert_eq!(
+            hints.len(),
+            1,
+            "the staleness reason already names the command: {hints:?}"
+        );
+        assert!(hints[0].starts_with("The CLI is older than the repository"));
+    }
+
+    #[test]
+    fn an_engine_with_one_unread_version_keeps_the_known_one() {
+        let mut hints = Vec::new();
+        let versions = EngineVersions {
+            current: Some(String::from("0.24.0")),
+            latest:  None
+        };
+        let (row, _) = engine_row(&versions, &mut hints);
+        assert_eq!(row.current, "0.24.0", "the known version stays in its cell");
+        assert_eq!(row.latest, UNKNOWN, "the unread side reads unknown");
+        assert_eq!(row.status, UNKNOWN);
+        assert!(
+            row.up_to_date,
+            "an unread version reports no update to apply"
+        );
+        let versions = EngineVersions {
+            current: None,
+            latest:  Some(String::from("0.24.0"))
+        };
+        let (row, _) = engine_row(&versions, &mut hints);
+        assert_eq!(row.current, UNKNOWN);
+        assert_eq!(row.latest, "0.24.0", "the known version stays in its cell");
+        assert_eq!(row.status, UNKNOWN);
+        assert!(hints.is_empty(), "no finding, no line: {hints:?}");
     }
 
     #[test]
