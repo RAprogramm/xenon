@@ -2,9 +2,12 @@
 
 All notable changes are generated from the commit history with git-cliff.
 
-## 0.10.1 - 2026-12-29
+## 0.10.1 - 2027-01-01
 
 ### Added
+- refresh the knowledge base in the update report
+- show the newest upstream date on the folded model row
+- show the upstream update date in the update report
 - keep the replaced binary as a recovery anchor beside the installed one
 - name the applied scopes and the continuing command when an upgrade stops mid-run
 - let the update command survive an unreachable upstream and report as JSON with an updates signal
@@ -39,6 +42,9 @@ All notable changes are generated from the commit history with git-cliff.
 
 
 ### Changed
+- stop the update date lookup after a timed-out freshness check
+- group the up-to-date models into one summary row
+- unify the progress indicators on one module
 - git automation leaves the program for hooks and CI
 - the machine check takes the device access as an argument
 - remove the preset subsystem
@@ -47,6 +53,11 @@ All notable changes are generated from the commit history with git-cliff.
 
 
 ### Documentation
+- add the integrations guide for coding agents
+- limit the update report's unheld-model claim to GPU models
+- align the documented MSRV with the toolchain
+- bring the update report documentation to the final behavior
+- rewrite the update report wording to be direct
 - show the Mandara bar item and the panel in the README
 - add a CONTRIBUTING guide
 - the readme stops pointing at the deleted 96 GB guide
@@ -62,6 +73,74 @@ All notable changes are generated from the commit history with git-cliff.
 
 
 ### Fixed
+- key curl staging trees by the unchanged relative path
+- namespace the curl temps and credit staged bytes in the space estimate
+- verify curl fetches in a temp and match sidecar directories exactly
+- resolve the re-review findings on the update command
+- clear the quality gate findings that block the push
+- resolve the open review findings on the update command
+- give the health probe five seconds so a live engine is not reported stopped
+- trust a live engine over a stale podman state
+- publish link_next_url and clear the clippy findings
+- process model check results while scheduling
+- read per-folder HF metadata SHA and report unknown when listing fails
+- tighten update report verdicts, fallback handling, and prune order
+- import sleep instead of naming its path in the update tests
+- refuse unsafe manifest paths in the NPU check fetch
+- re-derive the checkpoint when refreshing an added-model record
+- refuse unsafe listing paths in the download sink
+- read the recheck listing with the tolerant parser
+- download an added model again when its folder is incomplete
+- save the refreshed model record only after a successful download
+- honor the force flag when selecting knowledge pages
+- read an NPU row by the manifest pin, not the repository head
+- show the model's install key beside its label in the model table
+- check the update report's models concurrently within a bound
+- handle unread versions and add the CLI upgrade hint in the update report
+- base the update verdict on the files the upstream lists
+- list added models in the update report by author and repository
+- name the model being checked on the update spinner
+- name the checks still running on the update spinner
+- read model CURRENT as the held revision date, never after LATEST
+- legend line explaining the update report dates
+- suggest typeable model keys in completions
+- resolve the remaining label prose through the catalog
+- resolve install, remove, and switch prose through the catalog label
+- resolve display labels through the catalog on every human-facing surface
+- show model labels in display surfaces, keep keys in machine output
+- show the running step while printing permanent step lines
+- keep every update step as a permanent line
+- state a model update as update available
+- state the model dates in the update report cells
+- keep the test sandbox off the desktop notice bus
+- state the CLI staleness as the repository age it measures
+- state a value in every update report cell
+- name every NPU model check as its own step
+- read the CLI current column from the installed binary
+- import the manifest read instead of the inline path
+- state the CLI staleness as the repository age it measures
+- drop the NPU catalog row from the update report and name every installed model
+- carry the real versions in the update report columns
+- list every installed model in the update report instead of folding the current ones
+- serialize the knowledge manifest writes and retry only the failed pages
+- honor the command-hint promise in the update report
+- keep the background registry refresh off the terminal
+- merge the knowledge manifest against its latest snapshot
+- mark the knowledge base stale when a page download fails
+- drop stale and unreadable pages from the merged manifest
+- keep failed knowledge downloads eligible for retry
+- satisfy the inline-comment quality gate in the new tests
+- keep the download bar length current with the reported total
+- describe the update report by its refresh outcome
+- carry the repair advice into the JSON update document
+- keep the new-NPU-models line grammatical in the singular
+- reword the new-NPU-models warning line
+- give the update report's CLI warning a subject
+- name every progress step in the update report
+- satisfy the path-import quality gate in the progress reporter
+- state registry freshness once in the update report
+- keep the NPU catalog verdict short and list new names under the table
+- make the update table columns carry versions and verdicts
 - satisfy the quality gate in the fetch warning and the snapshot test
 - bring the update and upgrade messages in line with the message style guide
 - let the fetch report and the refresh outcome decide the closing lines instead of claiming success
@@ -115,6 +194,10 @@ All notable changes are generated from the commit history with git-cliff.
 
 
 ### Maintenance
+- up deps
+- up deps
+- update zbus past the dbus vulnerability advisory
+- format the update report rows with the nightly formatter
 - sync the lockfile with the plugin version [skip ci]
 - bump the xenon plugin to 0.10.1 [skip ci]
 - CodSpeed measures the voice pipeline and the download check on every pull request
@@ -143,6 +226,9 @@ All notable changes are generated from the commit history with git-cliff.
 
 
 ### Other
+- Merge pull request #2 from RAprogramm/update-command
+
+fix: rework the update report output
 - Merge pull request #1 from RAprogramm/codspeed/setup-benchmarks
 
 ci: CodSpeed measures the voice pipeline and the download check on every pull request
