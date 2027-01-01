@@ -4,7 +4,7 @@
 
 //! The weights downloader — the ladder of download methods.
 
-mod curl;
+pub(crate) mod curl;
 mod ladder;
 mod tools;
 

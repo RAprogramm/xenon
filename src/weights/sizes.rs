@@ -11,6 +11,7 @@ use super::{
         CHECKPOINT_FILE_HT43, CHECKPOINT_FILE_LEGACY, CHECKPOINT_FILE_V2, LEGACY_OVERLAY_FILE,
         NGRAM_FILE, VISION_FILE
     },
+    downloader::curl::staged_bytes,
     hf_api::RemoteFileInfo,
     quant::quant_files_for_checkpoint
 };
@@ -68,10 +69,20 @@ pub fn weights_remaining_gib(
     let mut remaining = 0u64;
     let files = quant_files_for_checkpoint(checkpoint);
     for file in files {
-        remaining += missing_bytes(dir, &file, expected_size(remote_table, &file));
+        remaining += missing_bytes(
+            dir,
+            &file,
+            expected_size(remote_table, &file),
+            listed_sha(remote_table, &file)
+        );
     }
     if vision {
-        remaining += missing_bytes(dir, VISION_FILE, expected_size(remote_table, VISION_FILE));
+        remaining += missing_bytes(
+            dir,
+            VISION_FILE,
+            expected_size(remote_table, VISION_FILE),
+            listed_sha(remote_table, VISION_FILE)
+        );
     }
     remaining.div_ceil(1024 * 1024 * 1024)
 }
@@ -88,17 +99,37 @@ pub(super) fn expected_size(remote_table: Option<&Vec<RemoteFileInfo>>, file: &s
     })
 }
 
-/// Number of bytes still missing for a weights file on disk.
-pub(super) fn missing_bytes(dir: &Path, file: &str, expected: u64) -> u64 {
+/// The checksum the remote listing states for one file, when it states a
+/// nonempty one.
+fn listed_sha<'a>(remote_table: Option<&'a Vec<RemoteFileInfo>>, file: &str) -> Option<&'a str> {
+    remote_table?
+        .iter()
+        .find(|f| f.path == file)
+        .and_then(|f| (!f.sha256.is_empty()).then_some(f.sha256.as_str()))
+}
+
+/// Number of bytes the download still writes for one weights file.
+///
+/// The download lands in a downloader-owned temp, so a partial destination
+/// is never consumed and never credited: the file is fetched from byte zero
+/// and the whole `expected` is written. A temp the resume checks accept is
+/// credited through [`staged_bytes`] — a complete temp credits the whole
+/// file, a resumable temp credits its own bytes — and only when the listing
+/// states the checksum the resume checks require.
+pub(super) fn missing_bytes(dir: &Path, file: &str, expected: u64, sha256: Option<&str>) -> u64 {
+    if let Some(staged) = staged_bytes(dir, file, expected, sha256) {
+        return expected.saturating_sub(staged);
+    }
     match dir.join(file).metadata() {
-        Ok(meta) if meta.len() < expected => expected - meta.len(),
-        Ok(_) => 0,
-        Err(_) => expected
+        Ok(meta) if meta.len() >= expected => 0,
+        _ => expected
     }
 }
 
 #[cfg(test)]
 mod tests {
+    use std::fs::{create_dir_all, write};
+
     use super::*;
 
     #[test]
@@ -114,5 +145,67 @@ mod tests {
         let gib = 1024_u64.pow(3);
         assert_eq!(quant_floor_gib(CHECKPOINT_FILE_V2) * gib, 55 * gib);
         assert_eq!(quant_floor_gib(VISION_FILE) * gib, gib);
+    }
+
+    /// A partial destination is never consumed by the staged fetch, so it is
+    /// not credited: the file is fetched from byte zero. A full destination
+    /// needs nothing, and an absent one needs the whole file.
+    #[test]
+    fn the_destination_logic_of_missing_bytes() {
+        let dir = tempfile::tempdir().expect("a folder of its own");
+        let file = dir.path().join("model.hgn");
+        assert_eq!(
+            missing_bytes(dir.path(), "model.hgn", 7, None),
+            7,
+            "an absent destination needs the whole file"
+        );
+        write(&file, b"123").expect("the file");
+        assert_eq!(
+            missing_bytes(dir.path(), "model.hgn", 7, None),
+            7,
+            "a partial destination is not credited"
+        );
+        write(&file, b"1234567").expect("the file");
+        assert_eq!(
+            missing_bytes(dir.path(), "model.hgn", 7, None),
+            0,
+            "a full destination needs nothing"
+        );
+    }
+
+    /// A temp the resume checks accept is credited against the bytes the
+    /// download still writes: a complete temp credits the whole file, a
+    /// resumable temp credits its own bytes, and a checksum-free listing
+    /// credits nothing.
+    #[test]
+    fn a_staged_temp_is_credited_against_the_remaining_bytes() {
+        use crate::weights::downloader::curl::{meta_path, temp_for};
+        let dir = tempfile::tempdir().expect("a folder of its own");
+        let rel = "model.hgn";
+        assert_eq!(
+            missing_bytes(dir.path(), rel, 8, Some("sha")),
+            8,
+            "no temp and no destination"
+        );
+        let temp = temp_for(dir.path(), rel);
+        create_dir_all(temp.parent().expect("the parent")).expect("the dir");
+        write(&temp, b"12345678").expect("the temp");
+        assert_eq!(
+            missing_bytes(dir.path(), rel, 8, Some("sha")),
+            0,
+            "a complete temp credits the whole file"
+        );
+        write(&temp, b"123").expect("the temp");
+        write(meta_path(&temp), r#"{"size":8,"sha256":"sha"}"#).expect("the meta");
+        assert_eq!(
+            missing_bytes(dir.path(), rel, 8, Some("sha")),
+            5,
+            "a resumable temp credits its own bytes"
+        );
+        assert_eq!(
+            missing_bytes(dir.path(), rel, 8, None),
+            8,
+            "a checksum-free listing credits nothing"
+        );
     }
 }

@@ -115,8 +115,8 @@ fn check_room(dir: &Path, plan: &CurlPlan<'_>) -> AppResult<u64> {
     }
 }
 
-/// The bytes the download still writes: every file the plan names, less
-/// what the folder already holds at its expected size.
+/// The bytes the download still writes: every file the plan names, less the
+/// bytes a downloader-owned temp already stages for it.
 fn needed_bytes(dir: &Path, plan: &CurlPlan<'_>) -> u64 {
     match plan {
         CurlPlan::Main {
@@ -129,14 +129,14 @@ fn needed_bytes(dir: &Path, plan: &CurlPlan<'_>) -> u64 {
             }
             files
                 .iter()
-                .map(|file| missing_bytes(dir, file, expected_size(None, file)))
+                .map(|file| missing_bytes(dir, file, expected_size(None, file), None))
                 .sum()
         }
         CurlPlan::Catalog {
             files, ..
         } => files
             .iter()
-            .map(|file| missing_bytes(dir, &file.path, file.size))
+            .map(|file| missing_bytes(dir, &file.path, file.size, file.sha256.as_deref()))
             .sum()
     }
 }

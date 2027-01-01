@@ -80,7 +80,8 @@ pub async fn download_with_curl(
         if let Some(parent) = dest.parent() {
             create_dir_all(parent)?;
         }
-        match fetch_verified(&dest, &url, &identity).await? {
+        let temp = temp_for(dir, &file);
+        match fetch_verified(&dest, &temp, &url, &identity).await? {
             FetchVerdict::Landed => {}
             FetchVerdict::CurlFailed => {
                 return Ok(DownloadResult::Failed(format!("curl failed for {file}")));
@@ -166,7 +167,8 @@ pub async fn download_repo_with_curl(
             create_dir_all(parent)?;
         }
         let url = resolve_url(repo, "main", &encode_path(&file.path));
-        match fetch_verified(&dest, &url, &identity).await? {
+        let temp = temp_for(dir, &file.path);
+        match fetch_verified(&dest, &temp, &url, &identity).await? {
             FetchVerdict::Landed => {}
             FetchVerdict::CurlFailed => {
                 return Ok(DownloadResult::Failed(format!(
@@ -300,19 +302,24 @@ async fn proven_on_disk(dest: &Path, identity: &ListedIdentity) -> AppResult<boo
         })
 }
 
-/// The path of the temp file a download lands in: beside the destination,
-/// so the rename into place stays within one filesystem.
-fn temp_path(dest: &Path) -> PathBuf {
-    let mut name = dest
-        .file_name()
-        .map_or_else(OsString::new, OsStr::to_os_string);
-    name.push(".part");
-    dest.with_file_name(name)
+/// The name of the downloader-owned folder the temporary files live in, at
+/// the root of the model folder.
+const PART_DIR: &str = ".xenon-part";
+
+/// The path of the temp file for one listing path: the path inside the
+/// downloader-owned namespace, so nested destinations keep their own temp.
+///
+/// The namespace is the guarantee the temp cannot alias a listed
+/// destination: a repository path that starts with a dot never enters the
+/// record, so no download ever writes inside it, and the temp and the
+/// metadata never share a name with a file the listing states.
+pub fn temp_for(dir: &Path, rel: &str) -> PathBuf {
+    dir.join(PART_DIR).join(format!("{rel}.part"))
 }
 
 /// The path of the meta file that records the identity a temp was written
 /// for.
-fn meta_path(temp: &Path) -> PathBuf {
+pub fn meta_path(temp: &Path) -> PathBuf {
     let mut name = temp
         .file_name()
         .map_or_else(OsString::new, OsStr::to_os_string);
@@ -330,17 +337,65 @@ fn meta_matches(meta: &Path, identity: &ListedIdentity) -> bool {
         .is_some_and(|stored| stored == *identity)
 }
 
-/// Whether a temp may resume: it exists, its meta records the identity the
-/// listing states now, and it holds no more bytes than the listing states —
-/// a temp longer than the file cannot resume into a mix of old and new bytes.
+/// Whether a temp may resume: the listing states a nonempty checksum — the
+/// revision the temp was written for — the meta beside the temp carries it,
+/// and the temp holds fewer bytes than the listing states.
+///
+/// A temp with no stated checksum never resumes: matching metadata proves
+/// only the size, and a same-size change upstream would mix the old prefix
+/// with the new suffix past a size check that passes. A temp at the full
+/// listed size is not resumed either: curl resumes at that size with a
+/// range the server cannot serve — it is verified in place instead.
 fn resumable(temp: &Path, identity: &ListedIdentity) -> bool {
+    if identity.sha256.is_none() {
+        return false;
+    }
     let Ok(meta) = temp.metadata() else {
         return false;
     };
     let Some(size) = identity.size else {
-        return meta_matches(&meta_path(temp), identity);
+        return false;
     };
-    meta.len() <= size && meta_matches(&meta_path(temp), identity)
+    meta.len() < size && meta_matches(&meta_path(temp), identity)
+}
+
+/// Whether a temp already holds the full listed size: an earlier run
+/// completed the download and stopped before the rename. The temp is
+/// verified in place and renamed instead of fetched, and only when the
+/// listing states the checksum that decides it.
+fn temp_complete(temp: &Path, identity: &ListedIdentity) -> bool {
+    if identity.sha256.is_none() {
+        return false;
+    }
+    let Some(size) = identity.size else {
+        return false;
+    };
+    temp.metadata().is_ok_and(|meta| meta.len() == size)
+}
+
+/// The bytes a temp already stages for one listing path, when the resume
+/// checks accept it: a temp at the full listed size stages the whole file
+/// and is verified in place, and a shorter temp whose meta ties it to the
+/// stated checksum stages its own bytes while the download writes the rest.
+/// `None` when no temp stages the file.
+///
+/// The disk-space estimate reads this so it matches the staging layout:
+/// temp bytes are credited only when the same resume checks accept them,
+/// and a partial destination — which the staged fetch never consumes — is
+/// never credited.
+pub fn staged_bytes(dir: &Path, rel: &str, expected: u64, sha256: Option<&str>) -> Option<u64> {
+    let identity = ListedIdentity {
+        size:   Some(expected),
+        sha256: sha256.filter(|sha| !sha.is_empty()).map(str::to_string)
+    };
+    let temp = temp_for(dir, rel);
+    if temp_complete(&temp, &identity) {
+        return Some(expected);
+    }
+    if resumable(&temp, &identity) {
+        return temp.metadata().ok().map(|meta| meta.len());
+    }
+    None
 }
 
 /// Verify the bytes a fetch landed in the temp against the identity: the
@@ -368,18 +423,24 @@ fn verify_landed(temp: &Path, identity: &ListedIdentity) -> AppResult<FetchVerdi
     Ok(FetchVerdict::Landed)
 }
 
-/// Fetch one file into a temp beside `dest`, verify it there, and rename it
-/// into place. A failed or mismatched download leaves `dest` untouched.
+/// Fetch one file into its downloader-owned temp, verify it there, and
+/// rename it into place. A failed or mismatched download leaves `dest`
+/// untouched.
 ///
-/// The temp resumes only when it was written for the identity the listing
-/// states now; otherwise the fetch starts from byte zero. A mismatch
-/// discards the temp, so corrupted bytes never reach the destination, and
-/// the destination is never removed before the download — a failed fetch
-/// keeps the working file it replaces.
+/// A temp that already holds the full listed size was completed by an
+/// earlier run that stopped before the rename: it is verified in place and
+/// renamed instead of fetched, because curl resumes at the full size with a
+/// range the server cannot serve. A temp that failed verification is
+/// discarded and the fetch starts from byte zero. Otherwise the temp
+/// resumes only when it was written for the identity the listing states
+/// now; a mismatch discards the temp, so corrupted bytes never reach the
+/// destination, and the destination is never removed before the download —
+/// a failed fetch keeps the working file it replaces.
 ///
 /// # Arguments
 ///
 /// * `dest` — the file the download replaces.
+/// * `temp` — the downloader-owned temp the fetch lands in.
 /// * `url` — the address the file is fetched from.
 /// * `identity` — what the listing states for the file.
 ///
@@ -389,28 +450,42 @@ fn verify_landed(temp: &Path, identity: &ListedIdentity) -> AppResult<FetchVerdi
 /// hashed.
 async fn fetch_verified(
     dest: &Path,
+    temp: &Path,
     url: &str,
     identity: &ListedIdentity
 ) -> AppResult<FetchVerdict> {
-    let temp = temp_path(dest);
-    let resume = resumable(&temp, identity);
-    if !resume {
-        let _ = remove_file(&temp);
+    let meta_file = meta_path(temp);
+    if temp_complete(temp, identity) {
+        let verdict = verify_landed(temp, identity)?;
+        if verdict == FetchVerdict::Landed {
+            rename(temp, dest)?;
+            let _ = remove_file(&meta_file);
+            return Ok(FetchVerdict::Landed);
+        }
+        let _ = remove_file(temp);
+        let _ = remove_file(&meta_file);
     }
-    write_atomic(&meta_path(&temp), &serde_json::to_string(identity)?)?;
-    if !curl_download(&temp, url, resume).await? {
+    let resume = resumable(temp, identity);
+    if !resume {
+        let _ = remove_file(temp);
+    }
+    if let Some(parent) = temp.parent() {
+        create_dir_all(parent)?;
+    }
+    write_atomic(&meta_file, &serde_json::to_string(identity)?)?;
+    if !curl_download(temp, url, resume).await? {
         return Ok(FetchVerdict::CurlFailed);
     }
-    match verify_landed(&temp, identity)? {
+    match verify_landed(temp, identity)? {
         FetchVerdict::Landed => {}
         mismatch => {
-            let _ = remove_file(&temp);
-            let _ = remove_file(meta_path(&temp));
+            let _ = remove_file(temp);
+            let _ = remove_file(&meta_file);
             return Ok(mismatch);
         }
     }
-    rename(&temp, dest)?;
-    let _ = remove_file(meta_path(&temp));
+    rename(temp, dest)?;
+    let _ = remove_file(&meta_file);
     Ok(FetchVerdict::Landed)
 }
 
@@ -550,15 +625,17 @@ mod tests {
         );
     }
 
-    /// A temp resumes only when its meta records the identity the listing
-    /// states now and holds no more bytes than the listing states.
+    /// A temp resumes only when the listing states a checksum, its meta
+    /// records the identity the listing states now, and it holds fewer bytes
+    /// than the listing states. A checksum-free temp never resumes, and a
+    /// temp at the full listed size is verified in place, not resumed.
     #[test]
     fn a_temp_resumes_only_for_the_identity_it_was_written_for() {
         let dir = tempfile::tempdir().expect("a folder of its own");
         let temp = dir.path().join("model.hgn.part");
         write(&temp, b"1").expect("the temp");
         let identity = ListedIdentity {
-            size:   Some(1),
+            size:   Some(2),
             sha256: Some(String::from("sha"))
         };
         assert!(
@@ -570,40 +647,135 @@ mod tests {
             serde_json::to_string(&identity).expect("the meta")
         )
         .expect("the meta");
-        assert!(resumable(&temp, &identity), "the meta carries the identity");
-        let grown = ListedIdentity {
-            size:   Some(1),
+        assert!(
+            resumable(&temp, &identity),
+            "the meta carries the identity and the temp is short"
+        );
+        let no_sha = ListedIdentity {
+            size:   Some(2),
+            sha256: None
+        };
+        assert!(
+            !resumable(&temp, &no_sha),
+            "a checksum-free temp never resumes"
+        );
+        let other = ListedIdentity {
+            size:   Some(2),
             sha256: Some(String::from("other"))
         };
         assert!(
-            !resumable(&temp, &grown),
+            !resumable(&temp, &other),
             "another revision starts from zero"
         );
-        let shrunk = ListedIdentity {
-            size:   Some(0),
+        let full = ListedIdentity {
+            size:   Some(1),
             sha256: Some(String::from("sha"))
         };
         write(
             meta_path(&temp),
-            serde_json::to_string(&shrunk).expect("the meta")
+            serde_json::to_string(&full).expect("the meta")
         )
         .expect("the meta");
         assert!(
-            !resumable(&temp, &shrunk),
-            "a temp longer than the listed size cannot resume"
+            !resumable(&temp, &full),
+            "a temp at the full listed size is verified in place, not resumed"
         );
     }
 
-    /// The temp lands beside the destination and its meta beside the temp,
-    /// so the rename into place stays within one filesystem.
+    /// A temp that already holds the full listed size is complete only when
+    /// the listing states the checksum that decides it.
     #[test]
-    fn the_temp_lands_beside_the_destination() {
-        let dest = Path::new("/models/qwen4-35b-a3b-ht4.hgn");
-        let temp = temp_path(dest);
-        assert_eq!(temp, Path::new("/models/qwen4-35b-a3b-ht4.hgn.part"));
+    fn a_full_temp_is_complete_only_with_a_listed_checksum() {
+        let dir = tempfile::tempdir().expect("a folder of its own");
+        let temp = dir.path().join("model.hgn.part");
+        write(&temp, b"12").expect("the temp");
+        let full = ListedIdentity {
+            size:   Some(2),
+            sha256: Some(String::from("sha"))
+        };
+        assert!(
+            temp_complete(&temp, &full),
+            "the temp holds the listed size"
+        );
+        let no_sha = ListedIdentity {
+            size:   Some(2),
+            sha256: None
+        };
+        assert!(
+            !temp_complete(&temp, &no_sha),
+            "a checksum-free temp is not treated as complete"
+        );
+        let short = ListedIdentity {
+            size:   Some(3),
+            sha256: Some(String::from("sha"))
+        };
+        assert!(
+            !temp_complete(&temp, &short),
+            "a short temp is not complete"
+        );
+    }
+
+    /// The bytes a temp stages for the disk-space estimate: a complete temp
+    /// stages the whole file, a resumable temp stages its own bytes, and a
+    /// temp the resume checks reject — or a checksum-free listing — stages
+    /// nothing.
+    #[test]
+    fn the_staged_bytes_credit_only_an_accepted_temp() {
+        let dir = tempfile::tempdir().expect("a folder of its own");
+        let rel = "model.hgn";
+        assert_eq!(
+            staged_bytes(dir.path(), rel, 4, Some("sha")),
+            None,
+            "no temp stages nothing"
+        );
+        let temp = temp_for(dir.path(), rel);
+        create_dir_all(temp.parent().expect("the parent")).expect("the dir");
+        write(&temp, b"1234").expect("the temp");
+        assert_eq!(
+            staged_bytes(dir.path(), rel, 4, Some("sha")),
+            Some(4),
+            "a complete temp stages the whole file"
+        );
+        write(&temp, b"12").expect("the temp");
+        write(
+            meta_path(&temp),
+            serde_json::to_string(&ListedIdentity {
+                size:   Some(4),
+                sha256: Some(String::from("sha"))
+            })
+            .expect("the meta")
+        )
+        .expect("the meta");
+        assert_eq!(
+            staged_bytes(dir.path(), rel, 4, Some("sha")),
+            Some(2),
+            "a resumable temp stages its own bytes"
+        );
+        assert_eq!(
+            staged_bytes(dir.path(), rel, 4, None),
+            None,
+            "a checksum-free listing stages nothing"
+        );
+    }
+
+    /// The temp lands in the downloader-owned namespace, so it cannot alias a
+    /// listed destination, and its meta lands beside it.
+    #[test]
+    fn the_temp_lands_in_the_downloader_namespace() {
+        let dir = Path::new("/models");
+        let temp = temp_for(dir, "qwen4-35b-a3b-ht4.hgn");
+        assert_eq!(
+            temp,
+            Path::new("/models/.xenon-part/qwen4-35b-a3b-ht4.hgn.part")
+        );
+        let nested = temp_for(dir, "tokenizer/tokenizer.json");
+        assert_eq!(
+            nested,
+            Path::new("/models/.xenon-part/tokenizer/tokenizer.json.part")
+        );
         assert_eq!(
             meta_path(&temp),
-            Path::new("/models/qwen4-35b-a3b-ht4.hgn.part.meta")
+            Path::new("/models/.xenon-part/qwen4-35b-a3b-ht4.hgn.part.meta")
         );
     }
 
