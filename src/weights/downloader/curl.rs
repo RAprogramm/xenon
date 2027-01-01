@@ -4,13 +4,13 @@
 
 //! The `curl` fallback: the verified walks of the weights and the catalog.
 //!
-//! Every file lands in a temp beside its destination, is verified there
-//! against what the listing states, and is renamed into place only when it
-//! matches; a failed or mismatched fetch leaves the destination untouched.
+//! Every file lands in a downloader-owned staging directory, is verified
+//! there against what the listing states, and is renamed into place only
+//! when it matches; a failed or mismatched fetch leaves the destination
+//! untouched.
 
 use std::{
-    ffi::{OsStr, OsString},
-    fs::{create_dir_all, read_to_string, remove_file, rename},
+    fs::{create_dir_all, read_to_string, remove_dir, remove_file, rename},
     path::{Path, PathBuf}
 };
 
@@ -302,29 +302,45 @@ async fn proven_on_disk(dest: &Path, identity: &ListedIdentity) -> AppResult<boo
         })
 }
 
-/// The name of the downloader-owned folder the temporary files live in, at
+/// The name of the downloader-owned folder the staging trees live in, at
 /// the root of the model folder.
 const PART_DIR: &str = ".xenon-part";
 
-/// The path of the temp file for one listing path: the path inside the
-/// downloader-owned namespace, so nested destinations keep their own temp.
+/// The name of the payload file inside one staging directory.
+const PAYLOAD_FILE: &str = "payload";
+
+/// The name of the metadata file inside one staging directory.
+const META_FILE: &str = "meta";
+
+/// The path of the temp payload for one listing path: a staging directory
+/// keyed by the unchanged relative path inside the downloader-owned
+/// namespace, holding the payload and its metadata.
 ///
-/// The namespace is the guarantee the temp cannot alias a listed
-/// destination: a repository path that starts with a dot never enters the
-/// record, so no download ever writes inside it, and the temp and the
-/// metadata never share a name with a file the listing states.
+/// The unchanged relative path is the guarantee that a valid repository
+/// tree cannot collide: two distinct listed paths get distinct staging
+/// trees, so a path with a suffix such as `model.hgn.part/config.json`
+/// gets its own directory rather than the payload path of `model.hgn`. A
+/// repository path that starts with a dot never enters the record, so no
+/// staging tree can alias a listed destination either.
 pub fn temp_for(dir: &Path, rel: &str) -> PathBuf {
-    dir.join(PART_DIR).join(format!("{rel}.part"))
+    dir.join(PART_DIR).join(rel).join(PAYLOAD_FILE)
 }
 
-/// The path of the meta file that records the identity a temp was written
-/// for.
+/// The path of the metadata file inside the staging directory of `temp`.
 pub fn meta_path(temp: &Path) -> PathBuf {
-    let mut name = temp
-        .file_name()
-        .map_or_else(OsString::new, OsStr::to_os_string);
-    name.push(".meta");
-    temp.with_file_name(name)
+    temp.with_file_name(META_FILE)
+}
+
+/// Remove the empty staging directory of one payload, best effort.
+///
+/// A staging directory left behind by an earlier run is harmless: it is keyed
+/// by the listed path it was written for and never becomes another file's
+/// payload. Removing it keeps the namespace clean when nothing else occupies
+/// it.
+fn prune_staging_dir(temp: &Path) {
+    if let Some(parent) = temp.parent() {
+        let _ = remove_dir(parent);
+    }
 }
 
 /// Whether the meta beside a temp records the identity the listing states
@@ -460,6 +476,7 @@ async fn fetch_verified(
         if verdict == FetchVerdict::Landed {
             rename(temp, dest)?;
             let _ = remove_file(&meta_file);
+            prune_staging_dir(temp);
             return Ok(FetchVerdict::Landed);
         }
         let _ = remove_file(temp);
@@ -481,11 +498,13 @@ async fn fetch_verified(
         mismatch => {
             let _ = remove_file(temp);
             let _ = remove_file(&meta_file);
+            prune_staging_dir(temp);
             return Ok(mismatch);
         }
     }
     rename(temp, dest)?;
     let _ = remove_file(&meta_file);
+    prune_staging_dir(temp);
     Ok(FetchVerdict::Landed)
 }
 
@@ -542,7 +561,10 @@ async fn curl_download(dest: &Path, url: &str, resume: bool) -> AppResult<bool> 
 
 #[cfg(test)]
 mod tests {
-    use std::{fs::write, path::Path};
+    use std::{
+        fs::{read, write},
+        path::Path
+    };
 
     use super::*;
 
@@ -758,24 +780,44 @@ mod tests {
         );
     }
 
-    /// The temp lands in the downloader-owned namespace, so it cannot alias a
-    /// listed destination, and its meta lands beside it.
+    /// The temp lands in a staging directory keyed by the unchanged relative
+    /// path, with the payload and metadata inside it.
     #[test]
     fn the_temp_lands_in_the_downloader_namespace() {
         let dir = Path::new("/models");
         let temp = temp_for(dir, "qwen4-35b-a3b-ht4.hgn");
         assert_eq!(
             temp,
-            Path::new("/models/.xenon-part/qwen4-35b-a3b-ht4.hgn.part")
+            Path::new("/models/.xenon-part/qwen4-35b-a3b-ht4.hgn/payload")
         );
         let nested = temp_for(dir, "tokenizer/tokenizer.json");
         assert_eq!(
             nested,
-            Path::new("/models/.xenon-part/tokenizer/tokenizer.json.part")
+            Path::new("/models/.xenon-part/tokenizer/tokenizer.json/payload")
         );
         assert_eq!(
             meta_path(&temp),
-            Path::new("/models/.xenon-part/qwen4-35b-a3b-ht4.hgn.part.meta")
+            Path::new("/models/.xenon-part/qwen4-35b-a3b-ht4.hgn/meta")
+        );
+    }
+
+    /// A listing that carries both `model.hgn` and
+    /// `model.hgn.part/config.json` gets two separate staging trees, so the
+    /// nested path's directory can never become the payload path of the
+    /// plain checkpoint.
+    #[test]
+    fn a_nested_listing_cannot_block_another_listings_payload() {
+        let dir = tempfile::tempdir().expect("a folder of its own");
+        let nested = temp_for(dir.path(), "model.hgn.part/config.json");
+        create_dir_all(nested.parent().expect("the parent")).expect("the dir");
+        write(&nested, b"{}").expect("the nested payload");
+        let payload = temp_for(dir.path(), "model.hgn");
+        create_dir_all(payload.parent().expect("the parent")).expect("the dir");
+        write(&payload, b"1234").expect("the payload");
+        assert_eq!(read(&payload).expect("the payload"), b"1234");
+        assert_eq!(
+            meta_path(&payload),
+            dir.path().join(".xenon-part/model.hgn/meta")
         );
     }
 
