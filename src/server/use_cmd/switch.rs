@@ -86,7 +86,7 @@ async fn show_available(config: &Config) -> AppResult<()> {
         } else {
             colors.colorize("dim", "○ installed")
         };
-        crate::term_out!("{key:<12} {state}  {}", key.label());
+        crate::term_out!("{key:<12} {state}  {}", key.display_label());
     }
     for entry in load().unwrap_or_default() {
         if !entry.dir(config).exists() {
@@ -178,7 +178,7 @@ async fn start_stock(config: &Config, target: ModelKey, options: &UseOptions) ->
     let name = target.to_string();
     let label = match &package {
         Some(dir) => loom_package_name(config, dir),
-        None => registry.label.to_string()
+        None => registry.key.display_label()
     };
     let mut child = spawn_start(&name, options.engine, &log_file)?;
     let started = wait_for_answer(
@@ -341,7 +341,11 @@ fn ensure_installed(
         .strip_prefix(dirs::home_dir().unwrap_or_default())
         .unwrap_or(&dir);
     Err(AppError::ModelNotInstalled {
-        message: format!("{} is not installed in {}", registry.label, shown.display())
+        message: format!(
+            "{} is not installed in {}",
+            registry.key.display_label(),
+            shown.display()
+        )
     })
 }
 
@@ -404,7 +408,7 @@ async fn prepare_switch(
         {
             info(&format!(
                 "{} is already running (no changes).",
-                registry.label
+                registry.key.display_label()
             ));
             info(&format!("Restart it: xenon model use {target} --force"));
             return Ok(true);
@@ -412,16 +416,16 @@ async fn prepare_switch(
         if checkpointless {
             info(&format!(
                 "The server runs without a model. Stopping it and starting {}...",
-                registry.label
+                registry.key.display_label()
             ));
         } else if force {
-            info(&format!("Restarting {}...", registry.label));
+            info(&format!("Restarting {}...", registry.key.display_label()));
         } else if let Some(key) = running {
             tracing::Span::current().record("from", tracing::field::display(key.as_str()));
             info(&format!(
                 "Stopping {} — {} needs its port...",
-                model_stop_name(&container, &key.label().to_string()),
-                registry.label
+                model_stop_name(&container, &key.display_label()),
+                registry.key.display_label()
             ));
         }
         stop_model(&container)?;
@@ -429,12 +433,12 @@ async fn prepare_switch(
         && running != target
     {
         let running_container = running.container_name();
-        let running_label = running.label().to_string();
+        let running_label = running.display_label();
         tracing::Span::current().record("from", tracing::field::display(running.as_str()));
         info(&format!(
             "Stopping {} — {} needs its port...",
             model_stop_name(running_container, &running_label),
-            registry.label
+            registry.key.display_label()
         ));
         stop_model(running_container)?;
     }

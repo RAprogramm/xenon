@@ -280,12 +280,12 @@ fn generate_api_key() -> AppResult<String> {
 /// Returns an error when the operation fails.
 pub fn should_download_weights() -> AppResult<bool> {
     use crate::{
-        registry::models::ModelLabel,
+        registry::models::ModelKey,
         weights::{CHECKPOINT_FILE_HT43, CHECKPOINT_FILE_V2, quant_download_gib}
     };
     let sizes = format!(
         "The {model} model files take about {v2} GiB (v2) or {ht43} GiB (ht43).",
-        model = ModelLabel::Qwen38FlashNext,
+        model = ModelKey::Qwen.display_label(),
         v2 = quant_download_gib(CHECKPOINT_FILE_V2),
         ht43 = quant_download_gib(CHECKPOINT_FILE_HT43)
     );

@@ -58,6 +58,30 @@ pub struct EngineVersions {
 }
 
 impl EngineVersions {
+    /// The verdict the two versions carry.
+    ///
+    /// A latest that is newer reads [`EngineUpdate::Available`] and names the
+    /// version and the command that applies it; a current that is newer reads
+    /// [`EngineUpdate::Ahead`]; the two reading equal reads
+    /// [`EngineUpdate::Current`].
+    ///
+    /// # Arguments
+    ///
+    /// * `current` — the version the component carries.
+    /// * `latest` — the newest version the upstream states.
+    #[must_use]
+    pub fn verdict_for(&self, current: &str, latest: &str) -> EngineUpdate {
+        if version_compare(latest, current).is_gt() {
+            EngineUpdate::Available(format!(
+                "{latest} available — run `xenon upgrade --engine` to update"
+            ))
+        } else if version_compare(current, latest).is_gt() {
+            EngineUpdate::Ahead(format!("ahead of stable (v{current})"))
+        } else {
+            EngineUpdate::Current
+        }
+    }
+
     /// The verdict these versions carry.
     ///
     /// A verdict needs both versions: without either one the answer says the
@@ -65,17 +89,36 @@ impl EngineVersions {
     #[must_use]
     pub fn verdict(&self) -> EngineUpdate {
         match (&self.current, &self.latest) {
-            (Some(current), Some(latest)) if version_compare(latest, current).is_gt() => {
-                EngineUpdate::Available(format!(
-                    "{latest} available — run `xenon upgrade --engine` to update"
-                ))
-            }
-            (Some(current), Some(latest)) if version_compare(current, latest).is_gt() => {
-                EngineUpdate::Ahead(format!("ahead of stable (v{current})"))
-            }
-            (Some(_), Some(_)) => EngineUpdate::Current,
+            (Some(current), Some(latest)) => self.verdict_for(current, latest),
             _ => EngineUpdate::NotChecked
         }
+    }
+}
+
+/// The engine versions read from one upstream registry answer: what the
+/// configured image carries and what that registry publishes.
+///
+/// Either side stays `None` when nothing answers it: the local image when
+/// the image carries no readable version, the latest when the registry
+/// publishes no stable tag.
+///
+/// # Arguments
+///
+/// * `config` — the configuration the image reference comes from.
+/// * `registry` — the upstream registry answer to read the latest tag from.
+#[must_use]
+pub fn engine_versions_from(
+    config: &crate::config::Config,
+    registry: &super::model::UpstreamRegistry
+) -> EngineVersions {
+    let current = config.halogen_image.as_deref().and_then(|image| {
+        image_version_local(image)
+            .ok()
+            .or_else(|| image_version(image).ok())
+    });
+    EngineVersions {
+        current,
+        latest: registry.latest_stable_version()
     }
 }
 

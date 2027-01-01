@@ -113,7 +113,50 @@ pub struct StatusOutput {
     pub search_status:          SearchStatus,
     /// The engine parameters compared between the running server and the
     /// next start, each with its drift.
-    pub param_drift:            ParamDrifts
+    pub param_drift:            ParamDrifts,
+    /// Whether Podman's container state disagrees with the answering engine.
+    pub container_state_drift:  bool
+}
+
+/// The container status string when Podman's state and the live engine
+/// disagree.
+///
+/// An empty `podman ps` answer beside a live server means Podman's state is
+/// stale. The status keeps the server running and names the disagreement, so
+/// the widget and the terminal carry the same fact.
+///
+/// # Arguments
+///
+/// * `status` — the status `podman ps` returned for the container.
+///
+/// # Returns
+///
+/// The status to show and whether Podman's state drifted from the engine.
+#[must_use]
+pub fn container_status_with_drift(status: String) -> (String, bool) {
+    if status.is_empty() {
+        ("running (podman state out of sync)".to_string(), true)
+    } else {
+        (status, false)
+    }
+}
+
+/// Whether the engine answers its own `/health` at this moment.
+///
+/// An empty Podman status reads as drift only while the engine still runs: a
+/// model that stopped between the discovery and this query fails the check,
+/// and the report keeps the stopped result instead of naming a dead engine as
+/// running.
+///
+/// # Arguments
+///
+/// * `port` — the port the engine answers on.
+/// * `api_key` — the key the routes read.
+async fn engine_answers(port: u16, api_key: &str) -> bool {
+    let Ok(client) = client() else {
+        return false;
+    };
+    query_health(&client, port, api_key).await.is_ok()
 }
 
 /// The status of a server that runs the NPU models alone.
@@ -284,8 +327,8 @@ pub async fn server_status(config: &Config) -> AppResult<StatusOutput> {
         return Ok(output);
     };
     let container = key.container_name();
-    let status = container_status(container).await?;
-    if status.is_empty() {
+    let (status, drift) = container_status_with_drift(container_status(container).await?);
+    if drift && !engine_answers(port, &api_key).await {
         let mut output = stopped_report(config, port, installed_version);
         output.search_status = search;
         output.loom_kind = loom_kind;
@@ -314,6 +357,7 @@ pub async fn server_status(config: &Config) -> AppResult<StatusOutput> {
         output.loom_kind = loom_kind;
         output.loom_name = loom_name;
         output.loom_refusals = loom_refusals;
+        output.container_state_drift = drift;
         record(&output);
         return Ok(output);
     }
@@ -323,6 +367,36 @@ pub async fn server_status(config: &Config) -> AppResult<StatusOutput> {
     output.loom_kind = loom_kind;
     output.loom_name = loom_name;
     output.loom_refusals = loom_refusals;
+    output.container_state_drift = drift;
     record(&output);
     Ok(output)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn an_empty_podman_status_next_to_a_live_engine_names_the_drift() {
+        let (status, drift) = container_status_with_drift(String::new());
+        assert!(drift);
+        assert!(status.contains("out of sync"));
+        let mut output = StatusOutput::idle(8731);
+        output.container_status = status;
+        assert!(output.is_running());
+    }
+
+    #[test]
+    fn a_podman_status_needs_no_drift_note() {
+        let (status, drift) = container_status_with_drift("Up 3 hours".to_string());
+        assert!(!drift);
+        assert_eq!(status, "Up 3 hours");
+    }
+
+    #[test]
+    fn a_stopped_status_is_not_turned_into_drift() {
+        let (status, drift) = container_status_with_drift("not running".to_string());
+        assert!(!drift);
+        assert_eq!(status, "not running");
+    }
 }

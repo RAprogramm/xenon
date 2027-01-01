@@ -177,6 +177,43 @@ mod tests {
     }
 
     #[test]
+    fn a_live_server_with_stale_podman_state_warns_about_drift() {
+        let mut status = StatusOutput::idle(8731);
+        status.container_status = "running (podman state out of sync)".to_string();
+        status.container_state_drift = true;
+        let warnings = collect_warnings(
+            &status,
+            &MachineCheck {
+                requirements: vec![]
+            },
+            None
+        );
+        let drift = warnings
+            .iter()
+            .find(|warning| warning.code == crate::cli::report::WarningCode::ContainerStateDrift)
+            .expect("the drift warning");
+        assert!(drift.message.contains("Podman"));
+    }
+
+    #[test]
+    fn a_consistent_container_reports_no_drift() {
+        let mut status = StatusOutput::idle(8731);
+        status.container_status = "Up 3 hours".to_string();
+        let warnings = collect_warnings(
+            &status,
+            &MachineCheck {
+                requirements: vec![]
+            },
+            None
+        );
+        assert!(
+            !warnings.iter().any(
+                |warning| warning.code == crate::cli::report::WarningCode::ContainerStateDrift
+            )
+        );
+    }
+
+    #[test]
     fn a_loom_report_names_no_engine_version() {
         let mut status = StatusOutput::idle(8731);
         status.container_status = "Up 3 hours".to_string();

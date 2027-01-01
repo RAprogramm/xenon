@@ -42,25 +42,21 @@ impl Spinner {
     /// Start the spinner for a collection with the given label.
     #[must_use]
     pub fn start(label: &str) -> Self {
-        Self::build(label, ProgressStyle::default_spinner(), 0)
+        Self::build(label, ProgressStyle::default_spinner())
     }
 
-    /// Start a spinner that splits the wait into `steps` and draws a bar
-    /// that stretches the full line: the position over the total, filled as
-    /// the steps land.
+    /// Start a spinner for a call of unknown length: the line keeps the
+    /// label and the time the call has taken, and no bar stretches.
     #[must_use]
-    pub fn stepped(label: &str, steps: u64) -> Self {
-        ProgressStyle::default_bar()
-            .template("{spinner} {msg} {wide_bar:.cyan/dim} {pos}/{len}")
-            .map_or_else(
-                |_| Self::start(label),
-                |style| Self::build(label, style, steps)
-            )
+    pub fn unbounded(label: &str) -> Self {
+        ProgressStyle::default_spinner()
+            .template("{spinner} {msg} {elapsed}")
+            .map_or_else(|_| Self::start(label), |style| Self::build(label, style))
     }
 
-    fn build(label: &str, style: ProgressStyle, steps: u64) -> Self {
+    fn build(label: &str, style: ProgressStyle) -> Self {
         let done = Arc::new(AtomicBool::new(false));
-        let bar = ProgressBar::new(steps);
+        let bar = ProgressBar::new(0);
         bar.set_draw_target(ProgressDrawTarget::hidden());
         bar.set_style(style);
         bar.set_message(label.to_string());
@@ -95,9 +91,22 @@ impl Spinner {
         self.bar.set_message(message.to_string());
     }
 
-    /// Mark one step of the collection done; the bar moves one forward.
+    /// Mark one step of the collection done.
     pub fn advance(&self) {
         self.bar.inc(1);
+    }
+
+    /// Print a permanent line while the collection runs: the bar clears its
+    /// line, the closure writes the line on the report stream, and the bar
+    /// redraws with the stage it carries. A frame never overwrites the line,
+    /// so the line stays in the terminal scrollback to copy.
+    ///
+    /// # Arguments
+    ///
+    /// * `message` — the permanent line to print.
+    /// * `print` — writes the line on the report stream, stdout or stderr.
+    pub fn say(&self, message: &str, print: impl FnOnce(&str)) {
+        self.bar.suspend(|| print(message));
     }
 }
 
@@ -109,6 +118,13 @@ impl Drop for Spinner {
             let _ = worker.join();
         }
     }
+}
+
+/// The stage line naming the check that runs now: what is checked and the
+/// model whose check runs at this moment.
+#[must_use]
+pub fn checking_stage(what: &str, model: &str) -> String {
+    format!("Checking {what} for {model}...")
 }
 
 #[cfg(test)]
@@ -132,16 +148,36 @@ mod tests {
     }
 
     #[test]
-    fn a_stepped_bar_walks_its_steps_without_waiting() {
+    fn an_unbounded_spinner_clears_on_drop() {
         let started = Instant::now();
         {
-            let spinner = Spinner::stepped("Checking", 3);
-            spinner.advance();
-            spinner.stage("Checking one...");
-            spinner.advance();
-            spinner.stage("Checking two...");
-            spinner.advance();
+            let spinner = Spinner::unbounded("Pulling the image");
+            spinner.stage("Pulling the layers...");
         }
         assert!(started.elapsed() < SHOW_AFTER);
+    }
+
+    #[test]
+    fn the_stage_names_the_model_being_checked() {
+        assert_eq!(
+            checking_stage("the model files", "Qwen3.8-Flash-Next"),
+            "Checking the model files for Qwen3.8-Flash-Next..."
+        );
+    }
+
+    #[test]
+    fn the_npu_stage_names_the_model_being_checked() {
+        assert_eq!(
+            checking_stage("the NPU model files", "decider-0.8b"),
+            "Checking the NPU model files for decider-0.8b..."
+        );
+    }
+
+    #[test]
+    fn a_said_line_reaches_the_report_stream() {
+        let spinner = Spinner::start("Collecting");
+        let mut seen = Vec::new();
+        spinner.say("a permanent line", |line| seen.push(line.to_string()));
+        assert_eq!(seen, ["a permanent line"]);
     }
 }

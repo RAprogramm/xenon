@@ -226,7 +226,7 @@ See `DECISIONS.md` (D1–D11). Highlights:
   `cli::output::have`); `num-traits` — lossless byte→gibibyte casts;
   `dirs`, `tempfile`, `url` — paths, temp files, URLs.
 - Release profile: LTO, `codegen-units = 1`, strip, `panic = "abort"`;
-  MSRV 1.100; nightly rustfmt (max_width 99).
+  MSRV 1.101; nightly rustfmt (max_width 99).
 
 ## Entry points
 

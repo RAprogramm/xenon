@@ -6,7 +6,7 @@
 
 use std::{
     collections::BTreeMap,
-    fs::{create_dir_all, read_to_string, write},
+    fs::{create_dir_all, read_to_string},
     path::PathBuf,
     sync::{OnceLock, RwLock}
 };
@@ -15,7 +15,7 @@ use super::model::{IMAGE_REPOSITORY, UpstreamImage, UpstreamModel, UpstreamRegis
 use crate::{
     cli::output::warn,
     error::{AppError, AppResult},
-    paths::cache_dir,
+    paths::{cache_dir, write_atomic},
     time::now_secs
 };
 
@@ -150,7 +150,7 @@ pub fn save_cache(registry: &UpstreamRegistry) -> AppResult<()> {
         create_dir_all(parent)?;
     }
     let json = serde_json::to_string_pretty(registry)?;
-    write(path, json)?;
+    write_atomic(&path, &json)?;
     Ok(())
 }
 

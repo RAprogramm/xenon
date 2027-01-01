@@ -8,7 +8,7 @@
 use std::process::Command;
 
 use crate::{
-    cli::output::Ticker,
+    cli::spinner::Spinner,
     error::{AppError, AppResult},
     podman::{podman_output, podman_output_async, stderr_detail}
 };
@@ -17,7 +17,7 @@ use crate::{
 ///
 /// The pull is asked quietly: podman reports the layers one by one, and the
 /// reader wants the fact that the image arrives, not the list of them. The
-/// line the ticker keeps says what is pulled and for how long; a pull that
+/// line the spinner keeps says what is pulled and for how long; a pull that
 /// fails reports what podman said.
 ///
 /// # Arguments
@@ -29,7 +29,7 @@ use crate::{
 ///
 /// Returns an error when podman cannot be spawned or the pull fails.
 pub fn image_pull(image: &str, progress: &str) -> AppResult<()> {
-    let ticker = Ticker::start(progress);
+    let spinner = Spinner::unbounded(progress);
     let output = Command::new("podman")
         .args(["pull", "--quiet", image])
         .output()
@@ -37,7 +37,7 @@ pub fn image_pull(image: &str, progress: &str) -> AppResult<()> {
             command: format!("podman pull {image}"),
             message: e.to_string()
         })?;
-    drop(ticker);
+    drop(spinner);
     if !output.status.success() {
         return Err(AppError::PodmanError {
             command: format!("podman pull {image}"),

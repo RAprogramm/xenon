@@ -9,7 +9,6 @@ mod colors;
 pub(crate) mod dry_run;
 mod json;
 mod numbers;
-mod progress;
 mod prompt;
 mod tables;
 mod text;
@@ -24,7 +23,6 @@ pub use json::{
     unused_document, update_document, version_document
 };
 pub use numbers::{fmt_count, fmt_num};
-pub use progress::Ticker;
 pub use prompt::{ask, ask_number, ask_yes_no, can_ask, mask_secret, refuse_questions};
 pub use tables::{header_cells, styled_table};
 pub use text::{

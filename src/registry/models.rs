@@ -58,6 +58,19 @@ impl ModelKey {
         }
     }
 
+    /// The name the display surfaces show for the model.
+    ///
+    /// The upstream catalog states the model in human words, and its label
+    /// is the first answer; a model the catalog carries no entry for keeps
+    /// its built-in label. The answer reads the catalog the machine holds —
+    /// the stored cache or the snapshot built into the binary — so it works
+    /// offline.
+    #[must_use]
+    pub fn display_label(&self) -> String {
+        let catalog = current_model(self.upstream_key());
+        display_label_from(*self, catalog.as_ref().map(|model| model.label.as_str()))
+    }
+
     /// The key the upstream catalog lists this model under.
     ///
     /// The catalog keeps the main model under a shorter key than the one the
@@ -192,6 +205,19 @@ impl ModelKey {
         }
         None
     }
+}
+
+/// The name the display surfaces show for the model, read from the label the
+/// upstream catalog carries.
+///
+/// # Arguments
+///
+/// * `key` — the model the name is for.
+/// * `catalog_label` — the label the catalog carries for the model, when it
+///   carries one.
+#[must_use]
+pub fn display_label_from(key: ModelKey, catalog_label: Option<&str>) -> String {
+    catalog_label.map_or_else(|| key.label().to_string(), str::to_owned)
 }
 
 impl fmt::Display for ModelKey {
@@ -352,6 +378,43 @@ mod tests {
         assert_eq!(ModelLabel::Flint.to_string(), "Flint");
         assert_eq!(ModelLabel::Qwen38_27B.to_string(), "Qwen3.8-27B");
         assert_eq!(ModelLabel::Qwen4_35B.to_string(), "Qwen4-35B-A3B");
+    }
+
+    #[test]
+    fn the_display_label_reads_the_catalog_the_machine_holds() {
+        assert_eq!(ModelKey::Qwen.display_label(), "Qwen3.8-Flash-Next");
+        assert_eq!(ModelKey::Inkling.display_label(), "Inkling-2-Mini");
+        assert_eq!(ModelKey::Qwen4_35B.display_label(), "Qwen4-35B-A3B");
+    }
+
+    #[test]
+    fn the_catalog_label_wins_and_the_built_in_label_falls_back() {
+        let registry = embedded().expect("the embedded snapshot parses");
+        for key in MODEL_KEYS {
+            let entry = registry
+                .model(key.upstream_key())
+                .expect("every model has a catalog entry");
+            assert_eq!(
+                display_label_from(*key, Some(entry.label.as_str())),
+                entry.label
+            );
+            assert_eq!(display_label_from(*key, None), key.label().to_string());
+        }
+    }
+
+    #[test]
+    fn the_registry_entry_answers_the_name_every_display_surface_shows() {
+        let catalog = embedded().expect("the embedded snapshot parses");
+        for key in MODEL_KEYS {
+            let registry = ModelRegistry::from_key(*key);
+            let entry = catalog
+                .model(key.upstream_key())
+                .expect("every model has a catalog entry");
+            assert_eq!(registry.key.display_label(), entry.label, "{key}");
+        }
+        let inkling = ModelRegistry::from_key(ModelKey::Inkling);
+        assert_eq!(inkling.key.display_label(), "Inkling-2-Mini");
+        assert_ne!(inkling.label.to_string(), inkling.key.display_label());
     }
 
     #[test]

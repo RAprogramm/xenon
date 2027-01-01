@@ -19,6 +19,8 @@ use std::{
     process::{Command, Output}
 };
 
+use xenon::weights::{CHECKPOINT_FILE_V2, NGRAM_FILE, TOKENIZER_REQUIRED};
+
 /// The binary under test.
 const XENON: &str = env!("CARGO_BIN_EXE_xenon");
 
@@ -127,6 +129,9 @@ impl Sandbox {
     }
 
     /// Run the binary with the sandbox environment and the given variables.
+    ///
+    /// The desktop notices stay off: a piped run reaches the real session
+    /// bus, and a suite of failure-path tests would raise a popup per case.
     fn run_with_env(&self, arguments: &[&str], variables: &[(&str, &str)]) -> Output {
         let mut command = Command::new(XENON);
         command
@@ -135,6 +140,7 @@ impl Sandbox {
             .env("PATH", self.path_value())
             .env("FAKE_PODMAN_STATE", self.state_file())
             .env("FAKE_PODMAN_LOG", self.log_file())
+            .env("HALOGEN_NOTIFY", "0")
             .env("XDG_CONFIG_HOME", self.root.join("config"))
             .env("XDG_STATE_HOME", self.root.join("state"))
             .env("XDG_CACHE_HOME", self.root.join("cache"));
@@ -178,6 +184,35 @@ fn holds(output: &Output, expected: &str) -> bool {
 /// The test passes when the output does not hold the given text.
 fn lacks(output: &Output, unexpected: &str) -> bool {
     !holds(output, unexpected)
+}
+
+/// Every cell of the report table: the lines between the header rule and the
+/// closing rule, split on the cell separator.
+///
+/// The table is the only place the report states values, so a dash placeholder
+/// is looked for in the cells and nowhere else: a line under the table is prose
+/// and carries its own dashes.
+fn report_cells(output: &Output) -> Vec<String> {
+    let mut cells = Vec::new();
+    let mut inside = false;
+    for line in text(output).lines() {
+        let line = line.trim();
+        if line.starts_with("╞") {
+            inside = true;
+            continue;
+        }
+        if line.starts_with("└") {
+            break;
+        }
+        if inside && line.starts_with('│') {
+            cells.extend(
+                line.trim_matches('│')
+                    .split('┆')
+                    .map(|cell| cell.trim().to_string())
+            );
+        }
+    }
+    cells
 }
 
 #[test]
@@ -238,7 +273,7 @@ fn init_lists_the_machine_requirements() {
 fn model_list_shows_the_main_models() {
     let sandbox = Sandbox::new("models");
     let output = sandbox.run(&["model", "list"]);
-    assert!(holds(&output, "qwen"), "{}", text(&output));
+    assert!(holds(&output, "Qwen3.8-Flash-Next"), "{}", text(&output));
     assert!(holds(&output, "MODEL"), "{}", text(&output));
 }
 
@@ -265,6 +300,7 @@ fn the_hook_answers_a_command_prompt() {
         .args(["hook", "claude"])
         .current_dir(&sandbox.root)
         .env("PATH", sandbox.path_value())
+        .env("HALOGEN_NOTIFY", "0")
         .env("XDG_CONFIG_HOME", sandbox.root.join("config"))
         .stdin(std::process::Stdio::piped())
         .stdout(std::process::Stdio::piped())
@@ -290,6 +326,7 @@ fn the_hook_leaves_an_ordinary_prompt_alone() {
         .args(["hook", "claude"])
         .current_dir(&sandbox.root)
         .env("PATH", sandbox.path_value())
+        .env("HALOGEN_NOTIFY", "0")
         .env("XDG_CONFIG_HOME", sandbox.root.join("config"))
         .stdin(std::process::Stdio::piped())
         .stdout(std::process::Stdio::piped())
@@ -316,6 +353,33 @@ fn stop_reports_the_stopped_server() {
         sandbox.calls().iter().any(|call| call.contains("stop")),
         "{:?}",
         sandbox.calls()
+    );
+}
+
+#[test]
+fn stop_names_the_stopped_model_with_the_catalog_label() {
+    let sandbox = Sandbox::new("stop-catalog-label");
+    write(sandbox.state_file(), "halogen-inkling running -\n").expect("state");
+    let output = sandbox.run(&["stop"]);
+    assert!(
+        holds(&output, "Stopping Inkling-2-Mini..."),
+        "{}",
+        text(&output)
+    );
+}
+
+#[test]
+fn stop_lists_every_model_with_its_catalog_label() {
+    let sandbox = Sandbox::new("stop-catalog-list");
+    let output = sandbox.run(&["stop"]);
+    let rendered = text(&output);
+    assert!(
+        holds(&output, "No running Halogen Flash found (models:"),
+        "{rendered}"
+    );
+    assert!(
+        holds(&output, "Inkling-2-Mini"),
+        "the model list must carry the catalog label: {rendered}"
     );
 }
 
@@ -442,7 +506,7 @@ fn the_system_command_reports_the_machine_and_the_requirements() {
 fn the_model_list_does_not_claim_a_running_model() {
     let sandbox = Sandbox::new("model-running");
     let output = sandbox.run(&["model", "list"]);
-    assert!(holds(&output, "qwen"), "{}", text(&output));
+    assert!(holds(&output, "Qwen3.8-Flash-Next"), "{}", text(&output));
     assert!(lacks(&output, "RUNNING"), "{}", text(&output));
 }
 
@@ -591,6 +655,19 @@ fn a_failure_exits_with_the_code_of_its_class() {
             text(&output)
         );
     }
+}
+
+#[test]
+fn a_sandboxed_failure_raises_no_desktop_notice() {
+    let sandbox = Sandbox::new("notify-silence");
+    let output = sandbox.run(&["model", "use", "qwen4-355"]);
+    assert_ne!(output.status.code(), Some(0), "{}", text(&output));
+    let state = sandbox.root.join("config/xenon/state.env");
+    let recorded = read_to_string(&state).unwrap_or_default();
+    assert!(
+        !recorded.contains("NOTIFIED_ERROR"),
+        "the sandbox must stay off the desktop bus: {recorded}"
+    );
 }
 
 #[test]
@@ -934,10 +1011,10 @@ fn an_upgrade_with_a_stale_cache_never_claims_up_to_date() {
     );
 }
 
-/// The update report over a fresh seeded cache closes on the fresh line: the
-/// refresh answers from the cache and never claims more than it holds.
+/// The update report over a fresh seeded cache closes on the date the facts
+/// were read: the report carries a value, never a verdict of the check.
 #[test]
-fn update_over_a_fresh_cache_reports_fresh() {
+fn update_over_a_fresh_cache_reports_the_date_it_read() {
     let sandbox = Sandbox::new("update-fresh-cache");
     let proxy = closed_proxy();
     let output = sandbox.run_with_env(&["update"], &[("HTTPS_PROXY", &proxy), ("NO_PROXY", "")]);
@@ -947,10 +1024,31 @@ fn update_over_a_fresh_cache_reports_fresh() {
         text(&output)
     );
     assert!(
-        holds(&output, "The registry cache is fresh."),
-        "the fresh cache closes on the fresh line: {}",
+        holds(&output, "Registry facts read on"),
+        "the report closes on the date it read: {}",
         text(&output)
     );
+    for cell in report_cells(&output) {
+        assert!(
+            !cell.contains('—'),
+            "no report cell carries a dash placeholder: {cell:?}"
+        );
+    }
+    for verdict in [
+        "Registry fresh",
+        "never checked",
+        "not checked",
+        "changed upstream",
+        "the upstream did not answer",
+        "stored catalog",
+        "built into this binary"
+    ] {
+        assert!(
+            lacks(&output, verdict),
+            "the report carries no check verdict, {verdict:?}: {}",
+            text(&output)
+        );
+    }
     assert!(
         lacks(&output, "The upstream did not answer"),
         "a fresh cache never warns: {}",
@@ -959,8 +1057,8 @@ fn update_over_a_fresh_cache_reports_fresh() {
 }
 
 /// An update over an unreachable upstream answers from the stale cache: it
-/// warns, prints the table, and exits 0; the fresh line stays out, and the
-/// warning names what answered in the upstream's place.
+/// warns about the failure and prints the table with a value in every cell;
+/// no verdict line and no dash appears anywhere.
 #[test]
 fn an_offline_update_answers_from_the_stale_cache() {
     let sandbox = Sandbox::new("update-offline");
@@ -988,15 +1086,23 @@ fn an_offline_update_answers_from_the_stale_cache() {
         text(&output)
     );
     assert!(
-        holds(&output, "stored catalog"),
-        "the closing warning names what answered: {}",
+        lacks(&output, "Registry facts read on"),
+        "a registry that never answered carries no date to print: {}",
         text(&output)
     );
-    assert!(
-        lacks(&output, "The registry cache is fresh."),
-        "the stale cache never claims fresh: {}",
-        text(&output)
-    );
+    for cell in report_cells(&output) {
+        assert!(
+            !cell.contains('—'),
+            "no report cell carries a dash placeholder: {cell:?}"
+        );
+    }
+    for verdict in ["Registry fresh", "never checked", "not checked"] {
+        assert!(
+            lacks(&output, verdict),
+            "the report carries no check verdict, {verdict:?}: {}",
+            text(&output)
+        );
+    }
 }
 
 /// The update document over a cache that names a newer Halogen Flash: one
@@ -1039,8 +1145,8 @@ fn the_update_json_signals_an_available_update() {
         .as_array()
         .expect("the components are an array");
     assert!(
-        components.len() >= 3,
-        "the CLI, Halogen Flash, and the NPU catalog rows print: {document}"
+        components.len() >= 2,
+        "the CLI and Halogen Flash rows print: {document}"
     );
     for component in components {
         for key in ["component", "current", "latest", "status"] {
@@ -1049,6 +1155,195 @@ fn the_update_json_signals_an_available_update() {
                 "the row carries {key} as a string: {component}"
             );
         }
+    }
+}
+
+/// A sandbox whose models folder holds one complete main model and one
+/// interrupted one: the update report lists both, the interrupted one with
+/// its finish hint. The main model carries the exact sizes the seeded
+/// cache gives its files, so the folder reads complete without the network.
+fn sandbox_with_model_rows() -> Sandbox {
+    let sandbox = Sandbox::new("update-model-rows");
+    let cache: serde_json::Value = serde_json::from_str(
+        &read_to_string(sandbox.root.join("cache/xenon/upstream-registry.json"))
+            .expect("the seeded cache")
+    )
+    .expect("the seeded cache parses");
+    let main = sandbox.root.join("models");
+    create_dir_all(&main).expect("the main model folder");
+    for name in [CHECKPOINT_FILE_V2, NGRAM_FILE] {
+        let size = cache["models"]["qwen"]["files"]
+            .as_array()
+            .expect("the qwen files")
+            .iter()
+            .find(|file| file["path"] == serde_json::json!(name))
+            .and_then(|file| file["size"].as_u64())
+            .expect("the qwen file size");
+        let path = main.join(name);
+        std::fs::File::create(&path)
+            .expect("the weights file")
+            .set_len(size)
+            .expect("the weights size");
+    }
+    for name in TOKENIZER_REQUIRED {
+        let path = main.join(name);
+        create_dir_all(path.parent().expect("the tokenizer parent"))
+            .expect("the tokenizer folder");
+        write(&path, b"{}").expect("the tokenizer file");
+    }
+    let partial = sandbox.root.join("qwen27b");
+    create_dir_all(&partial).expect("the qwen27b folder");
+    write(partial.join("stray"), b"x").expect("the stray file");
+    sandbox
+}
+
+/// The update report lists the models that sit on disk: the interrupted one
+/// with its `partial` state and the finish hint, the whole one with the state
+/// of its files. Every installed model carries its own row, and every cell
+/// carries a value.
+#[test]
+fn the_update_report_lists_the_models_on_disk() {
+    let sandbox = sandbox_with_model_rows();
+    let proxy = closed_proxy();
+    let output = sandbox.run_with_env(&["update"], &[("HTTPS_PROXY", &proxy), ("NO_PROXY", "")]);
+    assert!(
+        output.status.success(),
+        "the update reports over the models on disk: {}",
+        text(&output)
+    );
+    assert!(
+        holds(&output, "Qwen3.8-Flash-Next"),
+        "the main model prints: {}",
+        text(&output)
+    );
+    assert!(
+        holds(&output, "Qwen3.8-27B"),
+        "the interrupted model prints: {}",
+        text(&output)
+    );
+    assert!(
+        holds(&output, "partial"),
+        "the interrupted model carries its verdict: {}",
+        text(&output)
+    );
+    assert!(
+        holds(&output, "Qwen3.8-27B is partial"),
+        "the finish hint travels under the table: {}",
+        text(&output)
+    );
+    assert!(
+        holds(&output, "not published"),
+        "the model whose upstream stayed silent states that no date arrived: {}",
+        text(&output)
+    );
+    for cell in report_cells(&output) {
+        assert!(
+            !cell.contains('—'),
+            "no report cell carries a dash placeholder: {cell:?}"
+        );
+    }
+}
+
+/// The update document keeps every model row, as the text table does.
+#[test]
+fn the_update_json_keeps_every_model_row() {
+    let sandbox = sandbox_with_model_rows();
+    let proxy = closed_proxy();
+    let output = sandbox.run_with_env(
+        &["update", "--json"],
+        &[("HTTPS_PROXY", &proxy), ("NO_PROXY", "")]
+    );
+    assert!(
+        output.status.success(),
+        "the update document prints over the models on disk: {}",
+        text(&output)
+    );
+    let document = json_doc(&output);
+    let components = document["components"]
+        .as_array()
+        .expect("the components are an array");
+    assert!(
+        document["checked"].is_string(),
+        "the document carries the date the facts were read: {document}"
+    );
+    for component in components {
+        for field in ["current", "latest", "status"] {
+            let value = component[field].as_str().unwrap_or_default();
+            assert!(
+                !value.contains('—'),
+                "no cell carries a dash, {} is {value:?}: {component}",
+                component["component"]
+            );
+            assert!(!value.is_empty(), "no cell stays empty: {component}");
+        }
+    }
+    let names: Vec<&str> = components
+        .iter()
+        .filter_map(|component| component["component"].as_str())
+        .collect();
+    assert!(
+        names.contains(&"qwen3.8"),
+        "the main model row prints: {names:?}"
+    );
+    assert!(
+        names.contains(&"qwen27b"),
+        "the interrupted model row prints: {names:?}"
+    );
+    let interrupted = components
+        .iter()
+        .find(|component| component["component"] == "qwen27b")
+        .expect("the interrupted model row");
+    assert_eq!(
+        interrupted["status"],
+        serde_json::json!("partial"),
+        "the interrupted model states the state of its files: {interrupted}"
+    );
+    let current = interrupted["current"]
+        .as_str()
+        .expect("the interrupted model's current cell is a string");
+    assert!(
+        current.len() == 10 && current.as_bytes()[4] == b'-' && current.as_bytes()[7] == b'-',
+        "the interrupted model's current cell carries the date its files hold, not a state word: {interrupted}"
+    );
+    assert_eq!(
+        interrupted["latest"],
+        serde_json::json!("not published"),
+        "the interrupted model carries the date column: {interrupted}"
+    );
+    let hints = document["action_hints"]
+        .as_array()
+        .expect("the interrupted model carries a hint, so the hints travel");
+    assert!(
+        hints.iter().any(|hint| hint
+            .as_str()
+            .is_some_and(|hint| hint.starts_with("Qwen3.8-27B is partial"))),
+        "the finish hint reaches the document: {hints:?}"
+    );
+    for name in ["qwen3.8", "qwen27b"] {
+        let row = components
+            .iter()
+            .find(|component| component["component"] == name)
+            .expect("the model row");
+        assert_eq!(
+            row["latest"],
+            serde_json::json!("not published"),
+            "the closed proxy answers no date, so the row states that the date never arrived: {row}"
+        );
+    }
+    let document_text = document.to_string();
+    for verdict in [
+        "Registry fresh",
+        "never checked",
+        "not checked",
+        "changed upstream",
+        "the upstream did not answer",
+        "stored catalog",
+        "built into this binary"
+    ] {
+        assert!(
+            !document_text.contains(verdict),
+            "the document carries no check verdict, {verdict:?}: {document_text}"
+        );
     }
 }
 

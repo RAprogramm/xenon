@@ -209,6 +209,7 @@ mod tests {
     fn row(name: &str, state: ModelState) -> ModelDisplay {
         ModelDisplay {
             name: name.to_string(),
+            label: name.to_string(),
             group: ModelGroup::GpuMain,
             state,
             running: false,

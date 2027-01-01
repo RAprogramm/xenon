@@ -262,9 +262,10 @@ pub fn available_model_completer() -> ArgValueCompleter {
 /// partial model stays a candidate there, because installing it finishes
 /// the download instead of starting over.
 ///
-/// Every candidate carries the line the shell shows beside it: the name of
-/// the model, the tasks it serves, and the state it is in — so a TAB answers
-/// what the model is, not only what it is called.
+/// Every candidate inserts the CLI key the commands accept, and carries the
+/// line the shell shows beside it: the label of the model, the tasks it
+/// serves, and the state it is in — so a TAB types a value that resolves and
+/// still answers what the model is.
 fn model_candidates(current: &OsStr, installed: bool) -> Vec<CompletionCandidate> {
     let prefix = current.to_string_lossy();
     let config = loaded_config();
@@ -284,11 +285,17 @@ fn model_candidates(current: &OsStr, installed: bool) -> Vec<CompletionCandidate
         .map(|key| {
             let state = if installed { "installed" } else { "available" };
             let tasks = info(key.as_str()).map_or(&[] as &[Task], |entry| entry.tasks);
-            candidate(key.label().to_string().as_str(), tasks, state)
+            let label = key.label().to_string();
+            candidate(key.as_str(), &label, tasks, state)
         })
         .chain(added.map(|entry| {
             let state = if installed { "installed" } else { "available" };
-            candidate(entry.model.label.as_str(), &[entry.task], state)
+            candidate(
+                entry.model.key.as_str(),
+                entry.model.label.as_str(),
+                &[entry.task],
+                state
+            )
         }))
         .filter(|candidate| {
             candidate
@@ -299,19 +306,22 @@ fn model_candidates(current: &OsStr, installed: bool) -> Vec<CompletionCandidate
         .collect()
 }
 
-/// The completion candidate of one model, with the line the shell shows.
-fn candidate(name: &str, tasks: &[Task], state: &str) -> CompletionCandidate {
+/// The completion candidate of one model.
+///
+/// The value the shell inserts is the CLI key the commands accept; the line
+/// the shell shows beside it is the human label, the tasks, and the state.
+fn candidate(value: &str, display: &str, tasks: &[Task], state: &str) -> CompletionCandidate {
     let served = tasks
         .iter()
         .map(Task::as_str)
         .collect::<Vec<_>>()
         .join(" · ");
     let help = if served.is_empty() {
-        format!("{name} · {state}")
+        format!("{display} · {state}")
     } else {
-        format!("{name} · {served} · {state}")
+        format!("{display} · {served} · {state}")
     };
-    CompletionCandidate::new(name).help(Some(help.into()))
+    CompletionCandidate::new(value).help(Some(help.into()))
 }
 
 /// The configuration the candidates read the model folders from.
@@ -326,7 +336,10 @@ fn loaded_config() -> Config {
 
 #[cfg(test)]
 mod tests {
+    use std::str::FromStr;
+
     use super::*;
+    use crate::registry::{MODEL_KEYS, ModelKey};
 
     #[test]
     fn test_generate_rejects_unknown_shell() {
@@ -354,20 +367,53 @@ mod tests {
     }
 
     #[test]
-    fn the_candidate_line_names_the_model_the_tasks_and_the_state() {
-        let chat = candidate("Qwen4-35B-A3B", &[Task::Chat, Task::Image], "installed");
-        assert_eq!(chat.get_value(), "Qwen4-35B-A3B");
+    fn the_candidate_line_shows_the_label_the_tasks_and_the_state() {
+        let chat = candidate(
+            "qwen4-35b",
+            "Qwen4-35B-A3B",
+            &[Task::Chat, Task::Image],
+            "installed"
+        );
+        assert_eq!(chat.get_value(), "qwen4-35b");
         assert_eq!(
             chat.get_help()
                 .map_or_else(String::new, ToString::to_string),
             "Qwen4-35B-A3B · chat · image · installed"
         );
-        let bare = candidate("flint", &[], "available");
+        let bare = candidate("flint", "Flint", &[], "available");
         assert_eq!(
             bare.get_help()
                 .map_or_else(String::new, ToString::to_string),
-            "flint · available"
+            "Flint · available"
         );
+    }
+
+    #[test]
+    fn every_stock_candidate_inserts_a_key_the_command_accepts() {
+        for key in MODEL_KEYS {
+            let candidate = candidate(key.as_str(), &key.label().to_string(), &[], "installed");
+            let value = candidate.get_value().to_string_lossy().into_owned();
+            assert_eq!(value, key.as_str());
+            assert!(
+                ModelKey::from_str(&value).is_ok(),
+                "the stock candidate `{value}` must parse as a model key"
+            );
+        }
+    }
+
+    #[test]
+    fn no_candidate_inserts_a_label_the_command_rejects() {
+        let candidates = model_candidates(OsStr::new(""), true);
+        for candidate in &candidates {
+            let value = candidate.get_value().to_string_lossy().into_owned();
+            for key in MODEL_KEYS {
+                assert_ne!(
+                    value,
+                    key.label().to_string(),
+                    "the candidate inserts the label `{value}`; it must insert the CLI key"
+                );
+            }
+        }
     }
 
     #[test]

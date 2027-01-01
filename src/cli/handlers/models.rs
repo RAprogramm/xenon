@@ -260,14 +260,14 @@ async fn show_status(config: &Config) -> AppResult<()> {
         "Running",
         &status.running.map_or_else(
             || "none — the server runs without a model or is down".to_string(),
-            |key| format!("{key} — {}", key.label())
+            |key| format!("{key} — {}", key.display_label())
         )
     );
     field(
         "Last used",
         &status
             .last_used
-            .map_or_else(|| "none".to_string(), |key| key.to_string())
+            .map_or_else(|| "none".to_string(), |key| key.display_label())
     );
     if let Some(freshness) = status.freshness {
         let line = match freshness.as_str() {
@@ -335,7 +335,7 @@ async fn detail_model(config: &Config, model: ModelKey) -> AppResult<()> {
     let _ = writeln!(
         out,
         "Model — {}",
-        colors.colorize("bold", &registry.label.to_string())
+        colors.colorize("bold", &model.display_label())
     );
     let _ = out.flush();
     field("Key", model.as_str());

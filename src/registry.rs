@@ -17,7 +17,7 @@ pub mod upstream;
 
 pub use container::{ContainerSpec, GpuArgs, NpuMount, PublishArgs};
 pub use dir::model_dir;
-pub use local::{LocalModel, local_dir, parse_source, scan};
+pub use local::{LocalModel, local_dir, on_disk, parse_source, scan};
 pub use models::{MAIN_CONTAINER, MODEL_KEYS, ModelKey, ModelLabel, ModelRegistry};
 pub use native::held_context;
 pub use npu::{NpuDevice, NpuManifest, NpuModel};
