@@ -19,7 +19,7 @@ use std::{
     sync::Arc
 };
 
-use comfy_table::{Cell, Color, ContentArrangement, Table, presets};
+use comfy_table::{Cell, Color};
 
 use super::{
     added_rows::{added_model_rows, added_models},
@@ -28,7 +28,8 @@ use super::{
 use crate::{
     cli::{
         output::{
-            UpdateRow, hint, hint_stderr, info, print_json_result, scheme, update_document, warn
+            UpdateRow, header_cells, hint, hint_stderr, info, print_json_result, scheme,
+            styled_table, update_document, warn
         },
         spinner::{Spinner, checking_stage}
     },
@@ -95,18 +96,6 @@ const UNKNOWN: &str = "unknown";
 const PARTIAL: &str = "partial";
 /// The answer of a model the upstream publishes no date for.
 const NOT_PUBLISHED: &str = "not published";
-
-/// The four header cells of the update table.
-fn header() -> Vec<Cell> {
-    ["COMPONENT", "CURRENT", "LATEST", "STATUS"]
-        .iter()
-        .map(|name| {
-            Cell::new(name)
-                .fg(Color::Cyan)
-                .add_attribute(comfy_table::Attribute::Bold)
-        })
-        .collect()
-}
 
 /// The name the table shows for a component: a model row names the model in
 /// human words, and every other row names its component as the report built
@@ -268,11 +257,8 @@ fn print_update_report(
     {
         let mut out = stdout().lock();
         let _ = writeln!(out, "{}", colors.colorize("light_blue", "Update report"));
-        let mut table = Table::new();
-        table
-            .load_style(presets::UTF8_FULL_CONDENSED)
-            .set_content_arrangement(ContentArrangement::Dynamic)
-            .set_header(header());
+        let mut table = styled_table();
+        table.set_header(header_cells(&["COMPONENT", "CURRENT", "LATEST", "STATUS"]));
         for (row, color) in rows {
             table.add_row(vec![
                 Cell::new(display_component(&row.component)).fg(Color::White),
