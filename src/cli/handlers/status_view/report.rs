@@ -32,12 +32,16 @@ fn model_field(rows: &[ModelRow]) -> Option<String> {
     Some(format!("{} · ready{memory}", row.label))
 }
 
+/// The name the status report gives the server program at the head of the
+/// block. The style guide forbids the bare name "Halogen" in user text.
+const SERVER_NAME: &str = "Halogen Flash";
+
 impl StatusOutput {
     /// Print the server report: the headline, then the flat list of fields.
     pub(super) fn print_table(&self, colors: &ColorScheme, detailed: bool, rows: &[ModelRow]) {
         println!(
             "{}  {}",
-            colors.colorize("bold", "Halogen"),
+            colors.colorize("bold", SERVER_NAME),
             self.headline(colors)
         );
         if self.is_running() {
@@ -200,6 +204,7 @@ impl StatusOutput {
 
 #[cfg(test)]
 mod tests {
+    use super::SERVER_NAME;
     use crate::{
         cli::output::{ColorScheme, MARKER_OK, MARKER_WARN},
         registry::models::ModelKey,
@@ -269,6 +274,18 @@ mod tests {
         assert!(state.contains("NPU-only"));
         assert!(state.contains(MARKER_OK));
         assert!(!state.contains(MARKER_WARN));
+    }
+
+    #[test]
+    fn the_headline_names_the_server_halogen_flash() {
+        let mut output = StatusOutput::idle(8731);
+        output.version = Some("0.27.1".to_string());
+        output.container_status = "Up 40 minutes".to_string();
+        let line = format!("{SERVER_NAME}  {}", output.headline(&ColorScheme::plain()));
+        assert!(line.starts_with("Halogen Flash  "));
+        assert!(line.contains("Up 40 minutes"));
+        assert!(line.contains("v0.27.1"));
+        assert!(line.contains("port 8731"));
     }
 
     #[test]
